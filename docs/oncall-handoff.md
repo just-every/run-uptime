@@ -49,6 +49,18 @@ configuration contains header names, never their values. The ordinary Uptime
 webhook signatures remain enabled; Oncall authenticates this profile with its
 scoped bearer token, independently of those signatures.
 
+### The company's own Oncall, without a second factor
+
+Saving a destination normally asks for a second factor verified in the last
+five minutes. If the deployment sets `ONCALL_HANDOFF_URL` to the intake address
+above, exactly (`https://oncall.example.com/api/ingress/intake:KEY_ID`, with no
+trailing slash, port, query or fragment), the owner can create this destination
+with that URL without one. Only the hosting account can set the address. The
+source must name the same intake key, and signing and the bearer shape are
+checked as usual. The audit trail records a `step_up_exempt_oncall` entry.
+Every other case still asks for a factor: any other URL or request format, an
+admin or member, a later change to the URL, a key rotation, and erasure.
+
 Review and apply the destination selection through the existing
 `POST /api/monitors/:id/alert-route/preview` and
 `POST /api/monitors/:id/alert-route/apply` doors. These require the current

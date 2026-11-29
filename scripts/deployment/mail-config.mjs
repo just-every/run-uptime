@@ -22,7 +22,7 @@ export function withProviderKey(env){
  return env[key]===undefined?{...env,[key]:env.MAIL_API_KEY}:env;
 }
 export function selectMailDeclaration(declaration,env){
- return {...declaration,secrets:[...declaration.secrets.filter(s=>!['MAIL_FROM','SENDGRID_API_KEY','MAIL_PROVIDER','MAIL_RECIPIENTS','MAIL_API_KEY','MAIL_PROVIDER_API_KEY','CLOUDFLARE_MAIL_API_KEY','MAIL_ACCOUNT_ID','MAIL_RELAY_URL','UPTIME_HEARTBEAT_URL','UPTIME_START_URL'].includes(s.binding)),...mailBindings(env).map(binding=>declaration.secrets.find(item=>item.binding===binding)??{binding,environment:binding}),...(env.UPTIME_HEARTBEAT_URL?[{binding:'UPTIME_HEARTBEAT_URL',environment:'UPTIME_HEARTBEAT_URL'}]:[]),...(env.UPTIME_START_URL?[{binding:'UPTIME_START_URL',environment:'UPTIME_START_URL'}]:[])]}
+ return {...declaration,secrets:[...declaration.secrets.filter(s=>!['MAIL_FROM','SENDGRID_API_KEY','MAIL_PROVIDER','MAIL_RECIPIENTS','MAIL_API_KEY','MAIL_PROVIDER_API_KEY','CLOUDFLARE_MAIL_API_KEY','MAIL_ACCOUNT_ID','MAIL_RELAY_URL','UPTIME_HEARTBEAT_URL','UPTIME_START_URL','ONCALL_HANDOFF_URL'].includes(s.binding)),...mailBindings(env).map(binding=>declaration.secrets.find(item=>item.binding===binding)??{binding,environment:binding}),...(env.UPTIME_HEARTBEAT_URL?[{binding:'UPTIME_HEARTBEAT_URL',environment:'UPTIME_HEARTBEAT_URL'}]:[]),...(env.UPTIME_START_URL?[{binding:'UPTIME_START_URL',environment:'UPTIME_START_URL'}]:[]),...(env.ONCALL_HANDOFF_URL?[{binding:'ONCALL_HANDOFF_URL',environment:'ONCALL_HANDOFF_URL'}]:[])]}
 }
 export async function saveOwnerDeclaration(root,declaration,env){
  const directory=await privateDirectory(root,['.rer','deploy']),path=join(directory,'declaration.json');

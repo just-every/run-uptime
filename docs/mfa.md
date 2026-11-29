@@ -55,6 +55,13 @@ An email alert destination for the owner's own sign-in address is not a sensitiv
 action: alerts to it give nobody new access, so it saves without a second factor.
 Any other address or URL still asks for one.
 
+The same holds for the owner adding the company's own Oncall as an **Oncall handoff**
+destination, when the deployment names that intake in `ONCALL_HANDOFF_URL` and
+the destination's URL is exactly that address. The audit trail records it. Any
+other URL or request format, a later change, rotation or erasure of the
+destination, and the same save by an admin or member still ask for a second
+factor.
+
 ## Command line (alternative)
 
 Put your live native Base session cookie in `UPTIME_ACCESS_COOKIE` in your private

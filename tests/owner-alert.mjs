@@ -4,14 +4,18 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {hostedRuntime} from './hosted-auth-runtime.mjs';
 import {testAuthBindings} from './auth-test-support.mjs';
+import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {splitSql} from './migration-support.mjs';
 // A stranger's first alert: a hosted owner with no second factor adds an email destination for their own sign-in
 // address, a check fails on the real Cron path, and the provider receives one alert for that address only.
-// Any other address still asks for a fresh second factor. Only DNS, the canary, the target and SendGrid are faked.
+// Any other address still asks for a fresh second factor. The company's own Oncall intake, named by the deploy, saves for
+// the owner alone without a factor; any other URL, mode, change or person still asks. Only DNS, the canary, the target
+// and SendGrid are faked; the Oncall destination stays disabled and no request reaches any Oncall.
 const directory=await mkdtemp(join(tmpdir(),'uptime-owner-alert-')),origin='https://uptime.example.test',owner=testAuthBindings.OWNER_EMAIL;
+const intake='https://oncall.example.com/api/ingress/intake:uptime-test';
 const mail=[];let worker;
 try{
- worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert'},async request=>{
+ worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake},async request=>{
   const url=new URL(request.url);
   if(url.hostname==='api.sendgrid.com'){mail.push(await request.json());return new Response(null,{status:202})}
   if(url.origin==='https://cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:url.searchParams.get('type')==='A'?1:28,data:url.searchParams.get('type')==='A'?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]});
@@ -21,7 +25,10 @@ try{
  });
  const db=await worker.getD1Database('DB');
  for(const file of(await readdir('migrations')).filter(f=>f.endsWith('.sql')).sort())for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
- const call=(path,body,cookie)=>worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({url:origin+path,method:body===undefined?'GET':'POST',headers:{host:'uptime.example.test',origin,'content-type':'application/json','cf-connecting-ip':'192.0.2.1',...(cookie?{cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})})});
+ const fetcher=(url,init)=>worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({url,method:init.method,headers:{...init.headers,'cf-connecting-ip':'192.0.2.1'},...(init.body===undefined?{}:{body:init.body})})});
+ const send=(method,path,body,cookie)=>fetcher(origin+path,{method,headers:{host:'uptime.example.test',origin,'content-type':'application/json',...(cookie?{cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const call=(path,body,cookie)=>send(body===undefined?'GET':'POST',path,body,cookie);
+ const refused=async(response,why)=>{assert.equal(response.status,403,why);assert.equal((await response.json()).code,'fresh_second_factor_required',why)};
  const json=async response=>{assert.ok(response.ok,await response.clone().text());return response.json()};
  const bootstrap=await call('/auth/bootstrap',{token:testAuthBindings.SETUP_TOKEN,displayName:'Owner'});assert.equal(bootstrap.status,303,await bootstrap.clone().text());
  const cookie=bootstrap.headers.get('set-cookie').split(';')[0];
@@ -33,6 +40,26 @@ try{
  assert.equal(hook.status,403,'a URL still asks for a fresh second factor');
  const own=await call('/api/notifications/destinations',{name:'Me',kind:'email',address:owner},cookie);
  assert.equal(own.status,201,await own.clone().text());
+
+ const oncall=(url,{template={},...fields}={})=>({name:'Oncall handoff',kind:'webhook',enabled:false,url,webhookSigning:true,webhookTemplate:{version:1,method:'POST',mode:'oncall',template:{source:'intake:uptime-test',service:'synthetic-service',environment:'production',...template},headerNames:['authorization']},webhookHeaders:{authorization:'Bearer '+'o'.repeat(40)},...fields});
+ const exempted=async()=>(await db.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='step_up_exempt_oncall'").first()).n;
+ for(const url of[intake+'/',intake+'?',intake+'?k=1',intake+'#x','http://oncall.example.com/api/ingress/intake:uptime-test','https://oncall.example.net/api/ingress/intake:uptime-test',
+  'https://oncall.example.com.attacker.example/api/ingress/intake:uptime-test','https://oncall.example.com:8443/api/ingress/intake:uptime-test','https://agent@oncall.example.com/api/ingress/intake:uptime-test',
+  'https://oncall.example.com/api/ingress/intake%3Auptime-test','https://oncall.example.com/api/ingress/INTAKE:uptime-test','https://oncall.example.com/api/ingress/intake:uptime-test/../intake:uptime-other',
+  'https://onc\u0430ll.example.com/api/ingress/intake:uptime-test','https://hooks.example.com/uptime'])await refused(await call('/api/notifications/destinations',oncall(url),cookie),`another Oncall URL still asks: ${url}`);
+ await refused(await call('/api/notifications/destinations',oncall(intake,{template:{source:'intake:uptime-other'}}),cookie),'a source naming another intake key still asks');
+ await refused(await call('/api/notifications/destinations',oncall(intake,{webhookHeaders:{authorization:'Bearer short'}}),cookie),'a malformed bearer still asks');
+ await refused(await call('/api/notifications/destinations',{name:'Plain hook',kind:'webhook',url:intake},cookie),'the same URL in another request format still asks');
+ assert.equal(await exempted(),0,'no refusal is recorded as an exemption');
+ const handoff=await call('/api/notifications/destinations',oncall(intake),cookie);
+ assert.equal(handoff.status,201,await handoff.clone().text());const handoffId=(await handoff.json()).id;
+ const audit=await db.prepare("SELECT actor_kind,actor_ref,subject_kind FROM uptime_audit WHERE action='step_up_exempt_oncall'").all();
+ assert.deepEqual(audit.results,[{actor_kind:'operator',actor_ref:(await db.prepare("SELECT id FROM oa_operators WHERE role='owner'").first()).id,subject_kind:'destination'}],'the exemption is audited once, to the owner');
+ await refused(await send('PATCH','/api/notifications/destinations/'+handoffId,{name:'Oncall handoff',enabled:false,url:intake},cookie),'re-entering its URL still asks');
+ await refused(await call(`/api/notifications/destinations/${handoffId}/rotate`,{},cookie),'rotating its key still asks');
+ await refused(await send('DELETE','/api/notifications/destinations/'+handoffId,undefined,cookie),'erasing it still asks');
+ await refused(await call('/api/notifications/destinations',oncall('https://oncall.example.net/api/ingress/intake:uptime-test'),cookie),'a second create aimed elsewhere still asks');
+ assert.equal(await exempted(),1);
  const {id}=await own.json(),patch=body=>worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({url:`${origin}/api/notifications/destinations/${id}`,method:'PATCH',headers:{host:'uptime.example.test',origin,'content-type':'application/json','cf-connecting-ip':'192.0.2.1',cookie},body:JSON.stringify(body)})});
  const repointed=await patch({name:'Me',enabled:true,address:'synthetic-uptime-other@example.test'});
  assert.equal(repointed.status,403);assert.equal((await repointed.json()).code,'fresh_second_factor_required','re-pointing it at another address still asks');
@@ -43,5 +70,15 @@ try{
  assert.equal(mail.length,1,'one alert');
  assert.deepEqual(mail[0].personalizations.flatMap(p=>[...p.to,...(p.cc??[]),...(p.bcc??[])]).map(r=>r.email),[owner],'to the owner only');
  assert.match(mail[0].subject,/Down service/);
- console.log('PASS a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor');
+
+ // A non-owner gets no exemption: once the owner holds a factor and invites an admin, the admin's identical create asks.
+ await completeSecondFactor(origin,cookie,fetcher);
+ const adminEmail='synthetic-uptime-oncall-admin@example.test';
+ assert.equal((await call('/auth/invite',{email:adminEmail,displayName:'Synthetic Admin',role:'admin'},cookie)).status,202);
+ const invitation=mail.find(m=>m.personalizations.some(p=>p.to.some(r=>r.email===adminEmail)));assert.ok(invitation,'the invitation went out');
+ const token=new URL(invitation.content.find(c=>c.type==='text/plain').value.match(/https?:\/\/\S+/)[0]).searchParams.get('token');
+ const confirmed=await call('/auth/confirm',{token});assert.equal(confirmed.status,303,await confirmed.clone().text());
+ await refused(await call('/api/notifications/destinations',oncall(intake),confirmed.headers.get('set-cookie').split(';')[0]),'an admin creating the same Oncall destination still asks');
+ assert.equal(await exempted(),1);
+ console.log('PASS a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks');
 }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}

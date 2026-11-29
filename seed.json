@@ -505,6 +505,12 @@
       "why": "External public HTTPS heartbeat capability URL; off when absent."
     },
     {
+      "name": "ONCALL_HANDOFF_URL",
+      "required": false,
+      "secret": true,
+      "why": "The company's own Oncall intake (https://<oncall origin>/api/ingress/intake:<key id>, canonical, no query or fragment). The owner may add an Oncall handoff destination to exactly this address without a fresh second factor; off when absent or malformed."
+    },
+    {
       "name": "UPTIME_START_URL",
       "required": false,
       "secret": false,

@@ -5,10 +5,11 @@ export {credentialPermission} from './credentials/auth.server.ts'
 import {checkSecondFactor,requestNeedsStepUp,mfaCondition,mfaResponse} from './mfa/policy.server.ts'
 import {authenticatedSession,type AuthBindings} from './operator-auth.server.ts'
 import {ownersOwnAlert} from './owner-alert-address.server.ts'
+import {ownersOncallHandoff} from './oncall-handoff.server.ts'
 // @ts-ignore Edition role vocabulary is shared with command helpers.
 import {baseRole,permitted,requestPermission} from './role-permissions.mjs'
 export type Scope={kind:'service'|'team';value:string}
-export type Access={session:NonNullable<Awaited<ReturnType<typeof authenticatedSession>>>;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[];fresh?:boolean}
+export type Access={session:NonNullable<Awaited<ReturnType<typeof authenticatedSession>>>;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[];fresh?:boolean;stepUpExempt?:'owner_address'|'oncall_handoff'}
 // A delegated person has native account authority, never a manufactured browser session.
 export type AgentAccess={proofReference?:string;kind:'agent';operatorId:string;operatorVersion:number;nativeRole:string;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[]}
 export class AccessError extends Error {status:number;constructor(status=403,message?:string){super(message??(status===401?'Owner session required':'Product permission required'));this.status=status}}
@@ -63,8 +64,10 @@ export async function permission(env:AuthBindings,request:Request,input?:unknown
    for(const id of dependencies){const target=await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(id).first<{definition:string}>();if(!target||!inScope(JSON.parse(target.definition),scopes))throw new AccessError();if(!ids.includes(id))ids.push(id)}
   }
  }
- const fresh=requestNeedsStepUp(request,input)&&!await ownersOwnAlert(env,request,input);if(fresh)await checkSecondFactor(env,session,true)
- return {session,role:row.role,revision:row.revision,scopes,action:wanted.action,monitorIds:ids,fresh}
+ const needsStepUp=requestNeedsStepUp(request,input)
+ const stepUpExempt=!needsStepUp?undefined:await ownersOwnAlert(env,request,input)?'owner_address' as const:ownersOncallHandoff(env,request,input,session.operator.role,row.role)?'oncall_handoff' as const:undefined
+ const fresh=needsStepUp&&!stepUpExempt;if(fresh)await checkSecondFactor(env,session,true)
+ return {session,role:row.role,revision:row.revision,scopes,action:wanted.action,monitorIds:ids,fresh,...(stepUpExempt?{stepUpExempt}:{})}
 }
 export function inScope(definition:any,scopes:Scope[]){
  // Team scope uses the existing monitor group label. Different scope kinds

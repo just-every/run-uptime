@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A deployment can name the company's own Oncall intake in the optional `ONCALL_HANDOFF_URL` setting (`https://<oncall origin>/api/ingress/intake:<key id>`, exactly, with no query or fragment). The owner can then add that Oncall as an "Oncall handoff" alert destination without enrolling a second factor, so a new installation can hand incidents to its own Oncall with nothing to set up first. Setting the address needs the hosting account. The audit trail records each such save. Any other URL, request format, change, key rotation or erasure, and a save by anyone but the owner, still asks for a second factor verified in the last five minutes. Unset or malformed, the setting gives no exemption, and a deploy refuses a malformed value.
+
 ## 0.5.40 — 2026-11-27
 
 Product screenshot available from [Uptime 0.4.0 at 1440 pixels](.github/assets/release/uptime-0.4.0-monitor-1440.png).

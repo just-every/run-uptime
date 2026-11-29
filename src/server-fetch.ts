@@ -368,7 +368,7 @@ api.post('/api/notifications/webhook-import-preview',async c=>c.json(previewUpti
 api.post('/api/notifications/destinations/:id/preview',async c=>c.json(await savedWebhookPreview(c.env,c.req.param('id'),c.get('input'))))
 api.get('/api/notifications',async c=>c.json(await notificationOverview(c.env)))
 api.get('/api/notifications/destinations',async c=>c.json(await destinations(c.env)))
-api.post('/api/notifications/destinations',async c=>c.json(await createDestination(c.env,c.get('input')),201))
+api.post('/api/notifications/destinations',async c=>{const access=c.get('access');return c.json(await createDestination(c.env,c.get('input'),access.stepUpExempt==='oncall_handoff'?{kind:'operator',ref:access.session.operator.id}:undefined),201)})
 api.patch('/api/notifications/destinations/:id',async c=>c.json(await updateDestination(c.env,c.req.param('id'),c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.delete('/api/notifications/destinations/:id',async c=>c.json(await erase(c.env,'destination',c.req.param('id'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.post('/api/notifications/destinations/:id/rotate',async c=>c.json(await rotateDestination(c.env,c.req.param('id'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
