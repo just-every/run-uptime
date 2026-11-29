@@ -2121,7 +2121,7 @@
       "executable": false
     },
     "docs/oncall-handoff.md": {
-      "sha256": "61494635f9a96de2fd81faf42de0255763a1bb1f39d8698940f125d36f64e8fd",
+      "sha256": "9bcef010232843ec9b56b64d2b9ed0e253fc01b5f4d29b571df7c6c46c7da0eb",
       "executable": false
     },
     "docs/overview.md": {
@@ -8561,7 +8561,7 @@
       "executable": false
     },
     "src/domain/webhook-template.mjs": {
-      "sha256": "586c19866714954da311d1e05034418c18dfe70e5fa8864eb8f8e43ce9044a5d",
+      "sha256": "8d5b3fba44643c7dc0d9ce2f0dd13836cff9ce666218299a895a193c1a865a98",
       "executable": false
     },
     "src/domain/worker-background.server.ts": {
@@ -10673,7 +10673,7 @@
       "executable": false
     },
     "tests/notify-oncall-fixture.mjs": {
-      "sha256": "52f5e15d2b96c00562a734cf7cabbb67c2c6147cc9695a436a62e085b408d7a1",
+      "sha256": "f50db95420e2562a6661ebb9bd693a42181a72d79283725c349b793678760220",
       "executable": false
     },
     "tests/notify-quiet-fixture.mjs": {
