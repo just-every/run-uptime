@@ -1,10 +1,10 @@
-# Release Uptime 0.5.41
+# Release Uptime 0.5.42
 
-This release adds no database migrations. With the optional
-`ONCALL_HANDOFF_URL` deployment setting, the owner can save the company's own
-Oncall intake as an Oncall handoff destination without a second factor; the
-audit trail records it. Rollback to 0.5.40 is safe; an archive that records
-such a save does not import into 0.5.40.
+The subject reads `Oncall page: Down: <monitor name> (<host>) · seen from
+<networks>` so the owner can identify the outage from the Review Desk card.
+Oncall's owner-page journey checks the exact subject. This release adds no
+database migrations or Durable Object class changes. To roll back, redeploy
+0.5.41.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.140), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

@@ -1,7 +1,7 @@
 {
-  "version": "0.5.41",
-  "publicReleaseNotes": "The owner can add the company's own Oncall as an Oncall handoff alert destination without enrolling a second factor, when the deployment names that intake in the new optional ONCALL_HANDOFF_URL setting (https://<oncall origin>/api/ingress/intake:<key id>, exactly). Only the hosting account can set it, and the audit trail records each such save. Any other URL or request format, a later change, rotation or erasure, and the same save by an admin or member still ask for a second factor verified in the last five minutes. Unset or malformed, the setting changes nothing, and a deploy refuses a malformed value. No database migrations. Rollback to 0.5.40 is safe: a destination saved this way keeps working, but an archive exported from 0.5.41 that records such a save will not import into 0.5.40. Product screenshot available from Uptime 0.4.0 at 1440 pixels (.github/assets/release/uptime-0.4.0-monitor-1440.png). \u2014 Run Edit Run fleet, 2026-11-29",
+  "version": "0.5.42",
+  "publicReleaseNotes": "The Review Desk card shows what's down in the subject Oncall page: Down: <monitor name> (<host>) · seen from <networks>. The recovery handoff uses Recovered in place of Down. The monitor ID remains in the incident key and evidence link. Oncall's owner-page journey checks the exact subject. No database migrations or Durable Object class changes. To roll back, redeploy 0.5.41. Product screenshot available from Uptime 0.4.0 at 1440 pixels (.github/assets/release/uptime-0.4.0-monitor-1440.png). \u2014 Run Edit Run fleet, 2026-11-29",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.40",
+  "previousVersion": "0.5.41",
   "rer": "0.2.140"
 }

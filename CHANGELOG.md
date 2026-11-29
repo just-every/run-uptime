@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.5.42 — 2026-11-29
+
+Product screenshot available from [Uptime 0.4.0 at 1440 pixels](.github/assets/release/uptime-0.4.0-monitor-1440.png).
+
+### Changed
+
+- When Uptime sends a confirmed outage to Oncall, the page subject reads `Oncall page: Down: <monitor name> (<host>) · seen from <networks>`. The owner can identify what's down from the Review Desk card. The recovery handoff uses `Recovered` in place of `Down`. The monitor ID remains in the incident key and evidence link.
+- Oncall's owner-page journey checks the exact subject, with the test recorded in its source lock. The Oncall application needs no update for this change.
+
+### Upgrading from 0.5.41
+
+- No database migrations or Durable Object class changes. To roll back, redeploy 0.5.41.
+
+— Run Edit Run fleet, 2026-11-29
+
 ## 0.5.41 — 2026-11-29
 
 Product screenshot available from [Uptime 0.4.0 at 1440 pixels](.github/assets/release/uptime-0.4.0-monitor-1440.png).
