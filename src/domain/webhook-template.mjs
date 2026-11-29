@@ -202,6 +202,14 @@ export function previewWebhookTemplates(config,{baseUrl,headers={}}){
  return webhookTemplateSamples().map(event=>({kind:event.kind,request:renderWebhookTemplate({config,event,baseUrl,headers})}));
 }
 
+/** The page a person is woken by: the state and the monitor's own name and host, then the networks that saw it.
+ * Ids stay in the key, the generation and the evidence link. */
+function oncallTitle(event,labels){
+ const clip=(text,max)=>{const t=String(text??'').replace(/[\u0000-\u001f\u007f]+/g,' ').trim();return t.length>max?t.slice(0,max-1)+'…':t};
+ let host='';try{host=new URL(event.url).host}catch{host=clip(event.url,80)}
+ const name=clip(event.monitorName,80),what=host&&host!==name?name+' ('+host+')':name||host;
+ return (event.kind==='recovery'?'Recovered: ':'Down: ')+what+' · seen from '+clip(labels.join(', '),120);
+}
 /** Native Oncall fields only. A generation follows the confirmed incident, while
  * each observation has its own immutable event ID. Missing probes supply nothing. */
 export function oncallEvent(config,event){
@@ -209,7 +217,7 @@ export function oncallEvent(config,event){
  const locations=event.incidentContext.failedLocations;
  const labels=[...new Set(locations.map(p=>p.name))];
  if(!labels.length||event.kind!=='recovery'&&!event.probes.some(p=>p.outcome==='target_failure'))throw Error('Oncall requires retained failure evidence');
- const title='monitor='+event.monitorId+';networks='+labels.join(',');
+ const title=oncallTitle(event,labels);
  const body={source:config.template.source,eventId:event.id,service:config.template.service,environment:config.template.environment,
   key:'uptime:'+event.monitorId,generation:event.incidentKey,intent:event.kind==='recovery'?'recover':'trigger',
   severity:config.template.severity,title,observedAt:new Date(event.observedAt).toISOString(),evidence:event.incidentContext.incidentUrl};

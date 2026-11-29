@@ -75,8 +75,9 @@ cannot manufacture an incident handoff. They fail preparation for this profile.
 
 Only Oncall's native event fields are sent: `source`, `eventId`, `service`,
 `environment`, `key`, `generation`, `intent`, `severity`, `title`,
-`observedAt` and `evidence`. The title identifies the Uptime monitor and its
-distinct failing network labels. Multiple checks with the same label contribute
+`observedAt` and `evidence`. The title reads `Down: <monitor name> (<host>) · seen from <networks>`, or
+`Recovered: ...`, so a page says in plain words what is down. It carries the monitor's
+name, the target host and the distinct failing network labels, never an id. Multiple checks with the same label contribute
 one label, never independent locations. The evidence URL opens the authenticated
 Uptime incident. Oversized native fields refuse preparation.
 

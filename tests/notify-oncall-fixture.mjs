@@ -200,6 +200,7 @@ export async function proveOncallHandoff(){
   assert.equal(new Set(records.map(r=>r.raw)).size,1);assert.equal(new Set(records.map(r=>r.event.eventId)).size,1);
   assert.equal(records[0].event.title.split(f.first.networkLabel).length-1,1,'wire evidence counts a repeated label once');
   assert.ok(records[0].event.title.includes(f.second.networkLabel));
+  assert.match(records[0].event.title,/^Down: synthetic-uptime-4 \(/,'the page names the monitor and its host, never its id');assert.ok(!records[0].event.title.includes(monitor.id));
   const ack=delivery.handoff.acknowledged;assert.equal(ack.state,'acknowledged');assert.ok(ack.at);assert.ok(ack.receiptId);assert.ok(ack.receiverAcceptedAt);
   for(const name of ['received','responded'])assert.deepEqual([delivery.handoff[name].state,delivery.handoff[name].source,delivery.handoff[name].at],['unknown',null,null]);
   // The open row on the page that was showing Unknown is patched in place by the overview refresh, and stays open.
