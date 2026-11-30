@@ -7293,15 +7293,15 @@
       "executable": false
     },
     "src/domain/availability-buckets.server.ts": {
-      "sha256": "5d8df2017b1da7df7d168f662d538ae2d7d5d44fc780a64f16b67d866291d139",
+      "sha256": "78d1190f788e924eb35fa51f988a0977b736cbb37cfc9052104dd270c2121084",
       "executable": false
     },
     "src/domain/availability-query.ts": {
-      "sha256": "e4b64588303147e043bde91afda027c8c756c40e9ecce7a63710dfebd038bc1c",
+      "sha256": "74a9b4f4be1693cb6d005a40f253e09701617221761df8ec10581968a06e2cc5",
       "executable": false
     },
     "src/domain/availability-rollup.ts": {
-      "sha256": "c0ff8ca9404efae591eff3318caef6c53beb283584a373eecdbd2ad8b2aba116",
+      "sha256": "a64aa8752010574fafeb28fb143c08bae8626a1216f6fe6d1f20bbdbc61f86ac",
       "executable": false
     },
     "src/domain/availability.server.ts": {
@@ -7773,7 +7773,7 @@
       "executable": false
     },
     "src/domain/hosted-availability.server.ts": {
-      "sha256": "0da202d6c8bc9eb5f9da129a478e2b450de9e5f1367726cf0ed6a636f64d22bc",
+      "sha256": "44f38549aef487877301546e05c3d5e2a26b796475e7914ef0a5a312b6abb4b7",
       "executable": false
     },
     "src/domain/hosted-lease.server.ts": {
@@ -8397,7 +8397,7 @@
       "executable": false
     },
     "src/domain/schedule.ts": {
-      "sha256": "1990d103df7ab242d2f4776f066d6091f0339e54436ba7bd7dc55fac332efb78",
+      "sha256": "c7c09adf9f429b00833022ad3ce8c68a2787980e0bb1fe120037584447d19d5e",
       "executable": false
     },
     "src/domain/service-catalog.server.ts": {
@@ -8569,7 +8569,7 @@
       "executable": false
     },
     "src/domain/worker-budget.ts": {
-      "sha256": "02b7f8a87d94fa42995e701ba1a7a612b93a92262bdb8cf798bdeb4979fd3f42",
+      "sha256": "11071dc44cd618b760bf9e1c656a963ff2ff966a268a56b79ce300c2f3466ce4",
       "executable": false
     },
     "src/domain/worker-checks.server.ts": {
@@ -10473,7 +10473,7 @@
       "executable": false
     },
     "tests/hosted-alerts.mjs": {
-      "sha256": "d1bc0d77a45c6a175368415ee690750f06d08ace0752103f71a0bacdee22eebb",
+      "sha256": "2d01eff92e3a01f3f021c23d6eeeb0fc36a08c967e463b6a1403a7148f699d70",
       "executable": false
     },
     "tests/hosted-auth-browser.mjs": {

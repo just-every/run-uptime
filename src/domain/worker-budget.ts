@@ -1,7 +1,8 @@
 // Cloudflare Workers Free allows 50 external subrequests per invocation (D1 and asset bindings count separately).
-// One scheduled run spends at most CHECK_SUBREQUESTS on public checks; notifications get what checks left, less
-// WATCH_SUBREQUESTS kept for the monitoring watch's owner notices and external heartbeat.
-export const RUN_SUBREQUESTS=50,CHECK_SUBREQUESTS=35,WATCH_SUBREQUESTS=3
+export const RUN_SUBREQUESTS=50,WATCH_SUBREQUESTS=3
+// Leave room for the monitoring watch and for at least one notification (A, AAAA, POST).
+// The rest can go to due checks, including canaries, redirects and configured attempts.
+export const CHECK_SUBREQUESTS=RUN_SUBREQUESTS-WATCH_SUBREQUESTS-3
 export class BudgetExhausted extends Error {constructor(){super('Scheduled run subrequest budget exhausted')}}
 export class SubrequestBudget {
  constructor(public remaining:number){}

@@ -41,7 +41,7 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
   const pauses=buckets.revisions.filter(r=>r.definition.enabled===false)
   let nextCompleted=Infinity,lastCheckAt:number|null=null,responseDurationMs:number|null=null
   const allSamples:Histogram=new Map(),byProbe=new Map<string,Histogram>()
-  for await(const page of buckets.pages)for(const [id,dueAt,revisionNumber,status,enabled,interval,evidence,canaryLimit] of page){
+  for await(const page of buckets.pages)for(const [id,dueAt,revisionNumber,status,enabled,interval,evidence] of page){
     const revision=revisions.get(revisionNumber)
     if(!revision)continue
     const [completedAt,duration,expiresAt,latestHeartbeat,latestAttempt,passing,isValid,heartbeatExpires,canaryAt,probes]=evidence
@@ -56,7 +56,9 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
     const coverageStart=Math.max(completion,activeFrom)
     const coverageEnd=Math.min(to,revision.endsAt,completion+interval,nextCompleted,expiresAt??Infinity,passing?heartbeatExpires??Infinity:Infinity)
     if(completedAt!==null)nextCompleted=Math.min(nextCompleted,completion)
-    if(!valid||status!=='complete'||(canaryAt??-Infinity)>canaryLimit)continue
+    // Intake validates the canary against the claim. Coverage begins at actual completion,
+    // so evidence from a late claim still leaves its preceding gap Unknown.
+    if(!valid||status!=='complete')continue
     if(coverageEnd>coverageStart){
       for(const [index,start]of starts.entries()){
         const clipped=Math.max(coverageStart,start)

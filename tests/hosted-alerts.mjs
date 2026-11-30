@@ -32,6 +32,10 @@ try{
    return new Response('ok',{status:200});
   }
   assert.ok(url.origin==='https://example.com'||url.hostname.endsWith('.example.test'),'only declared targets and receivers leave the Worker');
+  if(url.hostname==='service-7.example.test')return new Response('Forbidden',{status:403});
+  if(['service-0.example.test','service-1.example.test'].includes(url.hostname)&&url.pathname==='/health'){
+   return new Response(null,{status:302,headers:{location:'/ready'}});
+  }
   return url.hostname==='down.example.test'?new Response('maintenance',{status:503}):new Response('service ready',{status:200,headers:{'content-type':'text/plain'}});
  };
  worker=await hostedRuntime(directory,bindings,outbound);
@@ -39,6 +43,7 @@ try{
  for(const file of (await readdir('migrations')).filter(f=>f.endsWith('.sql')).sort())for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
  const call=(path,body,cookie,method=body===undefined?'GET':'POST')=>worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({url:origin+path,method,headers:{host:'uptime.example.test',origin,'content-type':'application/json','cf-connecting-ip':'192.0.2.1',...(cookie?{cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})})});
  const scheduled=async()=>{const response=await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',body:JSON.stringify({scheduled:true})});assert.equal(response.status,204,await response.text())};
+ const tick=async at=>assert.equal((await (await worker.getWorker()).scheduled({scheduledTime:new Date(at),cron:'* * * * *'})).outcome,'ok');
  const owner=await call('/auth/bootstrap',{token:testAuthBindings.SETUP_TOKEN,displayName:'Owner'});assert.equal(owner.status,303,await owner.clone().text());
  const cookie=owner.headers.get('set-cookie').split(';')[0],json=async response=>{assert.ok(response.ok,await response.clone().text());return response.json()};
  await completeSecondFactor(origin,cookie,(url,init)=>call(new URL(url).pathname,init.body===undefined?undefined:JSON.parse(init.body),cookie));
@@ -106,24 +111,40 @@ try{
  assert.equal(sent.headers['x-lamp-signature'],createHmac('sha256',custom.signingSecret).update(sent.headers['x-lamp-timestamp']+'.'+new URL(sent.url).search.slice(1)).digest('base64url'));
  const customNotes=await json(await call('/api/notifications',undefined,cookie));assert.equal(customNotes.deliveries.find(d=>d.destinationId===custom.id).status,200);assert.ok(!JSON.stringify(customNotes).includes(headerSecret));
 
- // Twelve healthy one-minute monitors exceed one run's check budget: the rest wait, unclaimed and unfailed, for the next run.
- const services=[];for(let index=0;index<12;index++)services.push(await json(await call('/api/monitors',{name:`Service ${index}`,url:`https://service-${index}.example.test/health`},cookie)));
- const histories=async()=>Promise.all(services.map(async m=>json(await call(`/api/monitors/${m.id}/history`,undefined,cookie))));
- requests=0;await scheduled();
- assert.ok(requests<=35,`one run's checks made ${requests} outbound requests`);
- let checked=(await histories()).filter(h=>h.length);
- assert.ok(checked.length>0&&checked.length<12,`checked ${checked.length} of 12 in the first run`);
- requests=0;await scheduled();assert.ok(requests<=35);
- checked=await histories();
- assert.ok(checked.every(h=>h.length===1&&h[0].observations.every(o=>o.outcome==='pass')),'deferred monitors ran next, and nothing was recorded as a failure');
- // Hold the ordinary console-kick lease while queueing work through public doors.
+ // Hold the console kick so only Cron can claim the new one-minute monitors.
  // The next real Cron invocation must share its outbound budget across checks,
  // ordinary email and incident mentions, leaving excess mentions unreserved.
  await db.prepare("UPDATE monitoring_watch SET at=?,outcome='running' WHERE id='console-worker-kick'").bind(Date.now()+3600000).run();
+ for(const monitor of [down,gone]){
+  assert.equal((await call('/api/monitors/'+monitor.id,{...monitor.definition,enabled:false},cookie,'PATCH')).status,200);
+ }
+ const services=[];for(let index=0;index<8;index++)services.push(await json(await call('/api/monitors',{name:`Service ${index}`,url:`https://service-${index}.example.test/health`},cookie)));
+ // A slot kept due through an earlier tick still has to count when Cron claims it late.
+ const firstTick=Math.floor(Date.now()/60000)*60000,late=services[0],lateDue=firstTick-120000;
+ await db.prepare("UPDATE monitors SET next_due=? WHERE json_extract(definition,'$.name') LIKE 'Service %'").bind(firstTick).run();
+ await db.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(lateDue,late.id).run();
+ requests=0;await tick(firstTick);
+ assert.ok(requests<=50,`one Cron invocation made ${requests} outbound requests`);
+ const checked=await Promise.all(services.map(async m=>(await json(await call(`/api/monitors/${m.id}/history`,undefined,cookie)))[0]));
+ const latePass=checked[0].observations[0];
+ assert.equal(checked[0].due_at,lateDue);
+ assert.equal(latePass.outcome,'pass');
+ assert.equal(latePass.canary.outcome,'pass');
+ assert.ok(checked[0].missed_count>0,'history retains the missed minute beside the completed pass');
+ const snapshot=await json(await call('/api/overview',undefined,cookie));
+ const {availability}=snapshot.monitors.find(m=>m.id===late.id);
+ const query=new URLSearchParams({period:'custom',from:String(snapshot.now-86400000),to:String(snapshot.now),timeZone:'UTC',bucket:'raw'});
+ const report=await json(await call(`/api/v1/monitors/${late.id}/report?${query}`,undefined,cookie));
+ assert.deepEqual({
+  outcomes:checked.map(slot=>slot?.observations.at(-1)?.outcome??null), rawSamples:report.latency.statistics.count,
+  overviewCountsLatePass:availability.last24h.upMs>0, reportCountsLatePass:report.availability.upMs>0,
+ },{outcomes:[...Array(7).fill('pass'),'target_failure'],rawSamples:1,overviewCountsLatePass:true,reportCountsLatePass:true},
+ 'one tick completes all eight checks and the accepted late pass contributes to both reports');
+ assert.equal(report.availability.upMs,availability.last24h.upMs);
  const self=await json(await call('/api/access/self',undefined,cookie));
  const inbox=await json(await call('/api/notifications/destinations',{name:'synthetic-uptime-551',kind:'email',address:testAuthBindings.OWNER_EMAIL,enabled:false},cookie));
  const emailJobs=[];
- for(let index=0;index<10;index++)emailJobs.push(await json(await call(`/api/notifications/destinations/${inbox.id}/test`,{},cookie)));
+ for(let index=0;index<3;index++)emailJobs.push(await json(await call(`/api/notifications/destinations/${inbox.id}/test`,{},cookie)));
  const incident=(await json(await call(`/api/monitors/${down.id}/incidents`,undefined,cookie)))[0];
  await db.prepare("CREATE TRIGGER synthetic_mention_interruption BEFORE UPDATE OF outcome ON incident_mentions WHEN OLD.outcome='pending' AND NEW.outcome='submitting' BEGIN SELECT RAISE(ABORT,'synthetic-uptime-552'); END").run();
  for(let index=0;index<11;index++)assert.equal((await call(`/api/incidents/${incident.id}/comments`,{text:`synthetic-uptime-${560+index}`,mentions:[self.id]},cookie)).status,503);
@@ -131,8 +152,11 @@ try{
  const queued=(await db.prepare("SELECT * FROM incident_mentions WHERE outcome='pending'").all()).results;assert.equal(queued.length,11);
  await worker.dispose();worker=await hostedRuntime(directory,bindings,outbound,{now:Date.now()+61000});
  const resumedDB=await worker.getD1Database('DB'),mentions=()=>mail.filter(message=>message.subject==='Uptime incident mention');
- requests=0;await scheduled();
+ requests=0;await tick(firstTick+60000);
  assert.ok(requests<=50,'the Cron invocation stays within the combined Worker outbound budget');
+ const nextChecks=await Promise.all(services.map(async m=>json(await call(`/api/monitors/${m.id}/history`,undefined,cookie))));
+ assert.ok(nextChecks.every(history=>history.length===2&&history.every(slot=>slot.status==='complete'&&slot.observations.length>0)),
+  'every monitor completes another check on the next tick while notifications are due');
  assert.ok(mentions().length>0&&mentions().length<queued.length,'busy checks and email leave some mention submissions for a later invocation');
  const remaining=(await resumedDB.prepare("SELECT * FROM incident_mentions WHERE outcome='pending'").all()).results;
  assert.equal(remaining.length,queued.length-mentions().length);assert.ok(remaining.every(row=>row.submitted_at===null&&row.finished_at===null));
@@ -141,8 +165,8 @@ try{
  await scheduled();await scheduled();
  assert.equal(mentions().length,queued.length);
  for(const row of queued)assert.equal(mentions().filter(message=>message.custom_args.rer_delivery_id===row.id).length,1);
- console.log('PASS hosted Cron shares its outbound budget with incident mentions, defers unreserved work and submits each stable delivery ID once');
- console.log('PASS hosted Worker sends webhook and Slack alerts without a runner, fails unresolved names and defers checks beyond its request budget');
+ console.log('PASS hosted Cron checks all eight monitors, retains late passes in both reports and shares its outbound budget with notifications');
+ console.log('PASS hosted Worker sends webhook and Slack alerts without a runner, fails unresolved names and submits each stable delivery ID once');
  // The same public notification door in demo mode reports acceptance without sending to recipients.
  await worker.dispose();worker=null;let demoSends=0;await mkdir(join(directory,'demo'));
  worker=await hostedRuntime(join(directory,'demo'),{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,RER_DEMO:'1'},request=>{

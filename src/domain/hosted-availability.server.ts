@@ -1,5 +1,6 @@
 import type {SlotRollup} from './availability-buckets.server.ts'
 import {bucketWidth} from './quiet-checks.ts'
+import {acceptanceMs} from './schedule.ts'
 
 const slotsPerFlush=30
 // The tail is flushed once its oldest record is a full flush of intervals behind the check being accepted.
@@ -50,13 +51,12 @@ export function hostedAvailabilityRecord(
   }
   samples.push([probe,last.completedAt,last.durationMs]);
  }
- const canaries=Object.values(definition.assignments).filter(assignment=>assignment.canaryUrl!=null).length;
- const canaryLimit=slot.due_at+definition.intervalMs+Math.max(30000,
-   (definition.probes.length*(definition.retries+1)+canaries)*definition.timeoutMs+10000)+1000;
+ // Preserve the packed record layout and the bound expected by older readers on rollback.
+ const legacyCanaryLimit=slot.due_at+definition.intervalMs+acceptanceMs(definition)+1000;
  const clock=(value:number)=>Number.isFinite(value)?value:null;
  return [slot.id,slot.due_at,slot.revision,slot.status,Number(definition.enabled),definition.intervalMs,
   [clock(completed),clock(duration),clock(expires),clock(latestHeartbeat),clock(latestAttempt),Number(passing),
-   Number(valid),clock(heartbeatExpires),clock(canaryAt),samples],canaryLimit];
+   Number(valid),clock(heartbeatExpires),clock(canaryAt),samples],legacyCanaryLimit];
 }
 
 // What a quiet check (quiet-checks.ts) keeps beside its availability record: the content of the slot row it

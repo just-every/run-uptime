@@ -55,10 +55,7 @@ WITH params AS (
     json_array_length(s.definition,'$.probes') AS probe_count,
     json_extract(s.definition,'$.probes') AS probes_json,
     COALESCE(json_extract(s.definition,'$.type'),'http') AS monitor_type,
-    COALESCE(json_extract(s.definition,'$.heartbeat.maxAgeMs'),0) AS heartbeat_max_age_ms,
-    json_extract(s.definition,'$.intervalMs') + MAX(30000,
-      json_array_length(s.definition,'$.probes') * (json_extract(s.definition,'$.retries')+1) * json_extract(s.definition,'$.timeoutMs') +
-      (SELECT COUNT(*) FROM json_each(s.definition,'$.assignments') WHERE json_extract(value,'$.canaryUrl') IS NOT NULL) * json_extract(s.definition,'$.timeoutMs') + 10000) + 1000 AS coverage_reach_ms
+    COALESCE(json_extract(s.definition,'$.heartbeat.maxAgeMs'),0) AS heartbeat_max_age_ms
   FROM scheduled_slots s JOIN revision_windows r ON r.revision=s.revision CROSS JOIN params q
 ), bounded_observations AS (
   SELECT o.id,o.slot_id,o.probe,o.attempt,o.evidence
@@ -150,7 +147,7 @@ WITH params AS (
       r.final_completed_at IS NULL OR r.final_heartbeat_received_at>r.final_started_at OR
       r.final_completed_at-r.final_heartbeat_received_at>p.heartbeat_max_age_ms
     ) THEN 1 ELSE 0 END), 0) AS invalid_heartbeat_passes,
-    COALESCE(SUM(CASE WHEN r.configured_canary IS NOT NULL AND (r.failed_canary_attempts>0 OR COALESCE(r.final_canary_outcome,'')<>'pass' OR r.final_canary_completed_at IS NULL OR r.final_canary_completed_at>s.due_at+p.coverage_reach_ms OR r.final_canary_completed_at>p.now_at) THEN 1 ELSE 0 END),0) AS invalid_canaries,
+    COALESCE(SUM(CASE WHEN r.configured_canary IS NOT NULL AND (r.failed_canary_attempts>0 OR COALESCE(r.final_canary_outcome,'')<>'pass' OR r.final_canary_completed_at IS NULL OR r.final_canary_completed_at>p.now_at) THEN 1 ELSE 0 END),0) AS invalid_canaries,
     COALESCE(SUM(CASE WHEN r.final_outcome='pass' THEN 1 ELSE 0 END), 0) AS passing_probes,
     MIN(CASE WHEN r.selected_probe=1 AND r.final_completed_at IS NOT NULL
       THEN MIN(r.final_completed_at,COALESCE(r.final_canary_completed_at,r.final_completed_at))+p.freshness_ms END) AS freshness_expires_at,

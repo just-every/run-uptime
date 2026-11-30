@@ -9,7 +9,7 @@ export type SlotRollup = [
   evidence:[completedAt:number|null, duration:number|null, expiresAt:number|null, latestHeartbeat:number|null,
     latestAttempt:number|null, passing:number, valid:number, heartbeatExpires:number|null, canaryAt:number|null,
     probes:[name:string, completedAt:number, duration:number][]],
-  canaryLimit:number,
+  legacyCanaryLimit:number,
 ]
 
 type CachedBucket = {at:number; monitor:string; version:string; slots:SlotRollup[]}
