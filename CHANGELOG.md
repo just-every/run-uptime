@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.5.43 — 2026-11-30
+
+Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).
+
+### Fixed
+
+- Hosted Cron has more room for one-minute checks when DNS, canaries, redirects and configured attempts use the shared request budget. The disposable Cloudflare deployment completed all 21 scheduled checks for each of eight monitors, including an HTTP 403 target and a slow target.
+- The overview and period report now include accepted late results already stored in history. Each result contributes coverage from its completion time, with missed time still shown as Unknown.
+- The hosted Cron test now covers consecutive checks across eight monitors and verifies that the late pass is accounted for in both views while notifications share the request budget.
+
+### Upgrading from 0.5.42
+
+- No database migrations, Durable Object class or binding changes. To roll back, redeploy 0.5.42.
+
+— Run Edit Run fleet, 2026-11-30
+
 ## 0.5.42 — 2026-11-29
 
 Product screenshot available from [Uptime 0.4.0 at 1440 pixels](.github/assets/release/uptime-0.4.0-monitor-1440.png).

@@ -1,10 +1,8 @@
-# Release Uptime 0.5.42
+# Release Uptime 0.5.43
 
-The subject reads `Oncall page: Down: <monitor name> (<host>) · seen from
-<networks>` so the owner can identify the outage from the Review Desk card.
-Oncall's owner-page journey checks the exact subject. This release adds no
-database migrations or Durable Object class changes. To roll back, redeploy
-0.5.41.
+Hosted one-minute checks stay on cadence under DNS, redirect and target
+failures. The overview and period report include stored late passes from
+actual completion. No database migrations, Durable Object class or binding changes. To roll back, redeploy 0.5.42.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.140), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

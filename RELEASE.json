@@ -1,7 +1,7 @@
 {
-  "version": "0.5.42",
-  "publicReleaseNotes": "The Review Desk card shows what's down in the subject Oncall page: Down: <monitor name> (<host>) · seen from <networks>. The recovery handoff uses Recovered in place of Down. The monitor ID remains in the incident key and evidence link. Oncall's owner-page journey checks the exact subject. No database migrations or Durable Object class changes. To roll back, redeploy 0.5.41. Product screenshot available from Uptime 0.4.0 at 1440 pixels (.github/assets/release/uptime-0.4.0-monitor-1440.png). \u2014 Run Edit Run fleet, 2026-11-29",
+  "version": "0.5.43",
+  "publicReleaseNotes": "Hosted Cron has more room for one-minute checks when DNS, canaries, redirects and configured attempts use the shared request budget. The disposable Cloudflare deployment completed all 21 scheduled checks for each of eight monitors, including an HTTP 403 target and a slow target. The overview and period report now include accepted late results already stored in history. Each result contributes coverage from its completion time, with missed time still shown as Unknown. The hosted Cron test now covers consecutive checks across eight monitors and verifies that the late pass is accounted for in both views while notifications share the request budget. No database migrations, Durable Object class or binding changes. To roll back, redeploy 0.5.42. Product screenshot available from the hosted monitor overview at 1440 pixels (.github/assets/release/uptime-0.5.43-monitors-1440.png). \u2014 Run Edit Run fleet, 2026-11-30",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.41",
+  "previousVersion": "0.5.42",
   "rer": "0.2.140"
 }
