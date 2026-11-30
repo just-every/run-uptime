@@ -53,6 +53,8 @@ Stop dev or preview before any deployment command, including a dry run. An autho
 
 After hosted setup with mail off, `rer signin` prints the one-time HTTPS owner sign-in link on its own line. Pass the hosted link to the business harness as `sign_in` in Uptime’s `tools[i]` entry in `session.report`. Keep the link out of chat and files.
 
+To prove the hosted tool's mail once, run `rer signin --mail` from the checkout that deployed it: it asks the tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's answer.
+
 To send alerts to the owner's inbox and no one else, deploy with `MAIL_PROVIDER`, a verified `MAIL_FROM` outside any zone you cannot change DNS for, its key and `MAIL_RECIPIENTS=owner` through `rer deploy` (see [Send alerts to the owner only](docs/deploy.md#send-alerts-to-the-owner-only)); never `wrangler secret put`. First check: add the owner address under **Settings › Alerts** and **Send test**.
 
 Set Uptime up first, before the tools it will watch: it needs none of them. Wait for the owner's real email before running setup (`--owner-email`; a hosted deploy needs the same address as `OWNER_EMAIL`): setup refuses a different owner address afterwards instead of replacing it. Once it is set up, give it the company's old monitor targets. Use the company's public website as `UPTIME_START_URL`, **New monitor › Paste many URLs or a CSV**, or a file from the old service under **Settings › Backup and files**: an `uptime.monitors.json` definition file, or saved UptimeRobot, Pingdom, Better Stack or Site24x7 responses (imported monitors arrive paused until someone starts them).
