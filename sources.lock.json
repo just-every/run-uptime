@@ -4493,7 +4493,7 @@
       "executable": false
     },
     "scripts/local-ports.mjs": {
-      "sha256": "cd2cdc227516c554db13e9fc0268593888cb0d3df6154898a3ba5f6b16f3c5a4",
+      "sha256": "33b5d94c7719b9f6a5d3b549a7c78421308ac89d5b5b1acb39d433fbe5e3b07c",
       "executable": false
     },
     "scripts/local-settings.mjs": {
@@ -4533,7 +4533,7 @@
       "executable": false
     },
     "scripts/local/targets.mjs": {
-      "sha256": "c7295008a0fc75f2751adbf4919a08431d1bffbc60ca59e9d1b504164a987609",
+      "sha256": "73a9d562fef4a0dd0a88d81f8d6f84f0dfc78f38c73877dd339b88a283469654",
       "executable": false
     },
     "scripts/local/transfer-checkpoint.mjs": {

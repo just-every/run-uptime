@@ -44,7 +44,7 @@ export async function runtimeTarget(context, development) {
  const runtime = { ...runtimeEnvironment(), ...demoEnv, X_LOCAL_EXPLORER: 'false', UPTIME_LOCAL_ORIGIN: origin, UPTIME_LOCAL_HOST: hostname, UPTIME_LOCAL_PORT: port, UPTIME_LOCAL_PERSIST: state, UPTIME_LOCAL_SETTINGS: join(root, 'data/local-secrets.json') };
  const grantPath = join(state, 'synthetic-grant.json');
  // Synthetic monitors name the synthetic port, so a relaunch keeps the port its grant records.
- const syntheticPort = await syntheticPortFor(process.env.UPTIME_SYNTHETIC_PORT, grantPath);
+ const syntheticPort = await syntheticPortFor(process.env.UPTIME_SYNTHETIC_PORT, grantPath, context.helperPort);
  // Product processes share the kit's capture, cancellation and cleanup.
  const synthetic = store.spawn('Starting the synthetic target', process.execPath, ['runners/src/synthetic.mjs'], { cwd: root, signal, env: { ...runtime, UPTIME_SYNTHETIC_PORT: String(syntheticPort), UPTIME_GRANT_FILE: grantPath } });
  let grant;
