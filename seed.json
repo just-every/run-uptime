@@ -879,6 +879,86 @@
         "environment": "all"
       },
       {
+        "path": "/mcp",
+        "match": "exact",
+        "kind": "agent",
+        "class": "agents",
+        "authentication": "Business ES256 agent token or a scoped local integration key, checked after this budget; signed-out callers get the challenge.",
+        "environment": "all"
+      },
+      {
+        "path": "/agents",
+        "match": "exact",
+        "kind": "agent",
+        "class": "agents",
+        "authentication": "Native person doors for agent approvals; owner or member session checked after this budget.",
+        "environment": "all"
+      },
+      {
+        "path": "/agents/",
+        "match": "prefix",
+        "kind": "agent",
+        "class": "agents",
+        "authentication": "Native person doors for agent approvals; owner or member session checked after this budget.",
+        "environment": "all"
+      },
+      {
+        "path": "/api/rer/agent-policy",
+        "match": "exact",
+        "kind": "credentialed",
+        "class": "agents",
+        "authentication": "POST only. Signed Business agent policy (ES256 under the owner-claim key ring), body bounded before parsing; 404 on an unpaired installation.",
+        "environment": "all"
+      },
+      {
+        "path": "/api/rer/agent-decisions",
+        "match": "exact",
+        "kind": "credentialed",
+        "class": "agents",
+        "authentication": "Signed Business decision relay; 404 on an unpaired installation.",
+        "environment": "all"
+      },
+      {
+        "path": "/api/rer/business-settings",
+        "match": "exact",
+        "kind": "credentialed",
+        "class": "agents",
+        "authentication": "POST only. Signed Business settings revision verified against the owner; body bounded at 512 KiB; 404 without Business settings trust.",
+        "environment": "all"
+      },
+      {
+        "path": "/.well-known/oauth-protected-resource",
+        "match": "exact",
+        "kind": "agent",
+        "class": "agents",
+        "authentication": "None; public protected-resource metadata naming the issuer.",
+        "environment": "all"
+      },
+      {
+        "path": "/.well-known/oauth-protected-resource/mcp",
+        "match": "exact",
+        "kind": "agent",
+        "class": "agents",
+        "authentication": "None; public protected-resource metadata naming the issuer.",
+        "environment": "all"
+      },
+      {
+        "path": "/rer-business.css",
+        "match": "exact",
+        "kind": "branding",
+        "class": "branding",
+        "authentication": "None; the Business brand colour only, revalidated by ETag.",
+        "environment": "all"
+      },
+      {
+        "path": "/rer-business-logo",
+        "match": "exact",
+        "kind": "branding",
+        "class": "branding",
+        "authentication": "None; the Business logo only, when the Business supplies one.",
+        "environment": "all"
+      },
+      {
         "path": "/app.js",
         "match": "exact",
         "kind": "asset",
@@ -1875,7 +1955,9 @@
       "development-assets": 12000,
       "imports": 120,
       "metrics": 60,
-      "rum": 120
+      "rum": 120,
+      "agents": 1200,
+      "branding": 600
     },
     "notes": "Owner-tunable source settings; each class shares one fixed 60-second D1 window per client. Production assets retain their own budget, sized for repeated console document loads and several tabs, including cold or revalidated resources. Fingerprinted production build assets are immutable for one year; unversioned assets revalidate after one minute. Local Vite compiler assets use a separate budget for the unbundled browser graph and keep development revalidation/HMR. These defaults are estimated, not load tested. Hosted CF-Connecting-IP must be a valid single IP; missing/malformed values share an unknown-client bucket. Local mode ignores all forwarding headers and uses one loopback bucket. Only keyed hashes of client identities are stored."
   },

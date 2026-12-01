@@ -10,9 +10,20 @@ const live=`SELECT 1 FROM incident_mentions n JOIN incident_mention_authority a 
  JOIN oa_operators o ON o.id=n.recipient_id JOIN uptime_member_roles r ON r.operator_id=o.id
  JOIN monitors m ON m.id=n.monitor_id JOIN outbox e ON e.id=n.incident_id AND e.monitor_id=m.id AND e.kind='trigger' AND e.status<>'imported-inactive'
  WHERE n.id=? AND ${eligibleRecipient} AND o.version=a.operator_version AND r.revision=a.role_revision`
+// Mention mail is a rolling budget: each sender, each recipient and the installation may reserve only so many sends in an
+// hour. A send over budget is recorded as rate_limited and never handed to the provider; the comment itself stands.
+export const MENTION_MAIL_PER_HOUR={sender:30,recipient:20,installation:100}
+const spent=`outcome IN('submitting','accepted','development','rejected','uncertain')`
+const withinBudget=`(SELECT COUNT(*) FROM incident_mentions s WHERE s.recipient_id=incident_mentions.recipient_id AND s.created_at>?2 AND s.${spent})<${MENTION_MAIL_PER_HOUR.recipient}
+ AND (SELECT COUNT(*) FROM incident_mentions s JOIN incident_comments c ON c.id=s.comment_id WHERE c.author_id=(SELECT author_id FROM incident_comments WHERE id=incident_mentions.comment_id) AND s.created_at>?2 AND s.${spent})<${MENTION_MAIL_PER_HOUR.sender}
+ AND (SELECT COUNT(*) FROM incident_mentions s WHERE s.created_at>?2 AND s.${spent})<${MENTION_MAIL_PER_HOUR.installation}`
 async function deliver(env:Bindings,id:string,allowance?:Allowance){
- const reserved=await env.DB.prepare("UPDATE incident_mentions SET outcome='submitting' WHERE id=? AND outcome='pending' AND submitted_at IS NULL AND finished_at IS NULL RETURNING *").bind(id).first<any>()
- if(!reserved)return
+ const now=Date.now()
+ const [reservation,suppressed]=await env.DB.batch<any>([
+  env.DB.prepare(`UPDATE incident_mentions SET outcome='submitting' WHERE id=?1 AND outcome='pending' AND submitted_at IS NULL AND finished_at IS NULL AND ${withinBudget} RETURNING *`).bind(id,now-3600000),
+  env.DB.prepare("UPDATE incident_mentions SET outcome='rate_limited',finished_at=?2 WHERE id=?1 AND outcome='pending' AND submitted_at IS NULL AND finished_at IS NULL").bind(id,now)])
+ const reserved=reservation.results[0]
+ if(!reserved||suppressed.meta.changes)return
  let submitted=false,outcome='unavailable'
  try{
   const row=await env.DB.prepare(`SELECT o.email,c.text,m.definition FROM incident_mentions n JOIN incident_comments c ON c.id=n.comment_id JOIN oa_operators o ON o.id=n.recipient_id JOIN monitors m ON m.id=n.monitor_id WHERE n.id=? AND EXISTS(${live})`).bind(id,id).first<{email:string;text:string;definition:string}>()

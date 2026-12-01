@@ -78,9 +78,13 @@ export async function claimNotification(env:Bindings,id:string,now:number,leaseM
 }
 /** Releasing requires a reservation secret delivered only by the claiming
  * runner, never exposed by get/log. Legacy claims cannot return to the queue. */
-export async function registerClaim(env:Bindings,id:string,claim:string,reservation:string,now:number){
- await env.DB.prepare(`INSERT INTO notification_claim_custody(claim,delivery_id,created_at,reservation_hash)
-  SELECT claim,id,?,? FROM integration_deliveries WHERE namespace=? AND id=? AND claim=? AND state='sending' AND claim_until>?`).bind(now,await sha256(reservation),namespace,id,claim,now).run();
+export async function registerClaim(env:Bindings,id:string,claim:string,reservation:string,now:number,runnerId:string|null=null){
+ await env.DB.prepare(`INSERT INTO notification_claim_custody(claim,delivery_id,created_at,reservation_hash,runner_id)
+  SELECT claim,id,?,?,? FROM integration_deliveries WHERE namespace=? AND id=? AND claim=? AND state='sending' AND claim_until>?`).bind(now,await sha256(reservation),runnerId,namespace,id,claim,now).run();
+}
+/** A private runner's claim belongs to the runner that took it (registerClaim's runner_id); hosted claims have none. */
+export async function claimHeldBy(env:Bindings,id:string,claim:unknown,runnerId:string){
+ return typeof claim==='string'&&Boolean(await env.DB.prepare('SELECT 1 FROM notification_claim_custody WHERE claim=? AND delivery_id=? AND runner_id=?').bind(claim,id,runnerId).first())
 }
 export async function startClaim(env:Bindings,id:string,claim:unknown,reservation:unknown,now:number){
  const admission=await notificationAdmission(env,id);if(!admission.allowed)return false;

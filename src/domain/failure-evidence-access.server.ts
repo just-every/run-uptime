@@ -7,6 +7,13 @@ import {readSnapshots} from './failure-snapshots.server.ts'
 export async function evidencePrincipal(env:Bindings,request:Request,id:string){
  try{return (await permission(env,request,undefined,{action:'evidence',workspace:false,monitorIds:[id]})).session}catch(error){if(accessResponse(error))return null;throw error}
 }
+// Failure-page text and artifacts go only to the owner or a member holding this monitor's evidence grant,
+// whichever door returns them (history, the snapshot panel, the evidence viewer).
+export async function holdsEvidenceGrant(env:Bindings,access:{session:{operator:{id:string;role:string}}}|undefined,id:string){
+ if(!access)return false
+ if(access.session.operator.role==='owner')return true
+ return Boolean(await env.DB.prepare('SELECT 1 FROM failure_evidence_grants WHERE monitor_id=? AND operator_id=?').bind(id,access.session.operator.id).first())
+}
 export async function evidenceAccess(env:Bindings,id:string){
  if(!await get(env,id))throw Object.assign(Error('Monitor not found'),{status:404})
  const rows=await env.DB.prepare("SELECT o.id,o.display_name AS displayName,o.role,EXISTS(SELECT 1 FROM failure_evidence_grants g WHERE g.monitor_id=? AND g.operator_id=o.id) AS granted FROM oa_operators o WHERE o.status='active' AND o.role<>'owner' ORDER BY o.display_name,o.id").bind(id).all<any>()

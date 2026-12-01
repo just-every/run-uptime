@@ -1877,7 +1877,16 @@
         "modules/business-settings/types.ts",
         "modules/business-settings/validation.ts",
         "modules/business-settings/verify.ts"
-      ]
+      ],
+      "adapted": {
+        "src/base/modules/business-settings/index.ts": "8fa76d1ceef21535d0c1fa31298326d971bd8520"
+      },
+      "acknowledged": {
+        "src/base/modules/business-settings/index.ts": {
+          "sha256": "e7df64778662bbb52992ab49b578e7ef8fa1a6f534c4d0ba9465f7d4b1ca09de",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/base/modules/d1-transport",
@@ -3836,7 +3845,16 @@
         "modules/owner-claim/transaction.mjs",
         "modules/owner-claim/verify.d.mts",
         "modules/owner-claim/verify.mjs"
-      ]
+      ],
+      "adapted": {
+        "src/base/modules/owner-claim/page.mjs": "8fa76d1ceef21535d0c1fa31298326d971bd8520"
+      },
+      "acknowledged": {
+        "src/base/modules/owner-claim/page.mjs": {
+          "sha256": "684a6a58aa7cc73c2470782b3b4696b6c7bbc8ed40d860f24911d0912c6b08bb",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/base/page-style.ts",

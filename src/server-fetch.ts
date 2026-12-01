@@ -20,7 +20,7 @@ import {monitoringMonitors,monitoringMonitor} from './domain/read-api/monitors.s
 import {bulkUptime} from './domain/read-api/bulk.server.ts'
 import {bulkUptimeCsv,incidentListCsv} from './domain/read-api/csv.ts'
 import {failureEvidenceDocument,failureEvidenceDenied} from './domain/failure-evidence-document.server.ts'
-import {evidencePrincipal,evidenceAccess,saveEvidenceAccess,evidenceSelection} from './domain/failure-evidence-access.server.ts'
+import {evidencePrincipal,evidenceAccess,saveEvidenceAccess,evidenceSelection,holdsEvidenceGrant} from './domain/failure-evidence-access.server.ts'
 import {incidentDetail} from './domain/incident-work/read.server.ts'
 import {readSnapshots,saveSnapshotSettings,eraseSnapshots,incidentSnapshots} from './domain/failure-snapshots.server.ts'
 import {authorizeMetrics,metricsKeys,createMetricsKey,revokeMetricsKey} from './domain/metrics/auth.server.ts'
@@ -253,10 +253,10 @@ api.get('/api/monitors/:id/evidence-access',async c=>c.json(await evidenceAccess
 api.post('/api/monitors/:id/evidence-access',async c=>c.json(await saveEvidenceAccess(c.env,c.req.param('id'),c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.get('/api/incidents/:id/failure-report',async c=>{const report={...await incidentDetail(c.env,c.req.param('id')),failureSnapshots:await incidentSnapshots(c.env,c.req.param('id'),true)},text=JSON.stringify(report);if(new TextEncoder().encode(text).length>2*1024*1024)throw Error('Incident report exceeds 2 MiB; export a bounded snapshot selection');return new Response(text,{headers:{'content-type':'application/json','content-disposition':'attachment; filename=uptime-incident-report.json','cache-control':'no-store'}})})
 api.get('/api/incidents/:id/failure-snapshots',async c=>c.json(await incidentSnapshots(c.env,c.req.param('id'))))
-api.get('/api/monitors/:id/failure-snapshots',async c=>c.json(await readSnapshots(c.env,c.req.param('id'),c.req.query('before'))))
-api.patch('/api/monitors/:id/failure-snapshots',async c=>c.json(await saveSnapshotSettings(c.env,c.req.param('id'),c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
+api.get('/api/monitors/:id/failure-snapshots',async c=>c.json(await readSnapshots(c.env,c.req.param('id'),c.req.query('before'),await holdsEvidenceGrant(c.env,c.get('access'),c.req.param('id')))))
+api.patch('/api/monitors/:id/failure-snapshots',async c=>c.json(await saveSnapshotSettings(c.env,c.req.param('id'),c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id},await holdsEvidenceGrant(c.env,c.get('access'),c.req.param('id')))))
 api.delete('/api/monitors/:id/failure-snapshots',async c=>c.json(await eraseSnapshots(c.env,c.req.param('id'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
-api.get('/api/monitors/:id/history',async c=>c.json(await history(c.env,c.req.param('id'))))
+api.get('/api/monitors/:id/history',async c=>c.json(await history(c.env,c.req.param('id'),await holdsEvidenceGrant(c.env,c.get('access'),c.req.param('id')))))
 api.get('/api/monitors/:id/incidents',async c=>c.json(await incidents(c.env,c.req.param('id'))))
 api.get('/api/monitors/:id/revisions',async c=>c.json(await revisions(c.env,c.req.param('id'))))
 api.get('/api/v1/monitors',async c=>c.json(await monitoringMonitors(c.env,new URL(c.req.url).searchParams)))
@@ -300,7 +300,11 @@ api.get('/api/v1/monitors/:id/response-times',async c=>{
  return result?c.json(result):c.json({error:'Monitor not found'},404)
 })
 
-api.post('/api/monitors/:id/run',async c=>{const m=await get(c.env,c.req.param('id'));if(!m||!m.definition.enabled)return c.json({error:'Monitor unavailable or paused'},409);if(!checkerStatus(m.definition,await listRunners(c.env),Date.now(),Number(c.env.UPTIME_RUNNER_STALE_MS??120000)).reporting)return c.json({error:'No location is checking this monitor. Open Locations to restart its checker.'},409);const id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`;const inserted=await c.env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) SELECT ?,?,?,?,'queued',?,'unclaimed',0,0,1 WHERE EXISTS(SELECT 1 FROM monitors WHERE id=?)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition),m.id).run();if(!inserted.meta.changes)return c.json({error:'Monitor unavailable or erased'},409);return c.json({queued:true,slotId:id,policyAdvanced:false})})
+api.post('/api/monitors/:id/run',async c=>{const m=await get(c.env,c.req.param('id'));if(!m||!m.definition.enabled)return c.json({error:'Monitor unavailable or paused'},409);if(!checkerStatus(m.definition,await listRunners(c.env),Date.now(),Number(c.env.UPTIME_RUNNER_STALE_MS??120000)).reporting)return c.json({error:'No location is checking this monitor. Open Locations to restart its checker.'},409);const id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`;
+ // One queued manual check per monitor revision: a repeated Run joins the check already waiting instead of queueing more paid work.
+ const [inserted,waiting]=await c.env.DB.batch<{id:string}>([c.env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) SELECT ?,?,?,?,'queued',?,'unclaimed',0,0,1 WHERE EXISTS(SELECT 1 FROM monitors WHERE id=?) AND NOT EXISTS(SELECT 1 FROM slots WHERE monitor_id=? AND revision=? AND manual=1 AND status='queued')").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition),m.id,m.id,m.revision),
+  c.env.DB.prepare("SELECT id FROM slots WHERE monitor_id=? AND revision=? AND manual=1 AND status='queued' ORDER BY due_at,id LIMIT 1").bind(m.id,m.revision)]);
+ if(!inserted.meta.changes&&!waiting.results.length)return c.json({error:'Monitor unavailable or erased'},409);return c.json({queued:true,slotId:inserted.meta.changes?id:waiting.results[0].id,policyAdvanced:false})})
 api.get('/api/runners',async c=>c.json(await listRunners(c.env)))
 api.post('/api/runners',async c=>c.json(await createRunner(c.env,c.get('input')),201))
 api.patch('/api/runners/:id',async c=>c.json(await renameRunner(c.env,c.req.param('id'),c.get('input'))))
@@ -379,7 +383,7 @@ api.post('/api/notifications/destinations/:id/drill-schedule',async c=>c.json(aw
 api.delete('/api/notifications/destinations/:id/drill-schedule',async c=>c.json(await revokeDrillConsent(c.env,c.req.param('id'),(await operator(c)).ref)))
 api.post('/api/notifications/destinations/:id/drill-schedule/runs/:runId/decline',async c=>c.json(await declineDrillProposal(c.env,c.req.param('id'),c.req.param('runId'),(await operator(c)).ref)))
 api.post('/api/notifications/destinations/:id/drill',async c=>c.json(await startDrill(c.env,c.req.param('id'),(await operator(c)).ref),202))
-api.post('/api/runner/notifications',async c=>c.json(await notificationRpc(c.env,c.get('input'))))
+api.post('/api/runner/notifications',async c=>c.json(await notificationRpc(c.env,c.get('input'),c.get('runner').runner_id??'')))
 // A failed mutation guard or a racing writer's constraint means the installation changed between reading and writing: a conflict.
 // Any other D1 failure is a retryable storage fault. The log line names the operation, class, status and a sanitized cause, never values.
 api.onError((error,c)=>{

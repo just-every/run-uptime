@@ -6,7 +6,8 @@ import {withQuietSlots} from './quiet-checks.ts'
 // Packed Worker slots already carry their own attempts and assignments. Only
 // signed, manual and pre-upgrade slots need lookups in the native tables.
 // A quiet check has no slot row and reads as one (quiet-checks.ts).
-export async function history(env:Bindings,id:string){
+// Retained failure-page text rides along only when the caller holds the monitor's evidence grant.
+export async function history(env:Bindings,id:string,evidence:boolean){
  const [rows,snapshotRows]=await env.DB.batch<any>([env.DB.prepare(`WITH recent AS (
   SELECT rowid AS history_order,* FROM slots WHERE monitor_id=?
   ORDER BY due_at DESC,rowid DESC LIMIT 100
@@ -17,7 +18,7 @@ export async function history(env:Bindings,id:string){
   CASE WHEN recent.hosted IS NULL THEN (SELECT json_group_object(probe,external_check_url)
    FROM runner_assignments WHERE slot_id=recent.id AND external_check_url IS NOT NULL) END AS external_checks
  FROM recent ORDER BY due_at DESC,history_order DESC`).bind(id),
- env.DB.prepare("SELECT observation_id,monitor_id,captured_at,expires_at,json_remove(snapshot,'$.screenshot','$.artifacts') AS snapshot FROM failure_snapshots WHERE monitor_id=? AND expires_at>? AND slot_id IN(SELECT id FROM slots WHERE monitor_id=? ORDER BY due_at DESC,rowid DESC LIMIT 100)").bind(id,Date.now(),id)]);
+ env.DB.prepare("SELECT observation_id,monitor_id,captured_at,expires_at,json_remove(snapshot,'$.screenshot','$.artifacts') AS snapshot FROM failure_snapshots WHERE ?=1 AND monitor_id=? AND expires_at>? AND slot_id IN(SELECT id FROM slots WHERE monitor_id=? ORDER BY due_at DESC,rowid DESC LIMIT 100)").bind(Number(evidence),id,Date.now(),id)]);
  // History shows a snapshot's text, never its screenshot or flow artifacts, whichever row stores it.
  const snapshots=snapshotRows.results.flatMap(row=>{
   const members=snapshotMembers(row);

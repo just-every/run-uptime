@@ -624,6 +624,12 @@
       "name": "0100_quiet_checks.sql",
       "sha256": "7ceff0d07d4ecebf235b80184f29f4b71ceb0df13cc0197078791a7f76ec6860",
       "sql": "-- A Worker check that passed with nothing to report is stored with its\n-- availability bucket instead of as a slot row: one row write for many checks.\n-- `checks` holds, under each such check's slot id, what its slot row would\n-- have held. Existing rows keep NULL and no row is rewritten.\nALTER TABLE availability_buckets ADD COLUMN checks BLOB;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0101_notification_claim_runner.sql",
+      "sha256": "0a7b45f1f4074cfb4ff20cb9291ebfb8ab0884e258d76d686b3887d0141a0b53",
+      "sql": "-- A private runner's notification claim is bound to the runner that took it:\n-- only that runner reads the claim's lease and drill content or records its\n-- outcome. Hosted claims and existing rows keep NULL. No row is rewritten.\nALTER TABLE notification_claim_custody ADD COLUMN runner_id TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -1,3 +1,4 @@
+import {boundedRequest,POLICY_BODY_LIMIT} from './bounded-body.server.ts'
 import {rpcError} from '../base/modules/agent-door/wire.ts'
 import {sha256} from '../base/modules/integrations/core/crypto.ts'
 import {nativeProof,nativeProofResponse} from './proof.server.ts'
@@ -52,6 +53,7 @@ export function uptimeAgentDoor(env:Bindings){
 }
 export async function agentDoorResponse(env:Bindings,request:Request):Promise<Response|null>{
  const path=new URL(request.url).pathname
+ if(path==='/api/rer/agent-policy'&&request.method==='POST'){const bounded=await boundedRequest(request,POLICY_BODY_LIMIT);if(!bounded)return Response.json({code:'policy_too_large'},{status:413,headers:{'cache-control':'no-store'}});request=bounded}
  // Reject URL credentials before policy or native identity reads. Even a
  // valid header cannot authorize a request carrying a credential in its URL.
  if(path==='/mcp'&&new URL(request.url).searchParams.has('access_token'))return rpcError(null,-32001,'Unauthorized',401,undefined,{'www-authenticate':`Bearer resource_metadata="${env.UPTIME_ORIGIN}/.well-known/oauth-protected-resource/mcp"`})

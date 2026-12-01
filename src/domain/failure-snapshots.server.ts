@@ -8,6 +8,7 @@ import {TABLES} from './archive-schema.ts'
 import {installationLocalTables} from './archive-inventory.ts'
 import {findIncident} from './incident-work/common.server.ts'
 import type {Bindings} from './control.server.ts'
+import {AccessError} from './access.server.ts'
 import {get} from './monitor-row.server.ts'
 import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
 import {normalizeFailureSnapshot,captureFailureSnapshot,normalizeSafeValues} from './failure-snapshot.mjs'
@@ -31,7 +32,15 @@ const snapshotEvidence=`SELECT f.*,s.revision,o.value AS evidence,
  FROM failure_snapshots f JOIN slots s ON s.id=f.slot_id CROSS JOIN json_each((
   SELECT json_group_array(json(evidence)) FROM (${observationsAt('f.slot_id','f.observation_id')})
  )) o`;
-export async function readSnapshots(env:Bindings,id:string,before?:string){
+// Snapshot text and the literal masks are private evidence: without the monitor's evidence grant the
+// management view carries neither (retention, screenshot and safe-value settings stay visible).
+export async function readSnapshots(env:Bindings,id:string,before?:string,evidence=true){
+ if(!evidence){
+  const [monitor,settings]=await env.DB.batch<any>([env.DB.prepare('SELECT id FROM monitors WHERE id=?').bind(id),env.DB.prepare(settingsQuery).bind(id)]);
+  if(!monitor.results.length)throw missing();
+  const {masks:_masks,...visible}=settingsOf(settings.results[0]);
+  return {settings:{...visible,masks:null},items:[],next:null,evidence:false};
+ }
  const [monitor,rows,settings]=await env.DB.batch<any>([
  env.DB.prepare('SELECT id FROM monitors WHERE id=?').bind(id),
  env.DB.prepare(`${snapshotEvidence}
@@ -42,7 +51,8 @@ export async function readSnapshots(env:Bindings,id:string,before?:string){
  for(const row of rows.results){if(page.length>=20)break;page.push(...snapshotMembers(row).reverse());taken++}
  return {settings:settingsOf(settings.results[0]),items:await withDiagnosticPeers(env,await Promise.all(page.map(async row=>snapshotRow(row,await openSnapshot(env,row))))),next:rows.results.length>taken?rows.results[taken-1].observation_id:null}
 }
-export async function saveSnapshotSettings(env:Bindings,id:string,input:any,actor:AuditActor){
+export async function saveSnapshotSettings(env:Bindings,id:string,input:any,actor:AuditActor,evidence=true){
+ if(!evidence)throw new AccessError(403,'Changing snapshot redaction needs evidence access to this monitor')
  const monitor=await get(env,id);if(!monitor)throw missing()
  if(!input||Object.keys(input).some(k=>!['masks','retentionDays','version','safeValues','screenshot'].includes(k))||input.screenshot!==undefined&&typeof input.screenshot!=='boolean'||!Number.isSafeInteger(input.version)||input.version<0||!Number.isInteger(input.retentionDays)||input.retentionDays<1||input.retentionDays>365||!Array.isArray(input.masks)||input.masks.length>20||input.masks.some((m:any)=>typeof m!=='string'||!m.length||m.length>128||/[\x00-\x1f\x7f]/.test(m)))throw Error('Choose 1–365 retention days and up to 20 literal masks of 1–128 characters')
  const settings=await snapshotSettings(env,id);if(settings.version!==input.version)throw Object.assign(Error('Snapshot settings changed; reload before saving'),{status:409})

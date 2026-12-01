@@ -3,7 +3,7 @@ import {deduplicatedNotification,notificationRetryTime} from './notification-ret
 import {contactReady,advanceContactSchedules} from './contact-scheduler.server.ts'
 import {advanceFallbackChains,attemptPhase} from './notification-fallback.server.ts'
 import {ensureNotificationCustody,readCredential,retireObsoleteCredentials,notificationDestinationHash,notificationKeyPresent} from './notification-credentials.server.ts'
-import {claimNotification,releaseUnstartedClaim,startClaim,registerClaim,releaseQuietClaims} from './notification-claims.server.ts'
+import {claimNotification,releaseUnstartedClaim,startClaim,registerClaim,releaseQuietClaims,claimHeldBy} from './notification-claims.server.ts'
 import {D1SqlDatabase} from '../base/modules/integrations/core/database.ts'
 import {pickEnvelope,IntegrationsRepository} from '../base/modules/integrations/core/repository.ts'
 import type {Delivery} from '../base/modules/integrations/core/types.ts'
@@ -111,8 +111,10 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
  }
  return jobs;
 }
-/** Scoped runner operations. The caller cannot supply SQL, tenant, endpoint, envelope or retry policy. */
-export async function notificationRpc(env:Bindings,input:any){
+/** Scoped runner operations. The caller cannot supply SQL, tenant, endpoint, envelope or retry policy.
+ * `runnerId` is the authenticated runner ('' for the legacy installation key before any runner enrols): a delivery's live claim,
+ * its drill content and its outcome belong only to the runner that claimed it. */
+export async function notificationRpc(env:Bindings,input:any,runnerId:string){
  const repository=notificationRepository(env),now=Date.now(),op=storageOperation;
  if(input?.operation==='poll'){
   const jobs=await pollNotificationJobs(env);
@@ -124,19 +126,26 @@ export async function notificationRpc(env:Bindings,input:any){
  switch(input.operation){
   case 'get':
    // Worker time remains authoritative even when a runner clock is behind.
-   return op('notifications.get',async()=>{await repository.recoverExpired(now);return withDrillBody(env,await repository.get(input.id))});
-  case 'log':return op('notifications.log',()=>repository.log(input.id));
+   return op('notifications.get',async()=>{await repository.recoverExpired(now);const delivery=await repository.get(input.id);
+    if(!delivery||delivery.state!=='sending'||await claimHeldBy(env,input.id,delivery.claim,runnerId))return withDrillBody(env,delivery);
+    return {...delivery,claim:null}});
+  case 'log':return op('notifications.log',async()=>{const attempts=await repository.log(input.id),delivery=await repository.get(input.id);
+   const held=delivery?.state==='sending'&&await claimHeldBy(env,input.id,delivery.claim,runnerId);
+   // An unfinished attempt's id is the live claim.
+   return attempts.map(attempt=>attempt.finishedAt===null&&!held?{...attempt,id:null}:attempt)});
   case 'claim':{
    if(input.runnerNow!==undefined&&(!Number.isFinite(input.runnerNow)||input.runnerNow-now>=60000))return null;
+   // Custody needs the runner's reservation: a claim no runner can prove it holds is never taken.
+   if(typeof input.reservation!=='string'||!/^[a-f0-9-]{36}$/.test(input.reservation))return null;
    return op('notifications.claim',async()=>{const claim=await repository.claim(input.id,now,60000);
-   if(claim&&typeof input.reservation==='string'&&/^[a-f0-9-]{36}$/.test(input.reservation))await registerClaim(env,input.id,claim,input.reservation,now);return claim});
+   if(claim)await registerClaim(env,input.id,claim,input.reservation,now,runnerId);return claim});
   }
   case 'releaseUnstarted':return op('notifications.releaseUnstarted',()=>releaseUnstartedClaim(env,input.id,input.claim,input.reservation,now));
   case 'start':return op('notifications.start',()=>startClaim(env,input.id,input.claim,input.reservation,now));
   case 'finish':{
    const o=input.outcome;
    if(typeof input.claim!=='string'||!o||!['accepted','rejected','retryable','uncertain'].includes(o.kind)||typeof o.code!=='string'||!/^[a-z][a-z0-9_]{0,79}$/.test(o.code)||Object.keys(o).some(k=>!['kind','code','status','retryAfterMs','responseExcerpt'].includes(k))||(o.status!==undefined&&(!Number.isInteger(o.status)||o.status<100||o.status>599))||(o.retryAfterMs!==undefined&&(!Number.isFinite(o.retryAfterMs)||o.retryAfterMs<0))||(o.responseExcerpt!==undefined&&(typeof o.responseExcerpt!=='string'||o.responseExcerpt.length>512)))throw Error('Invalid notification outcome');
-   return op('notifications.finish',async()=>{const finished=await repository.finish(input.id,input.claim,o,now,null);await retireObsoleteCredentials(env);await retireDrillTokens(env);return finished});
+   return op('notifications.finish',async()=>{if(!await claimHeldBy(env,input.id,input.claim,runnerId))return false;const finished=await repository.finish(input.id,input.claim,o,now,null);await retireObsoleteCredentials(env);await retireDrillTokens(env);return finished});
   }
   default:throw Error('Unknown notification operation');
  }
