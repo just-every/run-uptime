@@ -2,8 +2,8 @@
 
 ## Launch for review
 
-When asked to launch, run or review this app, run this from the checkout root
-first:
+When asked to launch, run or review this app as it is (a local look; nothing is
+being set up for a company), run this from the checkout root first:
 
 ```sh
 rer dev
@@ -12,8 +12,9 @@ rer dev
 - It installs and sets up a fresh checkout by itself. A first local start usually takes about a minute.
   On a busy computer it can take longer: `rer dev` prints progress every 20 seconds, with the limit to allow.
   If the tool times out, run the same `rer dev` again: it resumes.
-- Never run install, setup, reset or deploy for this, and never ask for an
-  email, port, password or answers file.
+- Never run install, setup, reset or deploy for a review launch, and never ask
+  for an email, port, password or answers file. These rules cover review
+  launches only, not setting Uptime up for a company (next section).
 - Give the owner the `RER_READY` address and complete dev’s browser sign-in
   handoff. Never print or share a sign-in credential.
 - Stop the app with `rer dev --stop`. If a start is refused, the message names
@@ -21,6 +22,15 @@ rer dev
 
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
+
+## Set up for a company
+
+To set Uptime up for a company (its name, brand and data, a deploy to its own
+Cloudflare account, or a connection to the company's own agent), do not use the
+review launch above. Follow
+[github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
+its `README.md`, then `skills/bring-it-up`. There, asking the owner for the
+company's name and details is right.
 
 ## Run it locally
 

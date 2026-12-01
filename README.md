@@ -10,6 +10,8 @@
 
 Uptime checks your site and tells you when it’s down. It does not publish a page for your customers.
 
+To set Uptime up for a company (its name, brand and data, or a deploy to its own Cloudflare account), follow [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness): its `README.md`, then `skills/bring-it-up`.
+
 <p align="center"><a href="https://run-uptime.com">run-uptime.com</a> · <a href="https://justevery.com">Part of Just Every</a> · <a href="LICENSE">MIT licensed</a></p>
 
 <p align="center">
