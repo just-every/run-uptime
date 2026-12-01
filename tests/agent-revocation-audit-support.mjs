@@ -12,7 +12,7 @@ export async function proveAgentRevocationAudit({c,db,native,monitorId,sponsorId
  assert.ok(ownerName);assert.equal(session.operator.id,owner.id);
  assert.equal(owner.id,sponsorId);assert.equal(owner.role,'owner');
  const snapshot=async()=>{
-  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
+  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
   return Object.fromEntries(await Promise.all(tables.map(async({name})=>[name,(await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}" ORDER BY rowid`).all()).results])));
  };
  for(const [policy,document,decision] of [

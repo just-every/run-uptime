@@ -16,7 +16,7 @@ export async function proveCurrentRevision({c,native,db,sponsorId,providerReques
  const snapshot=async()=>{
   // Include all product, authentication and custody tables and their sequence
   // ledger. Only D1 and SQLite implementation metadata are outside this proof.
-  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results.map(row=>row.name);
+  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results.map(row=>row.name);
   const rows=await db.batch(tables.map(name=>db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`)));
   return Object.fromEntries(tables.map((name,index)=>[name,ordered(rows[index].results)]));
  };

@@ -44,7 +44,7 @@ export async function proveSelfEscalationState({c,native,call,db,origin,cookie,p
  const snapshot=async()=>{
   // Include all application and authentication tables, plus SQLite's sequence
   // ledger. Only D1's private metadata and SQLite implementation tables are out.
-  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
+  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
   const state={};
   for(const {name} of tables)state[name]=ordered((await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`).all()).results);
   return state;

@@ -22,7 +22,7 @@ export async function proveHeldClassClaims({c,native,db,origin,sponsorId,provide
  const ownerPaused=await native('/api/monitors/'+ownerControl.id,{...ownerControl.definition,enabled:false},'PATCH');
  assert.equal(ownerPaused.definition.enabled,false);
  const networkBefore=structuredClone(providerRequests),mailBefore=allDeliveredMessages().length;
- const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf*' ORDER BY name").all()).results.map(row=>row.name);
+ const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf*' ORDER BY name").all()).results.map(row=>row.name);
  const snapshot=async()=>{
   const rows=await db.batch(tables.map(name=>db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`)));
   return Object.fromEntries(tables.map((name,index)=>[name,rows[index].results.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]));

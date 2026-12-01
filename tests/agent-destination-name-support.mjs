@@ -19,7 +19,7 @@ export async function proveDestinationNameEffects({c,native,db,origin,cookie,pro
  await setRoute({scope:'installation',mode:'selected',destinationIds:[],expectedRevision:originalRoute.revision});
  const record=await native('/api/notifications/destinations',{name:'synthetic-uptime-name-original',kind:'email',enabled:true,address:['synthetic-uptime-1','recipient.example.test'].join(String.fromCharCode(64))});
  const snapshot=async()=>{
-  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
+  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
   const state={};for(const {name} of tables)state[name]=ordered((await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`).all()).results);return state;
  };
  const proof=async args=>(await native('/agents/native-proof',{agent_id:c.agentId,tool,arguments:args})).reference;

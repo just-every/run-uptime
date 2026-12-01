@@ -84,13 +84,15 @@ export async function proveOversizeNoEffect({c,native,db,origin,providerRequests
     assert.equal(refused.body.result,undefined,'no success, pending action, approval or review is returned');
     const after=await snapshot();
     assert.deepEqual(Object.keys(after),Object.keys(before),'no durable table is added or removed');
-    // Public admission is a separate boundary from agent execution. Compare
-    // it explicitly rather than dropping counters from the no-effect proof.
-    assert.deepEqual(after.public_rate_limits,before.public_rate_limits,'MCP refusal has zero public-admission counter delta');
-    assert.deepEqual(after,before,'every product, credential, revision, scheduling, notification, agent audit, approval, review, usage and custody row remains exact');
+    // Public admission is a separate boundary from agent execution: the per-client agents budget counts the refused
+    // request once at the door, before the body is read. Compare it explicitly rather than dropping counters.
+    const agents=rows=>rows.filter(row=>row.class==='agents').reduce((sum,row)=>sum+row.request_count,0),others=rows=>rows.filter(row=>row.class!=='agents');
+    assert.equal(agents(after.public_rate_limits)-agents(before.public_rate_limits),1,'MCP refusal is counted once by the public agents budget');
+    assert.deepEqual(others(after.public_rate_limits),others(before.public_rate_limits),'no other public-admission counter moves');
+    assert.deepEqual({...after,public_rate_limits:null},{...before,public_rate_limits:null},'every product, credential, revision, scheduling, notification, agent audit, approval, review, usage and custody row remains exact');
     assert.deepEqual(providerRequests,networkBefore,'no provider traffic leaves the Worker');
     assert.equal(allDeliveredMessages().length,mailBefore,'no mail submission leaves the Worker');
-    console.log(`PROBE BASE-AGENT-001 acceptance-6 ${policy} ${version} ${mode}: paused native name update at maxBodyBytes+1 -> 413, no result, zero provider traffic, ${Object.keys(before).length} durable tables exact, public-admission delta=0`);
+    console.log(`PROBE BASE-AGENT-001 acceptance-6 ${policy} ${version} ${mode}: paused native name update at maxBodyBytes+1 -> 413, no result, zero provider traffic, ${Object.keys(before).length} durable tables exact, public-admission delta=+1 agents`);
 
     // Same authority, JSON envelope, operation key and mutation at the exact
     // bound: acceptance cannot be explained by an invalid or inert fixture.

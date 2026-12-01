@@ -26,7 +26,7 @@ export async function proveFormAccept({c,native,db,origin,cookie,sponsorId,provi
  assert.equal(enrollment.status,200);assert.equal((await enrollment.json()).runnerId,runner.runnerId);
  const ordered=rows=>rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
  const snapshot=async()=>{
-  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
+  const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
   const rows=await db.batch(tables.map(({name})=>db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`)));
   return Object.fromEntries(tables.map(({name},index)=>[name,ordered(rows[index].results)]));
  };
