@@ -45,7 +45,8 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  // Only the admitted identity and its refusal audit may differ. This includes
  // policy state, credentials, product audit, revisions, scheduling, outbox,
  // notification custody, approvals, idempotency calls and usage in the comparison.
- for(const table of Object.keys(before))if(!['agent_door_agents','agent_door_audit'].includes(table))assert.deepEqual(after[table],before[table],`${table}: unset policy changes no durable rows`);
+ // The public per-client edge budget (public_rate_limits) counts every request at the door and is not product state.
+ for(const table of Object.keys(before))if(!['agent_door_agents','agent_door_audit','public_rate_limits'].includes(table))assert.deepEqual(after[table],before[table],`${table}: unset policy changes no durable rows`);
  assert.equal(after.agent_door_agents.length,1);
  const admitted=after.agent_door_agents[0],sponsor=before.oa_operators.find(row=>row.email===c.person.email);
  assert.ok(sponsor,'the admitted sponsor is the real native owner');

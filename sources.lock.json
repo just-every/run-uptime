@@ -9341,7 +9341,7 @@
       "executable": false
     },
     "tests/agent-policy-entry-support.mjs": {
-      "sha256": "0317ab93c10bc5438534b1687869f282a3fc273ff6cb88c71c2b9d3c3d41daf7",
+      "sha256": "c9fddf02aa84e9a751424ea0382ce4ff805dd0dc8660ee091a0bc454c65df1fc",
       "executable": false
     },
     "tests/agent-query-token-child.mjs": {
@@ -9353,7 +9353,7 @@
       "executable": false
     },
     "tests/agent-rate-overrun.mjs": {
-      "sha256": "d08c88a07785aa16ba0d6973f2fe09021aa5b0b4f5bb8a072a266b1701b15813",
+      "sha256": "f7f5c59513b5d94c1215ff53c3ec4fcf3efe2dc427033d0420a936202a88b5d5",
       "executable": false
     },
     "tests/agent-record-class-claims-support.mjs": {
@@ -9481,7 +9481,7 @@
       "executable": false
     },
     "tests/control-runtime.mjs": {
-      "sha256": "bf9b439bb173af26f38b3039200a9e19c134ff804c87e3b86d8045972f0e49f7",
+      "sha256": "74fb788a3cce204448a424b814302fda154c71975c22ec3e0eb4a8c58b42a786",
       "executable": false
     },
     "tests/control-stale-coverage-support.mjs": {

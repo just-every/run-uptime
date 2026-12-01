@@ -117,7 +117,8 @@ try{
    const snapshot=async()=>{
     const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf*' ORDER BY name").all()).results;
     const state={};
-    for(const {name} of tables)state[name]=(await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`).all()).results
+    // The public per-client edge budget counts every request at the door, admitted or refused; it is not product state.
+    for(const {name} of tables.filter(({name})=>name!=='public_rate_limits'))state[name]=(await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`).all()).results
      .sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
     return state;
    };
