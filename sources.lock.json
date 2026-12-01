@@ -9345,7 +9345,7 @@
       "executable": false
     },
     "tests/agent-query-token-child.mjs": {
-      "sha256": "9b289940879c6ab5d8e717466b0ca4428104eac477711fc1aa638a5ed7cde6bd",
+      "sha256": "faf65adce1c6c9dacdfd68f19144c4fd4c874b32a9f6cd276381a13fe6b67182",
       "executable": false
     },
     "tests/agent-query-token.mjs": {

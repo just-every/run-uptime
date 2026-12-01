@@ -197,11 +197,15 @@ async function journey(){
      assert.ok(refused.headers['www-authenticate']?.includes('resource_metadata='),'refusal retains the ordinary authentication challenge');
      stage=label+' snapshot after';
      const after=await snapshot();assertSecretFree(after,secrets,'durable rows after refusal');
-     // No counters are exempted: query refusal precedes agent admission, and
-     // this MCP door has no public rate-limit declaration. Compare every table,
-     // including credential, audit, custody and SQLite sequence state.
+     // Query refusal precedes agent admission, so no agent counter moves. The MCP door's public per-client agents
+     // budget counts the request once at the edge; compare that explicitly, then every other table, including
+     // credential, audit, custody and SQLite sequence state (the local D1 engine's own write counter in
+     // _cf_METADATA moves with that one counter write and is left out).
      stage=label+' durable equality';
-     assert.ok(isDeepStrictEqual(after,before),'query refusal preserves the complete durable state with zero admission-counter changes');
+     const agentsCounted=state=>Object.values(state).flatMap(database=>(database.tables.public_rate_limits??[]).map(row=>JSON.parse(row))).filter(row=>row.class==='agents').reduce((sum,row)=>sum+row.request_count,0);
+     const otherwise=state=>Object.fromEntries(Object.entries(state).map(([name,database])=>[name,{schema:database.schema,tables:{...database.tables,_cf_METADATA:null,...(database.tables.public_rate_limits?{public_rate_limits:database.tables.public_rate_limits.filter(row=>JSON.parse(row).class!=='agents')}:{})}}]));
+     assert.equal(agentsCounted(after)-agentsCounted(before),1,'the refused MCP request is counted once by the public agents budget');
+     assert.ok(isDeepStrictEqual(otherwise(after),otherwise(before)),'query refusal preserves the complete durable state with zero admission-counter changes');
      assert.equal(providerRequests,0,'refused requests cause zero provider traffic');
      assert.equal(allDeliveredMessages().length,0,'the unchanged mail edge receives no submission');
      refusals++;
