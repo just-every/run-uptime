@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.5.44 — 2026-12-01
+
+Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).
+
+### Security
+
+- Captured failure-page text and literal masks reach only the owner and members holding the monitor's evidence grant: monitor history and the snapshot panel now apply the same grant as the evidence viewer, and changing snapshot redaction needs it too.
+- A private location's notification claim belongs to the location that took it. Another location can no longer read the claim's lease or a drill's confirmation content, or record the delivery's outcome.
+- Signed-out requests to the agent doors, Business policy and settings receivers and the Business stylesheet and logo now count against public per-client budgets before any database work. A signed policy body is bounded while it is read, and the stylesheet reads only the brand colour.
+- Repeated Run clicks join the manual check already waiting instead of queueing more work.
+- Incident mention mail has a rolling hourly budget per sender, recipient and installation. A mention over it is recorded as rate limited before any mail is sent; the comment stands and archives keep it.
+- The signed-out owner claim page no longer shows the configured owner address; it shows the address from the claim it receives.
+
+### Upgrading from 0.5.43
+
+- One additive database migration, `0101_notification_claim_runner.sql`, adds a nullable column. No Durable Object class or binding changes. A private location's notification claim taken in the minute before the upgrade expires instead of finishing. To roll back, redeploy 0.5.43.
+
+— Run Edit Run fleet, 2026-12-01
+
 ## 0.5.43 — 2026-11-30
 
 Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).

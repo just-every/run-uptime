@@ -1,8 +1,11 @@
-# Release Uptime 0.5.43
+# Release Uptime 0.5.44
 
-Hosted one-minute checks stay on cadence under DNS, redirect and target
-failures. The overview and period report include stored late passes from
-actual completion. No database migrations, Durable Object class or binding changes. To roll back, redeploy 0.5.42.
+Security fixes: failure-page text and literal masks need the monitor's
+evidence grant on every door, a location's notification claim belongs to that
+location, signed-out agent and branding doors have public budgets, repeated Run
+clicks coalesce, mention mail has an hourly budget, and the signed-out claim
+page no longer shows the owner address. One additive migration,
+0101_notification_claim_runner.sql. To roll back, redeploy 0.5.43.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.140), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
