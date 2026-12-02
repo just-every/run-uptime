@@ -1,5 +1,5 @@
 {
-  "implementation": "39122b58c21ad0fbdb8a5021566ea1bdc4b58428",
+  "implementation": "1e081e47c35dbafea5a354c0aa58e5f19d23c679",
   "fixture": "pingdom-company.synthetic.json",
   "environment": "Local emitted Worker and D1, synthetic company",
   "counts": {
