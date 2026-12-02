@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
+import {policyEnvelope} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
-// Mounted before the retained unset-policy read: no MCP discovery or policy
-// adoption precedes this otherwise-valid native monitor update.
+// Exercise the same monitor update before binding, with no policy document,
+// and under an autonomous policy.
 export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}){
  const db=await worker.getD1Database('DB');
  const native=async(path,body)=>{
@@ -17,35 +18,53 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  const args={id:monitor.id,version:monitor.revision,expected_revision:monitor.revision,definition:{name:'synthetic-uptime-policy-entry-renamed'},idempotency_key:randomUUID()};
  const snapshot=async()=>{
   const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
-  return Object.fromEntries(await Promise.all(tables.map(async({name})=>[name,(await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}" ORDER BY rowid`).all()).results])));
+  const entries=[];
+  for(const {name} of tables)entries.push([name,(await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}" ORDER BY rowid`).all()).results]);
+  return Object.fromEntries(entries);
  };
- const before=await snapshot(),networkBefore=structuredClone(providerRequests),mailBefore=allDeliveredMessages().length;
+ const unbound=await snapshot(),networkBefore=structuredClone(providerRequests),mailBefore=allDeliveredMessages().length;
  assert.equal(c.calls.length,0,'the monitor rename is the first MCP invocation');
  assert.equal(c.adoptedPolicy,undefined,'the client has adopted no policy');
- assert.ok(before.agent_door_state.every(row=>row.envelope===null&&row.local_document===null&&row.local_revision===0),'no policy answer has been stored');
+ assert.ok(unbound.agent_door_state.every(row=>row.envelope===null&&row.local_document===null&&row.local_revision===0),'no policy answer has been stored');
+ const challenged=await c.tool('uptime.monitors.update',args);
+ assert.equal(challenged.status,401,'a Business token requires the first signed envelope');
+ assert.match(challenged.headers.get('www-authenticate')??'',/\bresource_metadata=/);
+ assert.equal(challenged.result,undefined);
+ assert.deepEqual(await snapshot(),unbound,'unbound Business authentication changes no durable rows');
+ assert.deepEqual(providerRequests,networkBefore);
+ assert.equal(allDeliveredMessages().length,mailBefore);
+
+ const {policy,payload}=await policyEnvelope(c,null);
+ const adopted=await c.request('/api/rer/agent-policy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({policy})});
+ assert.equal(adopted.status,200);
+ assert.deepEqual((await adopted.json()).adopted,{seq:payload.seq,revision:payload.revision});
+ c.seq=payload.seq;c.revision=payload.revision;
+ const before=await snapshot(),callsBefore=c.calls.length;
+ assert.deepEqual(JSON.parse(before.agent_door_state[0].envelope),payload,'the signed null document is the current policy envelope');
  assert.deepEqual(before.agent_door_agents,[]);
  assert.deepEqual(before.agent_door_audit,[]);
+ assert.deepEqual(before.agent_door_relay,[]);
  const refused=await c.tool('uptime.monitors.update',args);
- assert.equal(c.calls.length,1);
+ assert.equal(c.calls.length,callsBefore+1);
  assert.equal(refused.status,200,'MCP returns a policy refusal');
  assert.equal(errorCode(refused),'policy_unset');
  assert.equal(refused.result.isError,true);
  assert.equal(refused.result.resultType,'complete','no pending execution is returned');
- const error=refused.result._meta['com.runeditrun/error'],setupUrl=origin+'/agents';
- assert.equal(error.setup_url,setupUrl,'the exact installation setup URL is returned before any company policy is adopted');
+ const error=refused.result._meta['com.runeditrun/error'];
+ const setupUrl=`${c.signer.issuer}/business/${encodeURIComponent(c.business)}/settings/policy`;
+ assert.equal(error.setup_url,setupUrl,'the refusal links to the bound Business policy settings');
  assert.deepEqual(JSON.parse(refused.result.content[0].text),error,'agent-readable content carries the same refusal and setup link');
  for(const field of ['structuredContent','requestState','inputRequests'])assert.equal(refused.result[field],undefined,'no success or pending result');
  for(const field of ['com.runeditrun/receipt','com.runeditrun/approval','com.runeditrun/review'])assert.equal(refused.result._meta[field],undefined,'no execution or review handle');
  assert.equal(refused.decision.disposition,'unset');
- assert.equal(refused.decision.revision,null);
+ assert.equal(refused.decision.revision,payload.revision);
  assert.deepEqual(refused.decision.classes.map(({class:kind,facts})=>({class:kind,facts})),[{class:'standard',facts:{measure:1}}],'the valid paused name edit was classified without scheduling or request effects');
  assert.ok(refused.decision.classes.every(row=>row.rule===null&&row.do==='unset'));
  const after=await snapshot();
  assert.deepEqual(Object.keys(after),Object.keys(before),'no durable table is created or removed');
- // Only the admitted identity and its refusal audit may differ. This includes
- // policy state, credentials, product audit, revisions, scheduling, outbox,
- // notification custody, approvals, idempotency calls and usage in the comparison.
- for(const table of Object.keys(before))if(!['agent_door_agents','agent_door_audit'].includes(table))assert.deepEqual(after[table],before[table],`${table}: unset policy changes no durable rows`);
+ // The admitted identity and the Business refusal audit are the only writes.
+ const refusalTables=['agent_door_agents','agent_door_audit','agent_door_relay'];
+ for(const table of Object.keys(before))if(!refusalTables.includes(table))assert.deepEqual(after[table],before[table],`${table}: unset policy changes no durable rows`);
  assert.equal(after.agent_door_agents.length,1);
  const admitted=after.agent_door_agents[0],sponsor=before.oa_operators.find(row=>row.email===c.person.email);
  assert.ok(sponsor,'the admitted sponsor is the real native owner');
@@ -56,11 +75,13 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  assert.equal(audit.door,'mcp');assert.equal(audit.tool,'uptime.monitors.update');assert.equal(audit.idempotency_key,args.idempotency_key);
  assert.deepEqual(audit.resource,{kind:'monitor',id:monitor.id});
  assert.equal(audit.decision,'unset');assert.equal(audit.outcome,'refused');assert.equal(audit.code,'policy_unset');
+ assert.equal(audit.revision,payload.revision);
  assert.equal(audit.approval,null);assert.equal(audit.review,null);
+ assert.deepEqual(after.agent_door_relay.map(({business,decision_id})=>({business,decision_id})),[{business:c.business,decision_id:audit.id}]);
  assert.deepEqual(providerRequests,networkBefore,'no provider request leaves the Worker');
  assert.equal(allDeliveredMessages().length,mailBefore,'no intercepted mail leaves the Worker');
  assert.deepEqual(await native('/api/v1/monitors/'+monitor.id),original,'the owner still sees the original name, revision and paused state');
- console.log(`PROBE SURFACE-005 acceptance-5-first-call: first MCP monitor rename before policy -> policy_unset, canonical installation setup_url, no success or pending execution, no provider traffic; ${Object.keys(before).length-2} durable tables unchanged, only agent identity admission and refusal audit added`);
+ console.log(`PROBE SURFACE-005 acceptance-5-first-call: MCP monitor rename before Business binding -> 401 with no durable changes; after signed null policy -> policy_unset with Business policy settings, no success or pending execution, no provider traffic; ${Object.keys(before).length-refusalTables.length} durable tables unchanged, only agent identity and the Business refusal audit added`);
  return {async proveAllowed(){
   const accepted=await c.tool('uptime.monitors.update',args);
   assert.equal(accepted.result?.isError,false,'the identical rename succeeds after explicit autonomous policy adoption');

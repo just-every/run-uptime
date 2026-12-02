@@ -1067,6 +1067,7 @@ The bounded native Auth0 source-check door reviews one tenant domain in Auth0's 
 5. A token in a query string is refused and not logged.
 6. Revoking consent in the seed or in Business refuses the next call within 60 seconds.
 7. After unpairing, Business tokens are refused and the seed's own sign-in still works.
+8. Until the first signed policy envelope binds the Business, a Business token receives 401 with `resource_metadata`. A signed envelope with a null policy document binds the Business and leaves policy unset.
 
 #### BASE-AGENT-005 — An agent acts as a person in a role, never more
 
@@ -1099,11 +1100,11 @@ The bounded native Auth0 source-check door reviews one tenant domain in Auth0's 
 
 *Tier:* Agent surface
 
-**Requirement.** Every agent door calls one decision function: MCP, the integration API with agent tokens, and the seed's embedded agents. It evaluates the call's classes against the company's policy, as above. The seed ships no dispositions and fills no gap with one: agent access opens only under a complete policy that setup has asked for (RISK-POLICY.md), and before then every agent call returns `policy_unset` with the setup link and changes nothing. *Autonomous* runs the call. *Review* runs it and adds it to the review feed. *Approval* saves a pending action with server-computed facts and returns `input_required`, with a URL-mode elicitation to the seed's approval page and a pending handle. Each person the rule names approves the exact saved revision in a signed-in browser, and changed inputs need a new approval. The retried call returns the result and a receipt. A rejection returns `approval_rejected`, and a lapse past the wait the rule sets returns `approval_expired`. *Blocked* returns `policy_blocked`, naming the class, rule and revision.
+**Requirement.** Every agent door calls one decision function: MCP, the integration API with agent tokens, and the seed's embedded agents. It evaluates the call's classes against the company's policy, as above. The seed ships no dispositions and fills no gap with one. The door authenticates the caller before evaluating policy (BASE-AGENT-004). Until setup supplies a complete policy (RISK-POLICY.md), authenticated calls return `policy_unset` with the setup link and leave product state unchanged. *Autonomous* runs the call. *Review* runs it and adds it to the review feed. *Approval* saves a pending action with server-computed facts and returns `input_required`, with a URL-mode elicitation to the seed's approval page and a pending handle. Each person the rule names approves the exact saved revision in a signed-in browser, and changed inputs need a new approval. The retried call returns the result and a receipt. A rejection returns `approval_rejected`, and a lapse past the wait the rule sets returns `approval_expired`. *Blocked* returns `policy_blocked`, naming the class, rule and revision.
 
 **Acceptance.**
 1. The Base harness runs each tool under each disposition for every class it can carry, and sees it run, run and enter the review feed, wait with no effect, or be refused.
-2. Before setup is complete, the setup page lists every class the seed's tools carry with examples and no answer pre-selected, an agent call returns `policy_unset` with the setup link and changes nothing, and an incomplete revision cannot be confirmed; a `*` rule completes it, and a tool an upgrade adds with an unanswered class appears in `tools / list` once that class is answered, while the other tools keep running.
+2. Before setup is complete, the setup page lists every class the seed's tools carry with examples and no answer pre-selected, an authenticated agent call returns `policy_unset` with the setup link and leaves product state unchanged, and an incomplete revision cannot be confirmed; a `*` rule completes it, and a tool an upgrade adds with an unanswered class appears in `tools / list` once that class is answered, while the other tools keep running.
 3. Under "money autonomous up to $500, approval up to $10,000, blocked above", calls of $400, $600 and $20,000 run, wait and are refused; a per-day cap sends the call that crosses it to the next rule.
 4. A call carrying two classes takes the stricter disposition.
 5. An approval shows server-computed facts and an expiry, returns the URL elicitation and a handle, and completes once after the named approver approves; a changed input needs a new approval, and a rejection or lapse leaves no effect.
@@ -1385,7 +1386,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 2. Under the policy that makes every class autonomous, the week completes with no approval, nothing refused by policy and an empty review feed; the gated steps go to the named people.
 3. Under the held policy (standard reviewed, every other class Uptime declares waiting for approval, which the test person grants), each non-standard call waits with no effect and runs once approved, and the review feed lists the standard calls.
 4. Under the held policy with live blocked, the adoptions, the pause, the maintenance window and the route change are refused and the rest of the week completes.
-5. Before setup is answered, the first call returns `policy_unset` with the setup link, and setup asks every Uptime class with no answer pre-selected.
+5. The first call before Business binding returns 401 with `resource_metadata`. After the Business binds with a signed null policy, the same call returns `policy_unset` with the setup link. Setup asks every Uptime class with no answer pre-selected.
 
 #### SURFACE-006 — One-way operational actions carry their effects
 

@@ -13,6 +13,10 @@ Product screenshot available from the [hosted monitor overview at 1440 pixels](.
 
 - With rer 0.2.177, setup fills the first monitor URL from the connected Business when no URL was supplied. Deployed `/health` reports the release version in `version`.
 
+### Security
+
+- The Agent Door returns a 401 challenge to Business tokens until the first signed policy envelope binds the Business. A signed envelope with no policy document binds the Business and leaves agent actions refused with `policy_unset`.
+
 ### Upgrading from 0.5.44
 
 - One additive database migration, `0102_first_website.sql`, adds a one-row table and records an installation that has finished first-run setup as already decided, so an upgraded installation gains no monitor. No Durable Object class or binding changes. To roll back, redeploy 0.5.44.
