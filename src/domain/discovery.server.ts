@@ -50,9 +50,9 @@ async function expire(env:Bindings,now:number){
   env.DB.prepare("UPDATE discovery_jobs SET status='expired',finished_at=?,error=? WHERE status='running' AND claimed_at<=?").bind(now,UNFINISHED,now-DISCOVERY_DEADLINE_MS)])
 }
 const FULL=`${DISCOVERY_ACTIVE_LIMIT} discoveries are already waiting or running. Wait for one to finish, then try again.`;
-// The cap, and for first-run setup the one-job-per-site rule, are part of the insert, so concurrent requests cannot both take the last place or both queue the same site.
-function insertJob(env:Bindings,id:string,url:string,now:number,reuse:boolean,kind='site',spec:string|null=null,initiator?:Access|AgentAccess){
- return env.DB.prepare(`INSERT INTO discovery_jobs(id,url,status,created_at,kind,spec,initiator_id,initiator_version,initiator_role,initiator_revision,initiator_base_role) SELECT ?,?,'queued',?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM discovery_jobs WHERE status IN ('queued','running'))<?${reuse?" AND NOT EXISTS (SELECT 1 FROM discovery_jobs WHERE url=? AND kind='site' AND status IN ('queued','running','done'))":''}`).bind(id,url,now,kind,spec,initiator?('kind' in initiator?initiator.operatorId:initiator.session.operator.id):null,initiator?('kind' in initiator?initiator.operatorVersion:initiator.session.operator.version):null,initiator?.role??null,initiator?.revision??null,initiator?('kind' in initiator?initiator.nativeRole:initiator.session.operator.role):null,DISCOVERY_ACTIVE_LIMIT,...(reuse?[url]:[])).run()
+// The cap is part of the insert, so concurrent requests cannot both take the last place.
+function insertJob(env:Bindings,id:string,url:string,now:number,kind='site',spec:string|null=null,initiator?:Access|AgentAccess){
+ return env.DB.prepare(`INSERT INTO discovery_jobs(id,url,status,created_at,kind,spec,initiator_id,initiator_version,initiator_role,initiator_revision,initiator_base_role) SELECT ?,?,'queued',?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM discovery_jobs WHERE status IN ('queued','running'))<?`).bind(id,url,now,kind,spec,initiator?('kind' in initiator?initiator.operatorId:initiator.session.operator.id):null,initiator?('kind' in initiator?initiator.operatorVersion:initiator.session.operator.version):null,initiator?.role??null,initiator?.revision??null,initiator?('kind' in initiator?initiator.nativeRole:initiator.session.operator.role):null,DISCOVERY_ACTIVE_LIMIT).run()
 }
 export async function createDiscovery(env:Bindings,text:string,initiator?:Access|AgentAccess){
  const runtime=runnerRuntime(env,await listRunners(env));
@@ -60,7 +60,7 @@ export async function createDiscovery(env:Bindings,text:string,initiator?:Access
  let input;try{input=JSON.parse(text)}catch{throw Error('Invalid discovery request')}
  const url=discoveryTarget(object(input,['url'],'discovery request').url).href,id=crypto.randomUUID(),now=Date.now();
  await expire(env,now);
- if(!(await insertJob(env,id,url,now,false,'site',null,initiator)).meta.changes)throw refuse(FULL,429);
+ if(!(await insertJob(env,id,url,now,'site',null,initiator)).meta.changes)throw refuse(FULL,429);
  if(runtime.workerDiscovery){await answerInWorker(env,id,{kind:'site',url},(answer,runner)=>completeDiscovery(env,id,answer,runner));return {id,status:(await readDiscovery(env,id)).status}}
  return {id,status:'queued'}
 }
@@ -75,7 +75,7 @@ export async function createCatalogCheck(env:Bindings,text:string,initiator?:Acc
  if(admission?.preview)return admission.preview;
  const spec=admission?.spec??catalogSpec(input),id=crypto.randomUUID(),now=Date.now();
  await expire(env,now);
- if(!(await insertJob(env,id,admission?.url??catalogEntry(spec.entry).source.url,now,false,'catalog',JSON.stringify(spec),spec.entry==='auth0'?initiator:undefined)).meta.changes)throw refuse(FULL,429);
+ if(!(await insertJob(env,id,admission?.url??catalogEntry(spec.entry).source.url,now,'catalog',JSON.stringify(spec),spec.entry==='auth0'?initiator:undefined)).meta.changes)throw refuse(FULL,429);
  if(runtime.workerDiscovery){await answerInWorker(env,id,{kind:'catalog',spec},(answer,runner)=>completeDiscovery(env,id,answer,runner));return {id,status:(await readDiscovery(env,id)).status}}
  return {id,status:'queued'}
 }
@@ -87,20 +87,8 @@ export async function createSourceJob(env:Bindings,spec:{source:string}){
  if(runtime.workerDiscovery||(runtime.hosted&&!runtime.privateRunnerReady))throw Error('Discovery sources are read by your private runner, which keeps provider credentials and makes the DNS lookups. Start it from the deploying checkout: '+runtime.privateRunnerCommand);
  const id=crypto.randomUUID(),now=Date.now();
  await expire(env,now);
- if(!(await insertJob(env,id,`source:${spec.source}`,now,false,'source',JSON.stringify(spec))).meta.changes)throw refuse(FULL,429);
+ if(!(await insertJob(env,id,`source:${spec.source}`,now,'source',JSON.stringify(spec))).meta.changes)throw refuse(FULL,429);
  return {id,status:'queued'}
-}
-// First-run setup asks about the owner's site once: a queued, running or finished job for this address is reused, anything else queues a new one.
-// A bad address throws the same plain refusal as the owner route.
-export async function ensureDiscovery(env:Bindings,address:string){
- const url=discoveryTarget(address).href,now=Date.now();
- await expire(env,now);
- const existing=()=>env.DB.prepare("SELECT id FROM discovery_jobs WHERE url=? AND status IN ('queued','running','done') ORDER BY created_at DESC,rowid DESC LIMIT 1").bind(url).first<{id:string}>();
- const found=await existing();if(found)return found.id;
- const id=crypto.randomUUID();
- if((await insertJob(env,id,url,now,true)).meta.changes)return id;
- const raced=await existing();if(raced)return raced.id;
- throw refuse(FULL,429)
 }
 export async function readDiscovery(env:Bindings,id:string){
  if(!idShape.test(id))throw refuse('Discovery not found',404);

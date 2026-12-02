@@ -13,6 +13,7 @@ import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
 import { migrateSecrets, savedInputs } from './secret-custody.mjs';
 import { configuredWorkerLimits, workersPaid, workerUploadWithLimits } from './worker-cpu-limit.mjs';
+import { firstWebsiteLine } from './first-website.mjs';
 function upload(lifecycle) {
  const sharedDeploy = ownerDeploy('deploy.json', lifecycle);
  return async context => {
@@ -89,6 +90,8 @@ function upload(lifecycle) {
   const result = await kit('provisioning, migrations and upload', 'deploy');
   await kit('the health check', 'health');
   store.report(`deploy: ${result.origin} (Worker ${result.worker}, environment ${environment})`);
+  const watching = await firstWebsiteLine({ env, statePath: result.state, worker: result.worker });
+  if (watching) store.report(watching);
   // rer claims the owner with this token when it cannot read the kit record, and never prints it.
   return { deployed: true, origin: result.origin, worker: result.worker, environment, state: result.state, setupToken: secrets.SETUP_TOKEN };
  };

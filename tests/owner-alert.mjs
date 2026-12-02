@@ -6,21 +6,24 @@ import {hostedRuntime} from './hosted-auth-runtime.mjs';
 import {testAuthBindings} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {splitSql} from './migration-support.mjs';
-// A stranger's first alert: a hosted owner with no second factor adds an email destination for their own sign-in
-// address, a check fails on the real Cron path, and the provider receives one alert for that address only.
+// A stranger's first alert: the deploy names the company's website, so the first health check watches it, once, from the
+// Worker; finishing setup tells the owner at their sign-in address; a check fails on the real Cron path and the provider
+// receives one alert for that address only. A hosted owner with no second factor may also add their own address.
 // Any other address still asks for a fresh second factor. The company's own Oncall intake, named by the deploy, saves for
 // the owner alone without a factor; any other URL, mode, change or person still asks. Only DNS, the canary, the target
 // and SendGrid are faked; the Oncall destination stays disabled and no request reaches any Oncall.
 const directory=await mkdtemp(join(tmpdir(),'uptime-owner-alert-')),origin='https://uptime.example.test',owner=testAuthBindings.OWNER_EMAIL;
-const intake='https://oncall.example.com/api/ingress/intake:uptime-test';
+const intake='https://oncall.example.com/api/ingress/intake:uptime-test',website='https://site.example.test/';
 const mail=[];let worker;
 try{
- worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake},async request=>{
+ worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_START_URL:website},async request=>{
   const url=new URL(request.url);
   if(url.hostname==='api.sendgrid.com'){mail.push(await request.json());return new Response(null,{status:202})}
   if(url.origin==='https://cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:url.searchParams.get('type')==='A'?1:28,data:url.searchParams.get('type')==='A'?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]});
-  if(url.origin==='https://example.com')return new Response('canary ready',{status:200,headers:{'content-type':'text/plain'}});
-  assert.equal(url.hostname,'down.example.test','only the network canary, the target and SendGrid leave the Worker');
+  // Finishing setup moves the network canary from example.com to example.org.
+  if(url.origin==='https://example.com'||url.origin==='https://example.org')return new Response('canary ready',{status:200,headers:{'content-type':'text/plain'}});
+  if(url.origin==='https://site.example.test')return new Response('the company site',{status:200,headers:{'content-type':'text/plain'}});
+  assert.equal(url.hostname,'down.example.test','only the network canary, the targets and SendGrid leave the Worker');
   return new Response('maintenance',{status:503});
  });
  const db=await worker.getD1Database('DB');
@@ -30,15 +33,22 @@ try{
  const call=(path,body,cookie)=>send(body===undefined?'GET':'POST',path,body,cookie);
  const refused=async(response,why)=>{assert.equal(response.status,403,why);assert.equal((await response.json()).code,'fresh_second_factor_required',why)};
  const json=async response=>{assert.ok(response.ok,await response.clone().text());return response.json()};
+ // The deploy's health check adds the website; later health checks add nothing.
+ for(let run=0;run<3;run++)assert.equal((await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',body:JSON.stringify({url:origin+'/health',method:'GET',headers:{host:'uptime.example.test'}})})).status,200);
+ const watched=(await db.prepare('SELECT definition FROM monitors').all()).results.map(row=>JSON.parse(row.definition));
+ assert.deepEqual(watched.map(d=>[d.name,d.url,d.intervalMs,d.enabled,d.assignments['local-a'].runnerId]),[['site.example.test',website,60000,true,'self-00000000-0000-4000-8000-000000000019']],'one monitor watches the website every minute from the Worker');
  const bootstrap=await call('/auth/bootstrap',{token:testAuthBindings.SETUP_TOKEN,displayName:'Owner'});assert.equal(bootstrap.status,303,await bootstrap.clone().text());
  const cookie=bootstrap.headers.get('set-cookie').split(';')[0];
  assert.deepEqual((await json(await call('/api/access/mfa/status',undefined,cookie))).factors,[],'the owner has enrolled nothing');
+ const setup=await call('/setup',{},cookie);assert.equal(setup.status,303,await setup.clone().text());assert.equal(setup.headers.get('location'),'/app/monitors');
+ assert.deepEqual((await json(await call('/api/notifications/destinations',undefined,cookie))).map(d=>[d.kind,d.address,d.enabled]),[['email',owner,true]],'finishing setup alerts the owner at their sign-in address');
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM monitors').first()).n,1,'setup added no second monitor');
 
  const other=await call('/api/notifications/destinations',{name:'Someone else',kind:'email',address:'synthetic-uptime-other@example.test'},cookie);
  assert.equal(other.status,403);assert.equal((await other.json()).code,'fresh_second_factor_required','another address still asks for a fresh second factor');
  const hook=await call('/api/notifications/destinations',{name:'Hook',kind:'webhook',url:'https://hooks.example.com/uptime'},cookie);
  assert.equal(hook.status,403,'a URL still asks for a fresh second factor');
- const own=await call('/api/notifications/destinations',{name:'Me',kind:'email',address:owner},cookie);
+ const own=await call('/api/notifications/destinations',{name:'Me',kind:'email',address:owner,enabled:false},cookie);
  assert.equal(own.status,201,await own.clone().text());
 
  const oncall=(url,{template={},...fields}={})=>({name:'Oncall handoff',kind:'webhook',enabled:false,url,webhookSigning:true,webhookTemplate:{version:1,method:'POST',mode:'oncall',template:{source:'intake:uptime-test',service:'synthetic-service',environment:'production',...template},headerNames:['authorization']},webhookHeaders:{authorization:'Bearer '+'o'.repeat(40)},...fields});
@@ -63,7 +73,7 @@ try{
  const {id}=await own.json(),patch=body=>worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({url:`${origin}/api/notifications/destinations/${id}`,method:'PATCH',headers:{host:'uptime.example.test',origin,'content-type':'application/json','cf-connecting-ip':'192.0.2.1',cookie},body:JSON.stringify(body)})});
  const repointed=await patch({name:'Me',enabled:true,address:'synthetic-uptime-other@example.test'});
  assert.equal(repointed.status,403);assert.equal((await repointed.json()).code,'fresh_second_factor_required','re-pointing it at another address still asks');
- assert.equal((await patch({name:'My inbox',enabled:true})).status,200,'a rename needs nothing');
+ assert.equal((await patch({name:'My inbox',enabled:false})).status,200,'a rename needs nothing');
 
  await json(await call('/api/monitors',{name:'Down service',url:'https://down.example.test/health',retries:0,confirmSlots:1,recoverSlots:1},cookie));
  for(let run=0;run<3&&!mail.length;run++){const response=await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',body:JSON.stringify({scheduled:true})});assert.equal(response.status,204)}
@@ -80,5 +90,5 @@ try{
  const confirmed=await call('/auth/confirm',{token});assert.equal(confirmed.status,303,await confirmed.clone().text());
  await refused(await call('/api/notifications/destinations',oncall(intake),confirmed.headers.get('set-cookie').split(';')[0]),'an admin creating the same Oncall destination still asks');
  assert.equal(await exempted(),1);
- console.log('PASS a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks');
+ console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks');
 }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}

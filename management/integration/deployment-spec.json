@@ -630,6 +630,12 @@
       "name": "0101_notification_claim_runner.sql",
       "sha256": "0a7b45f1f4074cfb4ff20cb9291ebfb8ab0884e258d76d686b3887d0141a0b53",
       "sql": "-- A private runner's notification claim is bound to the runner that took it:\n-- only that runner reads the claim's lease and drill content or records its\n-- outcome. Hosted claims and existing rows keep NULL. No row is rewritten.\nALTER TABLE notification_claim_custody ADD COLUMN runner_id TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0102_first_website.sql",
+      "sha256": "52d53ac40492abea58599165e1ed083dccd19faf8224222a79dcee192742db1c",
+      "sql": "-- The company's website becomes an installation's first monitor once\n-- (src/domain/first-website.server.ts). This row is that decision: added = 1\n-- when the monitor was created in the same batch, 0 when the installation\n-- already had monitors and nothing was added. Once it exists no deploy, health\n-- check or setup adds the website again, even after the owner deletes it.\nCREATE TABLE uptime_first_website (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  added INTEGER NOT NULL CHECK (added IN (0, 1)),\n  decided_at INTEGER NOT NULL\n);\n-- An installation that has finished first-run setup is never given a monitor\n-- it did not ask for. No existing row is rewritten.\nINSERT INTO uptime_first_website (id, added, decided_at)\nSELECT 1, 0, CAST(strftime('%s', 'now') AS INTEGER) * 1000\nWHERE EXISTS (SELECT 1 FROM uptime_first_run);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

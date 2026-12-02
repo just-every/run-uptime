@@ -232,7 +232,7 @@
     {
       "id": "site-discovery",
       "required": false,
-      "requiredWhen": "An owner asks to check a public website or configures UPTIME_START_URL",
+      "requiredWhen": "An owner asks a private runner to discover monitors on a public website",
       "why": "The runner performs bounded read-only discovery of the owner's chosen site, following its public redirects and crawling permitted pages and related API/status hosts.",
       "data": [
         "The owner-selected URL, request host/path/query, GET or HEAD method, discovery User-Agent and other headers, request time, and runner source address",
@@ -514,7 +514,7 @@
       "name": "UPTIME_START_URL",
       "required": false,
       "secret": false,
-      "why": "Website the owner chose at setup; first-run setup asks the owner's runner to look at it. Off when absent."
+      "why": "The company's website, given at setup or deploy. The first health check makes it the installation's first monitor, once, checked every minute; never added to an installation that already has monitors. Off when absent."
     },
     {
       "name": "IDENTITY_PROVIDER",
