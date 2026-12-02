@@ -10797,7 +10797,7 @@
       "executable": false
     },
     "tests/pingdom-company.mjs": {
-      "sha256": "1af8fdd8dd839e0cab610ee15b1de854c73f893898f8c7bb10a2724bd3b46d9a",
+      "sha256": "14c3b8779e15adb2b3342519c489d029d109bf68557e4cba10dff89324850e7a",
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {
