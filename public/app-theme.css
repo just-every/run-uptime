@@ -230,7 +230,7 @@
 /* Layout and type sizes the area files share. */
 :root {
   color-scheme: light;
-  --sidebar-w: 232px;
+  --sidebar-w: clamp(232px, 21.2vw, 304px);
   --shell-gap: 24px;
   --placeholder: #6b7190; /* 4.8:1 on white */
   --hover-tint: rgba(20, 32, 74, 0.05);
@@ -585,7 +585,7 @@ body:has(.ui-sidebar)::before {
 }
 
 .ui-sidebar { display: flex; flex-direction: column; gap: 20px; min-width: 0; min-height: 100vh; padding: 24px 14px 24px 16px; border-right: 1px solid var(--line); background: var(--sky-wash), var(--ground); }
-.ui-brand { display: inline-flex; align-items: center; align-self: flex-start; gap: 10px; min-height: 44px; max-width: 100%; padding: 0 0 0 8px; color: var(--ink); font-size: 27px; font-weight: 700; letter-spacing: -0.035em; line-height: 1; text-decoration: none; }
+.ui-brand { display: inline-flex; align-items: center; align-self: flex-start; gap: 10px; min-height: 44px; max-width: 100%; padding: 0 8px; color: var(--ink); font-size: 27px; font-weight: 700; letter-spacing: -0.035em; line-height: 1; text-decoration: none; }
 .ui-brand .ui-mark { flex: none; width: 30px; height: 30px; }
 .ui-brand [data-rer-name] { overflow-wrap: anywhere; }
 /* The menu: the daily sections, then Settings and Sign out apart at its foot. In Settings the same sidebar is the Settings

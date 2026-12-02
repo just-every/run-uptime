@@ -1295,7 +1295,7 @@
     {
       "path": "src/base/deployment-health.ts",
       "originPath": "foundation/runtime/deployment-health.ts",
-      "revision": "bec023a17ccddcc44bb864f4c5f068e13770cf8a",
+      "revision": "429133d555454f8d2846743e6e48665cfa4cc598",
       "files": {
         "src/base/deployment-health.ts": "91c415c88e78c5136f489f12b20582939187be59f7933ad7e218cd548c9e2f31"
       },

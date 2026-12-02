@@ -517,7 +517,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "251a9588d745dd0c5dacc1944044e5b14355c0795fcb0e6f73aba8bc5653920a",
+      "sha256": "854f75acc8f72230139bb236befc643a0c4ce920add016918748a6a1554c7667",
       "executable": false
     },
     "BASELINE.md": {
@@ -2629,7 +2629,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "32bcb25f6b19c9670928d468730afe6616666da8c05fd055dcd5840d16b4ebfc",
+      "sha256": "45bc353048d0475d3f0f0693dcc4e64b82688d2314b09e1f39947e2e0e066357",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -2641,7 +2641,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "176dfe59954b99f9775dc860110c88bf99ae28e31344a0a44ca6cc7178d007b2",
+      "sha256": "32cc2fce065a0094f46508f9e62d05cb6106c69f406711a2a08cd2ebe35f5836",
       "executable": false
     },
     "public/action-feedback.mjs": {
@@ -2673,7 +2673,7 @@
       "executable": false
     },
     "public/app-theme.css": {
-      "sha256": "1ab99dd763db4f4040faad936f7f9ccfe501d3fa4eea151c15e35e3ac8778826",
+      "sha256": "74f3a2e0ba45e192f9b1f96333c9e59bd4025a1c2b459c83fb682d3841381f9c",
       "executable": false
     },
     "public/app.js": {
