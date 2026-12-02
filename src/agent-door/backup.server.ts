@@ -2,12 +2,13 @@ import { createPortability, canonicalJson } from '@runeditrun/rer/modules/portab
 // @ts-ignore Base's native export storage helpers are JavaScript.
 import { job, readPart } from '@runeditrun/rer/modules/portability/storage'
 import { ToolRefusal, type ToolContext, type ToolDefinition } from '../base/modules/agent-door/index.ts'
+import { accessFence } from '../domain/access.server.ts'
 import { authorizedDatabase } from '../domain/access-database.server.ts'
 import { archiveTransferPolicy } from '../domain/archive-transfer-policy.ts'
 import { CHUNK_BYTES } from '../domain/archive-transfer-limits.ts'
 import type { Bindings } from '../domain/control.server.ts'
 import { sha } from '../domain/runner-crypto.ts'
-import { managerOwner } from './manager.server.ts'
+import { managerGrantFence, managerOwner } from './manager.server.ts'
 
 // Job handles are correlation only. Token renewal preserves this identity. A
 // different consent, client, agent or sponsor cannot use a handle it learns.
@@ -40,7 +41,7 @@ export function backupTools(env: Bindings, deliverRecords: boolean): ToolDefinit
     summary: args => ({ target: { name: 'Installation backup' }, items: [String(args.action), ...(args.job ? [String(args.job)] : [])] }),
     async run(args, ctx) {
       const { access, actor } = await owned(ctx, args.job)
-      const db = authorizedDatabase(env, access)
+      const db = authorizedDatabase(env, access, undefined, managerGrantFence(ctx))
       const policy = archiveTransferPolicy({ ...env, DB: db }, () => undefined, undefined, () => managerOwner(env, ctx, 'uptime:backup'))
       policy.partBytes = CHUNK_BYTES
       const service = (await createPortability({ db, policy })).exports
@@ -55,7 +56,7 @@ export function backupTools(env: Bindings, deliverRecords: boolean): ToolDefinit
       properties: { job: id, line: { type: 'integer', minimum: 0 } } },
     async classify(args, ctx) { await owned(ctx, args.job); return facts() },
     async run(args, ctx) {
-      await owned(ctx, args.job)
+      const { access, actor } = await owned(ctx, args.job)
       const capture = await job(env.DB, args.job, 'export')
       if (capture.phase !== 'complete') throw new ToolRefusal('export_incomplete')
       const line = Number(args.line), count = capture.completed
@@ -65,8 +66,11 @@ export function backupTools(env: Bindings, deliverRecords: boolean): ToolDefinit
       if (!deliverRecords) return { result: { job: args.job, line } }
       const record = line === 0 ? capture.metadata.manifest : line <= count ? await readPart(env.DB, args.job, line - 1) :
         { kind: 'closing', partCount: count, contentHash: capture.metadata.contentHash, archiveHash: capture.metadata.archiveHash }
-      // The sponsor, credential or capture may have changed during the D1 reads.
-      await owned(ctx, args.job)
+      // Fence disclosure against a concurrent revoke, release or erasure.
+      const native = accessFence(access), grant = managerGrantFence(ctx)
+      if (!await env.DB.prepare(`SELECT 1 FROM rer_portability_jobs WHERE id=? AND kind='export' AND actor=? AND phase='complete'
+        AND ${native.sql} AND ${grant.sql}`).bind(args.job, actor, ...native.params, ...grant.params).first())
+        throw new ToolRefusal('backup_unavailable')
       return { result: { line: canonicalJson(record) + '\n' } }
     },
   }]

@@ -24,6 +24,16 @@ export async function managerOwner(env: Bindings, ctx: Context & Pick<ToolContex
   return { ...access, action }
 }
 
+export function managerGrantFence(ctx: Pick<ToolContext, 'agent' | 'person' | 'consent'>) {
+  return {
+    sql: `EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)
+      AND NOT EXISTS(SELECT 1 FROM agent_door_state s, json_each(s.envelope,'$.revoked.agents') a WHERE s.id=1 AND a.value=?)
+      AND NOT EXISTS(SELECT 1 FROM agent_door_state s, json_each(s.envelope,'$.revoked.consents') c WHERE s.id=1 AND c.value=?)
+      AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1))`,
+    params: [ctx.agent.id, ctx.person.id, ctx.agent.id, ctx.consent ?? null, ctx.consent ?? null],
+  }
+}
+
 // A bearer can carry both grants. Its immutable originating operation decides
 // whether a later handoff still requires an owner sponsor.
 export async function managerHandoff(env: Bindings, ctx: {scopes: readonly string[], operationId?: string}) {
@@ -84,6 +94,7 @@ export function managerMonitor(env: Bindings): ToolDefinition {
     async classify(args, ctx, completed) {
       const { old, changes, next } = await prepare(args, ctx)
       if (completed) return [...completed]
+      if (old && old.revision !== args.version) throw new ToolRefusal('revision_conflict')
       if (!old || (!old.definition.enabled && next.enabled)) return monitorCreateEffects(next)
       return monitorUpdateEffects(old.definition, changes)
     },
@@ -96,7 +107,7 @@ export function managerMonitor(env: Bindings): ToolDefinition {
     async run(args, ctx) {
       const { access, next } = await prepare(args, ctx)
       try {
-        const record = await save({ ...env, DB: authorizedDatabase(env, access) }, next, args.id as string | undefined,
+        const record = await save({ ...env, DB: authorizedDatabase(env, access, undefined, managerGrantFence(ctx)) }, next, args.id as string | undefined,
           { kind: 'feature', ref: agentActorRef(ctx.agent.id), delegation: delegation(ctx) }, args.version as number | undefined)
         ctx.emit(args.id ? 'monitor.updated' : 'monitor.created', 'uptime://monitors/' + record!.id, { revision: record!.revision })
         return { result: { id: record!.id, revision: record!.revision, enabled: record!.definition.enabled } }

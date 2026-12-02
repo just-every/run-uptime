@@ -34,7 +34,7 @@ import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
-import {managerMonitor,runnerAuthority} from './manager.server.ts'
+import {managerGrantFence,managerMonitor,runnerAuthority} from './manager.server.ts'
 import {backupTools} from './backup.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
@@ -119,7 +119,7 @@ export function tools(env:Bindings,deliverBackupRecords=false):ToolDefinition[]{
   const dispatch=mutation(manager?'manager.dispatch':'checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string}),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
    if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
    const m=await current(env,c,a.id);if(m.revision!==a.version)throw new ToolRefusal('revision_conflict')
-   const access=await runnerAuthority(env,c,a.id,manager);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id});return {task}
+   const access=await runnerAuthority(env,c,a.id,manager);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])],manager?managerGrantFence(c):undefined)},a.runner_id,{monitorId:a.id});return {task}
   },async(a,c)=>{const m=await current(env,c,String(a.id));await runnerAuthority(env,c,String(a.id),manager);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'})]})
   dispatch.exposure='invoke'
   if(manager)dispatch.scope='uptime:manage'

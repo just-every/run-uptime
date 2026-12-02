@@ -47,6 +47,13 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
  assert.equal(errorCode(resume),'policy_blocked');
  await c.adopt(autonomousPolicy());
  assert.equal(errorCode(await call(monitorTool,write(edit))),'revision_conflict');
+ const heldMonitor=autonomousPolicy();
+ heldMonitor.rules.push({id:'standard',class:'standard',do:'approval',approver:['sponsor'],wait:'PT1H'});
+ await c.adopt(heldMonitor);
+ const futureEdit=await call(monitorTool,write({id:created.id,version:paused.revision+1,changes:{name:'Future revision'}}));
+ assert.equal(errorCode(futureEdit),'revision_conflict','a different revision cannot be classified or held for approval');
+ assert.equal(futureEdit.result?.requestState,undefined);
+ await c.adopt(autonomousPolicy());
  const revisions = await native('/api/monitors/'+created.id+'/revisions');
  assert.deepEqual(revisions.map(r=>[r.revision,r.definition.intervalMs,r.definition.enabled]),[[3,180000,false],[2,180000,true],[1,60000,true]]);
  const {id:handle} = await ok(stage,start);
@@ -134,6 +141,17 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
  const allowed=await heldRead(pending.result.requestState);assert.equal(allowed.result?.isError,false);
  assert.equal(allowed.result.structuredContent.line,lines[1]);
  await c.adopt(autonomousPolicy());
+ // Simulate the owner's revoke update committing immediately after Base admits a read.
+ await db.prepare(`CREATE TRIGGER test_revoke_admitted_manager AFTER INSERT ON agent_door_usage
+  WHEN NEW.agent='${manager}' BEGIN UPDATE agent_door_agents SET revoked=1 WHERE id=NEW.agent; END`).run();
+ let revokedRead;
+ try { revokedRead=await call(read,{job:handle,line:1}); }
+ finally {
+  await db.prepare('DROP TRIGGER test_revoke_admitted_manager').run();
+  await db.prepare('UPDATE agent_door_agents SET revoked=0 WHERE id=?').bind(manager).run();
+ }
+ assert.equal(errorCode(revokedRead),'backup_unavailable','revocation after admission withholds the backup record');
+ assert.equal(revokedRead.result?.structuredContent,undefined);
  // Leave this completed handle in place. Refusal must come from revocation.
  await native('/agents/api/agents/'+manager+'/revoke',{});
  for(const [name,args] of calls){
@@ -207,10 +225,22 @@ async function proveNativeManager({owner,receiver,directory,origin}){
  const readKey=await issue({scopes:['monitoring:read']});assert.equal(readKey.status,201);
  await assert.rejects(managerClient(receiver,()=>readKey.data.token)('uptime.backups.prepare',{action:'start',idempotency_key:randomUUID()}),/insufficient_scope/);
  await save({changes:{...changes,name:'Revocation stops queued checks'}});
+ const held=autonomousPolicy();
+ held.rules.push({id:'hold-dispatch',class:'external',do:'approval',approver:['sponsor'],wait:'PT1H'});
+ assert.equal((await owner.api('/agents/api/policy','PUT',{document:held},headers)).status,200);
+ assert.equal(await claim(),null,'held dispatch creates a pending handoff');
+ const audits=await owner.api('/agents/api/audit');
+ assert.ok(audits.data.rows.some(row=>row.tool==='uptime.manager.dispatch'&&row.outcome==='pending'));
+ assert.equal((await owner.api('/agents/api/policy','PUT',{document:autonomousPolicy()},headers)).status,200);
  assert.equal((await keyCommand([...args,'revoke','--id',issued.credential.id],keyEnv)).revoked,true);
  assert.equal(await claim(),null,'revoking the manager stops a pending runner handoff');
  await assert.rejects(save({changes}),/HTTP 401/);
  await assert.rejects(client('uptime.backups.prepare',{action:'start',idempotency_key:randomUUID()}),/HTTP 401/);
+ const successor=await issue({scopes:['uptime:manage']});
+ assert.equal(successor.status,201);
+ const replacement=managerClient(receiver,()=>successor.data.token);
+ const next=await replacement('uptime.manager.save',{changes:{...changes,name:'Active manager check'},idempotency_key:randomUUID()});
+ assert.equal((await claim())?.monitorId,next.id,'revoked work cannot block another manager on the same runner');
 }
 
 const directory=await runtimeDirectory(),[port]=await availablePorts(1),origin='http://127.0.0.1:'+port;

@@ -6,9 +6,11 @@ import {accessFence,type Access,type AgentAccess} from './access.server.ts'
 // Guard and audit each actual write in its own transaction. This also covers
 // delayed import batches: a request-time JS check never authorizes later writes.
 // Original statement results and changes() ordering remain unchanged.
-export function authorizedDatabase(env:AuthBindings,access:Access|AgentAccess|CredentialAuthority,extra:(statements:{sql:string;values:any[]}[])=>D1PreparedStatement[]=()=>[]):D1Database{
+export function authorizedDatabase(env:AuthBindings,access:Access|AgentAccess|CredentialAuthority,extra:(statements:{sql:string;values:any[]}[])=>D1PreparedStatement[]=()=>[],grant?:{sql:string;params:unknown[]}):D1Database{
  const db=env.DB,originals=new WeakMap<object,{statement:D1PreparedStatement;sql:string;write:boolean;values:any[]}>()
- const fence=()=>{const guard=accessFence(access);return mutationGuard(env,guard.sql,guard.params)}
+ const fence=()=>{const guard=accessFence(access);return grant
+  ?mutationGuard(env,`(${guard.sql}) AND (${grant.sql})`,[...guard.params,...grant.params])
+  :mutationGuard(env,guard.sql,guard.params)}
  const audit=()=>auditStatement(env,{kind:'operator',ref:('kind' in access?access.kind==='agent'?access.operatorId:access.issuerId:access.session.operator.id)},`access_${access.action}`,'operator')
  async function commit(statements:D1PreparedStatement[]){
   const details=statements.map(s=>originals.get(s)),additional=extra(details.map(d=>({sql:d?.sql??'',values:d?.values??[]})))

@@ -8,16 +8,28 @@ export const delegation=(c:ToolContext):SavedPrincipal=>({person:{id:c.person.id
 // Legacy queue snapshots cannot establish the originating admission. They need
 // fresh native preparation; never manufacture a replacement operation or key.
 const admitted=(who:SavedPrincipal)=>typeof who.operationId==='string'&&who.operationId.length>0&&typeof who.idempotencyKey==='string'&&who.idempotencyKey.length>0
+// Skip revoked or expired delegations when choosing the next runner task.
+// Execution still checks the full current authority.
+const runnableDelegation=(alias:string)=>`
+ NOT EXISTS(SELECT 1 FROM agent_door_agents a WHERE a.id=json_extract(${alias}.principal,'$.agent.id') AND a.revoked=1)
+ AND NOT EXISTS(SELECT 1 FROM agent_door_state s, json_each(s.envelope,'$.revoked.agents') a WHERE s.id=1 AND a.value=json_extract(${alias}.principal,'$.agent.id'))
+ AND NOT EXISTS(SELECT 1 FROM agent_door_state s, json_each(s.envelope,'$.revoked.consents') c WHERE s.id=1 AND c.value=json_extract(${alias}.principal,'$.consent'))
+ AND (COALESCE(json_extract(${alias}.principal,'$.clientId'),'') NOT GLOB 'uptime-credential:*' OR EXISTS(
+  SELECT 1 FROM uptime_credential_grants g JOIN integration_tokens t ON t.namespace=g.namespace
+  WHERE g.id=substr(json_extract(${alias}.principal,'$.clientId'),length('uptime-credential:')+1)
+  AND t.revoked_at IS NULL AND t.expires_at>unixepoch()*1000))`
 // A claimed task is handed to its authenticated runner once, just like native
 // runner_assignments.delivered_at. A lost response remains missing evidence;
 // it cannot become permission to send the same network request twice.
 export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null){
- let pending=await env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId).first<any>()
+ let pending=await env.DB.prepare(`SELECT h.* FROM uptime_agent_handoffs h JOIN monitors m ON m.id=h.monitor_id AND m.revision=h.revision
+  WHERE h.runner_id=? AND h.delivered_at IS NULL AND (? IS NULL OR h.monitor_id=?) AND ${runnableDelegation('h')} ORDER BY h.rowid LIMIT 1`).bind(runnerId,monitorId,monitorId).first<any>()
  if(!pending){
-  const manual=await env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId).first<any>()
+  const manual=await env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) AND ${runnableDelegation('a')} ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId).first<any>()
   const row=manual??await env.DB.prepare(`SELECT m.id,m.revision,m.next_due,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
    WHERE json_extract(m.definition,'$.enabled')=1 AND (m.next_due<=? OR EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=1 AND s.status='queued')) AND (? IS NULL OR m.id=?)
-   AND EXISTS(SELECT 1 FROM json_each(json_extract(m.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(Date.now(),monitorId,monitorId,runnerId).first<any>()
+   AND EXISTS(SELECT 1 FROM json_each(json_extract(m.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?)
+   AND ${runnableDelegation('r')} ORDER BY m.next_due,m.id LIMIT 1`).bind(Date.now(),monitorId,monitorId,runnerId).first<any>()
   if(!row)return null
   const state=await env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1').first<any>();
   const policy=state?.envelope?JSON.parse(state.envelope).seq:state?.local_revision??0;
