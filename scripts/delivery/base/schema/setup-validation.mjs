@@ -24,6 +24,9 @@ export function setupConditionMatches(condition, values) {
 export function validateSetupValue(field, value) {
   if (typeof value !== 'string' || value.length > 16384) throw Error(`Invalid setup value for ${field.name}`);
   if (!value) return;
+  if (field.name === 'displayName' && (!value.trim() || value.length > 120 || /[\p{Cc}\p{Cf}]/u.test(value))) {
+    throw Error(`Invalid owner name for ${field.name}`);
+  }
   if (field.kind === 'email') {
     const email = value.trim().toLowerCase();
     if (email.length > 254 || !/^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(email)) throw Error(`Invalid email for ${field.name}`);
@@ -180,7 +183,8 @@ export function setupManifestSemanticErrors(data) {
         try { validateSetupValue(field, field.default); }
         catch (error) { fail(`${path}.default`, error.message); }
       }
-      if (field.prefill !== undefined && field.kind !== 'email') fail(`${path}.prefill`, 'account-email prefill requires an email field');
+      if (field.prefill === 'account-email' && field.kind !== 'email') fail(`${path}.prefill`, 'account-email prefill requires an email field');
+      if (field.prefill === 'company-website' && field.kind !== 'url') fail(`${path}.prefill`, 'company-website prefill requires a url field');
       if (field.kind === 'select') {
         const options = Array.isArray(field.options) ? field.options : [];
         const values = new Set();

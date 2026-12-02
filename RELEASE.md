@@ -1,14 +1,14 @@
 # Release Uptime 0.5.45
 
-Uptime arrives watching the company's website: UPTIME_START_URL (setup or the
-deploy's env file) becomes one monitor checked every minute at the first health
+Uptime arrives watching the company's website: UPTIME_START_URL (prefilled from a connected Business or supplied
+explicitly) becomes one monitor checked every minute at the first health
 check, the deploy names it, and first-run setup offers one "Your website" box
 otherwise. Added once, never to an installation that has monitors or finished
-setup. Status-only checks no longer fail on pages over 64 KiB. One additive
+setup. Deployed `/health` reports the release version in `version`. Status-only checks no longer fail on pages over 64 KiB. One additive
 migration, 0102_first_website.sql. To roll back, redeploy 0.5.44.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.140), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.177), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including

@@ -27,6 +27,7 @@
       "help": "Uptime watches this site every minute from the start and alerts you when it is down. Leave empty to add monitors yourself.",
       "kind": "url",
       "required": false,
+      "prefill": "company-website",
       "group": "owner"
     },
     {
