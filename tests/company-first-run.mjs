@@ -26,6 +26,7 @@ const start=async(name,extra={})=>{
  return runtime.DB;
 };
 const request=(path,cookie)=>call(path,undefined,{cookie});
+const publicState=async()=>(await (await request('/setup/state')).json()).state;
 async function overview(cookie){
  const response=await request('/api/overview',cookie);
  assert.equal(response.status,200);return response.json();
@@ -54,8 +55,23 @@ try{
  assert.equal((await request('/setup',owner)).headers.get('location'),'/app/monitors');
  const fresh=await overview(owner);
  assert.equal(fresh.installationName,company);assert.equal(fresh.monitors[0].definition.url,url);
+ assert.equal(fresh.monitors[0].definition.intervalMs,60000);
  assert.equal(fresh.monitors[0].definition.enabled,true);assert.equal(fresh.monitors[0].revision,1);
  assert.equal(fresh.monitors[0].state.state,'Unknown');
+ const destinations=await request('/api/notifications/destinations',owner);
+ assert.equal(destinations.status,200);
+ assert.deepEqual((await destinations.json()).map(d=>[d.kind,d.address,d.enabled]),[['email',email,true]]);
+ assert.equal((await request('/health')).status,200);
+ assert.deepEqual((await db.prepare('SELECT id FROM monitors').all()).results,original);
+ await worker.dispose();worker=null;
+
+ // A site on the external check's domain is refused without blocking setup or health.
+ const refusedDb=await start('refused',{...trust,UPTIME_START_URL:'https://example.org/health'});
+ assert.equal((await request('/health')).status,200);
+ assert.equal((await claim()).status,303);
+ assert.equal(await publicState(),'claimed');
+ assert.equal(await refusedDb.prepare('SELECT id FROM monitors').first(),null);
+ assert.equal(await refusedDb.prepare('SELECT id FROM uptime_first_website').first(),null);
  await worker.dispose();worker=null;
 
  // A checkout claimed before adopting Business still has its native owner, but
@@ -86,14 +102,14 @@ try{
  const blocked=autonomousPolicy();blocked.rules[0].do='blocked';
  await c.adopt(blocked);
  assert.equal(errorCode(await c.tool('uptime.monitors.create',args)),'policy_blocked');
- assert.equal((await request('/setup',legacy)).status,200,'a refused agent cannot complete setup');
+ assert.equal(await publicState(),'unclaimed','a refused agent cannot complete setup');
  await c.adopt(autonomousPolicy());
  const other=await c.tool('uptime.monitors.create',{
   definition:{...args.definition,name:'Another site',url:'https://example.net/other'},
   idempotency_key:randomUUID(),
  });
  assert.equal(other.result?.isError,false,errorCode(other));
- assert.equal((await request('/setup',legacy)).status,200,'an unrelated monitor cannot complete setup before the supplied website is watched');
+ assert.equal(await publicState(),'unclaimed','an unrelated monitor cannot complete setup before the supplied website is watched');
  args.idempotency_key=randomUUID();
  const created=await c.tool('uptime.monitors.create',args);
  assert.equal(created.result?.isError,false,errorCode(created));

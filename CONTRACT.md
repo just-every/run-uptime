@@ -217,7 +217,7 @@ The primary journey: an operator moves their monitors from UptimeRobot or Pingdo
 **Acceptance.**
 1. Open app-origin Lobby, docs and setup signed out, then sign in for /app and /app/monitor; separately read the marketing site and /run.
 2. Their routes remain distinct and private documents reject unsigned access.
-3. Company setup accepts the designated owner's identity, installation name and optional first website through setup answers. A verified Business owner claim or signed company profile can also finish first run. A company can explicitly request owner review. Before the owner visits, the Lobby offers sign-in and a supplied website has a scheduled HTTP monitor. The owner signs into the console with the same account. Repeated setup preserves existing monitors and their revisions.
+3. Company setup accepts the designated owner's identity, installation name and optional first website through setup answers. A verified Business owner claim or signed company profile can also finish first run. A company can explicitly request owner review. With automatic setup, the Lobby offers sign-in before the owner visits and the owner signs into the console with the same account. On a new installation, an accepted website gets one enabled HTTP monitor scheduled every minute. Website refusals are reported without failing health or blocking automatic setup. Repeated setup preserves existing monitors and their revisions.
 
 #### BOUNDARY-001 — Monitoring ownership and honest delivery claims
 

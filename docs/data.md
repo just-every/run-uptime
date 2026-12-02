@@ -2,7 +2,7 @@ Your monitoring history is yours to take with you. Uptime can export an archive 
 
 ## Export and restore
 
-In the console, open **Settings › Backup and files** to download or restore a backup. On the receiving installation, finish setup and leave the monitor list empty before restoring. Set it up without `UPTIME_START_URL` and leave the **Your website** box empty: either one adds a monitor.
+In the console, open **Settings › Backup and files** to download or restore a backup. Set up the receiving installation without `UPTIME_START_URL` so the monitor list stays empty. If you chose owner review, leave **Your website** empty and choose **Continue** before restoring.
 
 ### Check your backup
 

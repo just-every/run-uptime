@@ -14,7 +14,7 @@ const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},
 const keys={[kid]:await webcrypto.subtle.exportKey('jwk',pair.publicKey)};
 const bindings={...testAuthBindings,UPTIME_START_URL:'https://example.com/store',UPTIME_ORIGIN:origin,
  RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,keys})};
-const currentEmail='fern@company.example.test';
+const currentEmail='fern@company.example.test',externalUrl='https://independent.example.test/';
 assert.throws(()=>validateConfiguration({UPTIME_START_URL:'https://app.localhost/'},{scope:'settings',suppliedOnly:true}),/UPTIME_START_URL/);
 const call=authRequest(origin);
 async function profile(name,rev,overrides={}){
@@ -30,6 +30,7 @@ try{
  assert.equal((await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Fern Morris'})).status,303);
  const originalCookie=await emailSignIn(origin,{bindings,secondFactor:false});
  assert.equal((await call('/api/profile',{email:currentEmail},{cookie:originalCookie})).status,200);
+ await original.DB.prepare('UPDATE external_check SET url=? WHERE id=1').bind(externalUrl).run();
  await worker.dispose();worker=null;
  const runtime=await migratedWorker({port,persist,bindings});worker=runtime.worker;
  const cookie=await emailSignIn(origin,{bindings:{...bindings,OWNER_EMAIL:currentEmail},secondFactor:false});
@@ -59,10 +60,10 @@ try{
  assert.equal(monitors.length,1);assert.equal(monitors[0].revision,1);
  assert.equal(monitors[0].definition.url,bindings.UPTIME_START_URL);
  assert.equal(monitors[0].definition.enabled,true);
- assert.equal(monitors[0].definition.intervalMs,300000);
+ assert.equal(monitors[0].definition.intervalMs,60000);
  assert.ok(monitors[0].definition.freshnessMs>monitors[0].definition.intervalMs,'a passing check stays fresh until the next scheduled slot');
- assert.equal(monitors[0].definition.externalCheck,'own','a target matching the configured external check gets an independent URL');
- assert.equal(await DB.prepare('SELECT url FROM external_check WHERE id=1').first('url'),'https://example.com/');
+ assert.equal(monitors[0].definition.externalCheck,'settings','the first website uses the existing independent external check');
+ assert.equal(await DB.prepare('SELECT url FROM external_check WHERE id=1').first('url'),externalUrl);
  assert.equal((await postProfile(await profile('Fern Workshop',2))).status,200);
  assert.deepEqual(await privateRead('/api/installation-name'),{installationName:'Fern Workshop'});
  assert.equal((await privateRead('/api/overview')).monitors.length,1);

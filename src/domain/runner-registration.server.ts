@@ -107,9 +107,9 @@ export async function revokeRunner(env:Bindings,id:string){if(id===HOSTED_RUNNER
 export const runnerListQuery=`SELECT runner_id AS runnerId,network_label AS networkLabel,registered_at AS registeredAt,revoked_at AS revokedAt,last_contact_at AS lastContactAt,capabilities,legacy_key AS builtIn FROM runners ORDER BY ${runnerOrder}`
 export const describeRunners=(rows:any[])=>rows.map(r=>({...r,builtIn:r.builtIn===1,hosted:r.runnerId===HOSTED_RUNNER_ID,capabilities:runnerCapabilities(r.capabilities)}))
 export async function listRunners(env:Bindings){return describeRunners((await env.DB.prepare(runnerListQuery).all()).results)}
-export async function assignDefinition(env:Bindings,definition:any,input:any,external?:ExternalCheck){
+export async function assignDefinition(env:Bindings,definition:any,input:any){
  const first=await ensureFirstRunner(env),rows=(await env.DB.prepare(`SELECT * FROM runners ORDER BY ${runnerOrder}`).all<Runner>()).results;
- return assignRunners(rows,first.runner_id,definition,input,external??await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN);
+ return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN);
 }
 // The pure assignment step, shared by saving and by a definition-file preview that must not write. `external` is the
 // installation's External check setting: an enabled public monitor or local HTTP practice monitor on one network with no
