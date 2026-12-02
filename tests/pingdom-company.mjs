@@ -188,8 +188,20 @@ try{
  assert.ok(await page.getByRole('cell',{name:'unknown',exact:true}).isVisible())
  await page.goto(origin+'/app/settings/alerts')
  await page.getByText('Maël Rowan',{exact:true}).first().waitFor()
+ const contactRows=page.locator('.destination-rows > li')
+ assert.equal(await contactRows.count(),12)
+ for(const sourceId of [411,415]){
+  const person=receipt.people.find(p=>p.source===sourceId)
+  const row=contactRows.filter({has:page.locator('#destination-name-'+person.target)})
+  assert.equal(await row.count(),1)
+  assert.equal(/\bdisabled\b/.test(await row.innerText()),!person.enabled)
+ }
  const guest=await browser.newPage()
+ assert.equal((await guest.goto(origin+'/')).status(),200)
+ assert.equal(new URL(guest.url()).pathname,'/')
+ assert.equal((await guest.request.get(origin+'/api/notifications/destinations')).status(),401)
  await guest.goto(origin+'/app/monitors')
+ assert.equal(new URL(guest.url()).pathname,'/login')
  assert.ok(!(await guest.locator('body').innerText()).includes('Expéditions'))
  console.log('Pingdom company move: 32 monitors, 12 contacts, 32 routes, 2 windows, 101 source intervals. Preview and apply '+(elapsed/1000).toFixed(2)+'s. Identical replay, zero deliveries, owner and signed-out pages passed.')
 }finally{await browser?.close();await worker?.dispose();await cleanupDirectory(directory)}
