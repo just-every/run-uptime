@@ -1,5 +1,6 @@
 import {notificationReadiness,ensureNotificationCustody} from './notification-credentials.server.ts'
 import {deploymentHealth} from '../base/deployment-health.ts'
+import {watchConfiguredWebsite} from './first-website.server.ts'
 import type {Bindings} from './control.server.ts'
 import {version as buildVersion} from '../../package.json' with {type:'json'}
 
@@ -22,7 +23,7 @@ export async function health(env:Bindings){
  try{
  const [schema,,assets]=await Promise.all([
   notificationReadiness(env).then(()=>true,()=>false),
-  env.DB.prepare('SELECT 1 FROM monitors LIMIT 1').first(),
+  env.DB.prepare('SELECT (SELECT id FROM monitors LIMIT 1), (SELECT decided_at FROM uptime_first_website WHERE id=1)').first(),
   emittedAssets(env),
  ])
  if(!schema)return Response.json({error:'Notification schema upgrade required'},{status:503,headers:{'cache-control':'no-store'}})
@@ -30,6 +31,8 @@ export async function health(env:Bindings){
  // Preserve the first-health upgrade seal. Individual unavailable credentials
  // stay isolated; a storage failure must not be reported as healthy.
  await ensureNotificationCustody(env,{validate:false})
+ // The deploy's website (UPTIME_START_URL) becomes the first monitor here, so the first deploy's own health check adds it.
+ await watchConfiguredWebsite(env)
  return Response.json({status:'ok',buildVersion,...deploymentHealth(env)},{headers:{'cache-control':'no-store'}})
  }catch{return unavailable()}
 }

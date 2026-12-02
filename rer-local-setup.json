@@ -23,9 +23,9 @@
     },
     {
       "name": "UPTIME_START_URL",
-      "label": "Website to monitor (optional)",
-      "help": "Uptime checks this site from your runner and offers monitors to start with one click. Leave empty to add monitors yourself.",
-      "kind": "url",
+      "label": "Your website (optional)",
+      "help": "Uptime watches this site every minute from the start and alerts you when it is down. Leave empty to add monitors yourself.",
+      "kind": "text",
       "required": false,
       "group": "owner"
     },

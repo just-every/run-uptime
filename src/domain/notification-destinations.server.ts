@@ -27,8 +27,7 @@ export async function destinations(env:Bindings,{readOnly=false}:{readOnly?:bool
  }));
 }
 // exemptBy: the owner who created the company's Oncall handoff without a fresh second factor; the audit records it.
-export async function createDestination(env:Bindings,input:any,exemptBy?:AuditActor){
- await ensureNotificationCustody(env);
+export async function destinationStatements(env:Bindings,input:any,exemptBy?:AuditActor){
  if(!input||Object.keys(input).some(k=>!['name','kind','enabled','address','url',...webhookFields].includes(k)))throw Error('Invalid destination fields');
  const displayName=name(input.name),kind=input.kind;if(!['email','webhook','slack'].includes(kind))throw Error('Choose email, webhook or Slack');
  webhookOnly(kind,input);
@@ -38,8 +37,13 @@ export async function createDestination(env:Bindings,input:any,exemptBy?:AuditAc
  const id=crypto.randomUUID(),credentialId=crypto.randomUUID(),now=Date.now(),signingSecret=kind==='webhook'&&(webhook?.signing??true)?secret():null;
  const credential={endpoint,signing_secret:signingSecret,...(webhook?{webhook}:{})},template=webhookConfigText(credential);
  const ciphertext=await sealCredential(env,{id:credentialId,destination_id:id,created_at:now},credential);
- await env.DB.batch([env.DB.prepare('INSERT INTO notification_credentials(id,destination_id,created_at,ciphertext) VALUES(?,?,?,?)').bind(credentialId,id,now,ciphertext),env.DB.prepare('INSERT INTO notification_destinations(id,name,kind,enabled,credential_id,created_at,deleted_at,webhook_template) VALUES(?,?,?,?,?,?,NULL,?)').bind(id,displayName,kind,input.enabled===false?0:1,credentialId,now,template),...(exemptBy?[auditStatement(env,exemptBy,'step_up_exempt_oncall','destination',crypto.randomUUID(),'1=1',[],now)]:[])]);
- return {id,name:displayName,kind,enabled:input.enabled!==false,created_at:now,...(kind==='webhook'?webhookMetadata(credential,template):{}),...(signingSecret?{signingSecret}:{})}
+ return {statements:[env.DB.prepare('INSERT INTO notification_credentials(id,destination_id,created_at,ciphertext) VALUES(?,?,?,?)').bind(credentialId,id,now,ciphertext),env.DB.prepare('INSERT INTO notification_destinations(id,name,kind,enabled,credential_id,created_at,deleted_at,webhook_template) VALUES(?,?,?,?,?,?,NULL,?)').bind(id,displayName,kind,input.enabled===false?0:1,credentialId,now,template),...(exemptBy?[auditStatement(env,exemptBy,'step_up_exempt_oncall','destination',crypto.randomUUID(),'1=1',[],now)]:[])],result:{id,name:displayName,kind,enabled:input.enabled!==false,created_at:now,...(kind==='webhook'?webhookMetadata(credential,template):{}),...(signingSecret?{signingSecret}:{})}}
+}
+export async function createDestination(env:Bindings,input:any,exemptBy?:AuditActor){
+ await ensureNotificationCustody(env);
+ const {statements,result}=await destinationStatements(env,input,exemptBy);
+ await env.DB.batch(statements);
+ return result;
 }
 export type DestinationUpdateFence={name:string;enabled:boolean;credentialId:string};
 export async function updateDestination(env:Bindings,id:string,input:any,actor:AuditActor=automated,expected?:DestinationUpdateFence){

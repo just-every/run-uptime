@@ -277,10 +277,9 @@ try {
  try {
   const canaryDB = await canaryWorker.getD1Database('DB');
   await migrate(canaryDB, migrations.initial);
-  const canaryAuth = await authorizeRequests(canaryWorker);
   const notificationIndexes = migrations.compact.find(name => name.endsWith('_bound_notification_reads.sql'));
   const canaryMigrations = [...migrations.buckets, ...migrations.compact.filter(name => name !== notificationIndexes)];
-  await proveCanaryBucketBudget(canaryWorker, canaryDB, canaryMigrations, canaryAuth, firstMinute);
+  const canaryAuth = await proveCanaryBucketBudget(canaryWorker, canaryDB, canaryMigrations, firstMinute);
   await proveNotificationIndexUpgrade(canaryWorker, canaryDB, notificationIndexes, canaryAuth, firstMinute);
  } finally {
   await canaryWorker.dispose();

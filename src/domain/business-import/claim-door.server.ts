@@ -1,5 +1,6 @@
 import type {Bindings} from '../control.server.ts'
 import {enableDoorAtFirstClaim} from '../../base/modules/import-kit/src/door/index.ts'
+import {alertOwnerOfFirstWebsite,configuredWebsite} from '../first-website.server.ts'
 import {DOOR_KEY} from './context.server.ts'
 
 /** Run Edit Run sets RER_IMPORT_DOOR=on only on an install it provisions for a Business plan the owner approved with the
@@ -28,6 +29,12 @@ export async function openDoorForOwner(env:Bindings){
 }
 /** After a claim door answers: its first success (303) or its already-initialized answer (409) to a valid claim. */
 export async function afterClaim(env:Bindings,request:Request,response:Response){
- if(request.method==='POST'&&claimPaths.has(new URL(request.url).pathname)&&[303,409].includes(response.status))await openDoorForOwner(env)
+ if(request.method==='POST'&&claimPaths.has(new URL(request.url).pathname)&&[303,409].includes(response.status)){
+  await openDoorForOwner(env)
+  if(configuredWebsite(env)){
+   // The claim already committed. A later owner setup request retries a storage fault.
+   try{await alertOwnerOfFirstWebsite(env)}catch{console.error('First website alert route could not be saved at owner claim')}
+  }
+ }
  return response
 }

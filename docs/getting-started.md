@@ -32,15 +32,15 @@ Replace EMAIL and NAME with your own address and name. Setup builds Uptime, appl
 
 ### Start with a website
 
-If you already know which site you want to watch, tell setup and Uptime will have monitors waiting for you. Save the address in a private file next to the checkout (`chmod 600 answers.json`):
+If you already know which site you want to watch, tell setup and Uptime will be watching it when you first sign in. Save the address in a private file next to the checkout (`chmod 600 answers.json`):
 
 ```json
 {"UPTIME_START_URL": "https://example.com"}
 ```
 
-Then add `--answers answers.json` to the setup command above. Use a public `http` or `https` address; setup refuses one that Uptime could not check. This is optional. If you leave it out, `/setup` has a **Website to monitor** box you can fill in instead, and leaving the box empty works as it always did.
+Then add `--answers answers.json` to the setup command above. Use a public HTTP or HTTPS address. If Uptime refuses it, setup shows the reason and lets you enter another website or skip. This is optional. If you leave it out, `/setup` has a **Your website** box you can fill in instead, and leaving the box empty works as it always did.
 
-When you open `/setup`, Uptime asks your runner to visit that site and look around. Dev starts the runner for you. When you choose **Continue**, the console opens on the monitors it proposes, each ready to start with one click. Nothing is created until you choose it. Website discovery needs a private runner, including after deployment; hosted public monitors can then run in the Worker without one.
+The address becomes one monitor that checks the site every minute, added once: an installation that already has monitors gets nothing added, and a monitor you delete is not added back. When you choose **Continue**, the console opens on it, and alerts go to the email you signed in with. To find more to watch on the site (status pages, APIs), use **New monitor › Discover** with a private runner.
 
 ## Sign in and finish setup
 

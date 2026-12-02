@@ -27,10 +27,12 @@ try {
  await invoke(['install']);
  const missing = scratch.start('node', [rer, 'setup', '--non-interactive', '--json']);
  try { assert.equal((await missing.done).code, 3); } finally { await scratch.stop(missing); }
- // The owner's website is a private-file answer; it reaches the Worker through the installation's own settings.
- const startSite = 'https://start-site.example.test/';
+ // The owner's website is a private-file answer; it reaches the Worker through the installation's own settings and becomes its first monitor.
+ // This is also the External check URL installed by the old migration.
+ const startSite = 'https://example.com/';
  await writeFile(join(scratch.root, 'answers.json'), JSON.stringify({ UPTIME_START_URL: startSite }), { mode: 0o600 });
  const setup = await invoke(['setup', '--owner-email', 'journey@example.test', '--owner-name', 'Command Owner', '--non-interactive', '--answers', 'answers.json']);
+ assert.ok(setup.includes(`Watching ${startSite} every minute`), 'setup reports the committed monitor');
  origin = setup.match(/RER_SETUP_READY (http:\/\/127\.0\.0\.1:\d+)/)?.[1]; assert.ok(origin);
  await assertPortFree(Number(new URL(origin).port));
  const settingsPath = join(scratch.root, 'data/local-secrets.json'), settings = await readFile(settingsPath);
@@ -125,7 +127,7 @@ try {
   }
   const unfinishedPage = await page.request.get(origin + '/setup', { maxRedirects: 0 });
   assert.equal(unfinishedPage.status(), 200, 'denied completion left first-run unfinished');
-  assert.ok((await unfinishedPage.text()).includes(startSite), 'setup says which site Uptime is checking');
+  assert.ok((await unfinishedPage.text()).includes(`Watching ${startSite} every minute`), 'setup says which site Uptime is watching');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'setup fits the viewport');
   if (setupEvidence) await page.screenshot({ path: join(setupEvidence, `setup-${width}.png`), fullPage: true });
  }
@@ -142,9 +144,10 @@ try {
   await p.getByLabel('Your name',{exact:true}).fill('Synthetic setup owner');
   await p.getByLabel('Your email',{exact:true}).fill('synthetic-uptime-setup@example.test');
   await p.getByLabel('What should we call this?',{exact:true}).fill(setupInstallation);
-  await p.getByRole('button', { name: 'Continue', exact: true }).click(); await p.waitForURL(url => url.origin === origin && /^\/app\/monitors\/new\/discovery\/[^/]+$/.test(url.pathname));
-  const job = await page.request.get(origin + '/api/discoveries/' + decodeURIComponent(new URL(p.url()).pathname.split('/').at(-1)));
-  assert.equal(job.status(), 200); assert.equal((await job.json()).url, startSite, 'finishing setup lands on the discovery of the owner\'s website');
+  await p.getByRole('button', { name: 'Continue', exact: true }).click(); await p.waitForURL(url => url.origin === origin && url.pathname === '/app/monitors');
+  assert.deepEqual((await (await page.request.get(origin + '/api/notifications/destinations')).json()).map(d => d.address), ['journey@example.test'], 'only the admitted address receives alerts after the profile email changes');
+  const watched = (await (await page.request.get(origin + '/api/overview')).json()).monitors.filter(m => m.definition.url === startSite);
+  assert.deepEqual(watched.map(m => [m.definition.name, m.definition.intervalMs]), [[new URL(startSite).hostname, 60000]], 'finishing setup lands on the owner\'s website, watched once every minute');
  } finally { await nativeSetup.close(); }
  const finished = await page.request.get(origin + '/setup', { maxRedirects: 0 });
  assert.equal(finished.status(), 303); assert.equal(finished.headers().location, '/app/monitors');

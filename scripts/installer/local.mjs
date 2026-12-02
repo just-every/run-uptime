@@ -1,3 +1,4 @@
+import {localWebsiteReport} from '../local/first-website.mjs';
 import {demoEnvironment,runtimeEnvironment} from '../local/demo-state.mjs';
 import { localInstaller } from '@runeditrun/rer/local-installer';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
@@ -7,13 +8,25 @@ import { features } from './ui/seed.mjs';
 import { prepare, runtimeTarget } from '../local/targets.mjs';
 import { portability } from '../local/portability.mjs';
 import { buildCommand, migrationCommand } from '../local/commands.mjs';
-export const lifecycle = { ...localInstaller({
+const installer = localInstaller({
  features, node: '22.20.0', tools: ['pnpm', 'node'], prepare,
  secrets: settingsDefinition(), build: buildCommand, migrate: async ({demo}) => {const [command,args]=migrationCommand(demo?.state ?? '.wrangler/state', !demo);return [command,args,{env:{...runtimeEnvironment(),...await demoEnvironment(demo)}}]},
  start: context => runtimeTarget(context, false),
  owner: { existingOwnerViaSignIn: true, displayName: input => input.displayName ?? 'Owner', returnTo: '/setup' },
  signIn: { emailKey: 'OWNER_EMAIL', returnTo: '/setup' },
-}), mailOffSignIn: 'rer signin' };
+});
+export const lifecycle = {
+ ...installer,
+ async run(...args) {
+  const context = await installer.run(...args);
+  if (context.verb === 'setup') {
+   const line = await localWebsiteReport(context.root);
+   if (line) context.store.report(line);
+  }
+  return context;
+ },
+ mailOffSignIn: 'rer signin',
+};
 export const commandAdapter = createCommandAdapter(lifecycle, {
  dev: context => runtimeTarget(context, true),
  preview: context => runtimeTarget(context, false), verify: ['pnpm', ['run', 'verify:app']],

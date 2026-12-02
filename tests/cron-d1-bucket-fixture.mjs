@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {validateDefinition} from '../src/domain/policy.mjs';
-import {minute, minutesPerDay, migrate, clientHeaders, origin} from './cron-d1-history-fixture.mjs';
+import {minute, minutesPerDay, migrate, authorizeRequests, clientHeaders, origin} from './cron-d1-history-fixture.mjs';
 
 const dayMs=minutesPerDay*minute;
 const probes=['local-a','local-b','local-c'];
@@ -23,7 +23,7 @@ const createEvidence=`INSERT INTO observations(id,slot_id,probe,attempt,evidence
  FROM slots s CROSS JOIN json_each(?4) p WHERE s.monitor_id=?1 AND s.due_at>=?2 AND s.due_at<?3`;
 const probeJson=JSON.stringify(probes);
 
-export async function proveCanaryBucketBudget(worker, db, forward, auth, now){
+export async function proveCanaryBucketBudget(worker, db, forward, now){
  const end=now, start=end-7*dayMs, id=randomUUID();
  await db.batch([
   db.prepare(createMonitor).bind(id,definition,end),
@@ -50,6 +50,8 @@ export async function proveCanaryBucketBudget(worker, db, forward, auth, now){
  // Measure bytes explicitly. Local workerd accepts values D1 would reject.
  assert.ok(sizes.blob<500_000 && sizes.text<500_000,`largest bucket: ${sizes.blob} B stored, ${sizes.text} B returned`);
  assert.ok(sizes.buckets>7,'a minute-cadence week is split into sub-day buckets');
+ // Sign in through the current app after the historical database is upgraded.
+ const auth=await authorizeRequests(worker);
  const overview=await worker.dispatchFetch(origin+'/api/overview',{headers:{...clientHeaders,cookie:auth.cookie,'x-d1-meter-time':String(end)}});
  assert.equal(overview.status,200,await overview.clone().text());
  const {availability}=(await overview.json()).monitors.find(monitor=>monitor.id===id);
@@ -61,7 +63,7 @@ export async function proveCanaryBucketBudget(worker, db, forward, auth, now){
  await migrate(db,[repair]);
  assert.deepEqual(await measure(),sizes,'replaying the rebuild preserves all seven days');
  console.log(`Seven-day 300-byte canary upgrade and live writes: ${sizes.blob} B stored, ${sizes.text} B returned (largest bucket)`);
-
+ return auth;
 }
 
 function dumpSql(db,tables){

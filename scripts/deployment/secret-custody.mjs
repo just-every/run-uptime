@@ -2,6 +2,7 @@ import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { privateDirectory, readPrivateFile, writePrivateFile } from '@runeditrun/rer/private-files';
 import { readDeployEnvFile } from '@runeditrun/rer/internal/modules/deploy-kit/env-file.mjs';
+import { credentialValue } from '@runeditrun/rer/redaction';
 import { refuse } from '@runeditrun/rer/errors';
 import { contained } from '@runeditrun/rer/internal/cli/project.mjs';
 
@@ -10,7 +11,12 @@ const generated = new Set(['SESSION_SECRET', 'SETUP_TOKEN', 'UPTIME_RUNNER_KEY']
 const validName = name => /^[A-Z][A-Z0-9_]*$/.test(name);
 const validValue = value => typeof value === 'string' && !/[\r\n\0]/.test(value);
 const same = (left, right) => Object.keys(left).length === Object.keys(right).length && Object.entries(left).every(([name, value]) => right[name] === value);
-const register = (store, values) => store?.addSecrets?.(Object.values(values));
+// The website is a public setup field. Leave its ordinary address printable
+// in the outcome while retaining redaction for credential-bearing values.
+export function registerDeploySecrets(store, values) {
+ const privateValues = Object.entries(values).filter(([name, value]) => name !== 'UPTIME_START_URL' || credentialValue(value));
+ store?.addSecrets?.(privateValues.map(([, value]) => value));
+}
 export async function readSecrets(root, environment) {
  try { return await readDeployEnvFile(root, await contained(root, secretsFile(environment), { optional: true, privateFile: true })); }
  catch (error) {
@@ -28,7 +34,7 @@ function merge(kept, incoming, environment, replace = []) {
 // Worker holds the legacy keys: those replace rer's undeployed copies once. Owner inputs still refuse.
 const replacedKeys = (kept, incoming) => [...generated].filter(name => Object.hasOwn(kept, name) && Object.hasOwn(incoming, name) && kept[name] !== incoming[name]);
 export async function keepSecrets(root, environment, values, store, replace = []) {
- register(store, values);
+ registerDeploySecrets(store, values);
  if (Object.entries(values).some(([name, value]) => !validName(name) || !validValue(value))) throw refuse('Invalid deployment secret settings; names and single-line string values are required.');
  const directory = await privateDirectory(root, ['.rer', 'deploy']);
  await writePrivateFile(join(directory, '.gitignore'), '*\n');
@@ -47,7 +53,7 @@ async function legacy(root, path, store) {
  let values;
  try { values = JSON.parse(contents); } catch { throw refuse(`Invalid legacy deployment settings in ${path}: expected a JSON object. Legacy settings were kept.`); }
  if (!values || Array.isArray(values) || typeof values !== 'object' || Object.entries(values).some(([name, value]) => !validName(name) || !validValue(value))) throw refuse(`Invalid legacy deployment settings in ${path}: expected named single-line string values. Legacy settings were kept.`);
- register(store, values);
+ registerDeploySecrets(store, values);
  return values;
 }
 export async function migrateSecrets(root, { store, dryRun = false } = {}) {

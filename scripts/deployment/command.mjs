@@ -11,8 +11,10 @@ import { missing, RerError } from '@runeditrun/rer/errors';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings.mjs';
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
-import { migrateSecrets, savedInputs } from './secret-custody.mjs';
+import { migrateSecrets, registerDeploySecrets, savedInputs } from './secret-custody.mjs';
 import { configuredWorkerLimits, workersPaid, workerUploadWithLimits } from './worker-cpu-limit.mjs';
+import { readSettings } from '@runeditrun/rer/adapter-settings';
+import { firstWebsiteLine } from './first-website.mjs';
 function upload(lifecycle) {
  const sharedDeploy = ownerDeploy('deploy.json', lifecycle);
  return async context => {
@@ -23,6 +25,14 @@ function upload(lifecycle) {
   const source = JSON.parse(await readFile(join(root, 'deploy.json'), 'utf8'));
   const processEnv = withProviderKey({ MAIL_PROVIDER: source.vars.MAIL_PROVIDER, ...process.env });
   const declaration = { ...source, vars: { ...source.vars, UPTIME_DEPLOY_ENVIRONMENT: environment } };
+  // The environment-specific answer wins over the local setup answer. Base
+  // first-content also writes company.website to branding.contact.website.
+  if (!processEnv.UPTIME_START_URL) {
+   const { values } = await readSettings(root, lifecycle.settings);
+   const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8'));
+   const website = values.UPTIME_START_URL || branding.contact?.website;
+   if (website) processEnv.UPTIME_START_URL = website;
+  }
   const planningEnvironment = processEnv;
   const selectedDeclaration=selectMailDeclaration(declaration,planningEnvironment);
   const declared = new Set([declaration.originVar, ...selectedDeclaration.secrets.map(item => item.binding), ...declaration.d1.map(item => item.binding)]);
@@ -89,6 +99,8 @@ function upload(lifecycle) {
   const result = await kit('provisioning, migrations and upload', 'deploy');
   await kit('the health check', 'health');
   store.report(`deploy: ${result.origin} (Worker ${result.worker}, environment ${environment})`);
+  const watching = await firstWebsiteLine({ env, statePath: result.state, worker: result.worker });
+  if (watching) store.report(watching);
   // rer claims the owner with this token when it cannot read the kit record, and never prints it.
   return { deployed: true, origin: result.origin, worker: result.worker, environment, state: result.state, setupToken: secrets.SETUP_TOKEN };
  };
@@ -102,7 +114,7 @@ export function deployment(lifecycle) {
   if (context.options.rotateSecret) return sharedDeploy(context);
   const targets = await migrateSecrets(context.root, { store: context.store, dryRun: context.options.dryRun });
   const inputs = await savedInputs(context.root, context.options.environment ?? 'production', targets);
-  context.store.addSecrets?.(Object.values(inputs));
+  registerDeploySecrets(context.store, inputs);
   const previous = { ...process.env };
   try {
    Object.assign(process.env, inputs);

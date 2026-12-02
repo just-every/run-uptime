@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Uptime arrives watching the company's website. `UPTIME_START_URL`, given at setup or in the deploy's env file, becomes one monitor checked every minute at the first health check, hosted ones from the Worker without a private runner, and the deploy prints `Watching <address> every minute.` Without it, `/setup` offers one **Your website** box that does the same, on hosted installations too. The website is added once (migration `0102_first_website.sql`, additive): never to an installation that already has monitors or has finished setup, and never again after the owner deletes it. Owner admission connects this monitor's alerts only to the verified sign-in address. First-run setup no longer runs website discovery; **New monitor › Discover** still does.
+
 ## 0.5.44 — 2026-12-01
 
 Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).
