@@ -1,11 +1,11 @@
-# Release Uptime 0.5.44
+# Release Uptime 0.5.45
 
-Security fixes: failure-page text and literal masks need the monitor's
-evidence grant on every door, a location's notification claim belongs to that
-location, signed-out agent and branding doors have public budgets, repeated Run
-clicks coalesce, mention mail has an hourly budget, and the signed-out claim
-page no longer shows the owner address. One additive migration,
-0101_notification_claim_runner.sql. To roll back, redeploy 0.5.43.
+Uptime arrives watching the company's website: UPTIME_START_URL (setup or the
+deploy's env file) becomes one monitor checked every minute at the first health
+check, the deploy names it, and first-run setup offers one "Your website" box
+otherwise. Added once, never to an installation that has monitors or finished
+setup. Status-only checks no longer fail on pages over 64 KiB. One additive
+migration, 0102_first_website.sql. To roll back, redeploy 0.5.44.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.140), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

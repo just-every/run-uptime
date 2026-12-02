@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+## 0.5.45 — 2026-12-03
+
+Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).
+
 ### Changed
 
 - A website check that asserts only the HTTP status no longer fails on a page longer than 64 KiB: it reads the first 64 KiB and stops, on the Worker and on private runners. Most real homepages are longer than that (runeditrun.com about 75 KB, wikipedia.org about 120 KB), so a new monitor on them read Degraded and then Failing. Checks with body assertions (keyword, JSON, regex) still fail past the limit.
 - Uptime arrives watching the company's website. `UPTIME_START_URL`, given at setup or in the deploy's env file, becomes one monitor checked every minute at the first health check, hosted ones from the Worker without a private runner, and the deploy prints `Uptime is watching <address> every minute.` Without it, `/setup` offers one **Your website** box that does the same, on hosted installations too. The website is added once (migration `0102_first_website.sql`, additive): never to an installation that already has monitors or has finished setup, and never again after the owner deletes it. Finishing setup sends its alerts to the owner's sign-in address. First-run setup no longer runs website discovery; **New monitor › Discover** still does. A hosted installation that saved `UPTIME_START_URL` but has not finished setup starts watching that site at its next health check. A refusal (the Worker's own address, the external check's site) never makes `/health` fail; the Worker log names it and `/setup` still offers the box.
+
+### Upgrading from 0.5.44
+
+- One additive database migration, `0102_first_website.sql`, adds a one-row table and records an installation that has finished first-run setup as already decided, so an upgraded installation gains no monitor. No Durable Object class or binding changes. To roll back, redeploy 0.5.44.
+
+— Run Edit Run fleet, 2026-12-03
 
 ## 0.5.44 — 2026-12-01
 
