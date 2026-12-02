@@ -2105,7 +2105,7 @@
       "executable": false
     },
     "docs/migrating-pingdom.md": {
-      "sha256": "8924fe137b0a1d811aaeec28c44c35fe9ca25eddb2d3ef119a432eb7736bc154",
+      "sha256": "c92eaa4ee45b115b07d76760412dece6698f55c5f7bdbae24b8775610f0b7b4c",
       "executable": false
     },
     "docs/migrating-site24x7.md": {
@@ -2629,7 +2629,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "00aac63b0c779e8413674b279746a036711d62ba1f0d1f8bf4dfad9eb5005459",
+      "sha256": "2c135c327d7a800bb92c539101755320a35da4b492f2e515802adecff18d6a35",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -3689,7 +3689,7 @@
       "executable": false
     },
     "scripts/definitions.mjs": {
-      "sha256": "09d9198eb0070f848442b5308358aa3f168f445e3939ae15ad31d7d61c0850ef",
+      "sha256": "5cbad6bba45b49b5f54ef4105bef09eb62c27b53cb8aad6f77cc18f4f31c73dd",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -8161,11 +8161,11 @@
       "executable": false
     },
     "src/domain/pingdom-move/capture.ts": {
-      "sha256": "ec2961fbff7e44b44fe8566361480698d9839115747f4ab17a9459c9be587fb8",
+      "sha256": "f9b7d8ab840751137be7fea7d5f1df1fe5523426e561d4ff467c6317e3a5f065",
       "executable": false
     },
     "src/domain/pingdom-move/move.server.ts": {
-      "sha256": "ea44972418048295e858b6e1031d22949ef5e94fc74767114cf4e746ff96dd7c",
+      "sha256": "c260529c6505562e5856cf08ba905ba7213a91954b0bb2fa4ce41e385cce995f",
       "executable": false
     },
     "src/domain/planned-maintenance.mjs": {
@@ -8561,7 +8561,7 @@
       "executable": false
     },
     "src/domain/source-history/segments.server.ts": {
-      "sha256": "25d688b1e6b6a90935b0ed153b811ed6df7bcad3049363054752137ed6fd72f5",
+      "sha256": "38ca34bec705e28afffed7459f8fe97c30b4aa7cabb3914489915e066cf094c7",
       "executable": false
     },
     "src/domain/startup-config.d.mts": {
@@ -10433,7 +10433,7 @@
       "executable": false
     },
     "tests/fixtures/pingdom-company.synthetic.json": {
-      "sha256": "b5e2500ffca4198f8af00c70cc64a812dc77d100b54ad92778cdc799d95838d9",
+      "sha256": "5814fa22ff9c68b4503fa740672e3156bc784e8d239a0c38a1fed9e55b92a33e",
       "executable": false
     },
     "tests/fixtures/read-api/uptimerobot-ratios.json": {
@@ -10796,8 +10796,12 @@
       "sha256": "0bfbcb22fe22df0eddd3fadcd95757da36893d90dd56b17ca993e1ae748f98b6",
       "executable": false
     },
+    "tests/pingdom-capture.test.mjs": {
+      "sha256": "aeb1cdd73e05dd34c7030bfa17650723b94a27db5fa058a7fc10065894c8811f",
+      "executable": false
+    },
     "tests/pingdom-company.mjs": {
-      "sha256": "14c3b8779e15adb2b3342519c489d029d109bf68557e4cba10dff89324850e7a",
+      "sha256": "83a3ea7b20edbaf8398ed47809edf3fc88f69821eaf3e8db810dbeb3d5edb9e9",
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {
