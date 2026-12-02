@@ -1,3 +1,4 @@
+import {managerScopes} from './manager-scopes.ts'
 import {TokenService} from '../../base/modules/integrations/core/tokens.ts'
 import {IntegrationsRepository} from '../../base/modules/integrations/core/repository.ts'
 import {D1SqlDatabase} from '../../base/modules/integrations/core/database.ts'
@@ -25,10 +26,12 @@ export async function credentialKeys(system:Bindings,request:Request,input?:any)
   await requireFreshSecondFactor(system,request);access.fresh=true
   if(!input||Object.keys(input).some(k=>!['name','scopes','expiresAt','resources','environment'].includes(k))||typeof input.name!=='string'||!input.name.trim()||input.name.length>100||/[\x00-\x1f\x7f]/.test(input.name))throw new CredentialError(400,'Provide a printable credential name')
   const scopeKey=JSON.stringify(input.scopes),ci=['["definitions:preview"]','["definitions:preview","definitions:apply"]'].includes(scopeKey)
-  if(!ci&&scopeKey!=='["monitoring:read"]')throw new CredentialError(400,'Choose monitoring:read or definitions:preview with optional definitions:apply')
+  const manager=managerScopes(input.scopes)
+  if(!ci&&!manager&&scopeKey!=='["monitoring:read"]')throw new CredentialError(400,'Choose monitoring:read, definition scopes, or the workspace manager scopes uptime:manage and/or uptime:backup')
   if(ci?(typeof input.environment!=='string'||!input.environment.trim()||input.environment!==input.environment.trim()||input.environment.length>100||/[\x00-\x1f\x7f]/.test(input.environment)):input.environment!==undefined)throw new CredentialError(400,'CI credentials require one explicit environment')
   if(!Number.isSafeInteger(input.expiresAt)||input.expiresAt<=Date.now()||input.expiresAt>Date.now()+366*86400000)throw new CredentialError(400,'Provide a future expiry within 366 days')
   const selection=resources(input.resources),id=crypto.randomUUID(),workspace=(await env.DB.prepare('SELECT id FROM uptime_credential_workspace WHERE singleton=1').first<{id:string}>())!.id,namespace='uptime-api:'+workspace+':'+id
+  if(manager&&selection.mode!=='workspace')throw new CredentialError(400,'Manager credentials require workspace resources')
   if(ci&&(selection.mode!=='selection'||!selection.tags.length||selection.monitorIds.length))throw new CredentialError(400,'CI credentials require selected tags and no monitor IDs')
   for(const monitor of selection.monitorIds)if(!await env.DB.prepare('SELECT id FROM monitors WHERE id=?').bind(monitor).first())throw new CredentialError(404,'Monitor not found')
   await env.DB.prepare('INSERT INTO uptime_credential_grants(id,namespace,workspace_id,issuer_id,issuer_version,issuer_role,role_revision,resources,environment,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,namespace,workspace,access.session.operator.id,access.session.operator.version,access.role,access.revision,JSON.stringify(selection),ci?input.environment:null,Date.now()).run()

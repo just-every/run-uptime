@@ -138,7 +138,7 @@ Setup, catalog and source discovery creation still use their preceding installat
 
 
 The agent door currently declares the mandatory CORE capabilities: tools,
-company policy, Pause, audit and idempotency. It retains all 37 native tools.
+company policy, Pause, audit and idempotency. Its registry and conformance journey are in agent-surface.json.
 Events, resource reads, specialist prompts and subscriptions are not public
 capabilities in this declaration; calls return `capability_not_declared` and
 listings omit them. Internal native events and visibility adapters remain in
@@ -149,3 +149,5 @@ is measured by rer verify; declaration alone establishes no passing claim.
 The three worker dispatch admissions remain exposed registry facts until Base
 0.2.91 gr-base-0290-invokeonly-1 can hide them from MCP; they are outside the
 CORE contract. Spend caps remain unenforced.
+
+Owner-sponsored monitor management and portable backups are documented in [Company manager](/docs/company-manager).

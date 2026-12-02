@@ -2,7 +2,9 @@
 
 This source-only guide describes the bounded READAPI-001 API/CLI slice of 23 October 2026. It does not add a console page. The original contract and receiving duties remain unchanged.
 
-Only a live native Base owner session may create, list or revoke these keys. Creation requires a genuine second-factor proof from the preceding five minutes, an explicit future expiry within 366 days and exactly `monitoring:read`. The issuance limit is conservative: delegated admin/editor issuance remains a gap. Existing `metrics:read` credentials keep their separate namespace and authorize only the metrics endpoint.
+For owner-issued company manager scopes, see [Company manager](/docs/company-manager).
+
+Only a live native Base owner session may create, list or revoke these monitoring read keys. Creation requires a genuine second-factor proof from the preceding five minutes, an explicit future expiry within 366 days and exactly `monitoring:read`. The issuance limit is conservative: delegated admin/editor issuance remains a gap. Existing `metrics:read` credentials keep their separate namespace and authorize only the metrics endpoint.
 
 | Door | Input or result |
 | --- | --- |

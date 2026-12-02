@@ -34,6 +34,8 @@ import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
+import {managerMonitor,runnerAuthority} from './manager.server.ts'
+import {backupTools} from './backup.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
 const schema=(properties:Record<string,any>,required=Object.keys(properties)):JsonSchemaObject=>({type:'object',properties,required,additionalProperties:false})
@@ -81,7 +83,7 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
  const record=await current(env,ctx,id)
  return {kind:'monitor',id:record.id}
 }
-export function tools(env:Bindings):ToolDefinition[]{
+export function tools(env:Bindings,deliverBackupRecords=false):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
  function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard']){
   definitions.push({name:'uptime.'+name,title,description:title+'. Uses current native role, scope and redacted records.',scope:name==='definitions.preview'?'definitions:preview':classes.includes('sensitive')?'uptime:evidence':'uptime:read',readOnly:true,inputSchema:input,outputSchema:{type:'object'},classes,clauses,untrusted:true,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c)=>{await safeCall(run)(a,c);return classes.map(cls=>facts(cls,cls==='sensitive'?{kind:'failure-evidence'}:{}))},run:safeCall(run)})
@@ -114,8 +116,8 @@ export function tools(env:Bindings):ToolDefinition[]{
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string}),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
   const m=await current(env,c,a.id);if(m.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const access=await authority(env,c,'respond',[a.id]);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id});return {task}
- },async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'})]})
+  const access=await runnerAuthority(env,c,a.id);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id});return {task}
+ },async(a,c)=>{const m=await current(env,c,String(a.id));await runnerAuthority(env,c,String(a.id));return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
  dispatch.continuationItem=async(a,c)=>{
   await current(env,c,String(a.id))
@@ -123,6 +125,9 @@ export function tools(env:Bindings):ToolDefinition[]{
   const saved=row?JSON.parse(row.principal):null
   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
  }
+ // A manager-created check retains its narrow scope at the runner admission.
+ definitions.push({...dispatch,name:'uptime.manager.dispatch',scope:'uptime:manage'})
+ definitions.push(managerMonitor(env),...backupTools(env,deliverBackupRecords))
  const monitorRevision=async(a:any,c:ToolContext)=>(await current(env,c,a.id)).revision
  const monitorCreationRisk=async(a:any,c:ToolContext)=>{
   await authority(env,c,'check_write',[],a.definition,true)

@@ -39,6 +39,12 @@
       "title": "Run it",
       "pages": [
         {
+          "slug": "company-manager",
+          "title": "Company manager",
+          "file": "company-manager.md",
+          "summary": "Grant and revoke agent access to manage monitors and take portable backups."
+        },
+        {
           "slug": "runner",
           "title": "The private runner",
           "file": "runner.md",

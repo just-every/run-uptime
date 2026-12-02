@@ -49,6 +49,7 @@ const seconds={
  "operator-security": 135,
  "access-matrix": 45,
  "agent-door": 555,
+ "manager-backup": 35,
  "agent-rate-overrun": 55,
  "agent-query-token": 10,
  "resilience/watches": 105,

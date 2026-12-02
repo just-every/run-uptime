@@ -79,6 +79,8 @@ The rer adapter uses the shared Base lifecycle and generated rer-local-setup.jso
 
 Keep tests small and prove user flows through public routes or commands, with fakes only at network/provider edges. Never weaken assertions, special-case inputs or conceal failures with mock application code. Never commit secrets, private settings, owner archives or machine paths. Refresh source locks through the edition-authoring tool after intentional source changes.
 
+For a company manager adding, editing or pausing monitors and taking a portable backup, use the owner-sponsored MCP tools and the file-safe client in [Company manager](docs/company-manager.md).
+
 ## Contract documents
 
 CONTRACT.md is the only acceptance text and status source. ACCEPTANCE.md and docs/CLAIMS.md are generated from it; after a contract change, run these from the repository root, then commit the generated files with the contract:

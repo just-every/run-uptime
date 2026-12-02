@@ -93,7 +93,7 @@ try{
  const capabilities={mode:'declared',declared:['tools','policy','pause','audit','idempotency'],refused:['events','resources','prompts','subscriptions'],unscoped:['multiSponsor','mailEdges','resourceRefresh','timedLifecycle','dualHost','queuedLifecycle','ownerNativeApi']};
  const discovery=await c.mcp('server/discover');
  assert.deepEqual(discovery.result._meta['com.runeditrun/capabilities'],capabilities);
- for(const name of ['uptime.checks.dispatch','uptime.destinations.dispatch','uptime.discovery.dispatch'])assert.ok(!surface.tools.some(tool=>tool.name===name),'worker admissions stay absent from MCP discovery');
+ for(const name of ['uptime.checks.dispatch','uptime.destinations.dispatch','uptime.discovery.dispatch','uptime.manager.dispatch'])assert.ok(!surface.tools.some(tool=>tool.name===name),'worker admissions stay absent from MCP discovery');
  const capabilityWitness=await result('uptime.evidence.witness');
  for(const [capability,method,params] of [
   ['resources','resources/read',{uri:'uptime://monitors/missing'}],
@@ -201,6 +201,10 @@ try{
  await completeSecondFactor(origin,reviewerCookie);
  const reviewerSession=await call('/auth/session',undefined,{cookie:reviewerCookie});assert.equal(reviewerSession.status,200);
  const reviewerId=(await reviewerSession.json()).operator.id;
+ const teammateToken=await accessToken(c,{sub:reviewerSub,email:reviewerEmail,act:{sub:randomUUID(),name:'Admin-sponsored'},scope:'uptime:manage uptime:backup'});
+ for(const [name,args] of [['uptime.manager.save',{changes:{name:'Admin-refused',url:'https://admin.example.test'}}],['uptime.backups.prepare',{action:'start'}]]){
+  assert.equal(errorCode(await c.tool(name,args,{token:teammateToken})),'native_permission_required','an active mapped admin cannot sponsor manager authority');
+ }
  await proveStandardApproval({c,native,call,origin,cookie,monitorId:monitor.id,sponsorId:sponsor.id,reviewerSub,reviewerId,reviewerCookie,proof});
  const independent=heldPolicy();independent.rules=[{id:'all',class:'*',do:'approval',approver:['person:'+reviewerSub],wait:'PT1H'}];
  await c.adopt(independent);

@@ -1,3 +1,4 @@
+import {managerScopes} from '../domain/credentials/manager-scopes.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {accessFence,inScope,type AgentAccess,type Scope} from '../domain/access.server.ts'
 import {ToolRefusal,type Person,type Principal,type ResourceContext,type ToolContext} from '../base/modules/agent-door/index.ts'
@@ -12,12 +13,20 @@ export async function nativePerson(env:Bindings,id:string):Promise<Person|null>{
  if(!row||row.status!=='active'||row.role!==row.base_role||row.version!==row.base_version||baseRole(row.product_role)!==row.role)return null
  return {id:row.id,email:row.email,name:row.display_name,role:row.product_role,active:true}
 }
+export function agentGrant(scopes: string[]) {
+ if (managerScopes(scopes)) return {required:scopes[0], scopes, name:'Uptime manager', usage:'agent.manager'}
+ if (scopes.includes('monitoring:read')) return {required:'monitoring:read', scopes:['uptime:read','events:read'], name:'Monitoring read client', usage:'agent.monitoring.read'}
+ if (scopes.includes('definitions:preview')) return {required:'definitions:preview', scopes:['definitions:preview'], name:'Monitoring read client', usage:'agent.monitoring.read'}
+ return null
+}
 export async function localAuthority(env:Bindings,clientId:string|undefined,personId:string):Promise<CredentialAuthority|null>{
  if(!clientId?.startsWith('uptime-credential:'))return null
  const id=clientId.slice('uptime-credential:'.length)
  const row=await env.DB.prepare(`SELECT g.*,t.id token_id,t.scopes FROM uptime_credential_grants g JOIN integration_tokens t ON t.namespace=g.namespace WHERE g.id=? AND g.issuer_id=?`).bind(id,personId).first<any>()
  if(!row)throw new ToolRefusal('credential_revoked')
- const tokenScopes=JSON.parse(row.scopes),requiredScope=tokenScopes.includes('monitoring:read')?'monitoring:read':'definitions:preview'
+ const tokenScopes=JSON.parse(row.scopes),grant=agentGrant(tokenScopes)
+ if(!grant)throw new ToolRefusal('insufficient_scope')
+ const requiredScope=grant.required
  const a:CredentialAuthority={kind:'credential',id:row.id,namespace:row.namespace,tokenId:row.token_id,workspaceId:row.workspace_id,issuerId:row.issuer_id,issuerVersion:row.issuer_version,issuerRole:row.issuer_role,roleRevision:row.role_revision,revision:row.revision,resources:JSON.parse(row.resources),environment:row.environment,tokenScopes,requiredScope,scopes:[],role:'read-only',action:'read',monitorIds:[]}
  const fence=credentialFence(a)
  if(!await env.DB.prepare(`SELECT 1 WHERE ${fence.sql}`).bind(...fence.params).first())throw new ToolRefusal('credential_revoked')
