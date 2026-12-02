@@ -33,7 +33,7 @@ Source formats and HTTP success criteria come from the [Pingdom API specificatio
 
 ### Local rehearsal receipt
 
-The recorded move of Linden Parcel Cooperative took 3.49 seconds for CLI preview and apply on a running local Worker. Its 32 checks included 28 active and four paused. Uptime retained all 12 email destinations, including two paused, and 32 explicit routes. Two maintenance windows produced seven assignments. Of 101 distinct history intervals, 33 were outages and four were unknown. Ten checks were compared with the owner API. Five source checks (7302, 7307, 7309, 7318 and 7332) were also compared in the native browser editor. Replay left every affected table identical and recorded zero deliveries.
+The recorded move of Linden Parcel Cooperative took 6.61 seconds for CLI preview and apply on a running local Worker. Its 32 checks included 28 active and four paused. Uptime retained all 12 email destinations, including two paused, and 32 explicit routes. Two maintenance windows produced seven assignments. Of 101 distinct history intervals, 33 were outages and four were unknown. Ten checks were compared with the owner API. Five source checks (7302, 7307, 7309, 7318 and 7332) were also compared in the native browser editor. Replay left every affected table identical and recorded zero deliveries.
 
 The counts, duplicate counts, sample ID pairs and all 49 field-level differences are in `docs/evidence/contracts/migration/pingdom-company.json`. Run `node tests/pingdom-company.mjs` after building to reproduce the move and check that receipt. This rehearsal used the seed test installation’s enrolled owner and two installed runners. The separate local company setup had no enrolled second factor and its preview returned HTTP 403.
 

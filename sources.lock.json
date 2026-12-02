@@ -1341,7 +1341,7 @@
       "executable": false
     },
     "docs/evidence/contracts/migration/pingdom-company.json": {
-      "sha256": "c5f7a62b9fad5fa3444fa596d61f0ae3741b3c639cdd0d791ed1fa6fcb38f9b1",
+      "sha256": "1dc00bb66cf3b40111de56c3eebfb628fc9793ce7aef307599aa04be94a372fd",
       "executable": false
     },
     "docs/evidence/contracts/migration/preview-1440.png": {
@@ -2105,7 +2105,7 @@
       "executable": false
     },
     "docs/migrating-pingdom.md": {
-      "sha256": "f8db9b65352b2c19775810851fee2b4872dd1b58eb9bc7bd10a9070abdec42c2",
+      "sha256": "8924fe137b0a1d811aaeec28c44c35fe9ca25eddb2d3ef119a432eb7736bc154",
       "executable": false
     },
     "docs/migrating-site24x7.md": {
