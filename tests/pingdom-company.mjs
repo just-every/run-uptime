@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict'
+import {readFile,writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
+import {createHash} from 'node:crypto'
+import {chromium} from 'playwright'
+import {availablePorts,migratedWorker,runtimeDirectory,cleanupDirectory} from './notify-acceptance-runtime.mjs'
+import {authRequest,sessionCookie,finishSetup,testAuthBindings} from './auth-test-support.mjs'
+import {readDeliveredMessages} from './mail-provider-fixture.mjs'
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
+
+const capture=JSON.parse(await readFile(new URL('fixtures/pingdom-company.synthetic.json',import.meta.url),'utf8'))
+const directory=await runtimeDirectory(), [port]=await availablePorts(1), origin='http://127.0.0.1:'+port
+let worker,browser
+try{
+ let DB;({worker,DB}=await migratedWorker({port,persist:join(directory,'local'),bindings:{UPTIME_ORIGIN:origin}}))
+ const call=authRequest(origin), endpoint='/api/definitions/pingdom-move/'
+ const cookie=sessionCookie(await call('/auth/bootstrap',{token:testAuthBindings.SETUP_TOKEN,displayName:'Ari Quill'}))
+ const post=(path,input)=>call(path,input,{cookie})
+ const get=async path=>{const r=await call(path,undefined,{cookie});assert.equal(r.status,200,path);return r.json()}
+ assert.equal((await call(endpoint+'preview',{capture})).status,401)
+ assert.equal((await post(endpoint+'apply',{capture})).status,403,'a session alone cannot import recipients')
+ await finishSetup(origin,cookie)
+ await get('/api/overview')
+ assert.equal((await post('/api/external-check',{url:'https://independent.example.org/check'})).status,200)
+ const runners=await get('/api/runners'),local=runners.find(r=>r.builtIn&&!r.hosted)
+ const location=await post('/api/runners',{networkLabel:'European test runner'});assert.equal(location.status,201);const europe=await location.json()
+ assert.ok(local&&europe.runnerId)
+ const locations={'region:EU':europe.runnerId,'region:NA':local.runnerId}, input={capture,locations}
+ const size=async table=>await DB.prepare('SELECT COUNT(*) n FROM '+table).first('n')
+ const tables=['monitors','revisions','notification_destinations','notification_credentials','alert_routes','source_history_batches','source_history_rows','pingdom_move_receipts','notification_jobs','integration_deliveries','oa_operators','uptime_audit']
+ const snapshot=async()=>Promise.all(tables.map(size))
+ const fingerprint=async()=>{
+  const reads=await DB.batch(tables.map(t=>DB.prepare('SELECT * FROM '+t+' ORDER BY rowid')))
+  return createHash('sha256').update(JSON.stringify(reads.map(r=>r.results))).digest('hex')
+ }
+ const before=await snapshot(), messages=(await readDeliveredMessages()).length
+ assert.notEqual((await post(endpoint+'preview',{capture})).status,200,'missing placement cannot move a check to the wrong region')
+ const damaged=structuredClone(capture);damaged.responses['/summary.outage/7332'].summary.states[0].timeto=0
+ assert.notEqual((await post(endpoint+'apply',{capture:damaged,locations,digest:'stale'})).status,200)
+ assert.deepEqual(await snapshot(),before,'a malformed last record cannot cause a partial load')
+ const locationFile=join(directory,'locations.json')
+ await writeFile(locationFile,JSON.stringify(locations))
+ const cli=async(step,data)=>{
+  const args=['scripts/definitions.mjs',step,'--origin',origin,'--source','pingdom-company','--input','tests/fixtures/pingdom-company.synthetic.json','--locations',locationFile,'--json']
+  if(data.digest)args.push('--digest',data.digest)
+  const {stdout}=await promisify(execFile)(process.execPath,args,{env:{...process.env,UPTIME_SESSION_COOKIE:cookie}})
+  return JSON.parse(stdout)
+ }
+ const previewStart=performance.now()
+ const plan=await cli('preview',input)
+ const previewMs=performance.now()-previewStart
+ assert.deepEqual(await snapshot(),before,'preview changes no product rows')
+ assert.notEqual((await post(endpoint+'apply',{...input,digest:'stale'})).status,200)
+ assert.deepEqual(await snapshot(),before)
+ await DB.prepare("CREATE TRIGGER reject_move BEFORE INSERT ON pingdom_move_receipts BEGIN SELECT RAISE(ABORT,'move receipt unavailable'); END").run()
+ assert.notEqual((await post(endpoint+'apply',{...input,digest:plan.digest})).status,200)
+ assert.deepEqual(await snapshot(),before,'a failure at the final write rolls back monitors, routing, contacts and history')
+ await DB.prepare('DROP TRIGGER reject_move').run()
+ const applyStart=performance.now()
+ const receipt=await cli('apply',{...input,digest:plan.digest})
+ const elapsed=performance.now()-applyStart+previewMs
+ assert.deepEqual(receipt.counts,{checks:32,activeChecks:28,contacts:12,teams:2,emailDestinations:12,enabledDestinations:10,routes:32,windowDefinitions:2,windowAssignments:7,historyIntervals:101,unknownIntervals:4,outages:33})
+ assert.deepEqual(receipt.duplicates,{checks:1,contacts:1,teams:0,windows:0,states:1,targets:1})
+ for(const [kind,id,field] of [['contact',417,'sms'],['rule',7301,'userids.499'],['check',7309,'custom_message'],['check',7309,'integrationids']])assert.ok(receipt.losses.some(l=>l.kind===kind&&l.id===id&&l.field===field))
+ assert.ok(!JSON.stringify(receipt).includes('@'))
+ const evidence=JSON.parse(await readFile(new URL('../docs/evidence/contracts/migration/pingdom-company.json',import.meta.url),'utf8'))
+ assert.deepEqual(receipt.losses,evidence.losses)
+ assert.deepEqual(receipt.counts,evidence.counts)
+ assert.deepEqual(receipt.duplicates,evidence.duplicates)
+ assert.deepEqual(receipt.checks.filter(c=>evidence.sample.some(s=>s.source===c.source)),evidence.sample)
+ const after=await snapshot()
+ assert.equal(after[tables.indexOf('source_history_rows')],97)
+ assert.equal(after[tables.indexOf('notification_jobs')],before[tables.indexOf('notification_jobs')])
+ assert.equal(after[tables.indexOf('integration_deliveries')],before[tables.indexOf('integration_deliveries')])
+ assert.equal(after[tables.indexOf('oa_operators')],before[tables.indexOf('oa_operators')],'contact-only move grants no login')
+ const priorFingerprint=await fingerprint()
+ const repeated=await cli('apply',{...input,digest:plan.digest})
+ assert.equal(repeated.unchanged,true);assert.deepEqual(await snapshot(),after);assert.equal(await fingerprint(),priorFingerprint)
+ assert.equal((await readDeliveredMessages()).length,messages,'no mail or invitation during either import')
+ const targets=new Map(receipt.checks.map(c=>[c.source,c.target]))
+ const people=await get('/api/notifications/destinations')
+ for(const c of capture.responses['/alerting/contacts'].contacts){
+  const dest=people.find(p=>p.id===receipt.people.find(p=>p.source===c.id).target)
+  assert.equal(dest.name,c.name);assert.equal(dest.enabled,!c.paused);assert.equal(dest.address,c.notification_targets.email[0].address);assert.ok(dest.credentialsAvailable)
+ }
+ for(const id of [7301,7302,7303,7304,7305,7307,7309,7318,7321,7332]){
+  const summary=capture.responses['/checks'].flatMap(p=>p.checks).find(c=>c.id===id)
+  const check=capture.responses['/checks/'+id]?.check??summary,settings={...capture.savedSettings[id],...check}
+  const d=(await get('/api/monitor-editor?monitor='+targets.get(id))).definition
+  assert.equal(d.name,check.name);assert.equal(d.enabled,check.status!=='paused');assert.equal(d.intervalMs,check.resolution*60000)
+  assert.deepEqual(d.tags,check.tags.map(t=>t.name));assert.equal(d.confirmSlots,settings.sendnotificationwhendown)
+  assert.equal(Object.values(d.assignments)[0].runnerId,locations[settings.probe_filters[0]]??local.runnerId)
+  if(check.type.http){const h=check.type.http;assert.equal(d.url,new URL(h.url,'https://'+check.hostname+':'+h.port).href);assert.equal(d.assertions.status,200);assert.equal(d.assertions.bodyIncludes,h.shouldcontain);assert.equal(d.assertions.bodyExcludes,h.shouldnotcontain)}
+  else if(check.type.tcp){assert.equal(d.tcp.host,check.hostname);assert.equal(d.tcp.port,check.type.tcp.port)}
+  else assert.equal(d.ping.host,check.hostname)
+  const route=(await get('/api/monitors/'+targets.get(id)+'/alert-route')).policies.find(p=>p.scope==='monitor')
+  assert.equal(route.mode,'selected')
+  const userIds=new Set(settings.userids.split(',').map(Number))
+  for(const team of capture.responses['/alerting/teams'].teams){
+   if(settings.teamids?.split(',').includes(String(team.id)))team.members.forEach(m=>userIds.add(m.id))
+  }
+  const expectedTargets=capture.responses['/alerting/contacts'].contacts.filter(c=>userIds.has(c.id)&&c.notification_targets.email.some(t=>t.severity===check.severity.toUpperCase()))
+  assert.equal(route.destinationIds.length,new Set(route.destinationIds).size)
+  const expectedAddresses=new Set(expectedTargets.map(c=>c.notification_targets.email[0].address))
+  assert.deepEqual(new Set(route.destinationIds.map(id=>people.find(p=>p.id===id).address)),expectedAddresses)
+  for(const pref of Object.values(route.contactSettings)){assert.equal(pref.delayMinutes,0);assert.equal(pref.repeatMinutes,settings.notifyagainevery*check.resolution);assert.equal(pref.recovery,settings.notifywhenbackup)}
+  const source=capture.responses['/summary.outage/'+id].summary.states
+  const from=Math.min(...source.map(s=>s.timefrom))*1000,to=capture.capturedAt*1000
+  const report=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+from+'&to='+to)
+  const distinct=[...new Map(source.map(s=>[s.timefrom,s])).values()]
+  assert.deepEqual(report.sourceHistory.pingdomIntervals,distinct.map(s=>({status:s.status,from:s.timefrom*1000,to:s.timeto*1000})))
+  assert.equal(report.availability.observedMs,distinct.filter(s=>s.status!=='unknown').reduce((n,s)=>n+(s.timeto-s.timefrom)*1000,0))
+  assert.equal(report.availability.notPassingMs,distinct.filter(s=>s.status==='down').reduce((n,s)=>n+(s.timeto-s.timefrom)*1000,0))
+  if(id===7301){
+   const unknown=source.find(s=>s.status==='unknown')
+   const slice=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+unknown.timefrom*1000+'&to='+unknown.timeto*1000)
+   assert.equal(slice.availability.observedMs,0);assert.equal(slice.availability.unknownPercent,100);assert.equal(slice.availability.uptimePercent,null)
+  }
+  if(id===7307){
+   const last=source.at(-1),extended=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+last.timefrom*1000+'&to='+(capture.capturedAt+300)*1000)
+   assert.equal(extended.incidentSummary.durationInPeriodMs,(last.timeto-last.timefrom)*1000)
+   assert.equal(extended.availability.unknownMs,300000)
+  }
+  if(id===7301){const w=d.maintenanceWindows[0],src=capture.responses['/maintenance'].maintenance[0];assert.deepEqual([w.name,w.startsAt,w.endsAt,w.mode,w.timeZone],[src.description,src.from*1000,src.to*1000,'pause','UTC'])}
+  if(id===7302){const w=d.maintenanceWindows[1];assert.deepEqual(w.weekly,{weekdays:[3],localTime:'12:30',durationMinutes:30,fromDate:'2026-12-02',untilDate:'2026-12-30'})}
+ }
+ assert.equal((await get('/api/v1/incidents?source=Pingdom&limit=100')).items.length,33)
+ assert.equal((await get('/api/v1/incidents?source=Pingdom&state=open')).items[0].monitorId,targets.get(7307))
+ assert.equal((await get('/api/v1/incidents?source=Uptime&limit=100')).items.length,0)
+ const emptyRoute=await get('/api/monitors/'+targets.get(7327)+'/alert-route')
+ assert.equal(emptyRoute.readyCount,0)
+ assert.deepEqual(emptyRoute.effective.destinationIds,[])
+ assert.equal(emptyRoute.policies[0].mode,'selected')
+ assert.equal(await size('slots'),0,'import queues no checks or notifications for the historical outages')
+ browser=await chromium.launch()
+ const context=await browser.newContext()
+ const eq=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,eq),value:cookie.slice(eq+1),url:origin}])
+ const page=await context.newPage()
+ await page.goto(origin+'/app/monitors')
+ await page.getByText('Expéditions — 東京',{exact:true}).first().waitFor()
+ // The independent walker's selections include an open outage, Unicode, a non-default
+ // port and two paused checks. Read the same editor the owner uses for each.
+ for(const id of [7302,7307,7309,7318,7332]){
+  const summary=capture.responses['/checks'].flatMap(p=>p.checks).find(c=>c.id===id)
+  const check={...capture.savedSettings[id],...summary,...capture.responses['/checks/'+id]?.check}
+  await page.goto(origin+'/app/monitors/'+targets.get(id)+'/edit')
+  await page.locator('html.editor-context-ready').waitFor()
+  const value=name=>page.locator('#monitor-form [name="'+name+'"]').inputValue()
+  assert.equal(await value('name'),check.name)
+  assert.equal(await value('checkType'),summary.type)
+  assert.equal(await value('intervalMinutes'),String(check.resolution))
+  assert.equal(await value('confirmSlots'),String(check.sendnotificationwhendown))
+  assert.deepEqual((await value('tags')).split(',').map(t=>t.trim()),check.tags.map(t=>t.name))
+  if(summary.type==='http'){
+   const h=check.type.http
+   assert.equal(await value('url'),new URL(h.url,(h.encryption?'https':'http')+'://'+check.hostname+':'+h.port).href)
+   assert.equal(await value('status'),'200');assert.equal(await value('body'),h.shouldcontain??'');assert.equal(await value('bodyExcludes'),h.shouldnotcontain??'')
+  }else if(summary.type==='tcp'){assert.equal(await value('tcpHost'),check.hostname);assert.equal(await value('tcpPort'),String(check.type.tcp.port))}
+  else assert.equal(await value('pingHost'),check.hostname)
+ }
+ await page.goto(origin+'/app/monitors/'+targets.get(7301)+'?view=report&period=30d')
+ await page.getByText('Report generated.',{exact:true}).waitFor()
+ await page.locator('#report-heading').click()
+ await page.locator('#report-period').selectOption('custom')
+ await page.locator('#report-from').fill('2026-11-24T00:00:00Z')
+ await page.locator('#report-to').fill('2026-12-01T00:00:00Z')
+ await page.locator('#report-generate').click()
+ await page.getByRole('heading',{name:'Pingdom history'}).waitFor()
+ await page.getByText('4 source intervals').click()
+ assert.ok(await page.getByRole('cell',{name:'unknown',exact:true}).isVisible())
+ await page.goto(origin+'/app/settings/alerts')
+ await page.getByText('Maël Rowan',{exact:true}).first().waitFor()
+ const guest=await browser.newPage()
+ await guest.goto(origin+'/app/monitors')
+ assert.ok(!(await guest.locator('body').innerText()).includes('Expéditions'))
+ console.log('Pingdom company move: 32 monitors, 12 contacts, 32 routes, 2 windows, 101 source intervals. Preview and apply '+(elapsed/1000).toFixed(2)+'s. Identical replay, zero deliveries, owner and signed-out pages passed.')
+}finally{await browser?.close();await worker?.dispose();await cleanupDirectory(directory)}

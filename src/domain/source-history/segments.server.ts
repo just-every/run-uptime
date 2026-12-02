@@ -55,9 +55,18 @@ export async function sourceSegments(env:Pick<Bindings,'DB'>,id:string,period:Re
  // A monitor can have several files from one incumbent. They union above. Multiple incumbents require an owner
  // selection in a later adapter; until then overlapping sources refuse a combined figure instead of double counting.
  const blended=segments.length===1&&cutover.at!==null?{label:`blended: ${segments[0].source} + Uptime`,sources:[segments[0].source,'Uptime'],...figure(contribution.denominatorMs,contribution.notPassingMs)}:null
- const sourceIncidents=rows.filter(r=>['down','incident'].includes(r.kind)).map(r=>({source:r.source,label:`source: ${r.source}`,sourceRowId:r.source_row_id,batchId:r.batch_id,startedAt:r.started_at,endedAt:r.ended_at,durationSeconds:r.ended_at===null?null:(r.ended_at-r.started_at)/1000,durationInPeriodSeconds:Math.max(0,Math.min(r.ended_at??period.to,period.to)-Math.max(r.started_at,period.from))/1000,sourceStatedDurationSeconds:r.source_duration_seconds,author:r.author,comments:r.comments,rootCause:r.root_cause,includeInReports:Boolean(r.included),inBlendedFigure:Boolean(r.included&&cutover.at!==null&&r.started_at<cutover.at)}))
+ const capturedEnd=new Map(batches.map(b=>[b.id,b.coverage_to as number]))
+ const observedEnd=(r:StoredHistoryRow)=>r.ended_at??(r.source==='Pingdom'?capturedEnd.get(r.batch_id)!:period.to)
+ const sourceIncidents=rows.filter(r=>['down','incident'].includes(r.kind)).map(r=>({source:r.source,label:`source: ${r.source}`,sourceRowId:r.source_row_id,batchId:r.batch_id,startedAt:r.started_at,endedAt:r.ended_at,durationSeconds:r.ended_at===null?null:(r.ended_at-r.started_at)/1000,durationInPeriodSeconds:Math.max(0,Math.min(observedEnd(r),period.to)-Math.max(r.started_at,period.from))/1000,sourceStatedDurationSeconds:r.source_duration_seconds,author:r.author,comments:r.comments,rootCause:r.root_cause,includeInReports:Boolean(r.included),inBlendedFigure:Boolean(r.included&&cutover.at!==null&&r.started_at<cutover.at)}))
  const sourceResponseTimes=rows.filter(r=>r.kind==='response').map(r=>({source:r.source,label:`source: ${r.source}`,sourceRowId:r.source_row_id,batchId:r.batch_id,at:r.started_at,responseMs:r.response_ms}))
- return {cutover,segments,uptimeSegment,blended,sourceIncidents,sourceResponseTimes,
+ // Pingdom supplies explicit up, down and unknown intervals. An empty Pingdom batch records
+ // the bounds of a source-unknown period, which contributes no observed time.
+ const pingdomIntervals=[
+  ...rows.filter(r=>r.source==='Pingdom'&&observedEnd(r)>period.from&&(r.kind==='up'||r.kind==='down')).map(r=>({status:r.kind,from:r.started_at,to:observedEnd(r)})),
+  ...batches.filter(b=>b.source==='Pingdom'&&!b.availability_history&&b.coverage_from<period.to&&b.coverage_to>period.from)
+   .map(b=>({status:'unknown',from:b.coverage_from as number,to:b.coverage_to as number})),
+ ].sort((a,b)=>a.from-b.from)
+ return {pingdomIntervals,cutover,segments,uptimeSegment,blended,sourceIncidents,sourceResponseTimes,
   provenance:batches.map(b=>({batchId:b.id,source:b.source,sourceMonitorId:b.source_monitor_id,fileDigest:b.file_digest,extractedAt:b.extracted_at,importedAt:b.imported_at,restoredAt:b.restored_at})),
   policy:'Each source has its own covered-time denominator. Blending uses source coverage before the cutover and observed Uptime time on or after it; post-cutover source history stays visible. Unknown native time is excluded. No source row is monitoring evidence.'}
 }

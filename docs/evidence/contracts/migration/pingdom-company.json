@@ -1,0 +1,345 @@
+{
+  "implementation": "39122b58c21ad0fbdb8a5021566ea1bdc4b58428",
+  "fixture": "pingdom-company.synthetic.json",
+  "environment": "Local emitted Worker and D1, synthetic company",
+  "counts": {
+    "checks": 32,
+    "activeChecks": 28,
+    "contacts": 12,
+    "teams": 2,
+    "emailDestinations": 12,
+    "enabledDestinations": 10,
+    "routes": 32,
+    "windowDefinitions": 2,
+    "windowAssignments": 7,
+    "historyIntervals": 101,
+    "unknownIntervals": 4,
+    "outages": 33
+  },
+  "duplicates": {
+    "checks": 1,
+    "contacts": 1,
+    "teams": 0,
+    "windows": 0,
+    "states": 1,
+    "targets": 1
+  },
+  "sample": [
+    {
+      "source": 7302,
+      "target": "e43bb04a-ac7f-3333-c680-708fb5c34948"
+    },
+    {
+      "source": 7307,
+      "target": "7f54b071-1f2b-5401-378f-0402b6ba1558"
+    },
+    {
+      "source": 7309,
+      "target": "71f33f2d-2e38-de3e-8089-a6f647d5e74c"
+    },
+    {
+      "source": 7318,
+      "target": "6241ca91-616d-7604-bef5-f9077e1d062c"
+    },
+    {
+      "source": 7332,
+      "target": "89511c01-d4c1-9b58-9fd0-addafc2fe192"
+    }
+  ],
+  "losses": [
+    {
+      "kind": "contact",
+      "id": 410,
+      "field": "type/owner",
+      "reason": "Contact preferences only. Source login and ownership confer no local access"
+    },
+    {
+      "kind": "contact",
+      "id": 410,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "contact",
+      "id": 411,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "contact",
+      "id": 412,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "contact",
+      "id": 413,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "contact",
+      "id": 414,
+      "field": "type/owner",
+      "reason": "Contact preferences only. Source login and ownership confer no local access"
+    },
+    {
+      "kind": "contact",
+      "id": 415,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "contact",
+      "id": 417,
+      "field": "sms",
+      "reason": "No portable destination for this channel"
+    },
+    {
+      "kind": "contact",
+      "id": 418,
+      "field": "type/owner",
+      "reason": "Contact preferences only. Source login and ownership confer no local access"
+    },
+    {
+      "kind": "contact",
+      "id": 418,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "contact",
+      "id": 421,
+      "field": "teams",
+      "reason": "Source team membership has no native operator identity"
+    },
+    {
+      "kind": "team",
+      "id": 51,
+      "field": "members",
+      "reason": "Saved team membership expands to individual contact targets on each check"
+    },
+    {
+      "kind": "team",
+      "id": 52,
+      "field": "members",
+      "reason": "Saved team membership expands to individual contact targets on each check"
+    },
+    {
+      "kind": "window",
+      "id": 831,
+      "field": "recurrencetype",
+      "reason": "Recurrence uses the recorded UTC instants. The API supplies no wall-clock timezone"
+    },
+    {
+      "kind": "check",
+      "id": 7301,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7302,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7303,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7304,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7305,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7306,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7307,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7308,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7309,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7309,
+      "field": "integrationids",
+      "reason": "Integrations are not contact IDs or portable delivery credentials"
+    },
+    {
+      "kind": "check",
+      "id": 7309,
+      "field": "custom_message",
+      "reason": "No per-check delivery template. Linked material is never fetched"
+    },
+    {
+      "kind": "check",
+      "id": 7310,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7311,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7312,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7313,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7314,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7315,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7316,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7317,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7318,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7319,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7320,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7321,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7322,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7323,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7324,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7325,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7326,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7327,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7328,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7329,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7330,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7331,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "check",
+      "id": 7332,
+      "field": "tags.type/count",
+      "reason": "Names become labels. Pingdom tag metadata stays at source"
+    },
+    {
+      "kind": "rule",
+      "id": 7301,
+      "field": "userids.499",
+      "reason": "Contact missing from saved list (for example a deleted contact). No recipient created"
+    }
+  ]
+}

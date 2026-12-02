@@ -3,7 +3,7 @@ import {writeFile} from 'node:fs/promises';
 
 // The CLI uses the same authenticated import transport as the console. Credentials
 // come from the environment, never from command arguments or definition files.
-export async function remoteDefinitions(command, options, text) {
+export async function remoteDefinitions(command, options, text, moveInput) {
  const url = new URL(options.origin);
  if (url.pathname !== '/' || url.search || url.hash || url.username || url.password ||
      (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) throw Error('Use an HTTPS installation origin (HTTP is allowed only on loopback).');
@@ -21,6 +21,12 @@ export async function remoteDefinitions(command, options, text) {
    const code=known.has(result.error)?result.error:'request_refused',operation=path.includes('/recognise')?'recognise':path.includes('/plans/')?'plan read':path.split('/').at(-1);
    throw Object.assign(Error(`The import ${operation} door refused (HTTP ${response.status}; ${code}).`),{code:result.error==='catchup_required'?'catchup_required':'refused',status:response.status});
   }
+  return result;
+ }
+ if(moveInput){
+  const response=await fetch(origin+'/api/definitions/pingdom-move/'+command,{method:'POST',redirect:'error',headers:{origin,...authority,'content-type':'application/json'},body:JSON.stringify(moveInput)});
+  const result=await response.json();
+  if(!response.ok)throw Error(`Pingdom move refused (HTTP ${response.status}): ${result.error??'request failed'}`);
   return result;
  }
  const door = (namespace, step, body) => call('/api/operator/import/' + step, JSON.stringify(body), {'x-import-source': namespace});

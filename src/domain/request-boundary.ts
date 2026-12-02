@@ -13,6 +13,7 @@ const id={id:identity},source=(value:string)=>SOURCES.includes(value)
 const reportQuery={source:identity,...Object.fromEntries(['period','from','to','timeZone','zone','sla','slaTarget','bucket','location','rootCause'].map(name=>[name,(value:string)=>identity(value)&&value.length<=150])),format:(value:string)=>['csv','json','pdf'].includes(value)}
 const incidentQuery=Object.fromEntries(['source','monitor','tag','from','to','state','rootCause','cursor','limit'].map(name=>[name,identity]))
 export const apiRoutes:readonly Route[]=[
+ ...['preview','apply'].map(step=>({method:'POST',path:'/api/definitions/pingdom-move/'+step,body:'object' as const})),
  {method:'GET',path:'/api/installation-name',body:'none'},
  {method:'PATCH',path:'/api/installation-name',body:'object'},
  {method:'GET',path:'/api/drill-reminders',body:'none'},

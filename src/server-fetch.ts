@@ -3,6 +3,7 @@ import {checkerStatus} from './domain/checker-status.ts'
 import {archiveTransfer} from './domain/archive-transfer.server.ts'
 import {drillReminderInbox,saveDrillConsent,revokeDrillConsent,drillScheduleView,declineDrillProposal} from './domain/alert-drill-schedules.server.ts'
 import {agentDoorResponse,uptimeAgentDoor} from './agent-door/index.server.ts'
+import {pingdomMove} from './domain/pingdom-move/move.server.ts'
 import {registerSourceHistory} from './domain/source-history/routes.server.ts'
 import {previewReportRecurrence} from './domain/reports/recurring.server.ts'
 import {serviceReport,serviceReportCsv} from './domain/reports/service.server.ts'
@@ -381,6 +382,7 @@ api.post('/api/restore',async c=>{const input=c.get('input');return c.json(await
 // returns its text with request secrets withheld (the text the screen uploads) and writes nothing; a plan's preview reads the door's retained plan; export is read-only; undo pauses or restores.
 const operator=async(c:any)=>({kind:'operator' as const,ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})
 registerSourceHistory(api)
+for(const step of ['preview','apply'])api.post('/api/definitions/pingdom-move/'+step,async c=>c.json(await pingdomMove(c.env,c.get('input'),await operator(c),step==='apply')))
 api.post('/api/definitions/recognise',async c=>c.json(recogniseFile(c.get('requestText'),c.req.query('source'))))
 api.get('/api/definitions/plans/:id',async c=>c.json(await doorPlanView(c.env,c.req.param('id'))))
 api.get('/api/definitions/export',async c=>{c.header('content-disposition','attachment; filename="uptime.monitors.json"');return c.json(await exportDefinitions(c.env))})

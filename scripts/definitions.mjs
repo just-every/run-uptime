@@ -24,6 +24,7 @@ import { operatorImport } from '../src/domain/business-import/door.server.ts';
 import { ensureFirstRunner } from '../src/domain/runner-registration.server.ts';
 import { doorPlanView, previewDefinitions } from '../src/domain/business-import/plan-view.server.ts';
 import { importHistory } from '../src/domain/business-import/history.server.ts';
+import {pingdomMove} from '../src/domain/pingdom-move/move.server.ts';
 import {remoteDefinitions} from './definitions-http.mjs';
 import { importPlaywright } from './playwright-import/cli.mjs';
 import {permission,accessFence} from '../src/domain/access.server.ts';
@@ -38,7 +39,7 @@ function parse(argv) {
  for (let i = 0; i < rest.length; i++) {
   const flag = rest[i];
   if (flag === '--json') { options.json = true; continue; }
-  if (!(commands[command].includes(flag) || flag === '--origin' || flag === '--environment') || options[flag.slice(2)] !== undefined) throw usage(`Unsupported or repeated flag ${String(flag).slice(0, 40)} for ${command}.`);
+  if (!(commands[command].includes(flag) || flag === '--locations' && ['preview','apply'].includes(command) || flag === '--origin' || flag === '--environment') || options[flag.slice(2)] !== undefined) throw usage(`Unsupported or repeated flag ${String(flag).slice(0, 40)} for ${command}.`);
   const value = rest[++i];
   if (value === undefined || value.startsWith('--')) throw usage(`A value is required for ${flag}.`);
   options[flag.slice(2)] = value;
@@ -48,14 +49,14 @@ function parse(argv) {
 }
 const usage = message => Object.assign(Error(message), { exitCode: 2 });
 
-async function readInput(path) {
+async function readInput(path, allowTypeScript = true) {
  const file = await open(resolve(path), constants.O_RDONLY | constants.O_NOFOLLOW);
  try {
   const stat = await file.stat();
   if (!stat.isFile()) throw usage('The input must be a regular file.');
   if (stat.size > DEFINITION_BYTES) return decodeDefinitionBytes(new Uint8Array(stat.size));
   const bytes=new Uint8Array(await file.readFile());
-  if(/\.(?:ts|mts)$/i.test(path)){const {loadTypeScriptDefinitions}=await import('./definitions-typescript.mjs');return loadTypeScriptDefinitions(resolve(path),bytes)}
+  if(allowTypeScript && /\.(?:ts|mts)$/i.test(path)){const {loadTypeScriptDefinitions}=await import('./definitions-typescript.mjs');return loadTypeScriptDefinitions(resolve(path),bytes)}
   return decodeDefinitionBytes(bytes);
  } finally { await file.close(); }
 }
@@ -123,17 +124,21 @@ function printPreview(result) {
 
 export async function run(argv = process.argv.slice(2)) {
  const { command, options } = parse(argv);
+ const company=options.source==='pingdom-company';
+ if(options.locations&&!company)throw usage('--locations is for a Pingdom company move.');
+ if(company&&(!['preview','apply'].includes(command)||process.env.UPTIME_CI_TOKEN))throw usage('Use owner-authorized preview or apply for a Pingdom company move.');
+ const moveInput=company?{capture:JSON.parse(await readInput(options.input,false)),locations:options.locations?JSON.parse(await readInput(options.locations,false)):{},...(options.digest?{digest:options.digest}:{})}:null;
  if (options.origin) {
-  const text=options.input===undefined?null:await readInput(options.input);
+  const text=options.input===undefined||company?null:await readInput(options.input);
   if(command.startsWith('history-')||text!==null&&isHistoryFile(text,options.source,options['source-monitor'])){const result=await remoteHistoryCommand(command,options,text);if(options.json)console.log(JSON.stringify(result));else printHistory(result);return 0;}
-  const result = await remoteDefinitions(command, options, text);
-  if (options.json) console.log(JSON.stringify(result)); else if (command === 'preview' || command === 'validate' || command === 'test') printPreview(result); else console.log(result.unchanged ? 'The reviewed definitions are unchanged.' : 'Definitions command completed.');
+  const result = await remoteDefinitions(command, options, text, moveInput);
+  if (options.json) console.log(JSON.stringify(result)); else if (company) console.log(JSON.stringify(result)); else if (command === 'preview' || command === 'validate' || command === 'test') printPreview(result); else console.log(result.unchanged ? 'The reviewed definitions are unchanged.' : 'Definitions command completed.');
   return ['validate','test'].includes(command) && result.kind === 'definitions' && (result.counts.refused || result.counts.unsupported) ? 1 : 0;
  }
  if(process.env.UPTIME_CI_TOKEN)throw usage('CI credentials require --origin and an explicit --environment.');
  if (command === 'import-playwright') { console.log(JSON.stringify(await importPlaywright(options))); return 0; }
  await lstat(join(root, 'data/local-secrets.json')).catch(() => { throw usage('Run rer setup --owner-email EMAIL --non-interactive first.'); });
- const text = options.input === undefined ? null : await readInput(options.input);
+ const text = options.input === undefined || company ? null : await readInput(options.input);
  if (command === 'export') await lstat(resolve(options.output)).then(() => { throw usage('Export writes a new file; choose a path that does not exist.'); }, error => { if (error.code !== 'ENOENT') throw error; });
  const operation = await localOperation(root, process.env.RER_LOCAL_OPERATION);
  let worker;
@@ -145,6 +150,7 @@ export async function run(argv = process.argv.slice(2)) {
   const access=command==='export'?await permission(localEnv,ownerRequest(localEnv,'/api/definitions/export'),undefined,{action:'export',workspace:true}):await localAccess(localEnv);
   const env={...localEnv,DB:authorizedDatabase(localEnv,access)};
   const actor={kind:'operator',ref:access.session.operator.id};
+  if(company){console.log(JSON.stringify(await pingdomMove(env,moveInput,actor,command==='apply')));return 0;}
   if(command.startsWith('history-')||text!==null&&isHistoryFile(text,options.source,options['source-monitor'])){const result=await localHistoryCommand(env,command,options,text);if(options.json)console.log(JSON.stringify(result));else printHistory(result);return 0;}
   if (command === 'validate' || command === 'preview' || command === 'test') {
    const result = await previewDefinitions(env, text, options.source);
