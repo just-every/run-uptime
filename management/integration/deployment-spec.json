@@ -636,6 +636,12 @@
       "name": "0102_first_website.sql",
       "sha256": "fc2e91d3f08b4ea3afdde1bc41496139f9ed67e84b9f57376d3ff2e75dadf176",
       "sql": "-- A refusal leaves the choice open. Erasing a monitor removes its ID from\n-- this installation-local record and preserves the one-time decision.\nCREATE TABLE uptime_first_website (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  added INTEGER CHECK (added IN (0, 1)),\n  monitor_id TEXT REFERENCES monitors(id) ON DELETE SET NULL,\n  problem TEXT,\n  attempt_hash TEXT,\n  decided_at INTEGER,\n  CHECK ((added IS NULL) = (decided_at IS NULL))\n);\nINSERT INTO uptime_first_website (id, added, decided_at)\nSELECT 1, 0, CAST(strftime('%s', 'now') AS INTEGER) * 1000\nWHERE EXISTS (SELECT 1 FROM uptime_first_run) OR EXISTS (SELECT 1 FROM monitors);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0103_claimed_first_website.sql",
+      "sha256": "9bda310fab89889a616150a853076408ae583e59ef04f45ead154755224729b4",
+      "sql": "-- An owner can have claimed an older installation without completing /setup\n-- or keeping any monitors. Preserve that installation's empty monitor list.\nINSERT INTO uptime_first_website(id,added,decided_at)\nSELECT 1,0,CAST(strftime('%s','now') AS INTEGER)*1000\nWHERE EXISTS(SELECT 1 FROM oa_bootstrap)\nON CONFLICT(id) DO NOTHING;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

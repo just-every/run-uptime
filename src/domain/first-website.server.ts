@@ -1,10 +1,12 @@
+// @ts-ignore Same credential policy as the setup command's redactor.
+import {credentialValue} from '@runeditrun/rer/redaction'
 import branding from '../branding.json' with {type:'json'}
 import {grants,revisionStatements,type Bindings} from './control.server.ts'
 import {assignDefinition} from './runner-registration.server.ts'
 import {externalCheck} from './external-check.server.ts'
 import {mutationGuard,type AuditActor} from './audit.server.ts'
 import {classifyStorage} from './storage-error.ts'
-import {destinationStatements} from './notification-destinations.server.ts'
+import {destinationStatements,singleEmailAddress} from './notification-destinations.server.ts'
 import {ensureNotificationCustody} from './notification-credentials.server.ts'
 import {sha} from './runner-crypto.ts'
 // @ts-ignore Edition policy is JavaScript.
@@ -33,6 +35,11 @@ export async function initializeExternalCheck(env:Bindings){
  WHERE external_check.url='https://example.com/'`).bind(Date.now()).run()
 }
 
+export function websiteCarriesCredentials(address:string){
+ if(credentialValue(address))return true
+ try{return credentialValue(decodeURIComponent(address))}catch{return false}
+}
+
 export async function watchWebsite(env:Bindings,address:string,actor:AuditActor){
  const choice=await env.DB.prepare('SELECT decided_at,attempt_hash,problem FROM uptime_first_website WHERE id=1').first<{decided_at:number|null;attempt_hash:string|null;problem:string|null}>()
  if(choice?.decided_at!=null)return
@@ -43,6 +50,7 @@ export async function watchWebsite(env:Bindings,address:string,actor:AuditActor)
  const hash=await sha(address)
  if(actor.kind==='feature'&&choice?.problem&&choice.attempt_hash===hash)return choice.problem
  try{
+  if(websiteCarriesCredentials(address))throw Error('Use a public website URL without credentials.')
   const url=publicTarget(address.includes('://')?address:`https://${address}`)
   if(isLoopbackHostname(url.hostname))throw Error('The website must have a public address.')
   const input={name:url.hostname,url:url.href,intervalMs:60_000}
@@ -75,9 +83,10 @@ export async function watchWebsite(env:Bindings,address:string,actor:AuditActor)
  }
 }
 
-export async function watchConfiguredWebsite(env:Bindings){
- const website=configuredWebsite(env)
+export async function watchConfiguredWebsite(env:Bindings,website:string|undefined){
  if(website)await watchWebsite(env,website,{kind:'feature',ref:'first-website'})
+ // The owner claim and the first readiness check can arrive in either order.
+ await alertOwnerOfFirstWebsite(env)
 }
 
 export async function firstWebsiteStatus(env:Bindings){
@@ -96,12 +105,19 @@ export async function alertOwnerOfFirstWebsite(env:Bindings){
  AND o.email=? AND o.role='owner' AND o.status='active'`
  const row=await env.DB.prepare('SELECT f.monitor_id '+eligible).bind(email).first<{monitor_id:string}>()
  if(!row)return
+ if(!singleEmailAddress(email)){
+  const warning='Email alerts are unavailable. The configured owner address cannot receive mail.'
+  await env.DB.prepare(`UPDATE uptime_first_website SET problem=? WHERE problem IS NOT ?
+   AND EXISTS(SELECT 1 ${eligible} AND f.monitor_id=?)`).bind(warning,warning,email,row.monitor_id).run()
+  return
+ }
  await ensureNotificationCustody(env)
  const destination=await destinationStatements(env,{name:'Owner email',kind:'email',address:email})
  try{
   await env.DB.batch([
    mutationGuard(env,`EXISTS(SELECT 1 ${eligible} AND f.monitor_id=?)`,[email,row.monitor_id]),
    ...destination.statements,
+   env.DB.prepare('UPDATE uptime_first_website SET problem=NULL WHERE monitor_id=?').bind(row.monitor_id),
    env.DB.prepare("UPDATE alert_routes SET destination_ids=?,revision=2,updated_at=? WHERE scope_kind='monitor' AND scope_value=?")
     .bind(JSON.stringify([destination.result.id]),Date.now(),row.monitor_id),
   ])

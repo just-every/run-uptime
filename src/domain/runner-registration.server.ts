@@ -118,7 +118,7 @@ export async function assignDefinition(env:Bindings,definition:any,input:any,ext
 // request to its closed synthetic fixture.
 // A check on the monitored site fails whenever the monitor does, so the monitor could never be confirmed as Failing.
 function sameSiteRefusal(url:string,own:boolean){
- return Error(`The external check URL ${url} is the same site as this monitor, so an outage there could never be confirmed. ${own?'Choose an external check URL on a different site for this monitor.':'Choose a different external check URL in Settings, or set one for this monitor.'}`)
+ return Error(`The external check on ${new URL(url).hostname} is the same site as this monitor, so an outage there could never be confirmed. ${own?'Choose an external check URL on a different site for this monitor.':'Choose a different external check URL in Settings, or set one for this monitor.'}`)
 }
 export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,input:any,external:ExternalCheck|null=null,syntheticCanary=true,appOrigin?:string){
  const assignments:Record<string,any>={},following=followsSettings(definition,external?.legacyUrl??null);

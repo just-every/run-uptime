@@ -2193,7 +2193,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "c5991d97eeb869c0dacb59b5e23bdb4481f74190a1c0e08535f34bd11e52e4c9",
+      "sha256": "554fa10feb7a95d95d98e859ff9eddc5b4dc1d8fc4e8dc88a4fe0cbee54cc2b5",
       "executable": false
     },
     "migrations/0001_uptime.sql": {
@@ -2614,6 +2614,10 @@
     },
     "migrations/0102_first_website.sql": {
       "sha256": "fc2e91d3f08b4ea3afdde1bc41496139f9ed67e84b9f57376d3ff2e75dadf176",
+      "executable": false
+    },
+    "migrations/0103_claimed_first_website.sql": {
+      "sha256": "9bda310fab89889a616150a853076408ae583e59ef04f45ead154755224729b4",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -7733,15 +7737,15 @@
       "executable": false
     },
     "src/domain/first-run.server.ts": {
-      "sha256": "e06c202c2981249e209eef79e24a67e3791c3b76bdf5c88c5c122ad10cb94e7c",
+      "sha256": "0eec80fa6cbc63f69692c7b7807c910bfa86b5392aa031b11ca9fa6b3f5382d7",
       "executable": false
     },
     "src/domain/first-website-report.mjs": {
-      "sha256": "1631bf4f464ad97a2f723d22ebfdeccf1406a3eaf5893c8b555365feb9778c02",
+      "sha256": "1a0c504cecc0c57895c848606230c41ec0cf8df2268431b6d78df2cd4be8feed",
       "executable": false
     },
     "src/domain/first-website.server.ts": {
-      "sha256": "54d57dfa761f6073d1f814d87a05c9106b3ad8ddb0816f755cdc7960b21fddd8",
+      "sha256": "1e33c86b4585771ab857297672aba67462b1dbcaa1a069aa9e61b3046f7fb3e1",
       "executable": false
     },
     "src/domain/flow-artifacts.d.mts": {
@@ -7769,7 +7773,7 @@
       "executable": false
     },
     "src/domain/health.server.ts": {
-      "sha256": "1f7727a403d466854ef3de358569625cd7feeee5869cb7f330bd7333953339ec",
+      "sha256": "0c6b10d3306b54733a78bb47f76a51683db2dad7978765978f376c86dd31e80b",
       "executable": false
     },
     "src/domain/heartbeat-archive.ts": {
@@ -8085,7 +8089,7 @@
       "executable": false
     },
     "src/domain/notification-destinations.server.ts": {
-      "sha256": "fa2ccb06dbc968c17383448c54082562c2c013530325060eda119d4580474837",
+      "sha256": "e761ed15ea0c7bf729fc624fd4a7f0126cd0d447226b868e46e87691c51ed3c9",
       "executable": false
     },
     "src/domain/notification-fallback.server.ts": {
@@ -8417,7 +8421,7 @@
       "executable": false
     },
     "src/domain/runner-registration.server.ts": {
-      "sha256": "475b82051be332910b54979ef272be917924261fae9f1fcea42aa492f941f1e8",
+      "sha256": "a84afd17856fa3bff20c8fe50b533cef7a03a354bab268f7b5ccedabbb1003bd",
       "executable": false
     },
     "src/domain/runner-script.server.ts": {
@@ -9617,7 +9621,7 @@
       "executable": false
     },
     "tests/first-website.mjs": {
-      "sha256": "54cdfa5e2ed26cfa12e598e89fe0b7fbb420ae29b596c85843b50217e99c19a6",
+      "sha256": "3b645015312d852740c47edca3c2d26da859b702b9b1397eb3993fb03e356662",
       "executable": false
     },
     "tests/fixtures/betterstack-monitors.synthetic.json": {

@@ -14,8 +14,11 @@ const webhookFields=['webhookTemplate','webhookHeaders','webhookSigning'];
 function webhookOnly(kind:string,input:any){if(kind!=='webhook'&&webhookFields.some(key=>Object.hasOwn(input,key)))throw Error('Webhook configuration requires a webhook destination')}
 function name(value:unknown){if(typeof value!=='string'||!value.trim()||value.length>100||/[\x00-\x1f\x7f]/.test(value))throw Error('Destination name must be 1–100 printable characters');return value.trim()}
 function secret(){return [...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+export function singleEmailAddress(address:unknown):string|undefined{
+ try{const parsed=parseAddress(address);if(!parsed.name&&parsed.email===address)return parsed.email}catch{}
+}
 async function endpointFor(kind:string,input:any){
- if(kind==='email'){try{const parsed=parseAddress(input.address);if(parsed.name||parsed.email!==input.address)throw Error();return parsed.email as string}catch{throw Error('Enter a single email address')}}
+ if(kind==='email'){const email=singleEmailAddress(input.address);if(!email)throw Error('Enter a single email address');return email}
  try{const endpoint=validateDestination(input.url).href;return kind==='slack'?await resolveSlackWebhook(async()=>endpoint,'validation'):endpoint}catch{throw Error(kind==='slack'?'Enter a valid hooks.slack.com incoming webhook URL':destinationRefusal(input.url))}
 }
 export async function destinations(env:Bindings,{readOnly=false}:{readOnly?:boolean}={}){

@@ -9,7 +9,7 @@ import {authenticatedSession,authFailure} from './operator-auth.server.ts'
 import {permission,accessResponse} from './access.server.ts'
 import {accessDeniedDocument} from './access-document.server.ts'
 import {setupDocument,type StartSite} from './setup-document.server.ts'
-import {configuredWebsite,watchWebsite,watchConfiguredWebsite,firstWebsiteStatus,alertOwnerOfFirstWebsite,initializeExternalCheck,keepWebsiteChoice} from './first-website.server.ts'
+import {configuredWebsite,watchWebsite,watchConfiguredWebsite,firstWebsiteStatus,alertOwnerOfFirstWebsite,initializeExternalCheck,keepWebsiteChoice,websiteCarriesCredentials} from './first-website.server.ts'
 import type {Bindings} from './control.server.ts'
 
 export const setupRedirect = () => new Response(null,{status:303,headers:{location:'/setup','cache-control':'no-store'}})
@@ -36,14 +36,13 @@ export async function firstRun(env:Bindings,request:Request){
   // A website set at deploy is already the first monitor (first-website.server.ts); otherwise the form offers one box, and
   // the owner's answer becomes that monitor, so the first sign-in ends on a watched site rather than an empty list.
   const first=await ensureFirstRunner(env);
-  await watchConfiguredWebsite(env);
+  const address=configuredWebsite(env)
+  await watchConfiguredWebsite(env,address);
   // The first location's name shows once its runner has reached Uptime: the place it runs from, or its generated name.
   const place=first.last_contact_at!==null?first.network_label:null;
   const {closed,line}=await firstWebsiteStatus(env);
-  if(closed)await alertOwnerOfFirstWebsite(env);
   let profile={displayName:owner.operator.displayName,email:owner.operator.email,installationName:await installationName(env)},profileProblem='';
-  const address=configuredWebsite(env)
-  let site:StartSite=closed?{summary:line}:{problem:line,entered:address&&!/[@?#]/.test(address)?address:''},status=200
+  let site:StartSite=closed?{summary:line}:{problem:line,entered:address&&!/[@?#]/.test(address)&&!websiteCarriesCredentials(address)?address:''},status=200
   if(request.method==='POST'){
    const form=await typedSite(request),typed=form?.get('skip')?'':(form?.get('start_url')??'').trim();
    let valid=form!==null;
@@ -53,6 +52,12 @@ export async function firstRun(env:Bindings,request:Request){
    }
    if(valid){
     if(!closed&&line&&!typed&&!form?.has('skip'))return setupDocument(profile.displayName,site,400,{place,profile});
+    if(!closed&&typed){
+     const problem=await watchWebsite(env,typed,{kind:'operator',ref:owner.operator.id})
+     if(problem)return setupDocument(profile.displayName,{entered:websiteCarriesCredentials(typed)?'':typed,problem},400,{place,profile})
+     await alertOwnerOfFirstWebsite(env)
+     site={summary:(await firstWebsiteStatus(env)).line}
+    }
     try{
      const auth=operatorAuth(env);
      if(profile.email.trim().toLowerCase()!==owner.operator.email)await auth.changeEmail!(request,{email:profile.email});
@@ -64,19 +69,13 @@ export async function firstRun(env:Bindings,request:Request){
      if(classifyStorage(error))throw error;
      const response=setupDocument(profile.displayName,site,400,{place,profile,profileProblem});return response;
     }
-    if(!closed&&typed){
-     const problem=await watchWebsite(env,typed,{kind:'operator',ref:owner.operator.id})
-     if(problem)return setupDocument(profile.displayName,{entered:typed,problem},400,{place,profile})
-    }
-    // A changed address has not been verified by this sign-in.
-    if(profile.email.trim().toLowerCase()===owner.operator.email)await alertOwnerOfFirstWebsite(env);
     await initializeExternalCheck(env)
     await env.DB.batch([keepWebsiteChoice(env),env.DB.prepare('INSERT INTO uptime_first_run(id,completed_at) VALUES(1,?) ON CONFLICT(id) DO NOTHING').bind(Date.now())])
     // With no monitors yet, setup lands on the new-monitor form ("Add your first monitor") rather than an empty list.
     const empty=!(await env.DB.prepare('SELECT 1 FROM monitors LIMIT 1').first())
     return redirect(empty?'/app/monitors/new':'/app/monitors')
    }
-   if(!closed)site={entered:typed,problem:form?line:'The setup form is too large.'};status=400
+   if(!closed)site={entered:websiteCarriesCredentials(typed)?'':typed,problem:form?line:'The setup form is too large.'};status=400
   }
   const response=setupDocument(owner.operator.displayName,site,status,{place,profile,profileProblem})
   return request.method==='HEAD'?new Response(null,{headers:response.headers}):response
