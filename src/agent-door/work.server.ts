@@ -33,8 +33,10 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
  try{
   // Re-read native admission even when the Base outcome is a completed replay.
   // Base separately checks current Pause, policy, scopes and consent at invoke.
-  await (await import('./manager.server.ts')).runnerAuthority(env,{...who,person},pending.monitor_id)
-  const tool=who.scopes.includes('uptime:operate')?'uptime.checks.dispatch':'uptime.manager.dispatch'
+  const {managerHandoff,runnerAuthority}=await import('./manager.server.ts')
+  const manager=await managerHandoff(env,who)
+  await runnerAuthority(env,{...who,person},pending.monitor_id,manager)
+  const tool=manager?'uptime.manager.dispatch':'uptime.checks.dispatch'
   const outcome=await (await agentDoor(env)).invoke(tool,JSON.parse(pending.args),who)
   if(outcome.outcome==='pending')return null
   const mark=await env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id).all()

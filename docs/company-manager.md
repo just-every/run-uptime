@@ -12,7 +12,10 @@ The issuer supplies an ES256 access token with the exact installation’s
 ID, client ID, consent and the selected scopes. The issuer renews short-lived
 tokens under that consent. The Business CLI’s own bearer has a different
 audience. The owner can revoke the agent in **Agents** or revoke its Business
-consent. Each call rechecks it, including a read of an already prepared backup.
+consent. For programmatic revocation, the signed-in owner lists the agents with
+`GET /agents/api/agents`, then sends a same-origin
+`POST /agents/api/agents/:id/revoke` for the manager’s ID. Revocation applies
+to the next call, including a read of an already prepared backup.
 
 For a native installation, the owner sets the company policy in **Agents** and
 issues a workspace credential using the existing key command. With the owner’s

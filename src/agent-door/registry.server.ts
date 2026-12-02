@@ -113,20 +113,23 @@ export function tools(env:Bindings,deliverBackupRecords=false):ToolDefinition[]{
 
  const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=authorizedDatabase(env,access),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`;await db.batch([mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,a.version]),env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) VALUES(?,?,?,?,'queued',?,'unclaimed',0,0,1)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition)),env.DB.prepare('INSERT INTO uptime_agent_manual(slot_id,principal) VALUES(?,?)').bind(id,JSON.stringify(delegation(c)))]);c.emit('monitor.check.queued',`uptime://monitors/${m.id}`);return {queued:true,slotId:id,policyAdvanced:false}},async(a,c,completed)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);if(completed)return [...completed];const effects=await manualCheckEffects(env,m);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'}),...(effects?.live?[facts('live',{service:'monitor:'+m.id})]:[])]})
  manual.summary=async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);const summary=await actionSummary(env,'checks.run',manual.title,a),effects=await manualCheckEffects(env,m);return {...summary,items:[...summary.items,...(effects?manualDebtSummary(effects):[])]}}
- const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string}),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
-  if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
-  const m=await current(env,c,a.id);if(m.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const access=await runnerAuthority(env,c,a.id);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id});return {task}
- },async(a,c)=>{const m=await current(env,c,String(a.id));await runnerAuthority(env,c,String(a.id));return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'})]})
- dispatch.exposure='invoke'
- dispatch.continuationItem=async(a,c)=>{
-  await current(env,c,String(a.id))
-  const row=await env.DB.prepare('SELECT id,principal FROM uptime_agent_handoffs WHERE id=? AND monitor_id=? AND revision=? AND runner_id=?').bind(a.handoff_id,a.id,a.version,a.runner_id).first<{id:string;principal:string}>()
-  const saved=row?JSON.parse(row.principal):null
-  return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
+ // Both admissions consume the same once-only handoff. The manager admission
+ // also checks that its sponsor is still the installation owner.
+ for(const manager of [false,true]){
+  const dispatch=mutation(manager?'manager.dispatch':'checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string}),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
+   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
+   const m=await current(env,c,a.id);if(m.revision!==a.version)throw new ToolRefusal('revision_conflict')
+   const access=await runnerAuthority(env,c,a.id,manager);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id});return {task}
+  },async(a,c)=>{const m=await current(env,c,String(a.id));await runnerAuthority(env,c,String(a.id),manager);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'})]})
+  dispatch.exposure='invoke'
+  if(manager)dispatch.scope='uptime:manage'
+  dispatch.continuationItem=async(a,c)=>{
+   await current(env,c,String(a.id))
+   const row=await env.DB.prepare('SELECT id,principal FROM uptime_agent_handoffs WHERE id=? AND monitor_id=? AND revision=? AND runner_id=?').bind(a.handoff_id,a.id,a.version,a.runner_id).first<{id:string;principal:string}>()
+   const saved=row?JSON.parse(row.principal):null
+   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
+  }
  }
- // A manager-created check retains its narrow scope at the runner admission.
- definitions.push({...dispatch,name:'uptime.manager.dispatch',scope:'uptime:manage'})
  definitions.push(managerMonitor(env),...backupTools(env,deliverBackupRecords))
  const monitorRevision=async(a:any,c:ToolContext)=>(await current(env,c,a.id)).revision
  const monitorCreationRisk=async(a:any,c:ToolContext)=>{

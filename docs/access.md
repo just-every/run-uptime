@@ -146,8 +146,7 @@ place. The full Agent surface contract remains a target. ct's 2026-10-29T14:12Z
 ruling aligns the contract with native names while retaining every unfinished
 outcome and class obligation. agent-surface.json declares the same CORE set and
 is measured by rer verify; declaration alone establishes no passing claim.
-The three worker dispatch admissions remain exposed registry facts until Base
-0.2.91 gr-base-0290-invokeonly-1 can hide them from MCP; they are outside the
-CORE contract. Spend caps remain unenforced.
+Only the trusted worker can invoke a dispatch admission. The public MCP tool
+list omits these internal operations. Spend caps remain unenforced.
 
 Owner-sponsored monitor management and portable backups are documented in [Company manager](/docs/company-manager).

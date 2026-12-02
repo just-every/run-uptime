@@ -19,7 +19,7 @@ const fetch=(url,options={})=>{
  return globalThis.fetch(url,{...options,headers});
 };
 
-async function proveManagerBackup({c, origin, cookie, directory, native, sponsor, db}) {
+async function proveManagerBackup({c, origin, cookie, directory, native, sponsor, db, outboundService}) {
  const manager = 'manager-' + randomUUID(), consent = randomUUID();
  const claims = {act:{sub:manager,name:'Company manager'},client_id:'company-manager',consent,scope:'uptime:manage uptime:backup'};
  const token = await accessToken(c,claims);
@@ -64,6 +64,16 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
  for await(const r of readArchive(new Response(lines.join('')).body)) records.push(r);
  assert.equal(records[0].product,'just-every/uptime-monitor');
  assert.equal(records.at(-1).contentHash,status.contentHash);
+ const payload = Buffer.concat(records.filter(r=>r.kind==='part').flatMap(r=>r.items)
+  .filter(item=>item.kind==='payload').map(item=>Buffer.from(item.data,'base64'))).toString('utf8');
+ const envelope = lines.join('');
+ for(const secret of [token,cookie.split('=')[1],testAuthBindings.SESSION_SECRET,testAuthBindings.SETUP_TOKEN,testAuthBindings.UPTIME_RUNNER_KEY]){
+  assert.ok(!envelope.includes(secret)&&!payload.includes(secret),'the portable archive excludes source credentials');
+ }
+ const restoreAttempt=await fetch(origin+'/api/archive-transfer/imports',{method:'POST',
+  headers:{origin,authorization:'Bearer '+token,'content-type':'application/json'},
+  body:JSON.stringify({confirmed:true,manifest:records[0]})});
+ assert.ok([401,403].includes(restoreAttempt.status),'the manager credential cannot import');
  const calls=[[monitorTool,create],[monitorTool,edit],[monitorTool,pause],[stage,start],[stage,build],[read,first]];
  for(const [name,args] of calls){
   for(const headers of [{},{cookie}]){
@@ -74,6 +84,8 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
  }
  const wrongInstance = await accessToken(c,{...claims,aud:'https://other.example.test/mcp'});
  assert.equal((await call(stage,start,{token:wrongInstance})).status,401);
+ const unmapped = await accessToken(c,{...claims,sub:randomUUID()});
+ assert.equal((await call(stage,start,{token:unmapped})).status,401);
  for(const scope of ['uptime:read','uptime:operate','uptime:manage']){
   const other=await accessToken(c,{...claims,scope});
   assert.equal((await call(stage,start,{token:other})).status,403);
@@ -92,6 +104,19 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
   assert.ok(receipts.some(row=>row.tool===name&&row.sponsor.id===sponsor.id&&row.consent===consent&&
    (!args.idempotency_key||row.idempotency_key===args.idempotency_key)),name+' recorded for this sponsor, agent and consent');
  }
+ for(const row of receipts.filter(r=>r.tool===stage||r.tool===read)){
+  assert.deepEqual(row.resource,{kind:'archive',id:'installation'});
+ }
+ // A manager with two grants must retain the manager action's owner ceiling at dispatch.
+ const mixed=await accessToken(c,{...claims,scope:'uptime:manage uptime:operate'});
+ const mixedCreate=await call(monitorTool,write({changes:{name:'Mixed-grant monitor',url:'https://mixed.example.test'}}),{token:mixed});
+ assert.equal(mixedCreate.result?.isError,false);
+ const [runner]=await native('/api/runners');
+ const handoff=await fetch(origin+'/api/runner/claim',{method:'POST',headers:{origin,'content-type':'application/json',
+  'x-runner-key':testAuthBindings.UPTIME_RUNNER_KEY,'x-runner-id':runner.runnerId},body:'{}'});
+ assert.equal(handoff.status,200);
+ assert.equal((await handoff.json()).task?.monitorId,mixedCreate.result.structuredContent.id);
+ assert.ok((await auditRows(c,{agents:[manager]})).rows.some(row=>row.outcome==='done'&&row.tool==='uptime.manager.dispatch'));
  // A person can approve a private read. The data is delivered to the agent
  // on its authenticated retry, never persisted in the approval or sent here.
  const held=autonomousPolicy();
@@ -115,7 +140,7 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
   const answer=await call(name,args);assert.equal(answer.status,401,name+' revoked');assert.equal(answer.result,undefined);
  }
  const bindings={...testAuthBindings,OWNER_EMAIL:'receiving-owner@example.test',SESSION_SECRET:randomUUID()+randomUUID(),SETUP_TOKEN:randomUUID()};
- const {worker}=await migratedWorker({persist:join(directory,'manager-receiver'),bindings});
+ const {worker}=await migratedWorker({persist:join(directory,'manager-receiver'),bindings,outboundService});
  try{
   const receiver=(await worker.ready).origin,owner=ownerAPI(receiver);
   await owner.signIn(bindings);
@@ -134,6 +159,9 @@ async function proveManagerBackup({c, origin, cookie, directory, native, sponsor
   assert.deepEqual(restored.data.slice(1).map(r=>[r.revision,r.definition,r.start]),revisions.map(r=>[r.revision,r.definition,r.start]));
   const monitor=await owner.api('/api/v1/monitors/'+created.id);
   assert.equal(monitor.data.enabled,false);assert.equal(monitor.data.name,'Managed site');
+  const session=await owner.api('/auth/session');
+  assert.equal(session.status,200);
+  assert.equal(session.data.operator.email,bindings.OWNER_EMAIL,'restore preserves the receiving owner');
   const agents=await owner.api('/agents/api/agents');assert.deepEqual(agents.data.agents,[]);
   await proveNativeManager({owner,receiver,directory,origin});
  }finally{await worker.dispose()}
@@ -192,9 +220,11 @@ const publicKeys={[kid]:await webcrypto.subtle.exportKey('jwk',keys.publicKey)};
 const bindings={...testAuthBindings,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,
  RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(publicKeys),
  RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,keys:publicKeys})};
+const providerRequests=[];
+const outboundService=async request=>{providerRequests.push(new URL(request.url).origin);throw Error('Unexpected provider request')};
 let worker;
 try{
- ({worker}=await migratedWorker({port,persist:join(directory,'source'),bindings}));
+ ({worker}=await migratedWorker({port,persist:join(directory,'source'),bindings,outboundService}));
  const http=authRequest(origin),iat=seconds(),email=bindings.OWNER_EMAIL;
  const sign=(type,payload)=>signJws(keys.privateKey,kid,type,{v:1,iss:issuer,aud:origin,jti:randomUUID(),iat,exp:iat+300,...payload});
  const claim=await sign('rer-owner-claim+jwt',{installationId,email});
@@ -210,5 +240,6 @@ try{
  const c=createProtocol({fetch,origin,surface,signer:{privateKey:keys.privateKey,kid,issuer,installationId},
   person:{email,cookie,sub},business,consent:randomUUID(),points:[],agentId:'manager-test',seq:0,revision:0,listed:new Map()});
  await c.adopt(autonomousPolicy());
- await proveManagerBackup({c,origin,cookie,directory,native,sponsor,db:await worker.getD1Database('DB')});
+ await proveManagerBackup({c,origin,cookie,directory,native,sponsor,db:await worker.getD1Database('DB'),outboundService});
+ assert.deepEqual(providerRequests,[]);
 }finally{await worker?.dispose();await cleanupDirectory(directory)}

@@ -24,8 +24,19 @@ export async function managerOwner(env: Bindings, ctx: Context & Pick<ToolContex
   return { ...access, action }
 }
 
-export async function runnerAuthority(env: Bindings, ctx: Context & Pick<ToolContext, 'consent'>, id: string) {
-  if (ctx.scopes.includes('uptime:operate')) return authority(env, ctx, 'respond', [id])
+// A bearer can carry both grants. Its immutable originating operation decides
+// whether a later handoff still requires an owner sponsor.
+export async function managerHandoff(env: Bindings, ctx: {scopes: readonly string[], operationId?: string}) {
+  if (!ctx.scopes.includes('uptime:manage')) return false
+  if (!ctx.scopes.includes('uptime:operate')) return true
+  const origin = await env.DB.prepare("SELECT json_extract(row, '$.tool') AS tool FROM agent_door_audit WHERE id=?")
+    .bind(ctx.operationId ?? null).first<{tool:string}>()
+  if (!origin) throw new ToolRefusal('operation_mismatch')
+  return origin.tool === 'uptime.manager.save'
+}
+
+export async function runnerAuthority(env: Bindings, ctx: Context & Pick<ToolContext, 'consent'>, id: string, manager: boolean) {
+  if (!manager) return authority(env, ctx, 'respond', [id])
   if (!ctx.scopes.includes('uptime:manage')) throw new ToolRefusal('insufficient_scope')
   const access = await managerOwner(env, ctx, 'uptime:manage')
   return { ...access, action: 'respond', monitorIds: [id] }

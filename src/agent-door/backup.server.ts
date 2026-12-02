@@ -17,7 +17,7 @@ async function backupActor(ctx: ToolContext) {
 
 export function backupTools(env: Bindings, deliverRecords: boolean): ToolDefinition[] {
   const common = { scope: 'uptime:backup', clauses: ['ARCHIVE-001'], classes: ['sensitive'] as const,
-    outputSchema: { type: 'object' }, untrusted: true }
+    outputSchema: { type: 'object' }, untrusted: true, target: () => ({ kind: 'archive', id: 'installation' }) }
   const id = { type: 'string', minLength: 36, maxLength: 36 }
   const facts = () => [{ class: 'sensitive' as const, facts: { measure: 1, kind: 'installation-archive' } }]
   async function owned(ctx: ToolContext, handle: unknown) {
@@ -65,6 +65,8 @@ export function backupTools(env: Bindings, deliverRecords: boolean): ToolDefinit
       if (!deliverRecords) return { result: { job: args.job, line } }
       const record = line === 0 ? capture.metadata.manifest : line <= count ? await readPart(env.DB, args.job, line - 1) :
         { kind: 'closing', partCount: count, contentHash: capture.metadata.contentHash, archiveHash: capture.metadata.archiveHash }
+      // The sponsor, credential or capture may have changed during the D1 reads.
+      await owned(ctx, args.job)
       return { result: { line: canonicalJson(record) + '\n' } }
     },
   }]

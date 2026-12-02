@@ -185,6 +185,9 @@ try{
  const keyIssued=await native('/api/credentials',{name:'Checkout read client',scopes:['monitoring:read'],expiresAt:Date.now()+3600000,resources:{mode:'selection',monitorIds:[monitor.id],tags:[]}});
  const local={token:keyIssued.token};
  const localRead=await c.mcp('tools/call',{name:'uptime.monitors.read',arguments:{id:monitor.id}},local);assert.equal(localRead.result.isError,false);
+ const localBackup=await c.tool('uptime.backups.prepare',{action:'start'},local);
+ assert.equal(errorCode(localBackup),'insufficient_scope','a selected-monitor read key cannot export the installation');
+ assert.equal(localBackup.result?.structuredContent,undefined);
  const foreign=await c.mcp('tools/call',{name:'uptime.monitors.read',arguments:{id:second.id}},local),missing=await c.mcp('tools/call',{name:'uptime.monitors.read',arguments:{id:'missing'}},local);assert.equal(errorCode(foreign),'not_found');assert.equal(errorCode(missing),'not_found');
  const denied=await c.mcp('tools/call',{name:'uptime.monitors.pause',arguments:{id:monitor.id,version:version+3,idempotency_key:randomUUID()}},local);assert.equal(errorCode(denied),'insufficient_scope');
  assert.equal((await c.mcp('tools/call',{name:'uptime.evidence.read',arguments:{id:monitor.id}},local)).status,403);
