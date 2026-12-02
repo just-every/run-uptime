@@ -18,7 +18,8 @@ async function firstMonitor(env:Bindings,site:string,now:number){
  if(exists)return []
  const external=await externalCheck(env)
  const needsCanary=!external.url||sameSite(url.href,external.url)
- const input={name:url.hostname.slice(0,100),url:url.href,network:'public',intervalMs:300000,
+ const intervalMs=5*60_000
+ const input={name:url.hostname.slice(0,100),url:url.href,network:'public',intervalMs,freshnessMs:3*intervalMs,
   ...(needsCanary?{canaryUrl:sameSite(url.href,'https://example.org/')?'https://example.com/':'https://example.org/'}:{})}
  const definition=await assignDefinition(env,validateDefinition(input,[]),input,external)
  const revision=await revisionStatements(env,definition,null,crypto.randomUUID(),now,{kind:'feature',ref:'installation-setup'})

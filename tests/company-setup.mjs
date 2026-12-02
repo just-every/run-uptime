@@ -56,6 +56,7 @@ try{
  assert.equal(monitors[0].definition.url,bindings.UPTIME_START_URL);
  assert.equal(monitors[0].definition.enabled,true);
  assert.equal(monitors[0].definition.intervalMs,300000);
+ assert.ok(monitors[0].definition.freshnessMs>monitors[0].definition.intervalMs,'a passing check stays fresh until the next scheduled slot');
  assert.equal(monitors[0].definition.externalCheck,'own','a target matching the configured external check gets an independent URL');
  assert.equal(await DB.prepare('SELECT url FROM external_check WHERE id=1').first('url'),'https://example.com/');
  assert.equal((await postProfile(await profile('Fern Workshop',2))).status,200);
