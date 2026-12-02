@@ -8,7 +8,7 @@ import {authenticatedSession,authFailure} from './operator-auth.server.ts'
 import {permission,accessResponse} from './access.server.ts'
 import {accessDeniedDocument} from './access-document.server.ts'
 import {setupDocument,type StartSite} from './setup-document.server.ts'
-import {watchWebsite,watchConfiguredWebsite,watchedWebsite,websiteOpen,alertOwnerOfFirstWebsite,websiteRefusal,ensureDefaultExternalCheck} from './first-website.server.ts'
+import {watchWebsite,watchConfiguredWebsite,watchedWebsite,alertOwnerOfFirstWebsite,websiteRefusal,ensureDefaultExternalCheck} from './first-website.server.ts'
 import type {Bindings} from './control.server.ts'
 // @ts-ignore Edition URL validation is JavaScript.
 import {publicTarget} from './public-target.mjs'
@@ -42,7 +42,8 @@ export async function firstRun(env:Bindings,request:Request){
   await watchConfiguredWebsite(env);
   // The first location's name shows once its runner has reached Uptime: the place it runs from, or its generated name.
   const place=first.last_contact_at!==null?first.network_label:null;
-  const watching=await watchedWebsite(env),offerSite=!watching&&await websiteOpen(env);
+  // The box is offered while the installation has no monitor yet; an installation without a website reads no first-website row.
+  const watching=await watchedWebsite(env),offerSite=!watching&&!(await env.DB.prepare('SELECT 1 FROM monitors LIMIT 1').first());
   let profile={displayName:owner.operator.displayName,email:owner.operator.email,installationName:await installationName(env)},profileProblem='';
   let site:StartSite=watching?{watching}:{},status=200
   if(request.method==='POST'){
@@ -70,7 +71,7 @@ export async function firstRun(env:Bindings,request:Request){
      return setupDocument(profile.displayName,{entered:typed,problem:error.message},400,{place,offerSite,profile})
     }
     // Alerts go to the address the owner just signed in with; a changed email is not verified yet, so it gets none.
-    if(profile.email.trim().toLowerCase()===owner.operator.email)await alertOwnerOfFirstWebsite(env,owner.operator.email);
+    if((watching||address)&&profile.email.trim().toLowerCase()===owner.operator.email)await alertOwnerOfFirstWebsite(env,owner.operator.email);
     await ensureDefaultExternalCheck(env);
     await env.DB.prepare('INSERT INTO uptime_first_run(id,completed_at) VALUES(1,?) ON CONFLICT(id) DO NOTHING').bind(Date.now()).run()
     // With no monitors yet, setup lands on the new-monitor form ("Add your first monitor") rather than an empty list.

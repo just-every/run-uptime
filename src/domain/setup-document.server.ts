@@ -19,7 +19,7 @@ button.skip:hover{background:none;text-decoration:underline;text-underline-offse
 
 // The owner's website. `watching` is the address the deploy gave, already the first monitor; otherwise the page offers one
 // box, keeping what the owner typed and saying why it was refused. `place` names the first location once its runner has
-// reached Uptime. `offerSite` is false once the first website was decided (the installation already had monitors).
+// reached Uptime. `offerSite` is false once the installation has a monitor.
 export type StartSite={watching:string}|{entered?:string;problem?:string}
 export function setupDocument(displayName:string,site:StartSite={},status=200,{place=null,offerSite=true,profile,profileProblem=''}:{place?:string|null;offerSite?:boolean;profile?:{displayName:string;email:string;installationName:string};profileProblem?:string}={}){
  const watching='watching' in site;

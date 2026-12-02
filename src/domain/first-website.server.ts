@@ -16,8 +16,6 @@ import {publicTarget} from './public-target.mjs'
 export const FIRST_WEBSITE_ACTOR:AuditActor={kind:'feature',ref:'first-website'}
 export type FirstWebsite='added'|'kept'|'decided'
 const decided=(env:Bindings)=>env.DB.prepare('SELECT added FROM uptime_first_website WHERE id=1').first<{added:number}>()
-/** Whether a website may still become the first monitor (setup offers its box only then). */
-export const websiteOpen=async(env:Bindings)=>!(await decided(env))
 // The external check is not asked at setup; an installation that has none, or the legacy example.com, takes example.org,
 // so a monitor on one location can still confirm an outage. It is set before the first website is judged against it.
 const DEFAULT_EXTERNAL='https://example.org/'

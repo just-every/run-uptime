@@ -7729,11 +7729,11 @@
       "executable": false
     },
     "src/domain/first-run.server.ts": {
-      "sha256": "0c40c713fa8539b4a5efca12c3e9203b41eab6726d5658f998e07d946ff30ca2",
+      "sha256": "07e71d5530ec68f25194d3bb39bbcdf15ade88dcedd373c0ee9312efe5a6bfd1",
       "executable": false
     },
     "src/domain/first-website.server.ts": {
-      "sha256": "994f1d3a431241088e2c0468363c192ec5adc898afc0d36022ac4b2be6f32c93",
+      "sha256": "25aea5a380aad015ed123c3faa5747cafa322f85fc03442e94df2faa58fd5895",
       "executable": false
     },
     "src/domain/flow-artifacts.d.mts": {
@@ -8477,7 +8477,7 @@
       "executable": false
     },
     "src/domain/setup-document.server.ts": {
-      "sha256": "29f1451f7ffdf60a924d17403c517a9bb6fbd644d1748b70927a2a7a7e01340a",
+      "sha256": "b57b3c94f55526ff477583de2e37a3afcdb08e755d85565ca69ece9e74a407d4",
       "executable": false
     },
     "src/domain/slow-ack.server.ts": {
