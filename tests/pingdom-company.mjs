@@ -19,6 +19,7 @@ try{
  const post=(path,input)=>call(path,input,{cookie})
  const get=async path=>{const r=await call(path,undefined,{cookie});assert.equal(r.status,200,path);return r.json()}
  assert.equal((await call(endpoint+'preview',{capture})).status,401)
+ assert.equal((await call(endpoint+'preview',{capture},{cookie,origin:'https://other.example.org'})).status,403)
  assert.equal((await post(endpoint+'apply',{capture})).status,403,'a session alone cannot import recipients')
  await finishSetup(origin,cookie)
  await get('/api/overview')
@@ -39,6 +40,9 @@ try{
  const damaged=structuredClone(capture);damaged.responses['/summary.outage/7332'].summary.states[0].timeto=0
  assert.notEqual((await post(endpoint+'apply',{capture:damaged,locations,digest:'stale'})).status,200)
  assert.deepEqual(await snapshot(),before,'a malformed last record cannot cause a partial load')
+ const missingRecipients=structuredClone(capture)
+ delete missingRecipients.savedSettings[7302].userids
+ assert.equal((await post(endpoint+'preview',{capture:missingRecipients,locations})).status,400,'team routing does not imply there are no direct contacts')
  const locationFile=join(directory,'locations.json')
  await writeFile(locationFile,JSON.stringify(locations))
  const cli=async(step,data)=>{
@@ -78,11 +82,15 @@ try{
  const repeated=await cli('apply',{...input,digest:plan.digest})
  assert.equal(repeated.unchanged,true);assert.deepEqual(await snapshot(),after);assert.equal(await fingerprint(),priorFingerprint)
  assert.equal((await readDeliveredMessages()).length,messages,'no mail or invitation during either import')
+ const emailTargets=c=>(Array.isArray(c.notification_targets)?c.notification_targets.filter(t=>'address' in t):c.notification_targets.email)
  const targets=new Map(receipt.checks.map(c=>[c.source,c.target]))
  const people=await get('/api/notifications/destinations')
+ const defaults=await get('/api/alert-route')
+ assert.equal(people.filter(p=>p.explicitOnly).length,12)
+ assert.ok(defaults.destinations.every(d=>!d.selected),'source recipients do not join future installation-wide alerts')
  for(const c of capture.responses['/alerting/contacts'].contacts){
   const dest=people.find(p=>p.id===receipt.people.find(p=>p.source===c.id).target)
-  assert.equal(dest.name,c.name);assert.equal(dest.enabled,!c.paused);assert.equal(dest.address,c.notification_targets.email[0].address);assert.ok(dest.credentialsAvailable)
+  assert.equal(dest.name,c.name);assert.equal(dest.enabled,!c.paused);assert.equal(dest.address,emailTargets(c)[0].address);assert.ok(dest.credentialsAvailable)
  }
  for(const id of [7301,7302,7303,7304,7305,7307,7309,7318,7321,7332]){
   const summary=capture.responses['/checks'].flatMap(p=>p.checks).find(c=>c.id===id)
@@ -91,7 +99,7 @@ try{
   assert.equal(d.name,check.name);assert.equal(d.enabled,check.status!=='paused');assert.equal(d.intervalMs,check.resolution*60000)
   assert.deepEqual(d.tags,check.tags.map(t=>t.name));assert.equal(d.confirmSlots,settings.sendnotificationwhendown)
   assert.equal(Object.values(d.assignments)[0].runnerId,locations[settings.probe_filters[0]]??local.runnerId)
-  if(check.type.http){const h=check.type.http;assert.equal(d.url,new URL(h.url,'https://'+check.hostname+':'+h.port).href);assert.equal(d.assertions.status,200);assert.equal(d.assertions.bodyIncludes,h.shouldcontain);assert.equal(d.assertions.bodyExcludes,h.shouldnotcontain)}
+  if(check.type.http){const h=check.type.http;assert.equal(d.url,new URL(h.url,'https://'+check.hostname+':'+h.port).href);assert.equal(d.assertions.status,settings.httpStatus??200);assert.equal(d.assertions.bodyIncludes,h.shouldcontain);assert.equal(d.assertions.bodyExcludes,h.shouldnotcontain)}
   else if(check.type.tcp){assert.equal(d.tcp.host,check.hostname);assert.equal(d.tcp.port,check.type.tcp.port)}
   else assert.equal(d.ping.host,check.hostname)
   const route=(await get('/api/monitors/'+targets.get(id)+'/alert-route')).policies.find(p=>p.scope==='monitor')
@@ -100,11 +108,11 @@ try{
   for(const team of capture.responses['/alerting/teams'].teams){
    if(settings.teamids?.split(',').includes(String(team.id)))team.members.forEach(m=>userIds.add(m.id))
   }
-  const expectedTargets=capture.responses['/alerting/contacts'].contacts.filter(c=>userIds.has(c.id)&&c.notification_targets.email.some(t=>t.severity===check.severity.toUpperCase()))
+  const expectedTargets=capture.responses['/alerting/contacts'].contacts.filter(c=>userIds.has(c.id)&&emailTargets(c).some(t=>t.severity===check.severity.toUpperCase()))
   assert.equal(route.destinationIds.length,new Set(route.destinationIds).size)
-  const expectedAddresses=new Set(expectedTargets.map(c=>c.notification_targets.email[0].address))
+  const expectedAddresses=new Set(expectedTargets.map(c=>emailTargets(c)[0].address))
   assert.deepEqual(new Set(route.destinationIds.map(id=>people.find(p=>p.id===id).address)),expectedAddresses)
-  for(const pref of Object.values(route.contactSettings)){assert.equal(pref.delayMinutes,0);assert.equal(pref.repeatMinutes,settings.notifyagainevery*check.resolution);assert.equal(pref.recovery,settings.notifywhenbackup)}
+  for(const pref of Object.values(route.contactSettings)){assert.equal(pref.delayMinutes,0);assert.equal(pref.repeatMinutes,settings.notifyagainevery*settings.sendnotificationwhendown*check.resolution);assert.equal(pref.maxRepeats,settings.notifyagainevery?4:null);assert.equal(pref.recovery,settings.notifywhenbackup)}
   const source=capture.responses['/summary.outage/'+id].summary.states
   const from=Math.min(...source.map(s=>s.timefrom))*1000,to=capture.capturedAt*1000
   const report=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+from+'&to='+to)
@@ -113,6 +121,11 @@ try{
   assert.equal(report.availability.observedMs,distinct.filter(s=>s.status!=='unknown').reduce((n,s)=>n+(s.timeto-s.timefrom)*1000,0))
   assert.equal(report.availability.notPassingMs,distinct.filter(s=>s.status==='down').reduce((n,s)=>n+(s.timeto-s.timefrom)*1000,0))
   if(id===7301){
+   const query='from='+from+'&to='+to+'&source=Pingdom'
+   const single=await get('/api/v1/monitors/'+targets.get(id)+'/uptime?'+query)
+   const bulk=await get('/api/v1/uptime?monitor='+targets.get(id)+'&'+query)
+   assert.deepEqual(single.availability,report.availability)
+   assert.deepEqual(bulk.monitors[0].availability,report.availability)
    const unknown=source.find(s=>s.status==='unknown')
    const slice=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+unknown.timefrom*1000+'&to='+unknown.timeto*1000)
    assert.equal(slice.availability.observedMs,0);assert.equal(slice.availability.unknownPercent,100);assert.equal(slice.availability.uptimePercent,null)
@@ -155,7 +168,7 @@ try{
   if(summary.type==='http'){
    const h=check.type.http
    assert.equal(await value('url'),new URL(h.url,(h.encryption?'https':'http')+'://'+check.hostname+':'+h.port).href)
-   assert.equal(await value('status'),'200');assert.equal(await value('body'),h.shouldcontain??'');assert.equal(await value('bodyExcludes'),h.shouldnotcontain??'')
+   assert.equal(await value('status'),String(check.httpStatus??200));assert.equal(await value('body'),h.shouldcontain??'');assert.equal(await value('bodyExcludes'),h.shouldnotcontain??'')
   }else if(summary.type==='tcp'){assert.equal(await value('tcpHost'),check.hostname);assert.equal(await value('tcpPort'),String(check.type.tcp.port))}
   else assert.equal(await value('pingHost'),check.hostname)
  }
@@ -165,7 +178,11 @@ try{
  await page.locator('#report-period').selectOption('custom')
  await page.locator('#report-from').fill('2026-11-24T00:00:00Z')
  await page.locator('#report-to').fill('2026-12-01T00:00:00Z')
- await page.locator('#report-generate').click()
+ await Promise.all([
+  page.waitForResponse(r=>r.url().includes('/report?') && new URL(r.url()).searchParams.get('period')==='custom' && r.ok()),
+  page.locator('#report-generate').click(),
+ ])
+ await page.locator('.report-options:not([open])').waitFor({state:'attached'})
  await page.getByRole('heading',{name:'Pingdom history'}).waitFor()
  await page.getByText('4 source intervals').click()
  assert.ok(await page.getByRole('cell',{name:'unknown',exact:true}).isVisible())

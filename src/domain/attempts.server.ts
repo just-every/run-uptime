@@ -136,7 +136,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    const notices=expiryNotices({monitor:m,slotId:slot.id,observations:finalAttempts(definition,slotEvidence),now,open:await openExpiryWarnings(env,m.id),origin:env.UPTIME_ORIGIN});
    for(const {kind:noticeKind,event} of notices){
     statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,noticeKind,JSON.stringify(event),m.id,m.revision));
-    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at) SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE enabled=1 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM outbox WHERE id=? AND slot_id=?)`).bind(event.id,event.id,JSON.stringify(event),now,event.id,slot.id));
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at) SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE enabled=1 AND deleted_at IS NULL AND id NOT GLOB 'pingdom-contact-*' AND EXISTS(SELECT 1 FROM outbox WHERE id=? AND slot_id=?)`).bind(event.id,event.id,JSON.stringify(event),now,event.id,slot.id));
    }
   }
   const started=Math.max(...slotEvidence.filter(o=>o.attempt===0).map(o=>o.startedAt));

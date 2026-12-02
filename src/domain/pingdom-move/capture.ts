@@ -14,6 +14,17 @@ function epoch(value:any, at:string) {
 function sourceId(value:any, at:string):number {
  return integer(value) && value > 0 ? value : fail(at+' needs a positive integer ID')
 }
+// Pingdom's example groups channels by name. The published schema also permits
+// flat arrays distinguished by each target's own fields.
+function contactChannels(targets:any, id:number):[string,any[]][] {
+ if(!targets || typeof targets!=='object')fail('Expected notification targets on contact '+id)
+ if(!Array.isArray(targets))return Object.entries(targets).map(([channel,items])=>[channel,list(items,channel)])
+ return targets.map(target=>{
+  if(!target || typeof target!=='object' || Array.isArray(target))fail('Invalid target on contact '+id)
+  const channel=Object.hasOwn(target,'address')?'email':Object.hasOwn(target,'number')?'sms':'device'
+  return [channel,[target]]
+ })
+}
 const same = (a:any,b:any) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
 export type Loss = {kind:string,id:number,field:string,reason:string}
 export function readMove(capture:any) {
@@ -52,9 +63,8 @@ export function readMove(capture:any) {
   if(c.type==='user'||c.owner)note('contact',c.id,'type/owner','Contact preferences only. Source login and ownership confer no local access')
   if(c.teams?.length) note('contact',c.id,'teams','Source team membership has no native operator identity')
   const targets=c.notification_targets
-  if(!targets||typeof targets!=='object'||Array.isArray(targets))fail('Expected channel-keyed notification targets on contact '+c.id)
   const emails=new Map<string,Set<string>>()
-  for(const [channel,items] of Object.entries(targets)) for(const t of list(items,channel)){
+  for(const [channel,items] of contactChannels(targets,c.id)) for(const t of items){
    if(channel!=='email'){note('contact',c.id,channel,'No portable destination for this channel');continue}
    if(typeof t?.address!=='string'||!['HIGH','LOW'].includes(t.severity))fail('Invalid email target or severity on contact '+c.id)
    fields(t,['address','severity'],'contact',c.id,'notification_targets.email.')
@@ -62,6 +72,7 @@ export function readMove(capture:any) {
    if(severities.has(t.severity))duplicates.targets++
    severities.add(t.severity); emails.set(t.address,severities)
   }
+  if(!emails.size)note('contact',c.id,'notification_targets','No portable email destination was supplied')
   return {id:c.id,name:c.name,enabled:!c.paused,emails}
  })
  const teams=new Map<number,number[]>()
@@ -107,7 +118,7 @@ export function readMove(capture:any) {
   if(!['up','down','unknown','unconfirmed_down','paused'].includes(check.status))fail('Missing or invalid status on check '+id)
   const common=['id','name','type','hostname','resolution','status','tags','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup','userids','teamids','severity','custom_message','integrationids']
   fields(summary,common,'check',id);fields(detail,common,'check',id)
-  fields(saved,['userids','teamids','severity','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup'],'check',id,'savedSettings.')
+  fields(saved,['httpStatus','userids','teamids','severity','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup'],'check',id,'savedSettings.')
   for(const tag of check.tags??[])if(tag.type!==undefined||tag.count!==undefined){note('check',id,'tags.type/count','Names become labels. Pingdom tag metadata stays at source');break}
   if(check.integrationids?.length)note('check',id,'integrationids','Integrations are not contact IDs or portable delivery credentials')
   if(check.custom_message)note('check',id,'custom_message','No per-check delivery template. Linked material is never fetched')
@@ -123,10 +134,12 @@ export function readMove(capture:any) {
   if(!('definition' in mapped))fail('Check '+id+': '+('refused' in mapped?mapped.refused:mapped.unsupported))
   const definition:any={...(mapped as {definition:any}).definition,maintenanceWindows:byMonitor.get(id)??[],recoverSlots:1}
   if(credential(definition))fail('Check '+id+' contains credential material in a stored field')
-  if(summary.type==='http')definition.assertions={...definition.assertions,status:200}
+  if(saved.httpStatus!==undefined && (summary.type!=='http'||!Number.isInteger(saved.httpStatus)||saved.httpStatus<100||saved.httpStatus>599))
+   fail('A reviewed HTTP status must be an exact status code on an HTTP check: '+id)
+  if(summary.type==='http')definition.assertions={...definition.assertions,status:saved.httpStatus??200}
   const down=policy.sendnotificationwhendown,repeat=policy.notifyagainevery,recovery=policy.notifywhenbackup
   if(!integer(down)||down<1||down>10||!integer(repeat)||typeof recovery!=='boolean')fail('Missing or unsupported alert timing for '+id)
-  const recipients=policy.userids??(typeof policy.teamids==='string'?'':undefined)
+  const recipients=policy.userids
   if(typeof recipients!=='string'||!/^([1-9]\d*(,[1-9]\d*)*)?$/.test(recipients))fail('Supply saved userids (empty for no recipients) on '+id)
   const recipientIds=new Set<number>(recipients.split(',').filter(Boolean).map(Number))
   if(policy.teamids!==undefined){
@@ -149,7 +162,7 @@ export function readMove(capture:any) {
   }
   const history=[...states.values()].sort((a,b)=>a.from-b.from)
   if(history.some((s,i)=>i>0&&s.from<history[i-1].to))fail('Overlapping history intervals for '+id)
-  return {id,definition,status:check.status,filters,recipients:[...recipientIds],severity,repeatMinutes:repeat*check.resolution,recovery,history}
+  return {id,definition,status:check.status,filters,recipients:[...recipientIds],severity,repeatMinutes:repeat*down*check.resolution,recovery,history}
  })
  for(const key of Object.keys(responses))if(!used.has(key))fail('Unsupported response path: '+key)
  for(const key of Object.keys(capture.savedSettings??{}))if(!checksById.has(Number(key)))fail('Settings reference a missing check')

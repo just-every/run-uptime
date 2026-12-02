@@ -12,5 +12,5 @@ export async function queueCheckerStopped(env:Bindings,runner:any,staleMs:number
  const event:NotificationEvent={schemaVersion:2,id,kind:'checker_stopped',eventType:'uptime.location.stopped',incidentKey:null,state:'warning',title:`Checks stopped: ${name}`,monitorId:null,monitorRevision:null,monitorName:runner.networkLabel,url:'',slotId:null,observedAt:Math.min(now,contact+staleMs+1),visibility:'private',evidenceRef:'/api/runners',explanation,probes:[],consoleUrl:env.UPTIME_ORIGIN??''}
  await ensureNotificationCustody(env)
  await env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at)
- SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE enabled=1 AND deleted_at IS NULL`).bind(id,id,JSON.stringify(event),event.observedAt).run()
+ SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE enabled=1 AND deleted_at IS NULL AND id NOT GLOB 'pingdom-contact-*'`).bind(id,id,JSON.stringify(event),event.observedAt).run()
 }

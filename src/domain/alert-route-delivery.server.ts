@@ -16,7 +16,7 @@ export function incidentDeliveryStatements(env:Bindings,event:NotificationEvent,
  INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at)
  SELECT ?||':'||d.id,?,d.id,d.name,d.kind,d.credential_id,?,? FROM notification_destinations d JOIN monitors m ON m.id=? CROSS JOIN incoming
  WHERE d.enabled=1 AND d.deleted_at IS NULL
- AND (COALESCE((SELECT mode FROM selected),'all')='all' OR d.id IN(SELECT value FROM json_each((SELECT destination_ids FROM selected))) OR ${selectedTeamRecipientSql('(SELECT team_ids FROM selected)')})
+ AND ((COALESCE((SELECT mode FROM selected),'all')='all' AND d.id NOT GLOB 'pingdom-contact-*') OR d.id IN(SELECT value FROM json_each((SELECT destination_ids FROM selected))) OR ${selectedTeamRecipientSql('(SELECT team_ids FROM selected)')})
  AND ${routeFilterSql("COALESCE((SELECT filters FROM selected),'{}')",'incoming.event','m.definition')}
  AND EXISTS(SELECT 1 FROM notification_credentials c WHERE c.id=d.credential_id AND c.retired_at IS NULL AND c.unavailable_at IS NULL AND (c.ciphertext IS NOT NULL OR c.endpoint IS NOT NULL))
  AND EXISTS(SELECT 1 FROM outbox WHERE id=?) AND ${guard}`).bind(...selectionValues,eventJson,event.id,event.id,eventJson,event.observedAt,event.monitorId,event.id,...values),

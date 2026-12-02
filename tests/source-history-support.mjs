@@ -161,7 +161,7 @@ async function proveHistorySourceReads(f){
  await completeSecondFactor(f.origin,f.cookie);
  const issued=await f.client('/api/credentials',{name:'synthetic-uptime-206',scopes:['monitoring:read'],expiresAt:Date.now()+3600000,resources:{mode:'selection',monitorIds:[f.id],tags:[]}});assert.equal(issued.status,201);
  const headers={authorization:'Bearer '+issued.body.token};
- for(const value of schema.paths['/api/v1/monitors/{id}/report'].get.parameters.find(p=>p.name==='source').schema.enum){const report=await read(`/api/v1/monitors/${encodeURIComponent(f.id)}/report?${f.query}&source=${encodeURIComponent(value)}`,headers);if(value==='Pingdom'){assert.equal(report.status,400);assert.match(report.body.error,/Pingdom/)}else{assert.equal(report.status,200);assert.ok(report.body.sourceHistory);}}
+ for(const value of schema.paths['/api/v1/monitors/{id}/report'].get.parameters.find(p=>p.name==='source').schema.enum){const report=await read(`/api/v1/monitors/${encodeURIComponent(f.id)}/report?${f.query}&source=${encodeURIComponent(value)}`,headers);if(value==='Pingdom'){assert.equal(report.status,400);assert.equal(report.body.code,'source_unavailable');assert.match(report.body.error,/Pingdom/)}else{assert.equal(report.status,200);assert.ok(report.body.sourceHistory);}}
  assert.equal((await read(prefix+'&source=UptimeRobot',headers)).status,200);assert.equal((await read('/api/v1/incidents?source=UptimeRobot&monitor='+encodeURIComponent(f.id),headers)).status,200);
 }
 // Existing definition registration also proves an additive migration against populated pre-upgrade tables.
