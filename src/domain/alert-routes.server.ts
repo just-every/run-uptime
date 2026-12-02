@@ -49,7 +49,7 @@ const monitorPolicies=(rows:any[],monitor:any,replaced?:RoutePolicy)=>routeScope
 function previewRecipients(policies:RoutePolicy[],contacts:any[],configured:boolean,candidates:any[]=[],sample?:RouteSample,environment?:string){
  const effective=effectivePolicy(policies),ids=effective.destinationIds;
  const recipients=contacts.map(d=>{
-  const team=candidates.filter(c=>c.destination_id===d.id&&effective.teamIds.includes(c.team_id)),direct=effective.mode==='all'||ids.includes(d.id),selected=direct||team.length>0;
+  const team=candidates.filter(c=>c.destination_id===d.id&&effective.teamIds.includes(c.team_id)),direct=(effective.mode==='all'&&!d.explicitOnly)||ids.includes(d.id),selected=direct||team.length>0;
   const blocked=sample?filterReasons(effective.filters,environment,sample):[],recipientAllowed=direct||team.some(c=>c.live&&c.team_enabled&&c.credential_current);
   const until=sample?quietPreview(effective.quietHours,effective.contactSettings[d.id]?.quietHours,sample.at):null;
   const reason=!selected?(effective.fallback.destinationIds.includes(d.id)?'fallback_only':'not_selected'):!recipientAllowed?'team_recipient_ineligible':blocked.length?blocked[0]:!d.enabled?'disabled':!d.credentialsAvailable?'credentials_missing':d.kind==='email'&&!configured?'mail_not_configured':'ready';

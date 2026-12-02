@@ -34,7 +34,7 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
  for(const c of move.contacts){
   const emails=[]
   for(const [address,severities] of c.emails){
-   const id=await stableId(['contact',c.id,address])
+   const id='pingdom-contact-'+await stableId(['contact',c.id,address])
    statements.push(...await emailDestinationStatements(env,id,c.name,address,c.enabled,now))
    emails.push({id,address,severities,enabled:c.enabled})
    people.push({source:c.id,target:id,enabled:c.enabled})
@@ -69,7 +69,7 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
   }
   const destinationIds=[...selected.values()].map(t=>t.id).sort()
   if(destinationIds.length>100)fail('Check '+check.id+' exceeds 100 route recipients')
-  const settings=normalizeContactSettings(Object.fromEntries(destinationIds.map(key=>[key,{delayMinutes:0,repeatMinutes:check.repeatMinutes,recovery:check.recovery}])),destinationIds)
+  const settings=normalizeContactSettings(Object.fromEntries(destinationIds.map(key=>[key,{delayMinutes:0,repeatMinutes:check.repeatMinutes,maxRepeats:check.repeatMinutes?4:null,recovery:check.recovery}])),destinationIds)
   const revision=await revisionStatements(env,def,null,id,now,actor)
   statements.push(...revision.statements,env.DB.prepare("INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,contact_settings,revision,updated_at) VALUES('monitor',?,'selected',?,?,1,?)").bind(id,JSON.stringify(destinationIds),JSON.stringify(settings),now))
   ids.push({source:check.id,target:id});counts.activeChecks+=Number(def.enabled);counts.routes++;counts.windowAssignments+=def.maintenanceWindows.length

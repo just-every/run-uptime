@@ -19,7 +19,7 @@ export function watchDue(env:Bindings,now:number){
     AND (COALESCE(last_contact_at,registered_at)<?3 OR COALESCE(last_contact_at,registered_at)>?4)
     AND ((?1 AND NOT ?5) OR EXISTS(SELECT 1 FROM monitors m CROSS JOIN json_each(m.definition,'$.assignments') a
       WHERE json_extract(m.definition,'$.enabled')=1 AND json_extract(a.value,'$.runnerId')=r.runner_id))
-    AND ((runner_id<>?2 AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL
+    AND ((runner_id<>?2 AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL AND d.id NOT GLOB 'pingdom-contact-*'
       AND NOT EXISTS(SELECT 1 FROM notification_jobs
         WHERE id='checker-stopped:'||r.runner_id||':'||COALESCE(r.last_contact_at,r.registered_at)||':'||d.id)))
      OR (?1 AND NOT EXISTS(SELECT 1 FROM auxiliary_attempts

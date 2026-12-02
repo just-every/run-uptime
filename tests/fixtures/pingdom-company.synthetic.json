@@ -167,22 +167,18 @@
           "paused": false,
           "type": "contact",
           "owner": false,
-          "notification_targets": {
-            "email": [
-              {
-                "severity": "HIGH",
-                "address": "watch-8@example.com"
-              }
-            ],
-            "sms": [
-              {
-                "severity": "HIGH",
-                "country_code": "1",
-                "number": "2025550144",
-                "provider": "Fictional carrier"
-              }
-            ]
-          },
+          "notification_targets": [
+            {
+              "severity": "HIGH",
+              "address": "watch-8@example.com"
+            },
+            {
+              "severity": "HIGH",
+              "country_code": "1",
+              "number": "2025550144",
+              "provider": "Fictional carrier"
+            }
+          ],
           "teams": []
         },
         {
@@ -2694,7 +2690,8 @@
       ]
     },
     "7309": {
-      "userids": "418,420"
+      "userids": "418,420",
+      "httpStatus": 204
     },
     "7310": {
       "userids": "419,421"
