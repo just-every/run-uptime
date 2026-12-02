@@ -3,7 +3,7 @@ import {randomUUID,webcrypto} from 'node:crypto';
 import surface from '../agent-surface.json' with {type:'json'};
 import {join} from 'node:path';
 import {availablePorts,runtimeDirectory,migratedWorker,cleanupDirectory} from './notify-acceptance-runtime.mjs';
-import {testAuthBindings,authRequest,sessionCookie,emailSignIn} from './auth-test-support.mjs';
+import {testAuthBindings,authRequest,sessionCookie,emailSignIn,deliveredLink} from './auth-test-support.mjs';
 import {autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {createProtocol,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
@@ -33,7 +33,15 @@ try{
  const claim=async(fields={})=>call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId:signer.installationId,...fields}),displayName,returnTo:'/app'});
  assert.equal((await claim({email:'another@example.test'})).status,403);
  assert.equal(await db.prepare('SELECT id FROM uptime_first_run').first(),null);
- const admitted=await claim();assert.equal(admitted.status,303);
+ // An interrupted native revision must leave setup visibly incomplete. The
+ // next valid claim keeps the same owner and retries the whole product batch.
+ await db.prepare("CREATE TRIGGER interrupt_first_revision BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT,'storage unavailable'); END").run();
+ assert.equal((await claim()).status,503);
+ assert.equal(await db.prepare('SELECT id FROM uptime_first_run').first(),null);
+ assert.equal(await db.prepare('SELECT id FROM monitors').first(),null);
+ await db.prepare('DROP TRIGGER interrupt_first_revision').run();
+ const repeats=await Promise.all([claim(),claim()]);
+ assert.deepEqual(repeats.map(r=>r.status),[409,409],'both verified retries keep the already admitted owner');
  const original=(await db.prepare('SELECT id FROM monitors').all()).results;
  assert.equal(original.length,1,'setup created the first monitor before any owner sign-in or console request');
  assert.equal((await claim()).status,409);
@@ -55,14 +63,15 @@ try{
  assert.equal((await request('/setup',legacy)).status,200);
  await worker.dispose();worker=null;
  await start('existing',trust);
- const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team:null,logo:null});
+ const memberEmail='lin@alder.example.test';
+ const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team:[{id:randomUUID(),email:memberEmail,name:'Lin Reed',role:'member',invite:1}],logo:null});
  assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
  const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
   surface,points:[],seq:0,revision:0,listed:new Map()});
  const args={definition:{name:'Alder website',type:'http',network:'public',url},idempotency_key:randomUUID()};
  const blocked=autonomousPolicy();blocked.rules[0].do='blocked';
  await c.adopt(blocked);
- assert.ok((await c.tool('uptime.monitors.create',args)).result?.isError);
+ assert.equal(errorCode(await c.tool('uptime.monitors.create',args)),'policy_blocked');
  assert.equal((await request('/setup',legacy)).status,200,'a refused agent cannot complete setup');
  await c.adopt(autonomousPolicy());
  args.idempotency_key=randomUUID();
@@ -75,5 +84,10 @@ try{
  assert.equal(existing.installationName,company);
  assert.deepEqual(existing.monitors.map(m=>[m.id,m.definition.enabled]),[[created.result.structuredContent.id,true]]);
  assert.equal((await (await request('/auth/session',legacy)).json()).operator.email,email);
+ const invitation=await deliveredLink(call,{email:memberEmail,kind:'invite'});
+ const member=sessionCookie(await call('/auth/confirm',{token:invitation.searchParams.get('token')}));
+ const memberOverview=await overview(member);
+ assert.equal(memberOverview.monitors[0].id,created.result.structuredContent.id);
+ assert.equal((await request('/api/installation-name',member)).status,403);
  console.log('COMPANY-FIRST-RUN passed: verified claim, active first monitor, fresh owner sign-in, signed profile, policy refusal and exact MCP replay on a previously claimed installation.');
 }finally{await worker?.dispose();await cleanupDirectory(directory)}
