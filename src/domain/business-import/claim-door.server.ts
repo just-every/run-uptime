@@ -41,7 +41,6 @@ export async function afterClaim(env:Bindings,request:Request,response:Response)
  }
  try{
   await initializeImportDoor(env)
-  if(env.UPTIME_FIRST_RUN==='review')return response
   const provisioned=env.UPTIME_FIRST_RUN==='automatic'||signed||businessProvisioned(env)||
    env.RER_BUSINESS_TRUST||env.UPTIME_DEPLOY_ENVIRONMENT||await isLocalCli(request,authConfig(env))
   if(provisioned)await finishProvisionedFirstRun(env)

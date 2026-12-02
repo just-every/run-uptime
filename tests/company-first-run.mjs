@@ -64,11 +64,15 @@ try{
  const legacy=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName}));
  assert.equal((await request('/setup',legacy)).status,200);
  await worker.dispose();worker=null;
- const existingDb=await start('existing',trust);
+ await start('existing',{...trust,UPTIME_FIRST_RUN:'review'});
  const memberEmail='lin@alder.example.test',priorEmail='sam@alder.example.test';
  const team=[{email:memberEmail,name:'Lin Reed'},{email:priorEmail,name:'Sam Wells'}].map(person=>({...person,id:randomUUID(),role:'member',invite:1}));
  const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team,logo:null});
  assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
+ assert.equal((await request('/setup',legacy)).status,200,'signed settings respect an explicit review choice');
+ // The company switches an already paired installation to automatic setup.
+ await worker.dispose();worker=null;
+ const existingDb=await start('existing',trust);
  const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
   surface,points:[],seq:0,revision:0,listed:new Map()});
  const args={definition:{name:'Alder website',type:'http',network:'public',url},idempotency_key:randomUUID()};

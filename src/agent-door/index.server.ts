@@ -1,3 +1,4 @@
+import {finishProvisionedFirstRun} from '../domain/provisioned-first-run.server.ts'
 import {boundedRequest,POLICY_BODY_LIMIT} from './bounded-body.server.ts'
 import {rpcError} from '../base/modules/agent-door/wire.ts'
 import {sha256} from '../base/modules/integrations/core/crypto.ts'
@@ -60,7 +61,15 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
  if(!['/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/business-settings','/rer-business-logo','/rer-business.css','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/'))return null
  try{
   const proof=await nativeProofResponse(env,request);if(proof)return proof
-  const settings=await businessSettings(env).handle(request);if(settings)return settings
+  const settings=await businessSettings(env).handle(request)
+  if(settings){
+   // An acknowledged delivery or authenticated revision replay can repair an
+   // interrupted first run using only the profile already in this installation.
+   if(path==='/api/rer/business-settings'&&(settings.ok||settings.status===409)){
+    await finishProvisionedFirstRun(env,{requireProfile:true})
+   }
+   return settings
+  }
   return await uptimeAgentDoor(env).handle(request)
  }catch{return Response.json({code:'agent_door_unavailable'},{status:503,headers:{'cache-control':'no-store'}})}
 }
