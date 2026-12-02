@@ -30,24 +30,19 @@ rer setup --owner-email EMAIL --owner-name "NAME" --non-interactive
 
 Replace EMAIL and NAME with your own address and name. Setup builds Uptime, applies the local database migrations, saves your private settings in `data/local-secrets.json` and creates the first owner, then prints `RER_SETUP_READY` and stops its temporary processes. Running it again keeps your owner, data and settings, and refuses a different owner or address instead of replacing them.
 
-### Start with a website
+### Company setup answers
 
-If you already know which site you want to watch, tell setup and Uptime will be watching it when you first sign in. Save the address in a private file next to the checkout (`chmod 600 answers.json`):
+Create a private JSON file named `answers.json` inside the checkout and set its permissions to 0600. Supply the owner's identity, the name to show in the console and the public HTTP(S) address to watch.
 
 ```json
-{"UPTIME_START_URL": "https://example.com"}
+{"OWNER_EMAIL":"nora@alder.example.test","displayName":"Nora Vale","BUSINESS_NAME":"Alder Instruments","UPTIME_START_URL":"https://www.example.com/health"}
 ```
 
-Then add `--answers answers.json` to the setup command above. Use a public `http` or `https` address; setup refuses one that Uptime could not check. This is optional. If you leave it out, `/setup` has a **Your website** box you can fill in instead, and leaving the box empty works as it always did.
+Run `rer setup --answers answers.json --non-interactive`, then `rer dev`. Setup claims the named owner and adds the website as one monitor checked every minute if there are no monitors yet. A deleted first monitor stays deleted. The owner opens the private `RER_OPEN` link and arrives in the console. Scheduled results determine when the monitor becomes Healthy. Omit the URL to start with an empty monitor list, including when preparing to restore a backup.
 
-The address becomes one monitor that checks the site every minute, added once: an installation that already has monitors gets nothing added, and a monitor you delete is not added back. When you choose **Continue**, the console opens on it, and alerts go to the email you signed in with. To find more to watch on the site (status pages, APIs), use **New monitor › Discover** with a private runner.
+If the company chooses to review first run itself, set `UPTIME_FIRST_RUN` to `review` in its answers. The owner can then edit the profile at `/setup`, supply a website if one was omitted, and choose **Continue**. Use **New monitor › Discover** with a private runner to find more endpoints.
 
-## Sign in and finish setup
-
-1. Open the private link printed as `RER_OPEN` by `rer dev` to sign in.
-2. First-run setup at `/setup` asks for your name, email and installation name. Your website is optional. Choose **Continue** to enter the console. This copy runs only on this computer: checks run only while it is on and Uptime is running. To keep public checks running independently, [put it online](/docs/deploy). — sd, 2026-11-17T14:52:05Z.
-
-The console is then at `/app`. For a local practice incident, look under **Settings › Alerts › Sent alerts** for the simulated notification marked **no email sent**. Hosted email-link sign-in and notifications use a configured mail sender. Setup can defer mail configuration; dev identity provides local owner access while you configure it.
+The local app checks targets while Uptime and its runner are running. Development mail is suppressed. For passkeys, use a localhost installation. [Start with passkeys](/docs/getting-started#start-with-passkeys) · [Deploy to Cloudflare](/docs/deploy)
 
 ## Stop it
 

@@ -1,3 +1,7 @@
+// @ts-ignore Base verifies local installer proof in the loopback configuration.
+import {isLocalCli} from '../../base/modules/operator-auth/local-cli.mjs'
+import {authConfig} from '../operator-auth.server.ts'
+import {finishProvisionedFirstRun} from '../provisioned-first-run.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {enableDoorAtFirstClaim} from '../../base/modules/import-kit/src/door/index.ts'
 import {DOOR_KEY} from './context.server.ts'
@@ -26,8 +30,23 @@ export async function openDoorForOwner(env:Bindings){
   if(code!=='owner_required')console.error(`import door at first claim not yet open: ${code}`)
  }
 }
-/** After a claim door answers: its first success (303) or its already-initialized answer (409) to a valid claim. */
+/** Only a successful or authenticated repeat claim can finish an install. In
+ * particular Base can return claim_unavailable before authentication once the
+ * signed-claim bootstrap token is retired. */
 export async function afterClaim(env:Bindings,request:Request,response:Response){
- if(request.method==='POST'&&claimPaths.has(new URL(request.url).pathname)&&[303,409].includes(response.status))await openDoorForOwner(env)
+ const path=new URL(request.url).pathname
+ if(request.method!=='POST'||!claimPaths.has(path))return response
+ const signed=path==='/auth/owner-claim'
+ if(response.status!==303){
+  if(response.status!==409||!env.SETUP_TOKEN)return response
+  const {error}=await response.clone().json() as {error?:string}
+  if(error!==(signed?'claim_unavailable':'already_initialized'))return response
+ }
+ const automatic=env.UPTIME_FIRST_RUN==='automatic'||signed||businessProvisioned(env)||env.RER_BUSINESS_TRUST||env.UPTIME_DEPLOY_ENVIRONMENT||await isLocalCli(request,authConfig(env))
+ if(automatic&&env.UPTIME_FIRST_RUN!=='review'){
+  try{await finishProvisionedFirstRun(env)}
+  catch{return Response.json({error:'first_run_incomplete'},{status:503,headers:{'cache-control':'no-store'}})}
+ }
+ await openDoorForOwner(env)
  return response
 }

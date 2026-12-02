@@ -8,7 +8,7 @@ import type {Bindings} from './control.server.ts'
 // The local override wins over a provisioned name; identifiers and deployment
 // settings stay independent of the name the owner gives this installation.
 export async function installationName(env:Bindings):Promise<string>{
- return await businessSettings(env).resolve('display_name',branding.name) as string
+ return await businessSettings(env).resolve('display_name',env.BUSINESS_NAME??branding.name) as string
 }
 
 export function validateInstallationName(value:unknown):string{

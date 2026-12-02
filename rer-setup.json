@@ -19,12 +19,40 @@
       "kind": "email",
       "required": true,
       "prefill": "account-email",
+      "group": "owner",
+      "businessField": "owner_email"
+    },
+    {
+      "name": "BUSINESS_NAME",
+      "label": "Company display name",
+      "help": "Shown in the operator console. Signed Business profile updates and local settings can change it later.",
+      "kind": "text",
+      "required": false,
+      "businessField": "display_name",
+      "group": "owner"
+    },
+    {
+      "name": "UPTIME_FIRST_RUN",
+      "label": "First run",
+      "kind": "select",
+      "required": false,
+      "default": "automatic",
+      "options": [
+        {
+          "value": "automatic",
+          "label": "Finish with these answers"
+        },
+        {
+          "value": "review",
+          "label": "Have the owner review setup"
+        }
+      ],
       "group": "owner"
     },
     {
       "name": "UPTIME_START_URL",
-      "label": "Your website (optional)",
-      "help": "Uptime watches this site every minute from the start and alerts you when it is down. Leave empty to add monitors yourself.",
+      "label": "Website to monitor (optional)",
+      "help": "Uptime watches this public website every minute from the start. Leave empty to add monitors yourself.",
       "kind": "url",
       "required": false,
       "group": "owner"

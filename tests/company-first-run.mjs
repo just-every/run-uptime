@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import {randomUUID,webcrypto} from 'node:crypto';
+import {join} from 'node:path';
+import {availablePorts,runtimeDirectory,migratedWorker,cleanupDirectory} from './notify-acceptance-runtime.mjs';
+import {testAuthBindings,authRequest,sessionCookie,emailSignIn} from './auth-test-support.mjs';
+import {autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {createProtocol,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
+
+const directory=await runtimeDirectory(),[port]=await availablePorts(1),origin='http://127.0.0.1:'+port;
+const email='nora@alder.example.test',displayName='Nora Vale',company='Alder Instruments',url='https://alder.example.test/health';
+const bindings={...testAuthBindings,OWNER_EMAIL:email,UPTIME_ORIGIN:origin};
+const {privateKey,publicKey}=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+const signer={privateKey,kid:'company-test',issuer:'https://business.example.test',installationId:randomUUID()};
+const keys={[signer.kid]:await webcrypto.subtle.exportKey('jwk',publicKey)},sub=randomUUID(),business=randomUUID();
+const trust={RER_OWNER_CLAIM_ISSUER:signer.issuer,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_INSTALLATION_ID:signer.installationId,
+ RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:signer.issuer,audience:origin,subject:signer.installationId,keys})};
+const sign=(type,fields)=>signJws(privateKey,signer.kid,type,{v:1,iss:signer.issuer,aud:origin,email,iat:seconds(),exp:seconds()+300,jti:randomUUID(),...fields});
+const call=authRequest(origin);
+let worker;
+const start=async(name,extra={})=>{
+ const runtime=await migratedWorker({port,persist:join(directory,name),bindings:{...bindings,...extra}});
+ worker=runtime.worker;
+ return runtime.DB;
+};
+const request=(path,cookie)=>call(path,undefined,{cookie});
+async function overview(cookie){
+ const response=await request('/api/overview',cookie);
+ assert.equal(response.status,200);return response.json();
+}
+try{
+ const db=await start('fresh',{...trust,BUSINESS_NAME:company,UPTIME_START_URL:url});
+ const claim=async(fields={})=>call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId:signer.installationId,...fields}),displayName,returnTo:'/app'});
+ assert.equal((await claim({email:'another@example.test'})).status,403);
+ assert.equal(await db.prepare('SELECT id FROM uptime_first_run').first(),null);
+ const admitted=await claim();assert.equal(admitted.status,303);
+ const original=(await db.prepare('SELECT id FROM monitors').all()).results;
+ assert.equal(original.length,1,'setup created the first monitor before any owner sign-in or console request');
+ assert.equal((await claim()).status,409);
+ assert.deepEqual((await db.prepare('SELECT id FROM monitors').all()).results,original);
+ const owner=await emailSignIn(origin,{bindings,secondFactor:false});
+ const session=(await (await request('/auth/session',owner)).json()).operator;
+ assert.deepEqual([session.role,session.email,session.displayName],['owner',email,displayName]);
+ assert.equal((await request('/setup',owner)).headers.get('location'),'/app/monitors');
+ const fresh=await overview(owner);
+ assert.equal(fresh.installationName,company);assert.equal(fresh.monitors[0].definition.url,url);
+ assert.equal(fresh.monitors[0].definition.enabled,true);assert.equal(fresh.monitors[0].revision,1);
+ assert.equal(fresh.monitors[0].state.state,'Unknown');
+ await worker.dispose();worker=null;
+
+ // A checkout claimed before adopting Business still has its native owner, but
+ // has never finished /setup. Pair it without a bootstrap token or owner session.
+ await start('existing');
+ const legacy=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName}));
+ assert.equal((await request('/setup',legacy)).status,200);
+ await worker.dispose();worker=null;
+ await start('existing',trust);
+ const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team:null,logo:null});
+ assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
+ const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
+  surface:{seed:'uptime',specialist:'monitoring-operator',tools:[{scope:'uptime:operate'},{scope:'uptime:read'}]},points:[],seq:0,revision:0,listed:new Map()});
+ const args={definition:{name:'Alder website',type:'http',network:'public',url},idempotency_key:randomUUID()};
+ const blocked=autonomousPolicy();blocked.rules[0].do='blocked';
+ await c.adopt(blocked);
+ assert.ok((await c.tool('uptime.monitors.create',args)).result?.isError);
+ assert.equal((await request('/setup',legacy)).status,200,'a refused agent cannot complete setup');
+ await c.adopt(autonomousPolicy());
+ args.idempotency_key=randomUUID();
+ const created=await c.tool('uptime.monitors.create',args);
+ assert.equal(created.result?.isError,false,errorCode(created));
+ const replay=await c.tool('uptime.monitors.create',args);
+ assert.equal(replay.result.structuredContent.id,created.result.structuredContent.id);
+ assert.equal((await request('/setup',legacy)).headers.get('location'),'/app/monitors');
+ const existing=await overview(legacy);
+ assert.equal(existing.installationName,company);
+ assert.deepEqual(existing.monitors.map(m=>[m.id,m.definition.enabled]),[[created.result.structuredContent.id,true]]);
+ assert.equal((await (await request('/auth/session',legacy)).json()).operator.email,email);
+ console.log('COMPANY-FIRST-RUN passed: verified claim, active first monitor, fresh owner sign-in, signed profile, policy refusal and exact MCP replay on a previously claimed installation.');
+}finally{await worker?.dispose();await cleanupDirectory(directory)}
