@@ -525,7 +525,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "eff0f7a3827403b1fcb25c0edc0482f4ded28cb656a802502c8568faa78e4901",
+      "sha256": "0a39eb973a44e83a512ca584d0acb0a1eec6ec519229645595841fc5584b1418",
       "executable": false
     },
     "CLAUDE.md": {
@@ -593,7 +593,7 @@
       "executable": false
     },
     "docs/data.md": {
-      "sha256": "111a5bdb5425717797dc1070fe23cb95611b3b0abb2e8ce7ffc22884dd91890e",
+      "sha256": "c5f233c04b39e5618506d542b6164158683e2b18ba21df68fea2cb808e4e480c",
       "executable": false
     },
     "docs/definitions.md": {
@@ -2765,7 +2765,7 @@
       "executable": false
     },
     "public/assets/setup.js": {
-      "sha256": "6de7d02028a891f21771be509f17c36c9c55604095d9c2cef927ae66e507f1a5",
+      "sha256": "458ec6227d7dba3badd174f6f82a4802a2eae4ad718f07711d90be0a18018187",
       "executable": false
     },
     "public/assets/step-up.js": {
@@ -3817,7 +3817,7 @@
       "executable": false
     },
     "scripts/deployment/first-website.mjs": {
-      "sha256": "f47dc0d0022bf1e2968aa6fd176a3244bb116093862ca282364719c8df23f59f",
+      "sha256": "ae7145819f792adb897afaea6162724a767c7ec3972fa7c739100a04e1d8d070",
       "executable": false
     },
     "scripts/deployment/mail-config.mjs": {
@@ -7729,11 +7729,11 @@
       "executable": false
     },
     "src/domain/first-run.server.ts": {
-      "sha256": "ac4010f2852f173699990edce238f487dbfbd60eed490687aa10dea735b7ee95",
+      "sha256": "0c40c713fa8539b4a5efca12c3e9203b41eab6726d5658f998e07d946ff30ca2",
       "executable": false
     },
     "src/domain/first-website.server.ts": {
-      "sha256": "b38976df09b9a47eb6ce9a28c720bb843606ad75b9268426be609e81d9bfc8e7",
+      "sha256": "994f1d3a431241088e2c0468363c192ec5adc898afc0d36022ac4b2be6f32c93",
       "executable": false
     },
     "src/domain/flow-artifacts.d.mts": {
@@ -8477,7 +8477,7 @@
       "executable": false
     },
     "src/domain/setup-document.server.ts": {
-      "sha256": "bc9350e0469e51f419cef7944a1598c577466891ce905e78e2076e38551d3c05",
+      "sha256": "29f1451f7ffdf60a924d17403c517a9bb6fbd644d1748b70927a2a7a7e01340a",
       "executable": false
     },
     "src/domain/slow-ack.server.ts": {

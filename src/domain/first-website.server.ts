@@ -3,7 +3,7 @@ import {assignDefinition} from './runner-registration.server.ts'
 import {mutationGuard,type AuditActor} from './audit.server.ts'
 import {classifyStorage} from './storage-error.ts'
 import {createDestination} from './notification-destinations.server.ts'
-import {SELF_CHECK_REFUSAL} from './hosted-runner.ts'
+import {externalCheck,saveExternalCheck} from './external-check.server.ts'
 // @ts-ignore Edition policy is JavaScript.
 import {validateDefinition} from './policy.mjs'
 // @ts-ignore Edition URL validation is JavaScript.
@@ -16,6 +16,15 @@ import {publicTarget} from './public-target.mjs'
 export const FIRST_WEBSITE_ACTOR:AuditActor={kind:'feature',ref:'first-website'}
 export type FirstWebsite='added'|'kept'|'decided'
 const decided=(env:Bindings)=>env.DB.prepare('SELECT added FROM uptime_first_website WHERE id=1').first<{added:number}>()
+/** Whether a website may still become the first monitor (setup offers its box only then). */
+export const websiteOpen=async(env:Bindings)=>!(await decided(env))
+// The external check is not asked at setup; an installation that has none, or the legacy example.com, takes example.org,
+// so a monitor on one location can still confirm an outage. It is set before the first website is judged against it.
+const DEFAULT_EXTERNAL='https://example.org/'
+export async function ensureDefaultExternalCheck(env:Bindings){
+ const saved=(await externalCheck(env)).url;
+ if(!saved||saved==='https://example.com/')await saveExternalCheck(env,JSON.stringify({url:DEFAULT_EXTERNAL}));
+}
 
 export async function watchWebsite(env:Bindings,address:string,actor:AuditActor):Promise<FirstWebsite>{
  if(await decided(env))return 'decided'
@@ -25,7 +34,8 @@ export async function watchWebsite(env:Bindings,address:string,actor:AuditActor)
  }
  // The console's own new-monitor defaults: GET, expect 200 after redirects, every minute. A hosted installation checks it
  // from the Worker; a local one from its first runner.
- const url=publicTarget(address).href,input={name:new URL(url).hostname,url}
+ await ensureDefaultExternalCheck(env)
+ const url=publicTarget(address).href,input={name:new URL(url).hostname.slice(0,100),url}
  const definition=await assignDefinition(env,validateDefinition(input,grants(env)),input),key=crypto.randomUUID(),now=Date.now()
  const {statements}=await revisionStatements(env,definition,null,key,now,actor)
  try{
@@ -42,13 +52,16 @@ export async function watchWebsite(env:Bindings,address:string,actor:AuditActor)
  return 'added'
 }
 
-// The deploy's website, from any health check or setup page. The demo seeds its own monitors. A hosted Worker cannot watch
-// its own address: that refusal is logged and leaves the decision open, so setup still offers the box.
+// The deploy's website, from any health check or setup page. The demo seeds its own monitors. A monitor refusal (the Worker's
+// own address, or the same site as the external check) is logged and leaves the decision open, so health stays healthy and
+// setup still offers the box; a storage fault still fails the caller.
 export async function watchConfiguredWebsite(env:Bindings){
  if(!env.UPTIME_START_URL||env.RER_DEMO==='1')return
  try{await watchWebsite(env,env.UPTIME_START_URL,FIRST_WEBSITE_ACTOR)}
- catch(error){if((error as Error).message!==SELF_CHECK_REFUSAL)throw error;console.error('first website not added: it is this installation\'s own address')}
+ catch(error){if(!websiteRefusal(error))throw error;console.error('first website not added:',error.message.slice(0,200))}
 }
+/** A monitor validation or assignment refusal, which the owner can act on; D1 faults are not refusals. */
+export const websiteRefusal=(error:unknown):error is Error=>error instanceof Error&&!classifyStorage(error)
 
 // The deploy's website when a monitor watches it now, for setup to say so.
 export async function watchedWebsite(env:Bindings){

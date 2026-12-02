@@ -8,9 +8,7 @@ import {authenticatedSession,authFailure} from './operator-auth.server.ts'
 import {permission,accessResponse} from './access.server.ts'
 import {accessDeniedDocument} from './access-document.server.ts'
 import {setupDocument,type StartSite} from './setup-document.server.ts'
-import {externalCheck,saveExternalCheck} from './external-check.server.ts'
-import {watchWebsite,watchConfiguredWebsite,watchedWebsite,alertOwnerOfFirstWebsite} from './first-website.server.ts'
-import {SELF_CHECK_REFUSAL} from './hosted-runner.ts'
+import {watchWebsite,watchConfiguredWebsite,watchedWebsite,websiteOpen,alertOwnerOfFirstWebsite,websiteRefusal,ensureDefaultExternalCheck} from './first-website.server.ts'
 import type {Bindings} from './control.server.ts'
 // @ts-ignore Edition URL validation is JavaScript.
 import {publicTarget} from './public-target.mjs'
@@ -21,9 +19,6 @@ export async function firstRunComplete(env:Pick<Bindings,'DB'>){
 }
 const FORM_LIMIT=16384
 const BAD_SITE='Use a public website address, such as example.com or https://example.com/shop. An address with a password, or on a private network, cannot be checked.'
-// The external check URL is not asked here; it is set in Settings. An installation that has none takes this one, so a
-// monitor on one location can still confirm an outage.
-const DEFAULT_EXTERNAL='https://example.org/'
 // Read the native identity and optional website fields once, retaining the
 // existing form-size limit and support for setup completion without a form.
 async function typedSite(request:Request){
@@ -47,11 +42,11 @@ export async function firstRun(env:Bindings,request:Request){
   await watchConfiguredWebsite(env);
   // The first location's name shows once its runner has reached Uptime: the place it runs from, or its generated name.
   const place=first.last_contact_at!==null?first.network_label:null;
-  const watching=await watchedWebsite(env);
+  const watching=await watchedWebsite(env),offerSite=!watching&&await websiteOpen(env);
   let profile={displayName:owner.operator.displayName,email:owner.operator.email,installationName:await installationName(env)},profileProblem='';
   let site:StartSite=watching?{watching}:{},status=200
   if(request.method==='POST'){
-   const form=await typedSite(request),typed=form?.get('skip')?'':(form?.get('start_url')??'').trim(),address=watching?undefined:typed?withScheme(typed):undefined;
+   const form=await typedSite(request),typed=form?.get('skip')?'':(form?.get('start_url')??'').trim(),address=offerSite&&typed?withScheme(typed):undefined;
    let valid=form!==null;
    if(form){
     profile={displayName:form.get('displayName')??profile.displayName,email:form.get('email')??profile.email,installationName:form.get('installationName')??profile.installationName};
@@ -67,17 +62,16 @@ export async function firstRun(env:Bindings,request:Request){
     }catch(error){
      const code=(error as {code?:string}).code;
      profileProblem=code==='email_in_use'?'That email already belongs to another account.':code==='step_up_required'?'Confirm your sign-in before changing your email. You can also continue with your current email and change it in Settings › People.':'Your details could not be saved. Check them and try again.';
-     const response=setupDocument(profile.displayName,site,400,{place,profile,profileProblem});return response;
+     const response=setupDocument(profile.displayName,site,400,{place,offerSite,profile,profileProblem});return response;
     }
     if(address)try{await watchWebsite(env,address,{kind:'operator',ref:owner.operator.id})}catch(error){
-     // The Worker cannot watch its own address; the owner can change the box or skip.
-     if((error as Error).message!==SELF_CHECK_REFUSAL)throw error
-     return setupDocument(profile.displayName,{entered:typed,problem:'Uptime cannot watch its own address. Enter your company’s website, or skip.'},400,{place,profile})
+     // A monitor refusal (Uptime's own address, the external check's site) says why; the owner can change the box or skip.
+     if(!websiteRefusal(error))throw error
+     return setupDocument(profile.displayName,{entered:typed,problem:error.message},400,{place,offerSite,profile})
     }
     // Alerts go to the address the owner just signed in with; a changed email is not verified yet, so it gets none.
     if(profile.email.trim().toLowerCase()===owner.operator.email)await alertOwnerOfFirstWebsite(env,owner.operator.email);
-    const saved=(await externalCheck(env)).url;
-    if(!saved||saved==='https://example.com/')await saveExternalCheck(env,JSON.stringify({url:DEFAULT_EXTERNAL}));
+    await ensureDefaultExternalCheck(env);
     await env.DB.prepare('INSERT INTO uptime_first_run(id,completed_at) VALUES(1,?) ON CONFLICT(id) DO NOTHING').bind(Date.now()).run()
     // With no monitors yet, setup lands on the new-monitor form ("Add your first monitor") rather than an empty list.
     const empty=!(await env.DB.prepare('SELECT 1 FROM monitors LIMIT 1').first())
@@ -85,7 +79,7 @@ export async function firstRun(env:Bindings,request:Request){
    }
    site={entered:typed??'',...(profileProblem?{}:{problem:BAD_SITE})};status=400
   }
-  const response=setupDocument(owner.operator.displayName,site,status,{place,profile,profileProblem})
+  const response=setupDocument(owner.operator.displayName,site,status,{place,offerSite,profile,profileProblem})
   return request.method==='HEAD'?new Response(null,{headers:response.headers}):response
  }catch(error){
   // A full job queue is the one plain refusal the owner can act on; everything else keeps the authentication failure shape.
