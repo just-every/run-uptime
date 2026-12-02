@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "id": 22001,
+      "friendlyName": "Northstar · état des services",
+      "customDomain": "status.example.com",
+      "isPasswordSet": false,
+      "monitorIds": [
+        891000,
+        891001
+      ],
+      "tagIds": [],
+      "monitorsCount": 2,
+      "status": "ACTIVE",
+      "urlKey": "northstar",
+      "homepageLink": "https://example.com/support",
+      "gaCode": null,
+      "shareAnalyticsConsent": false,
+      "useSmallCookieConsentModal": false,
+      "icon": null,
+      "noIndex": false,
+      "logo": "https://assets.example.com/logo.png",
+      "hideUrlLinks": true,
+      "subscription": true,
+      "showCookieBar": false,
+      "pinnedAnnouncementId": 53001,
+      "customSettings": null
+    }
+  ],
+  "nextLink": null
+}

@@ -1,0 +1,35 @@
+{
+  "data": [
+    {
+      "id": 53001,
+      "pspId": 22001,
+      "userId": 701,
+      "title": "Rétabli · 復旧",
+      "content": "Restored. Details: https://example.com/archive/checkout-november",
+      "status": "PUBLISHED",
+      "type": "ISSUE",
+      "deliveryStatus": "SENT",
+      "startDate": "2026-11-28T04:30:00Z",
+      "endDate": "2026-11-28T04:32:31Z",
+      "creationDate": "2026-11-28T04:33:00Z",
+      "submitDate": "2026-11-28T04:35:00Z",
+      "sentCount": 87
+    },
+    {
+      "id": 53002,
+      "pspId": 22001,
+      "userId": 701,
+      "title": "Archived maintenance · 東京",
+      "content": "Migration notes. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record. Historical routing details are held in the original support record.",
+      "status": "ARCHIVED",
+      "type": "MAINTENANCE",
+      "deliveryStatus": "CANT_SEND",
+      "startDate": "2025-11-02T01:30:00-04:00",
+      "endDate": "2025-11-02T01:30:00-05:00",
+      "creationDate": "2025-10-31T05:00:00Z",
+      "submitDate": null,
+      "sentCount": null
+    }
+  ],
+  "nextLink": null
+}

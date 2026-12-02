@@ -5,7 +5,7 @@ accepts a read-only envelope with `type: "AlertContacts"` and `data` containing 
 saved `/user/alert-contacts` response array. Use `type: "AllAlertContacts"` for a
 saved `/user/all-alert-contacts` array. The existing `type: "Webhook"` create-payload
 preview is unchanged. The [published schema](https://cdn.uptimerobot.com/api/openapi.yaml)
-was read on 23 October 2026. This slice is API-only; console file routing remains a gap.
+was read on 23 October 2026. This preview is API-only. The [company-file command](/docs/moving-from-uptimerobot#move-saved-company-files-from-the-terminal) can separately retain supported email addresses and names as disabled destinations.
 
 The result reconciles every contact by source kind as needing local review or
 refused, with counts per kind. Email proposes an address for local review; webhook
@@ -27,6 +27,4 @@ destination and consent are reviewed. This response supplies no login role.
 
 Incident comments and root cause are absent from these contact lists. The current
 published API exposes `/incidents/{id}/comments` and `IncidentDetailDto.rootCause`
-separately; importing them as labelled source history remains a HISTORY-001 and
-INCIDENT-005 gap. Live extraction, full contact apply, sibling handoffs and account
-cutover remain unimplemented. Nothing here uses a provider account or grants send authority.
+separately. The company-file command can retain them with mapped source incidents. Live extraction, active contact authorization, sibling handoffs and account cutover remain open. The preview grants no send authority.

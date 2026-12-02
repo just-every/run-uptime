@@ -56,11 +56,15 @@ function map(entry:SourceEntry):Mapping{
   [present(m.psps),'Status pages are not imported: a public status page is a different product (Lamp).'],
   [present(m.maintenanceWindows),'Maintenance windows are not imported: schedule maintenance on the monitor in Uptime.'],
   [present(m.tags)||present(m.groupId),'Tags and groups are not imported.'],
+  [present(m.status)&&m.status!=='PAUSED','Source status is not carried as current health. New monitors arrive paused and Unknown until checked locally.'],
+  [m.responseTimeThreshold>0,'The source response-time alert threshold is not imported.'],
+  [present(m.customFields),'Source custom fields are not imported.'],
+  [present(m.config),'Source-specific monitor configuration is not imported.'],
  ] as [boolean,string][])if(present_)differences.push(text)
  if(type==='HEARTBEAT'){
   if(m.gracePeriod!==undefined&&(typeof m.gracePeriod!=='number'||!Number.isFinite(m.gracePeriod)||m.gracePeriod<0))return {refused:'Heartbeat grace must be from 0 to 86400 seconds.'}
   const graceMs=Math.round((m.gracePeriod??0)*1000)
-  differences.push(`Heartbeat jobs must be repointed: ${typeof m.heartbeatUrl==='string'&&m.heartbeatUrl?m.heartbeatUrl:'the UptimeRobot heartbeat URL'} stops being used. Issue a new Uptime heartbeat token on the monitor page after import; the old URL and token are not imported.`)
+  differences.push(`Heartbeat jobs must be repointed: the UptimeRobot heartbeat URL stops being used. Issue a new Uptime heartbeat token on the monitor page after import; the old URL and token are not imported.`)
   differences.push('Local heartbeat policy: one scheduled missed-deadline result confirms failure and one scheduled success confirms recovery. Source alert delays, repeats and escalation settings are not converted; review them separately before activation.')
   if(!Number.isSafeInteger(graceMs)||graceMs>86400000)return {refused:'Heartbeat grace must be from 0 to 86400 seconds.'}
   differences.push(`Heartbeat schedule: expected period ${intervalMs/1000} seconds plus ${graceMs/1000} seconds grace. Missing that deadline is a missed run.`)

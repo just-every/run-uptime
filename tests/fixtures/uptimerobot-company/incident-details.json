@@ -1,0 +1,18 @@
+{
+  "id": "780001",
+  "status": "RESOLVED",
+  "cause": 503,
+  "reason": "HTTP 503 · unavailable",
+  "duration": 151,
+  "startedAt": "2026-11-28T10:00:00+05:30",
+  "resolvedAt": "2026-11-28T10:02:31+05:30",
+  "rootCause": {
+    "url": "https://checkout.example.com/paris/ready",
+    "requestHeaders": null,
+    "responseHeaders": {
+      "content-type": "text/plain"
+    },
+    "httpResponseCode": 503,
+    "responseDownloadUrl": "https://downloads.example.com/retired/diagnostic.txt"
+  }
+}

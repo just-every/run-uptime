@@ -13,7 +13,7 @@ export async function remoteDefinitions(command, options, text) {
  if(token&&!['validate','test','preview','apply'].includes(command))throw Error('CI credentials support preview, validation/test and apply only.');
  const authority=token?{authorization:'Bearer '+token,'x-uptime-environment':options.environment}:{cookie};
  async function call(path, body, headers = {}) {
-  const response = await fetch(origin + path, {method: body === undefined ? 'GET' : 'POST', redirect: 'error',
+  const response = await fetch(origin + path, {method: body === undefined ? 'GET' : 'POST', redirect: 'error', signal: options.signal,
    headers: {origin, ...authority, ...(body === undefined ? {} : {'content-type': 'application/json'}), ...headers}, body});
   const result = await response.json();
   if (!response.ok) {
@@ -46,7 +46,7 @@ export async function remoteDefinitions(command, options, text) {
  const cancel = async () => { if (!preview.applied) await door(namespace, 'undo', {planId: preview.planId}); };
  if (command !== 'apply') { await cancel(); return command==='test'?{...preview,test:{kind:'schema-and-plan-validation',runtimeProbesExecuted:false}}:preview; }
  if (preview.reviewDigest !== options.digest) { await cancel(); throw Error('The installation or file changed since preview. Preview again.'); }
- if (preview.kind !== 'definitions' || preview.counts.refused || preview.counts.unsupported) { await cancel(); throw Error('The preview contains refused or unsupported entries.'); }
+ if (preview.kind !== 'definitions' || (!options.allowReportedLosses && (preview.counts.refused || preview.counts.unsupported))) { await cancel(); throw Error('The preview contains refused or unsupported entries.'); }
  if (!preview.counts.create && !preview.counts.change) { await cancel(); return {unchanged: true, preview}; }
  for (let n = 0; n < 100; n++) {
   const {job} = await door(namespace, 'apply', {planId: preview.planId, reviewedFingerprint: preview.digest});

@@ -14,7 +14,7 @@ const webhookFields=['webhookTemplate','webhookHeaders','webhookSigning'];
 function webhookOnly(kind:string,input:any){if(kind!=='webhook'&&webhookFields.some(key=>Object.hasOwn(input,key)))throw Error('Webhook configuration requires a webhook destination')}
 function name(value:unknown){if(typeof value!=='string'||!value.trim()||value.length>100||/[\x00-\x1f\x7f]/.test(value))throw Error('Destination name must be 1–100 printable characters');return value.trim()}
 function secret(){return [...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('')}
-async function endpointFor(kind:string,input:any){
+export async function endpointFor(kind:string,input:any){
  if(kind==='email'){try{const parsed=parseAddress(input.address);if(parsed.name||parsed.email!==input.address)throw Error();return parsed.email as string}catch{throw Error('Enter a single email address')}}
  try{const endpoint=validateDestination(input.url).href;return kind==='slack'?await resolveSlackWebhook(async()=>endpoint,'validation'):endpoint}catch{throw Error(kind==='slack'?'Enter a valid hooks.slack.com incoming webhook URL':destinationRefusal(input.url))}
 }
@@ -27,19 +27,24 @@ export async function destinations(env:Bindings,{readOnly=false}:{readOnly?:bool
  }));
 }
 // exemptBy: the owner who created the company's Oncall handoff without a fresh second factor; the audit records it.
-export async function createDestination(env:Bindings,input:any,exemptBy?:AuditActor){
- await ensureNotificationCustody(env);
+export async function prepareDestination(env:Bindings,input:any,id=crypto.randomUUID(),exemptBy?:AuditActor){
  if(!input||Object.keys(input).some(k=>!['name','kind','enabled','address','url',...webhookFields].includes(k)))throw Error('Invalid destination fields');
  const displayName=name(input.name),kind=input.kind;if(!['email','webhook','slack'].includes(kind))throw Error('Choose email, webhook or Slack');
  webhookOnly(kind,input);
  if(input.enabled!==undefined&&typeof input.enabled!=='boolean')throw Error('Enabled must be a boolean');
  const endpoint=await endpointFor(kind,input);
  const webhook=kind==='webhook'?webhookInput(input):undefined;
- const id=crypto.randomUUID(),credentialId=crypto.randomUUID(),now=Date.now(),signingSecret=kind==='webhook'&&(webhook?.signing??true)?secret():null;
+ const credentialId=crypto.randomUUID(),now=Date.now(),signingSecret=kind==='webhook'&&(webhook?.signing??true)?secret():null;
  const credential={endpoint,signing_secret:signingSecret,...(webhook?{webhook}:{})},template=webhookConfigText(credential);
  const ciphertext=await sealCredential(env,{id:credentialId,destination_id:id,created_at:now},credential);
- await env.DB.batch([env.DB.prepare('INSERT INTO notification_credentials(id,destination_id,created_at,ciphertext) VALUES(?,?,?,?)').bind(credentialId,id,now,ciphertext),env.DB.prepare('INSERT INTO notification_destinations(id,name,kind,enabled,credential_id,created_at,deleted_at,webhook_template) VALUES(?,?,?,?,?,?,NULL,?)').bind(id,displayName,kind,input.enabled===false?0:1,credentialId,now,template),...(exemptBy?[auditStatement(env,exemptBy,'step_up_exempt_oncall','destination',crypto.randomUUID(),'1=1',[],now)]:[])]);
- return {id,name:displayName,kind,enabled:input.enabled!==false,created_at:now,...(kind==='webhook'?webhookMetadata(credential,template):{}),...(signingSecret?{signingSecret}:{})}
+ const statements=[env.DB.prepare('INSERT INTO notification_credentials(id,destination_id,created_at,ciphertext) VALUES(?,?,?,?)').bind(credentialId,id,now,ciphertext),env.DB.prepare('INSERT INTO notification_destinations(id,name,kind,enabled,credential_id,created_at,deleted_at,webhook_template) VALUES(?,?,?,?,?,?,NULL,?)').bind(id,displayName,kind,input.enabled===false?0:1,credentialId,now,template),...(exemptBy?[auditStatement(env,exemptBy,'step_up_exempt_oncall','destination',crypto.randomUUID(),'1=1',[],now)]:[])];
+ return {statements,destination:{id,name:displayName,kind,enabled:input.enabled!==false,created_at:now,...(kind==='webhook'?webhookMetadata(credential,template):{}),...(signingSecret?{signingSecret}:{})}}
+}
+export async function createDestination(env:Bindings,input:any,exemptBy?:AuditActor){
+ await ensureNotificationCustody(env);
+ const {statements,destination}=await prepareDestination(env,input,undefined,exemptBy);
+ await env.DB.batch(statements);
+ return destination;
 }
 export type DestinationUpdateFence={name:string;enabled:boolean;credentialId:string};
 export async function updateDestination(env:Bindings,id:string,input:any,actor:AuditActor=automated,expected?:DestinationUpdateFence){

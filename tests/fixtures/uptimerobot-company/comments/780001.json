@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "id": 50101,
+      "comment": "Redémarrage terminé. 確認済み。",
+      "publishOnStatusPage": true,
+      "created": "2026-11-28T10:03:05+05:30",
+      "user": {
+        "id": 705,
+        "fullName": "Élodie N’Diaye"
+      }
+    },
+    {
+      "id": 50102,
+      "comment": "Observed across checkout and invoicing. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool. The read replica caught up after draining the previous connection pool.",
+      "publishOnStatusPage": false,
+      "created": "2026-11-28T10:04:00+05:30",
+      "user": {
+        "id": 709,
+        "fullName": "海斗 Sørensen"
+      }
+    }
+  ],
+  "nextLink": null
+}

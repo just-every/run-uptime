@@ -1,0 +1,248 @@
+[
+  {
+    "notifyOnly": false,
+    "orgAlertContactId": 900,
+    "user": {
+      "id": 701,
+      "name": "Élodie"
+    },
+    "alertContacts": [
+      {
+        "id": 303001,
+        "name": "Élodie · Northstar",
+        "value": "ops+1@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 5,
+        "recurrence": 25
+      }
+    ]
+  },
+  {
+    "notifyOnly": false,
+    "orgAlertContactId": 901,
+    "user": {
+      "id": 702,
+      "name": "海斗"
+    },
+    "alertContacts": [
+      {
+        "id": 303002,
+        "name": "海斗 · Northstar",
+        "value": "ops+2@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 0,
+        "recurrence": 0
+      },
+      {
+        "id": 303099,
+        "name": "NOC callback",
+        "value": "https://hooks.example.com/previous-route",
+        "type": "Webhook",
+        "status": 2,
+        "threshold": 0,
+        "recurrence": 0
+      }
+    ]
+  },
+  {
+    "notifyOnly": false,
+    "orgAlertContactId": 902,
+    "user": {
+      "id": 703,
+      "name": "Sofía"
+    },
+    "alertContacts": [
+      {
+        "id": 303003,
+        "name": "Sofía · Northstar",
+        "value": "ops+3@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 5,
+        "recurrence": 25
+      },
+      {
+        "id": 303001,
+        "name": "Élodie · Northstar",
+        "value": "ops+1@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 5,
+        "recurrence": 25
+      }
+    ]
+  },
+  {
+    "notifyOnly": false,
+    "orgAlertContactId": 903,
+    "user": {
+      "id": 704,
+      "name": "Aarav"
+    },
+    "alertContacts": [
+      {
+        "id": 303004,
+        "name": "Aarav · Northstar",
+        "value": "ops+4@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 0,
+        "recurrence": 0
+      }
+    ]
+  },
+  {
+    "notifyOnly": false,
+    "orgAlertContactId": 904,
+    "user": {
+      "id": 705,
+      "name": "Fatima"
+    },
+    "alertContacts": [
+      {
+        "id": 303005,
+        "name": "Fatima · Northstar",
+        "value": "ops+5@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 5,
+        "recurrence": 25
+      }
+    ]
+  },
+  {
+    "notifyOnly": false,
+    "orgAlertContactId": 905,
+    "user": {
+      "id": 706,
+      "name": "Noor"
+    },
+    "alertContacts": [
+      {
+        "id": 303006,
+        "name": "Noor · Northstar",
+        "value": "ops+6@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 0,
+        "recurrence": 0
+      }
+    ]
+  },
+  {
+    "notifyOnly": true,
+    "orgAlertContactId": 906,
+    "user": {
+      "id": 707,
+      "name": "Lia"
+    },
+    "alertContacts": [
+      {
+        "id": 303007,
+        "name": "Lia · Northstar",
+        "value": "ops+7@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 5,
+        "recurrence": 25
+      }
+    ]
+  },
+  {
+    "notifyOnly": true,
+    "orgAlertContactId": 907,
+    "user": {
+      "id": 708,
+      "name": "Binta"
+    },
+    "alertContacts": [
+      {
+        "id": 303008,
+        "name": "Binta · Northstar",
+        "value": "ops+8@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 0,
+        "recurrence": 0
+      }
+    ]
+  },
+  {
+    "notifyOnly": true,
+    "orgAlertContactId": 908,
+    "user": {
+      "id": 709,
+      "name": "Inez"
+    },
+    "alertContacts": [
+      {
+        "id": 303009,
+        "name": "Inez · Northstar",
+        "value": "ops+9@example.com",
+        "type": "Email",
+        "status": 2,
+        "threshold": 5,
+        "recurrence": 25
+      }
+    ]
+  },
+  {
+    "notifyOnly": true,
+    "orgAlertContactId": 909,
+    "user": {
+      "id": 710,
+      "name": "Nadia"
+    },
+    "alertContacts": [
+      {
+        "id": 303010,
+        "name": "Nadia · Northstar",
+        "value": "ops+10@example.com",
+        "type": "Email",
+        "status": 0,
+        "threshold": 0,
+        "recurrence": 0
+      }
+    ]
+  },
+  {
+    "notifyOnly": true,
+    "orgAlertContactId": 910,
+    "user": {
+      "id": 711,
+      "name": "Osman"
+    },
+    "alertContacts": [
+      {
+        "id": 303011,
+        "name": "Osman · Northstar",
+        "value": "ops+11@example.com",
+        "type": "Email",
+        "status": 0,
+        "threshold": 5,
+        "recurrence": 25
+      }
+    ]
+  },
+  {
+    "notifyOnly": true,
+    "orgAlertContactId": 911,
+    "user": {
+      "id": 712,
+      "name": "Marta"
+    },
+    "alertContacts": [
+      {
+        "id": 303012,
+        "name": "Marta · Northstar",
+        "value": "ops+12@example.com",
+        "type": "Email",
+        "status": 0,
+        "threshold": 0,
+        "recurrence": 0
+      }
+    ]
+  }
+]

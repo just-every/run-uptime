@@ -133,6 +133,7 @@ export const apiRoutes:readonly Route[]=[
  {method:'GET',path:'/api/archive/restore-status',body:'none'},
  {method:'POST',path:'/api/restore',body:'object'},
  // A definitions file is JSON, NDJSON or CSV text; its importer reads it, refusing anything it cannot read.
+ ...['preview','apply'].map(step=>({method:'POST',path:'/api/definitions/uptimerobot/contacts/'+step,body:'object' as const})),
  {method:'POST',path:'/api/definitions/history/preview',body:'object'},
  {method:'POST',path:'/api/definitions/history/apply',body:'object'},
  {method:'GET',path:'/api/definitions/history/batches',body:'none'},

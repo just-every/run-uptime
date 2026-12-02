@@ -29,9 +29,13 @@ export async function parseHistoryJson(text:string,context:any={}):Promise<Histo
    const sourceMonitorId=sourceIdentity(item.monitor?.id??capture.monitorId??context.sourceMonitorId,`${line}, monitor.id (or capture monitorId)`)
    const commentsValue=item.comments?.data??item.comments??capture.comments?.[item.id]?.data??capture.comments?.[item.id]??[]
    if(!Array.isArray(commentsValue))refuse(`${line}, comments: expected saved comment rows`)
-   const comments=commentsValue.map((c:any,i:number)=>({text:sourceText(c.comment,`${line}, comment ${i+1}`),author:sourceText(c.user?.fullName??c.author,`${line}, comment author`),createdAt:c.created===undefined?null:sourceInstant(c.created,`${line}, comment created`)}))
+   const comments=commentsValue.map((c:any,i:number)=>({text:sourceText(c.comment,`${line}, comment ${i+1}`),author:sourceText(c.user?.fullName??c.author,`${line}, comment author`),createdAt:c.created===undefined?null:sourceInstant(c.created,`${line}, comment created`),
+    ...(c.id===undefined?{}:{sourceId:sourceIdentity(c.id,`${line}, comment id`)}),
+    ...(typeof c.publishOnStatusPage==='boolean'?{publishedOnSourceStatusPage:c.publishOnStatusPage}:{})}))
    const root=item.rootCause
-   const rootCause=typeof root==='string'?root:root?JSON.stringify(withheldCredentials(withholdValue(root))):item.reason??''
+   // A response download URL is a temporary capability, never historical evidence.
+   const evidence=root&&typeof root==='object'?Object.fromEntries(Object.entries(root).filter(([key])=>key!=='responseDownloadUrl')):root
+   const rootCause=typeof evidence==='string'?evidence:evidence?JSON.stringify(withheldCredentials(withholdValue(evidence))):item.reason??''
    if(item.duration!==undefined&&item.duration!==null&&(!Number.isFinite(item.duration)||item.duration<0))refuse(`${line}, duration: expected nonnegative seconds`)
    rows.push({sourceMonitorId,sourceRowId:sourceIdentity(item.id,`${line}, id`),name:sourceText(item.monitor?.friendlyName??capture.monitorName,line),kind:'incident',startedAt,endedAt,responseMs:null,sourceDurationSeconds:item.duration??null,author:sourceText(item.author??item.user?.fullName,line),comments:sourceText(JSON.stringify(comments),line+', combined comments'),rootCause:sourceText(rootCause,line),included:item.includeInReports!==false,line})
   }

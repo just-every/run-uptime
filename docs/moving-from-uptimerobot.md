@@ -1,5 +1,33 @@
 You can bring your UptimeRobot monitors into Uptime without risking either service. Uptime reads a saved copy of your monitor list, shows you what it would create and what it cannot reproduce, and creates nothing until you apply. Every imported monitor arrives paused, so your UptimeRobot checks keep running until you have checked the Uptime ones and turned them on.
 
+## Move saved company files from the terminal
+
+Run the command against the receiving Uptime installation with an owner session in `UPTIME_SESSION_COOKIE` and a fresh second factor. Open **Locations** first to establish its first runner. Take an Uptime backup before applying to an installation with data.
+
+Save the response bodies from the [UptimeRobot v3 API](https://uptimerobot.com/api/v3/) with read-only access. Keep them private. The command takes one raw JSON response or a JSON array of its saved pages in order. Follow every `nextLink` when capturing the files. The CLI refuses an unfinished page chain and reports overlapping rows by ID. It never opens a source link or connects to UptimeRobot.
+
+| Option | Saved response |
+| --- | --- |
+| `--monitors` | `GET /monitors`, required |
+| `--seats` | `GET /user/all-alert-contacts`, including nested alert contacts |
+| `--incidents` | `GET /incidents`, with the actual capture time passed in `--extracted-at` |
+| `--incident-details` | `GET /incidents/{id}` for a saved incident, or an array of detail responses |
+| `--incident-comments` | A directory with each saved `GET /incidents/{id}/comments` response or page array named `<incident-id>.json` |
+| `--status-pages`, `--announcements` | `GET /psps`, `GET /psps/{id}/announcements` |
+| `--maintenance-windows`, `--monitor-groups`, `--tags`, `--integrations` | The corresponding v3 list responses, for reconciliation |
+
+```sh
+node scripts/move-uptimerobot.mjs preview --origin "$UPTIME_ORIGIN" \
+  --monitors monitors.json --seats seats.json --incidents incidents.json \
+  --extracted-at 2026-12-02T08:00:00Z
+```
+
+The JSON receipt shows counts per entity, every source row's disposition and its destination ID or reason. Preview shows records ready to apply without writing product data. Review the differences and repeat the command with `apply` and `--digest` set to the preview's digest. Apply reconciles the monitor writes before importing mapped incidents and then writes the disabled destinations. Each stage commits through its own Uptime door. If a later stage fails, preview the same files again to resume from what has already arrived. An identical preview and apply after completion create no product records or revisions. Changed contacts are reported for owner review.
+
+Monitor definitions arrive paused. Incidents and available comments remain attributed source history. Times retain their original instant, and source comment publication flags remain historical. Temporary diagnostic downloads stay behind. The owner can see the monitors in **Monitors**, destinations in **Settings › Alerts**, and sourced incidents using [the incident read API](/docs/read-api). Email contact names and addresses arrive disabled and carry no send authority. The receipt reports contact verification, routing rules, address-less or unsupported recipients, and seat access that could not be reproduced. Saved seats do not contain a verified login address, role, scope or membership state. No person is sent an invitation or confirmation, and no imported history schedules a notification.
+
+Lamp owns customer status pages and announcements. The receipt gives the IDs and handoff reasons for those rows. The published UptimeRobot API exposes the status page subscription setting without its subscribers. Obtain an owner-authorized export that identifies confirmed subscribers before moving them into Lamp. A historical announcement's send count cannot establish the subscriber count.
+
 ## Save your monitor list
 
 Uptime does not sign in to UptimeRobot or call it. You save the list yourself from UptimeRobot's API v3 `GET /monitors` endpoint, using a read-only API key:
@@ -23,7 +51,7 @@ Open **New monitor › Import a file** (also available under **Settings › Back
 - **Expected status codes.** Exact codes, sets and inclusive ranges move without narrowing the accepted responses. For example, `200, 201, 204`, `200-299` and UptimeRobot's default `2xx, 3xx` keep every accepted status. An unrecognised code or range makes the entry unsupported; the importer never replaces it with 200.
 - **Timeouts** move in seconds, within Uptime's range of 0.05 to 10 seconds. A longer timeout becomes 10 seconds, and the preview says so.
 - **Intervals** move unchanged from seconds to milliseconds. An interval under 5 seconds or over one day is shown with its number and not imported. If an interval ever had to change, the preview would state it as a cadence change.
-- **Heartbeat monitors** become Uptime heartbeats that expect a call within the interval plus UptimeRobot's grace period, up to one day in all. When the interval plus grace is longer than one day, such as a daily heartbeat with a grace period, Uptime keeps the interval and shortens the grace so the total is one day; the preview names the original and the shortened numbers. Their old heartbeat URL stops working for Uptime: issue a new token on the monitor's page and repoint your jobs to it. The preview lists the old URL so you know which jobs to change.
+- **Heartbeat monitors** become Uptime heartbeats that expect a call within the interval plus UptimeRobot's grace period, up to one day in all. When the interval plus grace is longer than one day, such as a daily heartbeat with a grace period, Uptime keeps the interval and shortens the grace so the total is one day; the preview names the original and the shortened numbers. Their old heartbeat URL stops working for Uptime: issue a new token on the monitor's page and repoint your jobs to it. The receipt keeps the source monitor ID. Find its job using that ID in your private export.
 
 Every imported monitor checks from probe `local-a` on your own runner, and its evidence counts as fresh for at least three intervals. Uptime needs two independent vantages before it calls a target down. With one runner network, enabling a monitor takes the installation's External check URL (change it in Settings), or add a second location or give that monitor its own external check URL in its settings.
 
@@ -40,13 +68,13 @@ The preview lists each of these on the monitor it affects. Nothing is dropped wi
 - **Tags and groups**, and certificate or domain expiry reminders.
 - **Ignored certificate errors and turned-off redirects.** Uptime fails a check on a certificate error and follows redirects, validating each hop. The preview notes monitors where UptimeRobot did otherwise.
 
-## Your history stays in UptimeRobot
+## Move log CSV as source history
 
-UptimeRobot's log export is a CSV of past events. Uptime recognises it and counts its rows in a preview, for example "120 rows, provenance: UptimeRobot log export, not stored as evidence". Nothing applies from it, and the preview is cancelled as soon as it is shown, so neither the file nor its plan is stored. No row becomes an Uptime check, incident or state, so old history can never confirm a failure, close an incident or change the 24-hour and 7-day figures. Your Uptime history starts with your first Uptime check.
+UptimeRobot's dashboard exports past events as CSV. The monitor file dialog counts those rows in preview. Use the [source history commands](/docs/definitions) to store an accepted log export as labelled history. Source records cannot confirm a failure, close a current incident or turn an unchecked monitor Healthy.
 
 ## What has been tested
 
-The mapping follows the field names in UptimeRobot's published v3 API description. The synthetic-file journey covers preview, paused apply, reading the saved definitions, export and undo, including status sets/ranges and both keyword conditions. Live account extraction, alert-contact mapping and status-page handoff are not implemented by this importer. It has not been tested with an export from a real UptimeRobot account. UptimeRobot does not publish its log export columns; Uptime looks for a date or time column and an event column.
+The mapping follows the field names in UptimeRobot's published v3 API description. The synthetic-file journey covers preview, paused apply, reading the saved definitions, export and undo, including status sets/ranges and both keyword conditions. The terminal company-file journey also runs against a 73-row synthetic capture modelled on the published v3 schema. Live account extraction and the Lamp handoff remain open. It has not been tested with a real UptimeRobot account. UptimeRobot does not publish its log export columns; Uptime looks for a date or time column and an event column.
 
 ## Owner-approved moves through Business
 
