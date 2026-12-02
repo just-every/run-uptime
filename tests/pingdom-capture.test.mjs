@@ -30,6 +30,15 @@ test('a change in pause state between list and detail needs a new capture',()=>{
  assert.throws(()=>readMove(capture),/7301.*status/)
 })
 
+test('check details cannot discard tags from the saved tagged listing',()=>{
+ const capture=structuredClone(source)
+ const detail=capture.responses['/checks/7301'].check
+ detail.tags=detail.tags.map(({name})=>({name})).reverse()
+ assert.doesNotThrow(()=>readMove(capture),'tag order and usage counts can differ between reads')
+ detail.tags=[]
+ assert.throws(()=>readMove(capture),/7301.*tags/)
+})
+
 test('conflicting saved and returned recipient selections cannot silently replace one another',()=>{
  const capture=structuredClone(source)
  capture.responses['/checks/7301'].check.userids=''
