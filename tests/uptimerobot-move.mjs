@@ -105,7 +105,7 @@ export async function proveMove(origin,cookie,log=()=>{}){
  assert.equal((await fetch(origin+'/',{redirect:'manual'})).status,200);
  const replay=await run('preview');
  assert.ok(Object.values(replay.entities).every(e=>e.ready===0));
- const repeated=await run('apply',replay.digest);
+ const repeated=await run('apply',preview.digest);
  assert.deepEqual(Object.fromEntries(Object.entries(repeated.entities).map(([kind,e])=>[kind,[e.in,e.carried,e.reportedNotCarried]])),expected);
  assert.deepEqual(await ownerState(),after,'replay does not change definitions, recipients or people');
  assert.deepEqual((await fetchOwner(incidentRead)).items,incidents,'replay does not change historical rows');

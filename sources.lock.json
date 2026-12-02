@@ -2117,7 +2117,7 @@
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
-      "sha256": "dabe12cfbf1457ad0457b8391e76303a6160efecd8114847e44a506e1f0d9d97",
+      "sha256": "8a01f1b9b8c1923d047f0f8644b42c149ef151aa799a392b56f3cb5a5591d96c",
       "executable": false
     },
     "docs/notifications.md": {
@@ -4573,7 +4573,7 @@
       "executable": false
     },
     "scripts/move-uptimerobot.mjs": {
-      "sha256": "05ccb698562cd0493d17d6cd68a6c66ee3b621d103d5e7b2d0be94aad80e19fa",
+      "sha256": "2a0095ca1ae3f883d31f6b069cf410e39116eb5e5ebfb6cd64568c446378bec6",
       "executable": false
     },
     "scripts/playwright-import/cli.mjs": {
@@ -11081,7 +11081,7 @@
       "executable": false
     },
     "tests/uptimerobot-move.mjs": {
-      "sha256": "0f22e6dbc98d523833785435850891819d7aa111c12e2dd1073a8abf90bc52d7",
+      "sha256": "4a09e9aa377c6b00ae5a006bdb85fdf0074c54847d2924f618c9b82ae1cfbaa8",
       "executable": false
     },
     "tests/webhook-custom-support.mjs": {

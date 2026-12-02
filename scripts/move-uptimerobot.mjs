@@ -57,9 +57,14 @@ export async function moveUptimeRobot(command, options, progress = () => {}) {
   contacts.seats.length!==(source.seats?.length??0) || contacts.entries.length!==expectedContacts) {
   throw Error('A preview did not account for every source row.');
  }
- const digest = digestOf({file:source.fileDigest,extractedAt:options['extracted-at']??null,
-  monitors:monitors.reviewDigest,contacts:contacts.digest,history:history.digest});
- if (apply && options.digest!==digest) throw Error('The reviewed file set or installation changed. Preview again before applying.');
+ const fileDigest=digestOf([source.fileDigest,options['extracted-at']??null]);
+ const planDigest=digestOf({monitors:monitors.reviewDigest,contacts:contacts.digest,history:history.digest});
+ const digest=fileDigest+'.'+planDigest;
+ const hasWrites=monitors.counts?.create||monitors.counts?.change||history.counts?.create||
+  contacts.entries.some(row=>row.action==='create');
+ // An exact file retry after success can return current readback without approving a new write.
+ const readOnlyReplay=!hasWrites&&options.digest?.split('.')[0]===fileDigest&&/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(options.digest);
+ if (apply && options.digest!==digest && !readOnlyReplay) throw Error('The reviewed file set or installation changed. Preview again before applying.');
  if (apply && history.counts?.conflict) throw Error('Source incident history conflicts with retained rows. Resolve the reported conflicts before applying history.');
  if (apply) {
   if (monitors.counts?.create || monitors.counts?.change) await timed('monitor apply and reconcile',()=>remoteDefinitions('apply',{...defs,digest:monitors.reviewDigest},definitionInput));
