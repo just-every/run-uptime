@@ -525,7 +525,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "5b610f16209cd08605c25057b8861fc0b76324b3a08b10ed194ee43b6381b0ee",
+      "sha256": "17e9a7ba0d06ee459ea59c89845f94e386fe2ed646b8a4078d64fb8b4eed6b97",
       "executable": false
     },
     "CLAUDE.md": {
@@ -2613,7 +2613,7 @@
       "executable": false
     },
     "OPERATIONS.json": {
-      "sha256": "1d0d8857c00d9b84210c7a1a284fcf0688fbf9a3bb05f29fc8c4f531c73e214b",
+      "sha256": "5d1431bbcfc6eab85083655fc793b672b9109d9d3076a757c38c7bdbe919c505",
       "executable": false
     },
     "OPERATIONS.md": {

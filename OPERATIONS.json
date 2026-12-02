@@ -453,6 +453,14 @@
     }
   ],
   "authentication": "Base operator-auth magic-link owner sessions and one-time setup. Local sign-in links use the development outbox. Hosted installations may deliberately select MAIL_PROVIDER=none and use rer signin with the deploying credentials and recorded ownership receipt. Email links, invitations and email alerts remain unavailable.",
+  "smoke": {
+    "job": "Signed in, the monitoring engine is ready for the owner's first monitor: the hosted checker's schedule has started and the monitor list opens. No record is written: Uptime lets only the owner, with a fresh second factor, erase a monitor, so a TEST monitor could not be removed.",
+    "as": "signed-in",
+    "steps": [
+      { "name": "the hosted checker's schedule has started", "method": "GET", "path": "/api/overview", "expect": { "status": 200, "json": { "/runner/hosted": true, "/runner/cronStarted": true } } },
+      { "name": "the monitor list opens", "method": "GET", "path": "/api/v1/monitors", "expect": { "status": 200, "json": { "/items": "*" } } }
+    ]
+  },
   "health": {
     "path": "/health",
     "meaning": "D1 readiness and deployment identity, not target health, runner operation, mail delivery, notification delivery or recipient acceptance."

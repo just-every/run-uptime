@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `OPERATIONS.json` declares the smoke `rer smoke` runs on a deployed copy. Signed in as rer smoke's own account, it checks that the hosted checker's schedule has started and that the monitor list opens. It writes no record: only the owner, with a fresh second factor, may erase a monitor, so a TEST monitor could not be removed. The smoke needs a rer release that has `rer smoke`.
+
 ## 0.5.44 — 2026-12-01
 
 Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).
