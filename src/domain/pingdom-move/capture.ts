@@ -36,6 +36,7 @@ function comparisonValue(field:string,value:any){
  if(field==='severity'&&typeof value==='string')return value.toUpperCase()
  if((field==='userids'||field==='teamids')&&typeof value==='string')return [...new Set(value.split(','))].sort()
  if(field==='probe_filters'&&Array.isArray(value))return [...value].sort()
+ if(field==='tags'&&Array.isArray(value))return value.map(tag=>tag?.name).sort()
  return value
 }
 export type Loss = {kind:string,id:number,field:string,reason:string}
@@ -129,7 +130,7 @@ export function readMove(capture:any) {
   const saved=capture.savedSettings?.[id]??{}, check={...summary,...detail}
   // A changing live status is expected during extraction. A change to whether a
   // monitor runs, or to its configuration, needs one consistent capture.
-  const reviewedFields=['name','hostname','resolution','severity','userids','teamids','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup']
+  const reviewedFields=['name','hostname','resolution','tags','severity','userids','teamids','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup']
   for(const field of reviewedFields){
    const evidence=[summary,detail,saved].filter(row=>Object.hasOwn(row,field)).map(row=>comparisonValue(field,row[field]))
    if(evidence.some(value=>!same(value,evidence[0])))fail('Check '+id+' has conflicting '+field+' settings')

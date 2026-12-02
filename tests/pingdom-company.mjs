@@ -164,12 +164,12 @@ try{
   assert.equal(response.status,200)
   return response.json()
  }
- const lastState=capture.responses['/summary.outage/7307'].summary.states.at(-1)
- const period=new URLSearchParams({source:'Pingdom',from:String(lastState.timefrom*1000),to:String(lastState.timeto*1000)})
+ const scopedStates=capture.responses['/summary.outage/7307'].summary.states
+ const period=new URLSearchParams({source:'Pingdom',from:String(scopedStates[0].timefrom*1000),to:String(capture.capturedAt*1000)})
  const scopedReport=await scopedRead('/api/v1/uptime?'+period)
  assert.deepEqual(scopedReport.monitors.map(item=>item.monitor.id),[scopedMonitor])
  const scopedIncidents=await scopedRead('/api/v1/incidents?'+period)
- assert.deepEqual(scopedIncidents.items.map(item=>item.monitorId),[scopedMonitor])
+ assert.deepEqual(scopedIncidents.items.map(item=>item.monitorId),scopedStates.filter(s=>s.status==='down').map(()=>scopedMonitor))
  const emptyRoute=await get('/api/monitors/'+targets.get(7327)+'/alert-route')
  assert.equal(emptyRoute.readyCount,0)
  assert.deepEqual(emptyRoute.effective.destinationIds,[])

@@ -8161,7 +8161,7 @@
       "executable": false
     },
     "src/domain/pingdom-move/capture.ts": {
-      "sha256": "f9b7d8ab840751137be7fea7d5f1df1fe5523426e561d4ff467c6317e3a5f065",
+      "sha256": "b886d4c7bb72eb440a2ddfb87ff72057c3ac6b6a58c11f2a9b7b8af33e857c96",
       "executable": false
     },
     "src/domain/pingdom-move/move.server.ts": {
@@ -10797,11 +10797,11 @@
       "executable": false
     },
     "tests/pingdom-capture.test.mjs": {
-      "sha256": "aeb1cdd73e05dd34c7030bfa17650723b94a27db5fa058a7fc10065894c8811f",
+      "sha256": "467b237707131253552e6da5150951eb3a9189effe2f1fa298f36337dfc4c759",
       "executable": false
     },
     "tests/pingdom-company.mjs": {
-      "sha256": "83a3ea7b20edbaf8398ed47809edf3fc88f69821eaf3e8db810dbeb3d5edb9e9",
+      "sha256": "9ec50687dfc338c3fc694778ab6ce5350d3a24c9ed80cc0000a44af344d7a638",
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {
