@@ -10713,7 +10713,7 @@
       "executable": false
     },
     "tests/operator-security.mjs": {
-      "sha256": "7fd9f16e8a67284869ae707bf941ff02d96611cc877236ab33ed4d948b54f46c",
+      "sha256": "e1c7c036a69fbe8f1b39eac68026739dcd57dc973defd2d14e6d66f601165b56",
       "executable": false
     },
     "tests/ops-healthy-digest-support.mjs": {
