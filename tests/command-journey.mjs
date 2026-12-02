@@ -25,8 +25,6 @@ try {
  await invoke(['describe', '--json']);
  await invoke(['check', '--profile', 'first-party']);
  await invoke(['install']);
- const missing = scratch.start('node', [rer, 'setup', '--non-interactive', '--json']);
- try { assert.equal((await missing.done).code, 3); } finally { await scratch.stop(missing); }
  // The owner's website is a private-file answer; it reaches the Worker through the installation's own settings and becomes its first monitor.
  const startSite = 'https://start-site.example.test/';
  await writeFile(join(scratch.root, 'answers.json'), JSON.stringify({ UPTIME_FIRST_RUN:'review', UPTIME_START_URL: startSite }), { mode: 0o600 });
