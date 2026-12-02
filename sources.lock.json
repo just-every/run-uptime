@@ -549,7 +549,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "9ffaf0b91008c56342fd7e151efb2ea595ef19d0f1b66053f8451e3f40749c40",
+      "sha256": "95d7213e903cf304864f5a48a54a7fb233f16949ce076d36c136784a67c75169",
       "executable": false
     },
     "docs/access.md": {
@@ -3805,7 +3805,7 @@
       "executable": false
     },
     "scripts/deployment/command.mjs": {
-      "sha256": "c2ff3e9774aa993079f385906c06914b137f54656ad369405aaf64db25620d5f",
+      "sha256": "964ae6f97a184a12897b51e278028b90671e29d1fdc7e316cf6ec14f4d9c60a0",
       "executable": false
     },
     "scripts/deployment/deploy.mjs": {
@@ -3853,7 +3853,7 @@
       "executable": false
     },
     "scripts/deployment/secret-custody.mjs": {
-      "sha256": "102c5ec68f2ff04f4f8646c1d0c25ad129f1b1aa200874e7af34c050b754c6be",
+      "sha256": "ede3f2e72a746032e193101c1ff85d5ecc4f13e01e8a37fa04303b10ea4c64b0",
       "executable": false
     },
     "scripts/deployment/worker-cpu-limit.mjs": {

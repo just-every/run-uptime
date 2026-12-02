@@ -10,7 +10,9 @@ const generated = new Set(['SESSION_SECRET', 'SETUP_TOKEN', 'UPTIME_RUNNER_KEY']
 const validName = name => /^[A-Z][A-Z0-9_]*$/.test(name);
 const validValue = value => typeof value === 'string' && !/[\r\n\0]/.test(value);
 const same = (left, right) => Object.keys(left).length === Object.keys(right).length && Object.entries(left).every(([name, value]) => right[name] === value);
-const register = (store, values) => store?.addSecrets?.(Object.values(values));
+// Saved inputs are masked in output, except the company's public website, which the deploy names (first-website.mjs).
+export const maskedValues = values => Object.entries(values).filter(([name]) => name !== 'UPTIME_START_URL').map(([, value]) => value);
+const register = (store, values) => store?.addSecrets?.(maskedValues(values));
 export async function readSecrets(root, environment) {
  try { return await readDeployEnvFile(root, await contained(root, secretsFile(environment), { optional: true, privateFile: true })); }
  catch (error) {

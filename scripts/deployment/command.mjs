@@ -11,7 +11,7 @@ import { missing, RerError } from '@runeditrun/rer/errors';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings.mjs';
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
-import { migrateSecrets, savedInputs } from './secret-custody.mjs';
+import { maskedValues, migrateSecrets, savedInputs } from './secret-custody.mjs';
 import { configuredWorkerLimits, workersPaid, workerUploadWithLimits } from './worker-cpu-limit.mjs';
 import { firstWebsiteLine } from './first-website.mjs';
 function upload(lifecycle) {
@@ -105,7 +105,7 @@ export function deployment(lifecycle) {
   if (context.options.rotateSecret) return sharedDeploy(context);
   const targets = await migrateSecrets(context.root, { store: context.store, dryRun: context.options.dryRun });
   const inputs = await savedInputs(context.root, context.options.environment ?? 'production', targets);
-  context.store.addSecrets?.(Object.values(inputs));
+  context.store.addSecrets?.(maskedValues(inputs));
   const previous = { ...process.env };
   try {
    Object.assign(process.env, inputs);

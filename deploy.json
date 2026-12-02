@@ -79,7 +79,8 @@
   },
   "publicSettings": [
     "MAIL_PROVIDER",
-    "MAIL_RECIPIENTS"
+    "MAIL_RECIPIENTS",
+    "UPTIME_START_URL"
   ],
   "vars": {
     "MAIL_PROVIDER": "none",
