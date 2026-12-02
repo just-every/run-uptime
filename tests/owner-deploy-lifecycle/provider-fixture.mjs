@@ -32,11 +32,13 @@ export function providerFixture({handlers = ['fetch','scheduled']} = {}) {
     const url = new URL(input); const method = init.method ?? 'GET'; const path = url.pathname.slice(`/client/v4/accounts/${accountId}`.length);
     if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) {
       if (init.headers?.Authorization || init.redirect !== 'error') throw Error('unsafe import upload');
+      // Fetch derives these transport headers from the upload body and URL.
+      if (Object.keys(init.headers ?? {}).some(name => /^(content-length|transfer-encoding|host|connection)$/i.test(name))) throw Error('import upload sets a header fetch owns');
       const entry = imports.get(url.pathname.slice(1));
       if (!entry || method !== 'PUT') throw Error('unknown import upload');
       entry.sql = Buffer.from(init.body).toString('utf8');
       const etag = createHash('md5').update(init.body).digest('hex');
-      if (etag !== entry.etag || Number(init.headers['Content-Length']) !== Buffer.byteLength(entry.sql)) throw Error('import bytes changed');
+      if (etag !== entry.etag) throw Error('import bytes changed');
       return new Response(null, {headers:{etag:`"${etag}"`}});
     }
     if (url.hostname.endsWith('.workers.dev')) {

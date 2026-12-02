@@ -79,6 +79,8 @@ function upload(lifecycle) {
    return { dryRun: true, deployed: false, environment, plan, pendingVariables };
   }
   const env = ownerEnvironment({ ...processEnv, ...secrets });
+  // The deploy kit binds shared mail inputs automatically. Direct providers already have their native key.
+  if (env.MAIL_PROVIDER !== 'rer') delete env.MAIL_API_KEY;
   const selected=await saveOwnerDeclaration(root,declaration,env);
   const args = ['--declaration', selected, '--environment', environment, '--product', ownerProduct];
   const uploadFetch = paid ? workerUploadWithLimits(env.CLOUDFLARE_ACCOUNT_ID, worker, limits) : undefined;

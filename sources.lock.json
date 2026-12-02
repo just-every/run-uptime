@@ -3805,7 +3805,7 @@
       "executable": false
     },
     "scripts/deployment/command.mjs": {
-      "sha256": "964ae6f97a184a12897b51e278028b90671e29d1fdc7e316cf6ec14f4d9c60a0",
+      "sha256": "2a429ad0f43fa8c087e5f7ed0de192bddca78bc1941e0ae4f461196bd82d4086",
       "executable": false
     },
     "scripts/deployment/deploy.mjs": {
@@ -10749,7 +10749,7 @@
       "executable": false
     },
     "tests/owner-deploy-lifecycle/provider-fixture.mjs": {
-      "sha256": "c5f888be4d78f22cf9ce1a19cb7ad213fd15fa855eaea0a5ee67f6096bbba6a7",
+      "sha256": "324127fe9bb8102b7767a328084760ab3773e0bde9696fb46ae9b7f0c85870db",
       "executable": false
     },
     "tests/owner-editor-browser.mjs": {
