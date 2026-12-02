@@ -20,7 +20,13 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   const health = () => deploy(root, provider, t.signal,
     ['--script', 'scripts/deployment/owner-cli.mjs', 'health', '--environment', 'production'], {verb:'run', inputs:false});
   // An enabled provider is selected explicitly; an omitted selector now means none.
+  const answersDirectory = join(root, '.seed/installer');
+  await mkdir(answersDirectory, {recursive:true, mode:0o700});
+  await writeFile(join(answersDirectory, 'setup-answers.json'), JSON.stringify({
+    BUSINESS_NAME:'Local name', UPTIME_FIRST_RUN:'automatic', UPTIME_START_URL:'https://alder.example.test/health',
+  }), {mode:0o600});
   const firstDeploy = deploy(root, provider, t.signal, [], {inputs: {
+    BUSINESS_NAME:'Alder Instruments',
     OWNER_EMAIL: 'owner@example.test', MAIL_PROVIDER: 'sendgrid', MAIL_FROM: 'sender@synthetic-uptime.dev', SENDGRID_API_KEY: 'test-only-sendgrid-key',
   }});
   let duringDeploy;
@@ -65,6 +71,9 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   assert.equal(uploaded?.value, 'test-only-sendgrid-key', 'an explicit SendGrid credential reaches the Worker');
   assert.ok(!provider.state.secrets.some(item => item.name === 'MAIL_API_KEY'), 'the shared name is a deploy input, not a second Worker secret');
   assert.equal(provider.state.secrets.find(item => item.name === 'MAIL_PROVIDER')?.value, 'sendgrid');
+  for (const [name, value] of Object.entries({BUSINESS_NAME:'Alder Instruments', UPTIME_START_URL:'https://alder.example.test/health', UPTIME_FIRST_RUN:'automatic'})) {
+    assert.equal(provider.state.secrets.find(item => item.name === name)?.value, value, name+' reaches the Worker from setup or an explicit deployment setting');
+  }
   const migrations = migrationRows(provider);
   assert.ok(migrations.length > 0, 'the real controller records applied migrations');
   assert.ok(migrations.every(row => row.state === 'applied'));

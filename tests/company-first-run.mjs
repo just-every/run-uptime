@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {randomUUID,webcrypto} from 'node:crypto';
 import surface from '../agent-surface.json' with {type:'json'};
 import {join} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {splitSql} from './migration-support.mjs';
 import {availablePorts,runtimeDirectory,migratedWorker,cleanupDirectory} from './notify-acceptance-runtime.mjs';
 import {testAuthBindings,authRequest,sessionCookie,emailSignIn,deliveredLink} from './auth-test-support.mjs';
 import {autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
@@ -62,9 +64,10 @@ try{
  const legacy=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName}));
  assert.equal((await request('/setup',legacy)).status,200);
  await worker.dispose();worker=null;
- await start('existing',trust);
- const memberEmail='lin@alder.example.test';
- const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team:[{id:randomUUID(),email:memberEmail,name:'Lin Reed',role:'member',invite:1}],logo:null});
+ const existingDb=await start('existing',trust);
+ const memberEmail='lin@alder.example.test',priorEmail='sam@alder.example.test';
+ const team=[{email:memberEmail,name:'Lin Reed'},{email:priorEmail,name:'Sam Wells'}].map(person=>({...person,id:randomUUID(),role:'member',invite:1}));
+ const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team,logo:null});
  assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
  const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
   surface,points:[],seq:0,revision:0,listed:new Map()});
@@ -84,10 +87,26 @@ try{
  assert.equal(existing.installationName,company);
  assert.deepEqual(existing.monitors.map(m=>[m.id,m.definition.enabled]),[[created.result.structuredContent.id,true]]);
  assert.equal((await (await request('/auth/session',legacy)).json()).operator.email,email);
- const invitation=await deliveredLink(call,{email:memberEmail,kind:'invite'});
- const member=sessionCookie(await call('/auth/confirm',{token:invitation.searchParams.get('token')}));
+ const joinTeam=async(email)=>{
+  const invitation=await deliveredLink(call,{email,kind:'invite'});
+  return sessionCookie(await call('/auth/confirm',{token:invitation.searchParams.get('token')}));
+ };
+ const member=await joinTeam(memberEmail);
  const memberOverview=await overview(member);
  assert.equal(memberOverview.monitors[0].id,created.result.structuredContent.id);
  assert.equal((await request('/api/installation-name',member)).status,403);
+ // Recreate a member who accepted before the upgrade. Repair only the
+ // witnessed read-only assignment and leave an already current member alone.
+ await existingDb.prepare('DROP TRIGGER uptime_accept_business_member').run();
+ await existingDb.prepare('DROP VIEW uptime_accepted_business_members').run();
+ const prior=await joinTeam(priorEmail);
+ assert.equal((await request('/api/overview',prior)).status,401);
+ const revision=async(email)=>(await existingDb.prepare('SELECT r.revision FROM uptime_member_roles r JOIN oa_operators o ON o.id=r.operator_id WHERE o.email=?').bind(email).first()).revision;
+ const beforeRevision=await revision(memberEmail);
+ const upgrade=await readFile(new URL('../migrations/0102_business_member_invitation.sql',import.meta.url),'utf8');
+ for(const sql of splitSql(upgrade))await existingDb.prepare(sql).run();
+ assert.equal(await revision(memberEmail),beforeRevision);
+ assert.equal((await overview(prior)).monitors[0].id,created.result.structuredContent.id);
+ assert.equal((await request('/api/installation-name',prior)).status,403);
  console.log('COMPANY-FIRST-RUN passed: verified claim, active first monitor, fresh owner sign-in, signed profile, policy refusal and exact MCP replay on a previously claimed installation.');
 }finally{await worker?.dispose();await cleanupDirectory(directory)}
