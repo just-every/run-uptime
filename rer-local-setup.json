@@ -27,6 +27,7 @@
       "help": "Uptime checks this site from your runner and offers monitors to start with one click. Leave empty to add monitors yourself.",
       "kind": "url",
       "required": false,
+      "prefill": "company-website",
       "group": "owner"
     },
     {
