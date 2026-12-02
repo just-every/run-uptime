@@ -2,6 +2,7 @@ import {isDependencyStatus} from '../../src/domain/dependency-status.mjs';
 import {tryCaptureFailureSnapshot} from '../../src/domain/failure-snapshot.mjs';
 import {privateTarget} from '../../src/domain/private-target.mjs';
 import {requestOnce} from './public-http-request.mjs';
+import {statusAssertionsOnly} from '../../src/domain/http-assertions/limits.mjs';
 import {prepareAuthentication,digestChallengeAuthorization} from './auth/index.mjs';
 import {Resolver} from 'node:dns/promises';
 import {isIP} from 'node:net';
@@ -57,7 +58,7 @@ export async function publicHttp(def,signal,onRequest,{statusOnly=false,monitorI
   capture.method=method;capture.url=url.href;capture.status=null;capture.responseHeaders={};capture.body='';
   const resolving=Date.now();let pin;try{pin=await (def.network==='private'?privateAccess(url,signal):resolvePublic(url,signal))}finally{capture.phases.dnsMs=Date.now()-resolving}
   capture.pin=pin;
-  const settings={...prepared,headers:{...prepared.headers,...(requestValues?.headers??{}),...extraHeaders},body,credentialsPresent:Boolean(credential||requestValues),allowUnverifiedTls:credential?.allowUnverifiedTls===true,trackTlsFacts:Boolean(def.tlsTrust),capture};
+  const settings={...prepared,headers:{...prepared.headers,...(requestValues?.headers??{}),...extraHeaders},body,cutBody:statusAssertionsOnly(def)&&!isDependencyStatus(def),credentialsPresent:Boolean(credential||requestValues),allowUnverifiedTls:credential?.allowUnverifiedTls===true,trackTlsFacts:Boolean(def.tlsTrust),capture};
   sentHeaders={'user-agent':RUNNER_VERSION,accept:PROBE_ACCEPT,...settings.headers};const {headers:localHeaders,...privateCredential}=credential??{};const protectedHeaders=Object.fromEntries(Object.entries(settings.headers).filter(([name])=>!snapshotPolicy?.safeValues?.requestHeaders?.includes(name.toLowerCase())));sentSecrets.push(...secretStrings(protectedHeaders),...secretStrings(privateCredential));if(body){try{sentSecrets.push(...secretStrings(JSON.parse(body)))}catch{sentSecrets.push(String(body))}}sentSecrets=[...new Set(sentSecrets.filter(x=>x&&x.length<=16384))].slice(0,128);
   capture.requestSecrets=sentSecrets;
   if(beforeSend){await beforeSend({headers:settings.headers,body});if(signal.aborted)throw new ProbeError('timeout')}

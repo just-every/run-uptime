@@ -22,7 +22,8 @@ try{
   if(url.origin==='https://cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:url.searchParams.get('type')==='A'?1:28,data:url.searchParams.get('type')==='A'?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]});
   // Finishing setup moves the network canary from example.com to example.org.
   if(url.origin==='https://example.com'||url.origin==='https://example.org')return new Response('canary ready',{status:200,headers:{'content-type':'text/plain'}});
-  if(url.origin==='https://site.example.test')return new Response('the company site',{status:200,headers:{'content-type':'text/plain'}});
+  // Most real homepages are longer than the 64 KiB a check reads; a status-only check is not failed for that.
+  if(url.origin==='https://site.example.test')return new Response('<p>the company site</p>'.repeat(4500),{status:200,headers:{'content-type':'text/html'}});
   assert.equal(url.hostname,'down.example.test','only the network canary, the targets and SendGrid leave the Worker');
   return new Response('maintenance',{status:503});
  });
@@ -76,10 +77,12 @@ try{
  assert.equal((await patch({name:'My inbox',enabled:false})).status,200,'a rename needs nothing');
 
  await json(await call('/api/monitors',{name:'Down service',url:'https://down.example.test/health',retries:0,confirmSlots:1,recoverSlots:1},cookie));
- for(let run=0;run<3&&!mail.length;run++){const response=await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',body:JSON.stringify({scheduled:true})});assert.equal(response.status,204)}
+ for(let run=0;run<5&&!mail.length;run++){const response=await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',body:JSON.stringify({scheduled:true})});assert.equal(response.status,204)}
  assert.equal(mail.length,1,'one alert');
  assert.deepEqual(mail[0].personalizations.flatMap(p=>[...p.to,...(p.cc??[]),...(p.bcc??[])]).map(r=>r.email),[owner],'to the owner only');
  assert.match(mail[0].subject,/Down service/);
+ const site=(await db.prepare("SELECT state FROM monitors WHERE json_extract(definition,'$.url')=?").bind(website).first());
+ assert.equal(JSON.parse(site.state).state,'Healthy','the website\'s long homepage passes its status check');
 
  // A non-owner gets no exemption: once the owner holds a factor and invites an admin, the admin's identical create asks.
  await completeSecondFactor(origin,cookie,fetcher);

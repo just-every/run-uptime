@@ -14,15 +14,15 @@ import {statusAssertion} from './http-assertions/status.mjs'
 // @ts-ignore Provider evidence semantics are shared with signed Node probes.
 import {isDependencyStatus,dependencyMissingCheck} from './dependency-status-policy.mjs'
 // @ts-ignore Shared evidence limits.
-import {MAX_BODY} from './http-assertions/limits.mjs'
+import {MAX_BODY,statusAssertionsOnly} from './http-assertions/limits.mjs'
 // runnerVersion names the evidence protocol the validator accepts; the User-Agent names this release.
 const EVIDENCE_VERSION='uptime-worker/0.1.0',USER_AGENT=`uptime-worker/${seed.version}`
 const BUDGET_REASON='Not checked: this scheduled run reached its outbound request budget. This is not a target failure.'
-export async function boundedBody(response:Response,max:number,onPartial?:(body:string)=>void){
+export async function boundedBody(response:Response,max:number,onPartial?:(body:string)=>void,cut=false){
  const reader=response.body?.getReader();if(!reader)return {body:'',bytes:0};
  const chunks:Uint8Array[]= [];let bytes=0;
  const prefix=()=>{const all=new Uint8Array(Math.min(bytes,max));let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length}return new TextDecoder().decode(all)};
- try{for(;;){const {value,done}=await reader.read();if(done)break;const before=bytes;bytes+=value.byteLength;chunks.push(value.subarray(0,Math.max(0,max-before)));if(bytes>max)throw new ProbeError('body-limit')}}catch(error){onPartial?.(prefix());throw error}finally{await reader.cancel()}
+ try{for(;;){const {value,done}=await reader.read();if(done)break;const before=bytes;bytes+=value.byteLength;chunks.push(value.subarray(0,Math.max(0,max-before)));if(bytes>max){if(!cut)throw new ProbeError('body-limit');bytes=max;break}}}catch(error){onPartial?.(prefix());throw error}finally{await reader.cancel()}
  const all=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.byteLength}
  return {body:new TextDecoder().decode(all),bytes}
 }
@@ -52,7 +52,7 @@ async function publicResponse(def:any,signal:AbortSignal,{dns,allowance,appOrigi
   const headers=capture.responseHeaders;
   if(statusOnly){await response.body?.cancel();return {status:response.status,headers,body:'',bytes:0}}
   if(headers['content-encoding']&&headers['content-encoding']!=='identity'){await response.body?.cancel();throw new ProbeError('encoding')}
-  const payload=await boundedBody(response,MAX_BODY,body=>capture.body=body);capture.body=payload.body;
+  const payload=await boundedBody(response,MAX_BODY,body=>capture.body=body,statusAssertionsOnly(def)&&!isDependencyStatus(def));capture.body=payload.body;
   return {status:response.status,headers,...payload};
  }
  throw new ProbeError('redirect');
