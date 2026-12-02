@@ -61,6 +61,13 @@ function map(entry:SourceEntry):Mapping{
   [present(m.customFields),'Source custom fields are not imported.'],
   [present(m.config),'Source-specific monitor configuration is not imported.'],
  ] as [boolean,string][])if(present_)differences.push(text)
+ const sourceFields=(keys:string[])=>keys.filter(key=>present(m[key])).join(', ')
+ const thresholdFields=sourceFields(['responseTimeThresholdMode','autoThresholds'])
+ if(thresholdFields||present(m.regionalData?.THRESHOLD))differences.push(`Source slow-response settings (${[thresholdFields,present(m.regionalData?.THRESHOLD)?'regionalData.THRESHOLD':''].filter(Boolean).join(', ')}) are not imported as an Uptime Slow policy.`)
+ const historicalFields=sourceFields(['lastDayUptimes','lastIncident','lastIncidentId','currentStateDuration','sslBrand','sslExpiryDateTime','domainExpireDate'])
+ if(historicalFields)differences.push(`Monitor summary fields (${historicalFields}) are not imported as measurements or incident history. Supply separate incident files to retain source outages.`)
+ const metadata=sourceFields(['userId','createDateTime','apiKey'])
+ if(metadata)differences.push(`Source ownership, creation and credential fields (${metadata}) stay local to the source. Uptime uses the receiving installation’s authority and creation time.`)
  if(type==='HEARTBEAT'){
   if(m.gracePeriod!=null&&(typeof m.gracePeriod!=='number'||!Number.isFinite(m.gracePeriod)||m.gracePeriod<0))return {refused:'Heartbeat grace must be from 0 to 86400 seconds.'}
   const graceMs=Math.round((m.gracePeriod??0)*1000)

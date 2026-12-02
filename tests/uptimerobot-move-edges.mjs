@@ -174,3 +174,22 @@ test('a malformed row in a v3 comment page cannot be counted as retained comment
  assert.deepEqual(source.history[0].comments.map(row=>row.id),[valid.id]);
  assert.deepEqual(source.comments.map(row=>[row.sourceId,!!row.reason]),[[String(valid.id),false],['12345',true]]);
 });
+
+test('monitor summaries disclose source-only threshold settings and historical samples',async()=>{
+ const site=sites[1],monitor={...(await fixture('monitors'))[0].data[0],id:908123,friendlyName:'Local readback of source summary',
+  responseTimeThreshold:0,responseTimeThresholdMode:'auto',autoThresholds:{},
+  lastDayUptimes:{bucketSize:300,histogram:[{timestamp:1796000000,uptime:99.5,changes:2}]}};
+ const monitors=await save('auto-threshold',{data:[monitor],nextLink:null});
+ const preview=await run(site,'preview',{monitors}),row=preview.entities.monitors.rows[0];
+ assert.equal(row.result,'ready');
+ const applied=await run(site,'apply',{monitors},preview.digest);
+ const list=await fetch(site.origin+'/api/definitions/export',{headers:{cookie:site.cookie}});
+ assert.equal(list.status,200);
+ const saved=(await list.json()).monitors.find(entry=>entry.name===monitor.friendlyName);
+ assert.equal(saved.enabled,false);
+ assert.ok(!saved.slow?.thresholdMs);
+ for(const field of ['responseTimeThresholdMode','lastDayUptimes','createDateTime']){
+  assert.ok(row.differences.some(note=>note.includes(field)),field);
+ }
+ assert.deepEqual(applied.entities.monitors.rows[0].differences,row.differences);
+});

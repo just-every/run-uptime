@@ -7561,7 +7561,7 @@
       "executable": false
     },
     "src/domain/definitions/importers/uptimerobot.ts": {
-      "sha256": "f25a773f59647aea68365a2784e8954b516e1474726c7cbe05b523f55a406464",
+      "sha256": "b0cb91559dfd03ec39b5fa3ccd42162d05a5a593928c587aeb0dedaeb5ff563c",
       "executable": false
     },
     "src/domain/definitions/index.server.ts": {
@@ -11085,7 +11085,7 @@
       "executable": false
     },
     "tests/uptimerobot-move-edges.mjs": {
-      "sha256": "705633f9be1c20ac95c7b4182466f2a53fa9284774c8c33c594af9df58349831",
+      "sha256": "320d63f60398c5f92cb56c65a244e600f89067132fc77bae7311cf213a880f8f",
       "executable": false
     },
     "tests/uptimerobot-move.mjs": {
