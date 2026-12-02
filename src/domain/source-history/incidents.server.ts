@@ -1,7 +1,7 @@
 import type {Bindings} from '../control.server.ts'
 import {credentialMonitorFilter} from '../credentials/model.server.ts'
 import {ReportInputError} from '../reports/period.ts'
-import {sha256} from '../definitions/format.ts'
+import {sourceIncidentId} from './model.ts'
 /** A separate cursor space over source rows. No source incident acquires native follow-up authority. */
 export async function sourceIncidentList(env:Bindings,params:URLSearchParams,now:number){
  const limit=params.has('limit')?Number(params.get('limit')):50,cursor=params.get('cursor')
@@ -21,5 +21,5 @@ export async function sourceIncidentList(env:Bindings,params:URLSearchParams,now
  if(cursor){conditions.push('r.rowid<?');values.push(Number(cursor))}
  if(state){conditions.push(state==='open'?'r.ended_at IS NULL':'r.ended_at IS NOT NULL')}
  const rows=(await env.DB.prepare(`SELECT r.*,r.rowid AS position,json_extract(m.definition,'$.name') AS monitor_name FROM source_history_rows r JOIN monitors m ON m.id=r.monitor_id WHERE ${conditions.join(' AND ')} ORDER BY r.rowid DESC LIMIT ?`).bind(...values,limit+1).all<any>()).results,page=rows.slice(0,limit)
- return {items:await Promise.all(page.map(async r=>({id:'source:'+await sha256(JSON.stringify([r.monitor_id,r.source,r.source_row_id])),key:r.source_row_id,monitorId:r.monitor_id,monitorName:r.monitor_name,startedAt:r.started_at,endedAt:r.ended_at,durationSeconds:r.ended_at===null?null:(r.ended_at-r.started_at)/1000,cause:r.root_cause,failedLocations:[],state:r.ended_at===null?'open':'resolved',ownerId:null,rootCause:{categoryId:null,categoryLabel:null,text:r.root_cause},source:r.source,label:`source: ${r.source}`,author:r.author,comments:r.comments,sourceRowId:r.source_row_id,batchId:r.batch_id,detailUrl:`/api/v1/monitors/${encodeURIComponent(r.monitor_id)}/report?`+new URLSearchParams({from:String(r.started_at),to:String(r.ended_at??to),source:'UptimeRobot',bucket:'1d'})}))),nextCursor:rows.length>limit?String(page.at(-1).position):null,limit,from,to}
+ return {items:await Promise.all(page.map(async r=>({id:await sourceIncidentId(r.monitor_id,r.source,r.source_row_id),key:r.source_row_id,monitorId:r.monitor_id,monitorName:r.monitor_name,startedAt:r.started_at,endedAt:r.ended_at,durationSeconds:r.ended_at===null?null:(r.ended_at-r.started_at)/1000,cause:r.root_cause,failedLocations:[],state:r.ended_at===null?'open':'resolved',ownerId:null,rootCause:{categoryId:null,categoryLabel:null,text:r.root_cause},source:r.source,label:`source: ${r.source}`,author:r.author,comments:r.comments,sourceRowId:r.source_row_id,batchId:r.batch_id,detailUrl:`/api/v1/monitors/${encodeURIComponent(r.monitor_id)}/report?`+new URLSearchParams({from:String(r.started_at),to:String(r.ended_at??to),source:'UptimeRobot',bucket:'1d'})}))),nextCursor:rows.length>limit?String(page.at(-1).position):null,limit,from,to}
 }

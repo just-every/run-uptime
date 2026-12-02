@@ -6,9 +6,7 @@ import type {D1Sql,D1ImportContext} from '../../base/modules/import-kit/src/d1/t
 import {businessTargets} from './targets.server.ts'
 
 export const BUSINESS_DESTINATION='uptime-monitors'
-/** The permanent door key for settings, lineage, history and imported monitor ids.
- * It never follows the RER claim id, which an installation may receive later. */
-export const DOOR_KEY='uptime-monitor'
+export {DOOR_KEY} from './target-id.ts'
 /** Undo reverses every monitor still as its import left it and reports the rest: one edited or enabled since is kept. */
 export const REVERSAL_POLICY='preserve-conflicts' as const
 export function businessClaim(env:Bindings){

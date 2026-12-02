@@ -12,7 +12,8 @@ import {sha256} from '../../base/modules/import-kit/src/provenance/identity.ts'
 import {credentialQueryKey,decodedCredentialText} from '../../base/modules/import-kit/src/provenance/credentials.ts'
 import type {ImportMapping,Json,MappingResult,ParsedRecord} from '../../base/modules/import-kit/src/types.ts'
 import type {ImportDoorSource} from '../../base/modules/import-kit/src/door/types.ts'
-import {DOOR_KEY} from './context.server.ts'
+import {targetIdFor} from './target-id.ts'
+export {targetIdFor} from './target-id.ts'
 import {captureOf,DefinitionFileError,jsonValues,SCHEMA_NOTES,canonical} from '../definitions/format.ts'
 import {withholdValue} from '../definitions/withhold.ts'
 import {credential,credentialNamed,withheldCredentials} from './credential-shapes.ts'
@@ -114,8 +115,6 @@ export function historyRecord(value:Json){
  * query). Uptime refuses such entries with their reason, read from the source itself; no credential becomes durable
  * import data, so the door keeps the upload the preview reads. The move-in screen and command upload the withheld file. */
 export const payloadOf=(value:Json):Json=>withheldCredentials(withholdValue(value))
-/** The monitor a source record creates: stable for its namespace and source id. */
-export const targetIdFor=(source:Source,namespace:string,id:string)=>`${source.prefix}-`+sha256(JSON.stringify([DOOR_KEY,namespace,id]))
 /** The first value in a definition that the import kit reads as a credential, and where it is. */
 function credentialAt(value:unknown,path:string[]):{path:string[];text?:string}|null{
  if(Array.isArray(value)){for(const [i,child] of value.entries()){const found=credentialAt(child,[...path,String(i)]);if(found)return found}return null}

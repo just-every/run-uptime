@@ -1,14 +1,13 @@
 import type {Bindings} from '../control.server.ts'
 import {mutationGuard} from '../audit.server.ts'
 import {destinations,endpointFor,prepareDestination} from '../notification-destinations.server.ts'
-import {ensureNotificationCustody} from '../notification-credentials.server.ts'
 import {canonical,sha256} from './format.ts'
 // @ts-expect-error The existing saved-contact parser is shared with the webhook preview.
 import {previewUptimeRobotContacts} from '../webhook-contact-import.mjs'
 
 const REFUSALS={invalid:'The email address or destination name cannot be represented in Uptime.',changed:'The prior destination differs from this source. Review it in Settings › Alerts; the import leaves it as saved.'}
 type Entry={sourceId:number|null;index:number;action:'create'|'unchanged'|'refused';targetId?:ReturnType<typeof crypto.randomUUID>;reason:string}
-const knownId=(id:unknown): id is number=>typeof id==='number'&&Number.isSafeInteger(id)&&id>0
+const knownId=(id:unknown): id is number=>typeof id==='number'&&Number.isSafeInteger(id)&&id>=0
 
 export async function importUptimeRobotContacts(env:Bindings,input:any,apply:boolean){
  const preview=previewUptimeRobotContacts({type:'AllAlertContacts',data:input.data})
@@ -59,7 +58,6 @@ export async function importUptimeRobotContacts(env:Bindings,input:any,apply:boo
  if(apply&&input.digest!==digest)throw Object.assign(Error('The contacts file or installation changed. Preview it again.'),{status:409})
  const creates=reviewed.filter(row=>row.entry.action==='create')
  if(apply&&creates.length){
-  await ensureNotificationCustody(env)
   const groups=await Promise.all(creates.map(async({entry,name,address})=>{
    const {statements}=await prepareDestination(env,{kind:'email',name,address,enabled:false},entry.targetId!)
    return [mutationGuard(env,'NOT EXISTS(SELECT 1 FROM notification_destinations WHERE id=?)',[entry.targetId!]),...statements]

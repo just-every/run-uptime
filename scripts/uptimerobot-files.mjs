@@ -1,14 +1,16 @@
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {readFile,readdir,stat} from 'node:fs/promises';
+import {sourceInstant} from '../src/domain/source-history/model.ts';
+import {historyRootCause} from '../src/domain/source-history/json.ts';
 import {parseJson} from '../src/domain/definitions/format.ts';
 
-export const hash = value => createHash('sha256').update(value).digest('hex');
+const hash = value => createHash('sha256').update(value).digest('hex');
 const canonical = value => Array.isArray(value) ? value.map(canonical) :
  value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key,canonical(value[key])])) : value;
 export const digestOf = value => hash(JSON.stringify(canonical(value)));
 const fileLimit = 2 * 1024 * 1024;
-const sourceId = value => Number.isSafeInteger(value) && value > 0 ||
+const sourceId = value => Number.isSafeInteger(value) && value >= 0 ||
  typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value) ? String(value) : null;
 
 async function readJson(path, kind) {
@@ -74,7 +76,18 @@ export async function loadFiles(options) {
   Array.isArray(files['incident-details']) ? files['incident-details'] : [files['incident-details']]);
  const summaries=new Map(incidents.records.map(row=>[String(row.id),row]));
  const byId=new Map(details.records.map(row=>[String(row.id),row]));
- for(const entry of details.entries) if(!entry.reason&&!summaries.has(entry.sourceId))entry.reason='No unique saved incident summary identifies this detail’s monitor.';
+ const sameTime=(left,right)=>left===right||(typeof left==='string'&&typeof right==='string'&&Date.parse(left)===Date.parse(right));
+ for(const entry of details.entries){
+  if(entry.reason)continue;
+  const summary=summaries.get(entry.sourceId),detail=byId.get(entry.sourceId);
+  if(!summary){entry.reason='No unique saved incident summary identifies this detail’s monitor.';continue}
+  if(!Object.hasOwn(detail,'rootCause') || ['status','cause','reason','duration'].some(key=>!Object.hasOwn(detail,key)||detail[key]!==summary[key]) ||
+     !sameTime(detail.startedAt,summary.startedAt)||!sameTime(detail.resolvedAt,summary.resolvedAt)){
+   byId.delete(entry.sourceId);
+   entry.reason='The saved detail is incomplete or disagrees with its incident summary. Capture both at the same time.';
+   continue;
+  }
+ }
  const comments = [], commentsByIncident = new Map(), commentDigests = [];
  if (options['incident-comments']) {
   const files = (await readdir(options['incident-comments'],{withFileTypes:true})).filter(entry=>entry.isFile()&&entry.name.endsWith('.json')).map(entry=>entry.name).sort();
@@ -84,23 +97,40 @@ export async function loadFiles(options) {
    const page = await readJson(join(options['incident-comments'],file),'incident comments');
    commentDigests.push([incidentId,digestOf(page)]);
    const parsed = unique(rows(page,'incident comments'));
-   for (const row of parsed.entries) comments.push({...row,incidentId,...(!row.reason&&!summaries.has(incidentId)?{reason:'No unique source incident identifies this comment thread.'}:{})});
-   if (summaries.has(incidentId)) commentsByIncident.set(incidentId,parsed.records);
+   const retained=[];
+   const records=new Map(parsed.records.map(comment=>[String(comment.id),comment]));
+   for (const entry of parsed.entries) {
+    const row={...entry,incidentId};
+    if (!row.reason&&!summaries.has(incidentId)) row.reason='No unique source incident identifies this comment thread.';
+    if (!row.reason) {
+     const comment=records.get(row.sourceId);
+     if (typeof comment.comment!=='string'||typeof comment.user?.fullName!=='string'||typeof comment.publishOnStatusPage!=='boolean') {
+      row.reason='The saved row lacks the v3 comment text, source author or publication flag.';
+     } else {
+      try { sourceInstant(comment.created,'comment creation time'); }
+      catch { row.reason='The saved comment has no valid source creation time.'; }
+     }
+     if(!row.reason)retained.push(comment);
+    }
+    comments.push(row);
+   }
+   if (summaries.has(incidentId)) commentsByIncident.set(incidentId,retained);
   }
  }
  const incidentNotes = new Map();
  for (const row of incidents.records) {
   if (!sourceId(row.monitor?.id)) throw Error('An incident summary is missing its source monitor ID.');
   const detail = byId.get(String(row.id));
-  const notes=['The source incident is retained as history. Its acknowledgement and alert state do not become live incident state.'];
+  const notes=['The source incident is retained as history. Source type, cause code and status are not separately mapped. Acknowledgement and alert state do not become live incident state.'];
   const savedComments=commentsByIncident.get(String(row.id))?.length??0;
   if (row.commentsCount>savedComments) notes.push(`${row.commentsCount-savedComments} source comments referenced without a unique saved row.`);
-  if (detail?.rootCause && row.reason) notes.push('The source incident summary reason may differ from the detailed cause retained in history.');
+  if (detail?.rootCause && row.reason) notes.push('The detailed root cause replaces the summary reason in the history record.');
   if (detail?.rootCause?.responseDownloadUrl) notes.push('The temporary response download URL and attachment are not carried.');
+  if (detail?.rootCause?.requestHeaders||detail?.rootCause?.responseHeaders) notes.push('Diagnostic request and response header values are withheld.');
   incidentNotes.set(String(row.id),notes);
  }
  const history = incidents.records.map(row=>({...row,
-  ...(byId.has(String(row.id))?{rootCause:byId.get(String(row.id)).rootCause}:{}),
+  ...(byId.has(String(row.id))?{rootCause:historyRootCause(byId.get(String(row.id)).rootCause)}:{}),
   ...(commentsByIncident.has(String(row.id))?{comments:commentsByIncident.get(String(row.id))}:{}),
  }));
  const unsupported = Object.fromEntries(Object.entries(reportOnly).filter(([kind])=>files[kind]!==undefined).map(([kind,reason])=>[

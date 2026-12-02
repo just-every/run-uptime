@@ -90,6 +90,7 @@ export async function proveMove(origin,cookie,log=()=>{}){
  const incidents=(await fetchOwner(incidentRead)).items;
  assert.equal(incidents.length,16);
  const first=(await read(files.incidents)).data[0], history=incidents.find(row=>row.sourceRowId===first.id);
+ assert.equal(applied.entities.incidents.rows[0].targetId,history.id);
  assert.deepEqual([history.monitorId,history.startedAt,history.endedAt,history.durationSeconds,history.state,history.source],
   [ids[0],Date.parse(first.startedAt),Date.parse(first.resolvedAt),first.duration,'resolved','UptimeRobot']);
  const commentRows=(await read(join(files['incident-comments'],'780001.json'))).data;
@@ -116,8 +117,12 @@ export async function provePages(origin,cookie,ids){
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  try{
   const owner=await browser.newContext({timezoneId:'UTC'});
-  const separator=cookie.indexOf('=');
-  await owner.addCookies([{name:cookie.slice(0,separator),value:cookie.slice(separator+1),url:origin}]);
+  const cookies=cookie.split(';').map(part=>{
+   const pair=part.trim(),separator=pair.indexOf('=');
+   assert.ok(separator>0,'expected a cookie name and value');
+   return {name:pair.slice(0,separator),value:pair.slice(separator+1),url:origin};
+  });
+  await owner.addCookies(cookies);
   const page=await owner.newPage();
   const source=(await read(files.monitors)).flatMap(page=>page.data);
   await page.goto(origin+'/app/monitors',{waitUntil:'domcontentloaded'});
@@ -157,7 +162,7 @@ async function main(){
    assert.ok([401,403].includes(denied.status),'contact apply requires an owner and the exact installation origin');
   }
   const {ids}=await proveMove(origin,cookie,(stage,ms)=>console.log('UptimeRobot move '+stage+' completed in '+ms+' ms'));
-  await provePages(origin,cookie,ids);
+  await provePages(origin,cookie+'; review_preference=local',ids);
   assert.equal(allDeliveredMessages().length,deliveredBefore,'provider received no messages');
   assert.deepEqual(await mail(),before,'import schedules no notifications, sends, or heartbeat credentials and creates no users or invitations');
   const partial=await mkdtemp(join(tmpdir(),'uptime-missing-page-'));

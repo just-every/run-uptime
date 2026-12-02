@@ -3,6 +3,16 @@ import {jsonValues,sha256} from '../definitions/format.ts'
 import {withholdValue} from '../definitions/withhold.ts'
 import {sourceIdentity,sourceInstant,sourceText,refuse,boundRows,type HistoryFile,type HistoryRow} from './model.ts'
 const list=(value:any):any[]=>Array.isArray(value)?value.flatMap(list):Array.isArray(value?.data)?value.data:[value]
+/** Keep source evidence without copying diagnostic download authority or arbitrary header values. */
+export function historyRootCause(root:any){
+ if(!root||typeof root!=='object')return root
+ const {responseDownloadUrl,requestHeaders,responseHeaders,...evidence}=root
+ const headers=(values:unknown)=>values&&typeof values==='object'?
+  Object.fromEntries(Object.keys(values).map(name=>[name,'[withheld]'])):values
+ return withheldCredentials(withholdValue({...evidence,
+  ...(requestHeaders===undefined?{}:{requestHeaders:headers(requestHeaders)}),
+  ...(responseHeaders===undefined?{}:{responseHeaders:headers(responseHeaders)})}))
+}
 export function isIncidentJson(text:string){
  if(!/^\s*[[{]/.test(text))return false
  try{return jsonValues(text,'history').some((value:any)=>list(value?.incidents??value).some(row=>row&&typeof row==='object'&&'startedAt' in row&&('resolvedAt' in row||'rootCause' in row))||value?.responseTimes)}catch{return false}
@@ -32,10 +42,8 @@ export async function parseHistoryJson(text:string,context:any={}):Promise<Histo
    const comments=commentsValue.map((c:any,i:number)=>({text:sourceText(c.comment,`${line}, comment ${i+1}`),author:sourceText(c.user?.fullName??c.author,`${line}, comment author`),createdAt:c.created===undefined?null:sourceInstant(c.created,`${line}, comment created`),
     ...(c.id===undefined?{}:{sourceId:sourceIdentity(c.id,`${line}, comment id`)}),
     ...(typeof c.publishOnStatusPage==='boolean'?{publishedOnSourceStatusPage:c.publishOnStatusPage}:{})}))
-   const root=item.rootCause
-   // A response download URL is a temporary capability, never historical evidence.
-   const evidence=root&&typeof root==='object'?Object.fromEntries(Object.entries(root).filter(([key])=>key!=='responseDownloadUrl')):root
-   const rootCause=typeof evidence==='string'?evidence:evidence?JSON.stringify(withheldCredentials(withholdValue(evidence))):item.reason??''
+   const evidence=historyRootCause(item.rootCause)
+   const rootCause=typeof evidence==='string'?evidence:evidence?JSON.stringify(evidence):item.reason??''
    if(item.duration!==undefined&&item.duration!==null&&(!Number.isFinite(item.duration)||item.duration<0))refuse(`${line}, duration: expected nonnegative seconds`)
    rows.push({sourceMonitorId,sourceRowId:sourceIdentity(item.id,`${line}, id`),name:sourceText(item.monitor?.friendlyName??capture.monitorName,line),kind:'incident',startedAt,endedAt,responseMs:null,sourceDurationSeconds:item.duration??null,author:sourceText(item.author??item.user?.fullName,line),comments:sourceText(JSON.stringify(comments),line+', combined comments'),rootCause:sourceText(rootCause,line),included:item.includeInReports!==false,line})
   }

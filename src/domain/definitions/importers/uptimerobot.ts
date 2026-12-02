@@ -62,7 +62,7 @@ function map(entry:SourceEntry):Mapping{
   [present(m.config),'Source-specific monitor configuration is not imported.'],
  ] as [boolean,string][])if(present_)differences.push(text)
  if(type==='HEARTBEAT'){
-  if(m.gracePeriod!==undefined&&(typeof m.gracePeriod!=='number'||!Number.isFinite(m.gracePeriod)||m.gracePeriod<0))return {refused:'Heartbeat grace must be from 0 to 86400 seconds.'}
+  if(m.gracePeriod!=null&&(typeof m.gracePeriod!=='number'||!Number.isFinite(m.gracePeriod)||m.gracePeriod<0))return {refused:'Heartbeat grace must be from 0 to 86400 seconds.'}
   const graceMs=Math.round((m.gracePeriod??0)*1000)
   differences.push(`Heartbeat jobs must be repointed: the UptimeRobot heartbeat URL stops being used. Issue a new Uptime heartbeat token on the monitor page after import; the old URL and token are not imported.`)
   differences.push('Local heartbeat policy: one scheduled missed-deadline result confirms failure and one scheduled success confirms recovery. Source alert delays, repeats and escalation settings are not converted; review them separately before activation.')

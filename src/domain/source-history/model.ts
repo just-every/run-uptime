@@ -1,6 +1,8 @@
-import {DefinitionFileError} from '../definitions/format.ts'
+import {DefinitionFileError,sha256} from '../definitions/format.ts'
 export const HISTORY_ROW_LIMIT=5000
 export const SOURCE='UptimeRobot'
+export const sourceIncidentId=async(monitorId:string,source:string,rowId:string)=>
+ 'source:'+await sha256(JSON.stringify([monitorId,source,rowId]))
 export type HistoryRow={sourceMonitorId:string;sourceRowId:string;name:string;kind:'down'|'up'|'incident'|'response';startedAt:number;endedAt:number|null;responseMs:number|null;sourceDurationSeconds:number|null;author:string;comments:string;rootCause:string;included:boolean;line:string}
 export type HistoryFile={rows:HistoryRow[];extractedAt:number|null;coverageFrom:number;coverageTo:number;coverageExplicit:boolean;columns:string[]}
 export const refuse=(message:string):never=>{throw new DefinitionFileError(message)}
