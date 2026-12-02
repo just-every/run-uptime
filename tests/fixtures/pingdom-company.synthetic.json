@@ -1,0 +1,2807 @@
+{
+  "format": "pingdom-api-3.1",
+  "capturedAt": 1796083200,
+  "responses": {
+    "/alerting/contacts": {
+      "contacts": [
+        {
+          "id": 410,
+          "name": "Ari Quill",
+          "paused": false,
+          "type": "user",
+          "owner": true,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-1@example.com"
+              },
+              {
+                "severity": "LOW",
+                "address": "watch-1@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 51,
+              "name": "Border dispatch"
+            }
+          ]
+        },
+        {
+          "id": 411,
+          "name": "Maël Rowan",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-2@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 51,
+              "name": "Border dispatch"
+            }
+          ]
+        },
+        {
+          "id": 412,
+          "name": "Inez Fern",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-3@example.com"
+              },
+              {
+                "severity": "LOW",
+                "address": "watch-3@example.com"
+              },
+              {
+                "severity": "HIGH",
+                "address": "watch-3@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 52,
+              "name": "Night shift"
+            }
+          ]
+        },
+        {
+          "id": 413,
+          "name": "Mina Yarrow",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-4@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 52,
+              "name": "Night shift"
+            }
+          ]
+        },
+        {
+          "id": 414,
+          "name": "Søren Reed",
+          "paused": false,
+          "type": "user",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "dispatch@example.org"
+              },
+              {
+                "severity": "LOW",
+                "address": "dispatch@example.org"
+              }
+            ]
+          },
+          "teams": []
+        },
+        {
+          "id": 415,
+          "name": "Tavi Brook",
+          "paused": true,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "dispatch@example.org"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 51,
+              "name": "Border dispatch"
+            }
+          ]
+        },
+        {
+          "id": 416,
+          "name": "Noor Linden",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-7@example.com"
+              },
+              {
+                "severity": "LOW",
+                "address": "watch-7@example.com"
+              }
+            ]
+          },
+          "teams": []
+        },
+        {
+          "id": 417,
+          "name": "Réo Glass",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-8@example.com"
+              }
+            ],
+            "sms": [
+              {
+                "severity": "HIGH",
+                "country_code": "1",
+                "number": "2025550144",
+                "provider": "Fictional carrier"
+              }
+            ]
+          },
+          "teams": []
+        },
+        {
+          "id": 418,
+          "name": "Paz Elm",
+          "paused": false,
+          "type": "user",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-9@example.com"
+              },
+              {
+                "severity": "LOW",
+                "address": "watch-9@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 52,
+              "name": "Night shift"
+            }
+          ]
+        },
+        {
+          "id": 419,
+          "name": "Jin Alder",
+          "paused": true,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-10@example.com"
+              }
+            ]
+          },
+          "teams": []
+        },
+        {
+          "id": 420,
+          "name": "Luz Birch",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-11@example.com"
+              },
+              {
+                "severity": "LOW",
+                "address": "watch-11@example.com"
+              }
+            ]
+          },
+          "teams": []
+        },
+        {
+          "id": 421,
+          "name": "李 映",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-12@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 52,
+              "name": "Night shift"
+            }
+          ]
+        },
+        {
+          "id": 421,
+          "name": "李 映",
+          "paused": false,
+          "type": "contact",
+          "owner": false,
+          "notification_targets": {
+            "email": [
+              {
+                "severity": "HIGH",
+                "address": "watch-12@example.com"
+              }
+            ]
+          },
+          "teams": [
+            {
+              "id": 52,
+              "name": "Night shift"
+            }
+          ]
+        }
+      ]
+    },
+    "/maintenance": {
+      "maintenance": [
+        {
+          "id": 830,
+          "description": "Montréal switch-over at 01:30 EDT",
+          "from": 1793511000,
+          "to": 1793514600,
+          "recurrencetype": "none",
+          "repeatevery": 0,
+          "effectiveto": 1793514600,
+          "checks": {
+            "uptime": [
+              7301,
+              7302,
+              7303
+            ],
+            "tms": []
+          }
+        },
+        {
+          "id": 831,
+          "description": "Night shift — switch fabric",
+          "from": 1796214600,
+          "to": 1796216400,
+          "recurrencetype": "week",
+          "repeatevery": 1,
+          "effectiveto": 1798635600,
+          "checks": {
+            "uptime": [
+              7302,
+              7304,
+              7305,
+              7312
+            ],
+            "tms": []
+          }
+        }
+      ]
+    },
+    "/checks/7301": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7301,
+        "name": "Dispatch API",
+        "hostname": "node-1.example.org",
+        "resolution": 1,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7301": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795564800
+          },
+          {
+            "status": "down",
+            "timefrom": 1795564800,
+            "timeto": 1795564920
+          },
+          {
+            "status": "unknown",
+            "timefrom": 1795564920,
+            "timeto": 1795566720
+          },
+          {
+            "status": "up",
+            "timefrom": 1795566720,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7302": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldcontain": "Prêt ✓"
+          }
+        },
+        "id": 7302,
+        "name": "Expéditions — 東京",
+        "hostname": "node-2.example.com",
+        "resolution": 5,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7302": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795565100
+          },
+          {
+            "status": "down",
+            "timefrom": 1795565100,
+            "timeto": 1795565700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795565700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7303": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 8443
+          }
+        },
+        "id": 7303,
+        "name": "Dispatch socket",
+        "hostname": "node-3.example.com",
+        "resolution": 15,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7303": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795565400
+          },
+          {
+            "status": "down",
+            "timefrom": 1795565400,
+            "timeto": 1795567200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795567200,
+            "timeto": 1796083200
+          },
+          {
+            "status": "down",
+            "timefrom": 1795565400,
+            "timeto": 1795567200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7304": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795565700
+          },
+          {
+            "status": "down",
+            "timefrom": 1795565700,
+            "timeto": 1795569300
+          },
+          {
+            "status": "up",
+            "timefrom": 1795569300,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7305": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7305,
+        "name": "Transit API",
+        "hostname": "node-5.example.com",
+        "resolution": 60,
+        "status": "paused",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7305": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795566000
+          },
+          {
+            "status": "down",
+            "timefrom": 1795566000,
+            "timeto": 1795573200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795573200,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7306": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldnotcontain": "maintenance en cours"
+          }
+        },
+        "id": 7306,
+        "name": "Transit readiness",
+        "hostname": "node-6.example.com",
+        "resolution": 1,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7306": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795566300
+          },
+          {
+            "status": "down",
+            "timefrom": 1795566300,
+            "timeto": 1795566420
+          },
+          {
+            "status": "up",
+            "timefrom": 1795566420,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7307": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 443
+          }
+        },
+        "id": 7307,
+        "name": "Transit socket",
+        "hostname": "node-7.example.org",
+        "resolution": 5,
+        "status": "down",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7307": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795566600
+          },
+          {
+            "status": "down",
+            "timefrom": 1795566600,
+            "timeto": 1795567200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795567200,
+            "timeto": 1796082300
+          },
+          {
+            "status": "down",
+            "timefrom": 1796082300,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7308": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795566900
+          },
+          {
+            "status": "down",
+            "timefrom": 1795566900,
+            "timeto": 1795568700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795568700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7309": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 8443
+          }
+        },
+        "id": 7309,
+        "name": "Accounts API",
+        "hostname": "node-9.example.com",
+        "resolution": 30,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": [
+          901
+        ],
+        "custom_message": "Evidence packet https://vault.example.org/cases/823/trace.pdf — Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. Handover for the night shift. "
+      }
+    },
+    "/summary.outage/7309": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795567200
+          },
+          {
+            "status": "down",
+            "timefrom": 1795567200,
+            "timeto": 1795570800
+          },
+          {
+            "status": "unknown",
+            "timefrom": 1795570800,
+            "timeto": 1795572600
+          },
+          {
+            "status": "up",
+            "timefrom": 1795572600,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7310": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldcontain": "Prêt ✓"
+          }
+        },
+        "id": 7310,
+        "name": "Accounts readiness",
+        "hostname": "node-10.example.org",
+        "resolution": 60,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7310": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795567500
+          },
+          {
+            "status": "down",
+            "timefrom": 1795567500,
+            "timeto": 1795574700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795574700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7311": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 4242
+          }
+        },
+        "id": 7311,
+        "name": "Accounts socket",
+        "hostname": "node-11.example.com",
+        "resolution": 1,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7311": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795567800
+          },
+          {
+            "status": "down",
+            "timefrom": 1795567800,
+            "timeto": 1795567920
+          },
+          {
+            "status": "up",
+            "timefrom": 1795567920,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7312": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795568100
+          },
+          {
+            "status": "down",
+            "timefrom": 1795568100,
+            "timeto": 1795568700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795568700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7313": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7313,
+        "name": "Returns API",
+        "hostname": "node-13.example.org",
+        "resolution": 15,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7313": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795568400
+          },
+          {
+            "status": "down",
+            "timefrom": 1795568400,
+            "timeto": 1795570200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795570200,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7314": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldnotcontain": "maintenance en cours"
+          }
+        },
+        "id": 7314,
+        "name": "Returns readiness",
+        "hostname": "node-14.example.com",
+        "resolution": 30,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7314": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795568700
+          },
+          {
+            "status": "down",
+            "timefrom": 1795568700,
+            "timeto": 1795572300
+          },
+          {
+            "status": "up",
+            "timefrom": 1795572300,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7315": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 8443
+          }
+        },
+        "id": 7315,
+        "name": "Returns socket",
+        "hostname": "node-15.example.com",
+        "resolution": 60,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7315": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795569000
+          },
+          {
+            "status": "down",
+            "timefrom": 1795569000,
+            "timeto": 1795576200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795576200,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7316": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795569300
+          },
+          {
+            "status": "down",
+            "timefrom": 1795569300,
+            "timeto": 1795569420
+          },
+          {
+            "status": "up",
+            "timefrom": 1795569420,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7317": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7317,
+        "name": "Warehouse API",
+        "hostname": "node-17.example.com",
+        "resolution": 5,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7317": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795569600
+          },
+          {
+            "status": "down",
+            "timefrom": 1795569600,
+            "timeto": 1795570200
+          },
+          {
+            "status": "unknown",
+            "timefrom": 1795570200,
+            "timeto": 1795572000
+          },
+          {
+            "status": "up",
+            "timefrom": 1795572000,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7318": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldcontain": "Prêt ✓"
+          }
+        },
+        "id": 7318,
+        "name": "Warehouse readiness",
+        "hostname": "node-18.example.com",
+        "resolution": 15,
+        "status": "paused",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7318": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795569900
+          },
+          {
+            "status": "down",
+            "timefrom": 1795569900,
+            "timeto": 1795571700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795571700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7319": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 443
+          }
+        },
+        "id": 7319,
+        "name": "Warehouse socket",
+        "hostname": "node-19.example.org",
+        "resolution": 30,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7319": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795570200
+          },
+          {
+            "status": "down",
+            "timefrom": 1795570200,
+            "timeto": 1795573800
+          },
+          {
+            "status": "up",
+            "timefrom": 1795573800,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7320": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795570500
+          },
+          {
+            "status": "down",
+            "timefrom": 1795570500,
+            "timeto": 1795577700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795577700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7321": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7321,
+        "name": "Dispatch API",
+        "hostname": "node-21.example.com",
+        "resolution": 1,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7321": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795570800
+          },
+          {
+            "status": "down",
+            "timefrom": 1795570800,
+            "timeto": 1795570920
+          },
+          {
+            "status": "up",
+            "timefrom": 1795570920,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7322": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldnotcontain": "maintenance en cours"
+          }
+        },
+        "id": 7322,
+        "name": "Dispatch east readiness",
+        "hostname": "node-22.example.org",
+        "resolution": 5,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7322": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795571100
+          },
+          {
+            "status": "down",
+            "timefrom": 1795571100,
+            "timeto": 1795571700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795571700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7323": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 4242
+          }
+        },
+        "id": 7323,
+        "name": "Dispatch east socket",
+        "hostname": "node-23.example.com",
+        "resolution": 15,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7323": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795571400
+          },
+          {
+            "status": "down",
+            "timefrom": 1795571400,
+            "timeto": 1795573200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795573200,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7324": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795571700
+          },
+          {
+            "status": "down",
+            "timefrom": 1795571700,
+            "timeto": 1795575300
+          },
+          {
+            "status": "up",
+            "timefrom": 1795575300,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7325": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7325,
+        "name": "Transit west API",
+        "hostname": "node-25.example.org",
+        "resolution": 60,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7325": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795572000
+          },
+          {
+            "status": "down",
+            "timefrom": 1795572000,
+            "timeto": 1795579200
+          },
+          {
+            "status": "unknown",
+            "timefrom": 1795579200,
+            "timeto": 1795581000
+          },
+          {
+            "status": "up",
+            "timefrom": 1795581000,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7326": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldcontain": "Prêt ✓"
+          }
+        },
+        "id": 7326,
+        "name": "Transit west readiness",
+        "hostname": "node-26.example.com",
+        "resolution": 1,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7326": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795572300
+          },
+          {
+            "status": "down",
+            "timefrom": 1795572300,
+            "timeto": 1795572420
+          },
+          {
+            "status": "up",
+            "timefrom": 1795572420,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7327": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 8443
+          }
+        },
+        "id": 7327,
+        "name": "Transit west socket",
+        "hostname": "node-27.example.com",
+        "resolution": 5,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7327": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795572600
+          },
+          {
+            "status": "down",
+            "timefrom": 1795572600,
+            "timeto": 1795573200
+          },
+          {
+            "status": "up",
+            "timefrom": 1795573200,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7328": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795572900
+          },
+          {
+            "status": "down",
+            "timefrom": 1795572900,
+            "timeto": 1795574700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795574700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7329": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/v2/health?view=queue",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443
+          }
+        },
+        "id": 7329,
+        "name": "Inventory API",
+        "hostname": "node-29.example.com",
+        "resolution": 30,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-0",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 2,
+        "notifyagainevery": 2,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:EU"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7329": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795573200
+          },
+          {
+            "status": "down",
+            "timefrom": 1795573200,
+            "timeto": 1795576800
+          },
+          {
+            "status": "up",
+            "timefrom": 1795576800,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7330": {
+      "check": {
+        "type": {
+          "http": {
+            "url": "/readiness",
+            "encryption": true,
+            "verify_certificate": true,
+            "port": 443,
+            "shouldnotcontain": "maintenance en cours"
+          }
+        },
+        "id": 7330,
+        "name": "Inventory readiness",
+        "hostname": "node-30.example.com",
+        "resolution": 60,
+        "status": "up",
+        "tags": [
+          {
+            "name": "edge",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-1",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "high",
+        "sendnotificationwhendown": 3,
+        "notifyagainevery": 5,
+        "notifywhenbackup": true,
+        "probe_filters": [
+          "region:NA"
+        ],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7330": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795573500
+          },
+          {
+            "status": "down",
+            "timefrom": 1795573500,
+            "timeto": 1795580700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795580700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks/7331": {
+      "check": {
+        "type": {
+          "tcp": {
+            "port": 443
+          }
+        },
+        "id": 7331,
+        "name": "Inventory socket",
+        "hostname": "node-31.example.org",
+        "resolution": 1,
+        "status": "up",
+        "tags": [
+          {
+            "name": "internal",
+            "type": "u",
+            "count": 16
+          },
+          {
+            "name": "shift-2",
+            "type": "u",
+            "count": 8
+          }
+        ],
+        "severity": "low",
+        "sendnotificationwhendown": 1,
+        "notifyagainevery": 0,
+        "notifywhenbackup": false,
+        "probe_filters": [],
+        "integrationids": []
+      }
+    },
+    "/summary.outage/7331": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795573800
+          },
+          {
+            "status": "down",
+            "timefrom": 1795573800,
+            "timeto": 1795573920
+          },
+          {
+            "status": "up",
+            "timefrom": 1795573920,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/summary.outage/7332": {
+      "summary": {
+        "states": [
+          {
+            "status": "up",
+            "timefrom": 1795478400,
+            "timeto": 1795574100
+          },
+          {
+            "status": "down",
+            "timefrom": 1795574100,
+            "timeto": 1795574700
+          },
+          {
+            "status": "up",
+            "timefrom": 1795574700,
+            "timeto": 1796083200
+          }
+        ]
+      }
+    },
+    "/checks": [
+      {
+        "checks": [
+          {
+            "type": "http",
+            "id": 7301,
+            "name": "Dispatch API",
+            "hostname": "node-1.example.org",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "http",
+            "id": 7302,
+            "name": "Expéditions — 東京",
+            "hostname": "node-2.example.com",
+            "resolution": 5,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "tcp",
+            "id": 7303,
+            "name": "Dispatch socket",
+            "hostname": "node-3.example.com",
+            "resolution": 15,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "ping",
+            "id": 7304,
+            "name": "Dispatch gateway",
+            "hostname": "node-4.example.org",
+            "resolution": 30,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "http",
+            "id": 7305,
+            "name": "Transit API",
+            "hostname": "node-5.example.com",
+            "resolution": 60,
+            "status": "paused",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7306,
+            "name": "Transit readiness",
+            "hostname": "node-6.example.com",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "tcp",
+            "id": 7307,
+            "name": "Transit socket",
+            "hostname": "node-7.example.org",
+            "resolution": 5,
+            "status": "down",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "ping",
+            "id": 7308,
+            "name": "Transit gateway",
+            "hostname": "node-8.example.com",
+            "resolution": 15,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7309,
+            "name": "Accounts API",
+            "hostname": "node-9.example.com",
+            "resolution": 30,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7310,
+            "name": "Accounts readiness",
+            "hostname": "node-10.example.org",
+            "resolution": 60,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "tcp",
+            "id": 7311,
+            "name": "Accounts socket",
+            "hostname": "node-11.example.com",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "ping",
+            "id": 7312,
+            "name": "Accounts gateway",
+            "hostname": "node-12.example.com",
+            "resolution": 5,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7313,
+            "name": "Returns API",
+            "hostname": "node-13.example.org",
+            "resolution": 15,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "http",
+            "id": 7314,
+            "name": "Returns readiness",
+            "hostname": "node-14.example.com",
+            "resolution": 30,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "tcp",
+            "id": 7315,
+            "name": "Returns socket",
+            "hostname": "node-15.example.com",
+            "resolution": 60,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "ping",
+            "id": 7316,
+            "name": "Returns gateway",
+            "hostname": "node-16.example.org",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          }
+        ],
+        "counts": {
+          "total": 32,
+          "limited": 16,
+          "filtered": 32
+        }
+      },
+      {
+        "checks": [
+          {
+            "type": "ping",
+            "id": 7316,
+            "name": "Returns gateway",
+            "hostname": "node-16.example.org",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "http",
+            "id": 7317,
+            "name": "Warehouse API",
+            "hostname": "node-17.example.com",
+            "resolution": 5,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7318,
+            "name": "Warehouse readiness",
+            "hostname": "node-18.example.com",
+            "resolution": 15,
+            "status": "paused",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "tcp",
+            "id": 7319,
+            "name": "Warehouse socket",
+            "hostname": "node-19.example.org",
+            "resolution": 30,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "ping",
+            "id": 7320,
+            "name": "Warehouse gateway",
+            "hostname": "node-20.example.com",
+            "resolution": 60,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7321,
+            "name": "Dispatch API",
+            "hostname": "node-21.example.com",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7322,
+            "name": "Dispatch east readiness",
+            "hostname": "node-22.example.org",
+            "resolution": 5,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "tcp",
+            "id": 7323,
+            "name": "Dispatch east socket",
+            "hostname": "node-23.example.com",
+            "resolution": 15,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "ping",
+            "id": 7324,
+            "name": "Dispatch east gateway",
+            "hostname": "node-24.example.com",
+            "resolution": 30,
+            "status": "paused",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7325,
+            "name": "Transit west API",
+            "hostname": "node-25.example.org",
+            "resolution": 60,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "http",
+            "id": 7326,
+            "name": "Transit west readiness",
+            "hostname": "node-26.example.com",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "tcp",
+            "id": 7327,
+            "name": "Transit west socket",
+            "hostname": "node-27.example.com",
+            "resolution": 5,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "ping",
+            "id": 7328,
+            "name": "Transit west gateway",
+            "hostname": "node-28.example.org",
+            "resolution": 15,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "http",
+            "id": 7329,
+            "name": "Inventory API",
+            "hostname": "node-29.example.com",
+            "resolution": 30,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-0",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "http",
+            "id": 7330,
+            "name": "Inventory readiness",
+            "hostname": "node-30.example.com",
+            "resolution": 60,
+            "status": "up",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-1",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          },
+          {
+            "type": "tcp",
+            "id": 7331,
+            "name": "Inventory socket",
+            "hostname": "node-31.example.org",
+            "resolution": 1,
+            "status": "up",
+            "tags": [
+              {
+                "name": "internal",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-2",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "low"
+          },
+          {
+            "type": "ping",
+            "id": 7332,
+            "name": "Inventory gateway",
+            "hostname": "node-32.example.com",
+            "resolution": 5,
+            "status": "paused",
+            "tags": [
+              {
+                "name": "edge",
+                "type": "u",
+                "count": 16
+              },
+              {
+                "name": "shift-3",
+                "type": "u",
+                "count": 8
+              }
+            ],
+            "severity": "high"
+          }
+        ],
+        "counts": {
+          "total": 32,
+          "limited": 17,
+          "filtered": 32
+        }
+      }
+    ],
+    "/alerting/teams": {
+      "teams": [
+        {
+          "id": 51,
+          "name": "Border dispatch",
+          "members": [
+            {
+              "id": 410,
+              "name": "Ari Quill",
+              "type": "user"
+            },
+            {
+              "id": 411,
+              "name": "Maël Rowan",
+              "type": "contact"
+            },
+            {
+              "id": 415,
+              "name": "Tavi Brook",
+              "type": "contact"
+            }
+          ]
+        },
+        {
+          "id": 52,
+          "name": "Night shift",
+          "members": [
+            {
+              "id": 412,
+              "name": "Inez Fern",
+              "type": "contact"
+            },
+            {
+              "id": 413,
+              "name": "Mina Yarrow",
+              "type": "contact"
+            },
+            {
+              "id": 418,
+              "name": "Paz Elm",
+              "type": "user"
+            },
+            {
+              "id": 421,
+              "name": "李 映",
+              "type": "contact"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "savedSettings": {
+    "7301": {
+      "userids": "410,412,414,415,499"
+    },
+    "7302": {
+      "userids": "411,413",
+      "teamids": "52"
+    },
+    "7303": {
+      "userids": "412,414"
+    },
+    "7304": {
+      "userids": "413,415",
+      "sendnotificationwhendown": 1,
+      "notifyagainevery": 0,
+      "notifywhenbackup": false,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7305": {
+      "userids": "414,416"
+    },
+    "7306": {
+      "userids": "415,417"
+    },
+    "7307": {
+      "userids": "416,418"
+    },
+    "7308": {
+      "userids": "417,419",
+      "sendnotificationwhendown": 2,
+      "notifyagainevery": 2,
+      "notifywhenbackup": true,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7309": {
+      "userids": "418,420"
+    },
+    "7310": {
+      "userids": "419,421"
+    },
+    "7311": {
+      "userids": "420,410"
+    },
+    "7312": {
+      "userids": "421,411",
+      "sendnotificationwhendown": 3,
+      "notifyagainevery": 5,
+      "notifywhenbackup": true,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7313": {
+      "userids": "410,412"
+    },
+    "7314": {
+      "userids": "411,413"
+    },
+    "7315": {
+      "userids": "412,414"
+    },
+    "7316": {
+      "userids": "413,415",
+      "sendnotificationwhendown": 1,
+      "notifyagainevery": 0,
+      "notifywhenbackup": false,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7317": {
+      "userids": "414,416"
+    },
+    "7318": {
+      "userids": "415,417",
+      "teamids": "52"
+    },
+    "7319": {
+      "userids": "416,418"
+    },
+    "7320": {
+      "userids": "417,419",
+      "sendnotificationwhendown": 2,
+      "notifyagainevery": 2,
+      "notifywhenbackup": true,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7321": {
+      "userids": "418,420"
+    },
+    "7322": {
+      "userids": "419,421"
+    },
+    "7323": {
+      "userids": "420,410"
+    },
+    "7324": {
+      "userids": "421,411",
+      "sendnotificationwhendown": 3,
+      "notifyagainevery": 5,
+      "notifywhenbackup": true,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7325": {
+      "userids": "410,412"
+    },
+    "7326": {
+      "userids": "411,413"
+    },
+    "7327": {
+      "userids": ""
+    },
+    "7328": {
+      "userids": "413,415",
+      "sendnotificationwhendown": 1,
+      "notifyagainevery": 0,
+      "notifywhenbackup": false,
+      "probe_filters": [
+        "region:NA"
+      ]
+    },
+    "7329": {
+      "userids": "414,416"
+    },
+    "7330": {
+      "userids": "415,417"
+    },
+    "7331": {
+      "userids": "416,418"
+    },
+    "7332": {
+      "userids": "417,419",
+      "sendnotificationwhendown": 2,
+      "notifyagainevery": 2,
+      "notifywhenbackup": true,
+      "probe_filters": [
+        "region:NA"
+      ],
+      "teamids": "51"
+    }
+  }
+}

@@ -37,7 +37,8 @@ export async function bulkUptime(env:Bindings, params:URLSearchParams, now=Date.
   }))
   reports.push(...batch)
  }
- return {schemaVersion:1,generatedAt:now,period,source:selection==='blended'?'blended: UptimeRobot + Uptime':selection??'Uptime',monitors:reports}
+ const labels=new Set(reports.map(r=>r.sourceHistory?.blended?.label).filter(Boolean))
+ return {schemaVersion:1,generatedAt:now,period,source:selection==='blended'&&labels.size===1?[...labels][0]!:selection??'Uptime',monitors:reports}
 }
 
 export type BulkUptime = Awaited<ReturnType<typeof bulkUptime>>

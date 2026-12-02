@@ -23,6 +23,7 @@ export function reportCsv(report: MonitorReport): string {
     for(const s of [...h.segments,h.uptimeSegment]){for(const key of ['denominatorMs','upMs','notPassingMs','uptimePercent'] as const)add(s.label,key,s[key],key.endsWith('Ms')?'ms':'percent')}
     if(h.blended)for(const key of ['denominatorMs','upMs','notPassingMs','uptimePercent'] as const)add(h.blended.label,key,h.blended[key],key.endsWith('Ms')?'ms':'percent')
     for(const r of h.sourceIncidents)for(const [key,value] of Object.entries(r))add(r.label,key,value,key.includes('Seconds')||key==='durationSeconds'?'seconds':'','',r.startedAt,r.endedAt,r.sourceRowId)
+    for(const interval of h.pingdomIntervals)add('source: Pingdom','status',interval.status,'','',interval.from,interval.to)
     for(const r of h.sourceResponseTimes)add(r.label,'responseMs',r.responseMs,'ms','',r.at,r.at,r.sourceRowId)
   }
   if(report.sourceSelection)add('policy','selectedSource',report.sourceSelection.label)

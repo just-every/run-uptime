@@ -1,0 +1,157 @@
+import {credential} from '../business-import/credential-shapes.ts'
+import {canonical, DefinitionFileError} from '../definitions/format.ts'
+import {pingdomImporter} from '../definitions/importers/pingdom.ts'
+// @ts-expect-error The native monitor editor shares this JavaScript validator.
+import {validateMaintenanceWindows} from '../planned-maintenance/schema.mjs'
+
+export const fail = (message:string):never => { throw new DefinitionFileError(message) }
+const list = (value:any, at:string):any[] => Array.isArray(value) ? value : fail(at+' needs an array')
+const integer = (value:any) => Number.isSafeInteger(value) && value >= 0
+function epoch(value:any, at:string) {
+ if (!integer(value) || value > 253402300799) fail(at+' needs Unix seconds')
+ return value*1000
+}
+function sourceId(value:any, at:string):number {
+ return integer(value) && value > 0 ? value : fail(at+' needs a positive integer ID')
+}
+const same = (a:any,b:any) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
+export type Loss = {kind:string,id:number,field:string,reason:string}
+export function readMove(capture:any) {
+ if (capture?.format !== 'pingdom-api-3.1' || !capture.responses || Array.isArray(capture.responses)) fail('Expected saved Pingdom API 3.1 responses')
+ for(const key of Object.keys(capture))if(!['format','capturedAt','responses','savedSettings'].includes(key))fail('Unsupported field in capture envelope')
+ const capturedAt=epoch(capture.capturedAt,'capturedAt'), responses=capture.responses
+ const losses:Loss[]=[], used=new Set<string>(), duplicates={checks:0,contacts:0,teams:0,windows:0,states:0,targets:0}
+ const note=(kind:string,id:number,field:string,reason:string)=>{losses.push({kind,id,field,reason})}
+ function fields(row:any,allowed:string[],kind:string,id:number,prefix='') {
+  for(const key of Object.keys(row)) if(!allowed.includes(key)) note(kind,id,prefix+key,'No native mapping for this field')
+ }
+ function pages(path:string) {
+  used.add(path)
+  const page=responses[path]
+  if (!page) fail('Missing saved response for '+path)
+  return Array.isArray(page)?page:[page]
+ }
+ function unique(rows:any[],kind:'checks'|'contacts'|'teams'|'windows') {
+  const byId=new Map<number,any>()
+  for(const row of rows) {
+   const id=sourceId(row?.id,kind)
+   if (byId.has(id)) {
+    if(!same(byId.get(id),row)) fail('Conflicting '+kind+' ID '+id)
+    duplicates[kind]++
+   } else byId.set(id,row)
+  }
+  return [...byId.values()]
+ }
+ const checkPages=pages('/checks')
+ const summaries=unique(checkPages.flatMap(p=>list(p.checks,'checks')),'checks')
+ for(const page of checkPages) if(page.counts && page.counts.total!==summaries.length) fail('Incomplete /checks listing')
+ if(!summaries.length || summaries.length>500) fail('Supply 1–500 distinct checks')
+ const contacts=unique(pages('/alerting/contacts').flatMap(p=>list(p.contacts,'contacts')),'contacts').map(c=>{
+  fields(c,['id','name','paused','notification_targets','type','owner','teams'],'contact',c.id)
+  if(typeof c.paused!=='boolean'||typeof c.name!=='string'||!c.name.trim()||c.name.length>100)fail('Invalid name or pause state on contact '+c.id)
+  if(c.type==='user'||c.owner)note('contact',c.id,'type/owner','Contact preferences only. Source login and ownership confer no local access')
+  if(c.teams?.length) note('contact',c.id,'teams','Source team membership has no native operator identity')
+  const targets=c.notification_targets
+  if(!targets||typeof targets!=='object'||Array.isArray(targets))fail('Expected channel-keyed notification targets on contact '+c.id)
+  const emails=new Map<string,Set<string>>()
+  for(const [channel,items] of Object.entries(targets)) for(const t of list(items,channel)){
+   if(channel!=='email'){note('contact',c.id,channel,'No portable destination for this channel');continue}
+   if(typeof t?.address!=='string'||!['HIGH','LOW'].includes(t.severity))fail('Invalid email target or severity on contact '+c.id)
+   fields(t,['address','severity'],'contact',c.id,'notification_targets.email.')
+   const severities=emails.get(t.address)??new Set<string>()
+   if(severities.has(t.severity))duplicates.targets++
+   severities.add(t.severity); emails.set(t.address,severities)
+  }
+  return {id:c.id,name:c.name,enabled:!c.paused,emails}
+ })
+ const teams=new Map<number,number[]>()
+ if(Object.hasOwn(responses,'/alerting/teams')){
+  for(const team of unique(pages('/alerting/teams').flatMap(p=>list(p.teams,'teams')),'teams')){
+   fields(team,['id','name','members'],'team',team.id)
+   teams.set(team.id,list(team.members,'team.members').map(m=>sourceId(m?.id,'team member')))
+   note('team',team.id,'members','Saved team membership expands to individual contact targets on each check')
+  }
+ }
+ const checksById=new Set(summaries.map(c=>c.id))
+ const windows=unique(pages('/maintenance').flatMap(p=>list(p.maintenance,'maintenance')),'windows')
+ const byMonitor=new Map<number,any[]>()
+ for(const w of windows){
+  fields(w,['id','description','from','to','effectiveto','recurrencetype','repeatevery','checks'],'window',w.id)
+  const from=epoch(w.from,'maintenance.from'),to=epoch(w.to,'maintenance.to'),end=epoch(w.effectiveto??w.to,'maintenance.effectiveto')
+  const base={id:'pingdom-'+w.id,name:w.description,timeZone:'UTC',mode:'pause'}
+  let window:any={...base,startsAt:from,endsAt:to}
+  if(w.recurrencetype!=='none'){
+   if(!['day','week'].includes(w.recurrencetype)||w.repeatevery!==1||from%60000||to%60000||end<to)fail('Window '+w.id+' needs explicit occurrences for this recurrence')
+   const start=new Date(from),weekdays=w.recurrencetype==='day'?[0,1,2,3,4,5,6]:[start.getUTCDay()]
+   const lastStart=end-(to-from),day=86400000
+   const lastDate=lastStart-(lastStart%day<from%day?day:0)
+   note('window',w.id,'recurrencetype','Recurrence uses the recorded UTC instants. The API supplies no wall-clock timezone')
+   window={...base,weekly:{weekdays,localTime:start.toISOString().slice(11,16),durationMinutes:(to-from)/60000,fromDate:start.toISOString().slice(0,10),untilDate:new Date(lastDate).toISOString().slice(0,10)}}
+  }
+  validateMaintenanceWindows([window])
+  if(w.checks?.tms?.length)note('window',w.id,'checks.tms','Transaction checks have no uptime monitor')
+  for(const id of new Set(list(w.checks?.uptime,'maintenance.checks.uptime'))){
+   if(!checksById.has(id))fail('Window '+w.id+' references missing check '+id)
+   byMonitor.set(id,[...(byMonitor.get(id)??[]),window])
+  }
+ }
+ const checks=summaries.map(summary=>{
+  const id=summary.id,path='/checks/'+id
+  const details=summary.type==='ping'&&!responses[path]?[]:pages(path).map(p=>p.check)
+  if(details.some(d=>!same(d,details[0])))fail('Conflicting check details for '+id)
+  const detail=details.length?details[0]:{}
+  if(!detail||detail.id!==undefined&&detail.id!==id)fail('Mismatched detail for check '+id)
+  const saved=capture.savedSettings?.[id]??{}, check={...summary,...detail}
+  if(summary.type==='ping'&&check.type==='ping')check.type={ping:{}}
+  if(!check.type||Object.keys(check.type).length!==1||!Object.hasOwn(check.type,summary.type))fail('Mismatched protocol for check '+id)
+  if(!['up','down','unknown','unconfirmed_down','paused'].includes(check.status))fail('Missing or invalid status on check '+id)
+  const common=['id','name','type','hostname','resolution','status','tags','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup','userids','teamids','severity','custom_message','integrationids']
+  fields(summary,common,'check',id);fields(detail,common,'check',id)
+  fields(saved,['userids','teamids','severity','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup'],'check',id,'savedSettings.')
+  for(const tag of check.tags??[])if(tag.type!==undefined||tag.count!==undefined){note('check',id,'tags.type/count','Names become labels. Pingdom tag metadata stays at source');break}
+  if(check.integrationids?.length)note('check',id,'integrationids','Integrations are not contact IDs or portable delivery credentials')
+  if(check.custom_message)note('check',id,'custom_message','No per-check delivery template. Linked material is never fetched')
+  const protocol=check.type[summary.type]
+  const supported:Record<string,string[]>={http:['url','port','encryption','verify_certificate','shouldcontain','shouldnotcontain'],tcp:['port','stringtoexpect'],ping:[]}
+  if(!supported[summary.type])fail('Unsupported check protocol on '+id+': '+summary.type)
+  for(const key of Object.keys(protocol))if(!supported[summary.type].includes(key))fail('Check '+id+' needs separate review for '+summary.type+'.'+key)
+  if(protocol.shouldcontain&&protocol.shouldnotcontain)fail('Conflicting keyword conditions on '+id)
+  if(check.ipv6||check.responsetime_threshold)fail('Check '+id+' requires an unsupported address family or response-time rule')
+  const filters=check.probe_filters??saved.probe_filters??[], policy={...saved,...check}
+  if(!Array.isArray(filters)||filters.some((f:any)=>typeof f!=='string'||!/^region:\s*[A-Za-z]+$/.test(f)))fail('Invalid region filters on '+id)
+  const mapped=pingdomImporter.map({index:0,label:'Pingdom check '+id,value:{...policy,probe_filters:[]}})
+  if(!('definition' in mapped))fail('Check '+id+': '+('refused' in mapped?mapped.refused:mapped.unsupported))
+  const definition:any={...(mapped as {definition:any}).definition,maintenanceWindows:byMonitor.get(id)??[],recoverSlots:1}
+  if(credential(definition))fail('Check '+id+' contains credential material in a stored field')
+  if(summary.type==='http')definition.assertions={...definition.assertions,status:200}
+  const down=policy.sendnotificationwhendown,repeat=policy.notifyagainevery,recovery=policy.notifywhenbackup
+  if(!integer(down)||down<1||down>10||!integer(repeat)||typeof recovery!=='boolean')fail('Missing or unsupported alert timing for '+id)
+  const recipients=policy.userids??(typeof policy.teamids==='string'?'':undefined)
+  if(typeof recipients!=='string'||!/^([1-9]\d*(,[1-9]\d*)*)?$/.test(recipients))fail('Supply saved userids (empty for no recipients) on '+id)
+  const recipientIds=new Set<number>(recipients.split(',').filter(Boolean).map(Number))
+  if(policy.teamids!==undefined){
+   if(typeof policy.teamids!=='string'||!/^([1-9]\d*(,[1-9]\d*)*)?$/.test(policy.teamids))fail('Invalid teamids on '+id)
+   for(const teamId of policy.teamids.split(',').filter(Boolean).map(Number)){
+    const members=teams.get(teamId)
+    if(!members)fail('Check '+id+' needs saved membership for team '+teamId)
+    for(const member of members!)recipientIds.add(member)
+   }
+  }
+  const severity=String(policy.severity??'').toUpperCase()
+  if(!['HIGH','LOW'].includes(severity))fail('Supply saved alert severity for '+id)
+  const states=new Map<number,{from:number,to:number,status:string}>()
+  for(const p of pages('/summary.outage/'+id))for(const s of list(p.summary?.states,'summary.states')){
+   const from=epoch(s.timefrom,'timefrom'),to=epoch(s.timeto,'timeto')
+   if(to<=from||to>capturedAt||!['up','down','unknown'].includes(s.status))fail('Invalid history interval for '+id)
+   fields(s,['timefrom','timeto','status'],'history',id)
+   const row={from,to,status:s.status}
+   if(states.has(from)){if(!same(states.get(from),row))fail('Conflicting history interval for '+id);duplicates.states++}else states.set(from,row)
+  }
+  const history=[...states.values()].sort((a,b)=>a.from-b.from)
+  if(history.some((s,i)=>i>0&&s.from<history[i-1].to))fail('Overlapping history intervals for '+id)
+  return {id,definition,status:check.status,filters,recipients:[...recipientIds],severity,repeatMinutes:repeat*check.resolution,recovery,history}
+ })
+ for(const key of Object.keys(responses))if(!used.has(key))fail('Unsupported response path: '+key)
+ for(const key of Object.keys(capture.savedSettings??{}))if(!checksById.has(Number(key)))fail('Settings reference a missing check')
+ return {capturedAt,contacts,teams,windows,checks,duplicates,losses}
+}

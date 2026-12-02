@@ -1,5 +1,44 @@
 _Authored by sd, 2026-11-17 (UTC). Public source documentation checked on that date._
 
+## Move a company into a fresh installation
+
+Use the company move to carry checks, their alert recipients, maintenance and history together. It takes a saved file and the installation owner's existing native session with a fresh second-factor proof. The company move supports real captures. An agent can run it over the owner's authenticated app origin, or locally with dev stopped. The definitions-only importer described below remains available for individual monitor files.
+
+1. Complete setup, open **Locations**, and configure the installation’s **External check URL** on an independent host. For each Pingdom region, identify the installed Uptime runner in that region. Read its ID from the owner’s `GET /api/runners`. Save a JSON object mapping exact filter strings such as `region:EU` to those IDs in `locations.json`. Unfiltered checks use the installation’s first private runner. A missing mapping stops the preview.
+2. Assemble the capture from saved responses. Use the checkout’s `tests/fixtures/pingdom-company.synthetic.json` as a shape reference. Its outer object is Uptime packaging. `capturedAt` is the Unix extraction time in seconds. In `responses`, use the path relative to `/api/3.1` as the key and the unmodified JSON response as the value. For lists, supply an array of complete page bodies. Include all `/checks` pages with tags and severity, `/checks/{id}` details, `/alerting/contacts`, `/maintenance`, and `/summary.outage/{id}` for every check. For routed teams also include `/alerting/teams` and the saved `teamids`. Integration IDs never identify people. Where GET lacks recipient IDs or ping settings, include the saved check configuration in `savedSettings[checkId]`. It uses the write schema’s comma-separated `userids`, timing and probe filters. Use the actual source selection, including an empty string when nobody is selected. If that selection is unavailable, the agent must obtain it from existing company configuration or the owner’s signed-in Pingdom console.
+3. Run the two commands using an existing `UPTIME_SESSION_COOKIE` provided privately to the process. For the stopped, local CLI, omit `--origin` and use `UPTIME_ACCESS_COOKIE`. Read the preview’s counts, stable ID mappings and `losses` before submitting its digest.
+
+```sh
+node scripts/definitions.mjs preview --source pingdom-company --input company.json --locations locations.json --origin "$UPTIME_ORIGIN" --json
+node scripts/definitions.mjs apply --source pingdom-company --input company.json --locations locations.json --origin "$UPTIME_ORIGIN" --digest "$REVIEWED_DIGEST" --json
+```
+
+The authenticated HTTP equivalents are `POST /api/definitions/pingdom-move/preview` and `POST /api/definitions/pingdom-move/apply`, with `capture`, `locations` and, for apply, `digest` in the body. Use the exact app Origin. A file may contain up to 500 distinct checks and must fit the existing 2 MiB request limit. Start with an empty monitoring workspace so introducing an enabled email destination cannot widen a pre-existing monitor’s delivery route. Preserve the preview and apply receipts privately. One guarded transaction commits the entire move. Retrying the same capture and placement returns the recorded totals and writes nothing, including after a local edit or erasure. A different capture after cutover requires separate reconciliation.
+
+### Field map for the company move
+
+| Pingdom evidence | Result in Uptime |
+| --- | --- |
+| Check ID, name, hostname, protocol, path, encryption, port, required or forbidden keyword, certificate verification | Stable native monitor ID, original display name and HTTP URL, keyword assertion, TCP endpoint or ICMP host. Different checks may have the same name. An ordinary Pingdom HTTP check expects a final 200. Uptime enforces its normal redirect and network safety policy. |
+| Resolution, status, tags, filters | Minutes become milliseconds. Paused stays paused, other states enable scheduling. Only new native evidence establishes current health. Tag names stay labels. Tag usage and type appear in the differences. Explicit placement maps filters to installed runner identities. A regional runner cannot reproduce Pingdom’s managed probe fleet or packet sampling. |
+| Contact ID, name, paused, email address and target severity | Each distinct email target becomes a native encrypted email destination with its original name and enabled state. High/low target membership is applied per check. Paused destinations remain disabled. There is no invitation, confirmation, test send or imported login. Distinct contacts sharing a mailbox retain their identities. A shared address is selected once per route. |
+| `userids`, severity, `sendnotificationwhendown`, `notifyagainevery`, `notifywhenbackup` | One explicit route per monitor, including an empty selection. Team IDs expand to their saved member IDs. Failure count becomes the native scheduled confirmation threshold, with zero additional delivery delay. Repeat count × resolution gives repeat minutes. Recovery preference is retained and the first passing slot recovers. Native confirmation also requires independent evidence. |
+| Maintenance ID, description, member check IDs, from/to, recurrence, effective end | One source window appears on each member’s calendar in pause mode. Epoch seconds become UTC instants. One-time, daily and weekly every-one recurrence are supported. UTC weekday, time, duration and last start date drive repeats. More complex recurrence refuses preview. |
+| `summary.outage` status, timefrom, timeto and check identity | Source-labelled up/down/unknown intervals appear in the owner’s period report. Exact repeated intervals count once. Gaps and source-unknown time contribute zero to the uptime denominator. An outage still down at capture remains open in the source incident list. Its measured duration stops at the capture boundary. Source outages create no native incidents or notification jobs. |
+| Source owner/login status, team membership, SMS/device targets, stale recipient IDs, integrations, custom message and linked artifacts | The receipt identifies the affected source and reason. The move creates no new account or signing authority. Unavailable channels and deleted contacts receive nothing. Links and attachment bytes are never fetched. The source format provides alert contacts, with no public status-page subscriber or durable generic unsubscribe record. |
+
+Open **Monitors**, a check’s **Edit** and **Period report**, and **Settings › Alerts** to inspect the imported data. Select a report period covering the capture and expand **Pingdom history**. A signed-out visitor sees the public Lobby. Uptime’s reports and people stay private.
+
+Source formats and HTTP success criteria come from the [Pingdom API specification](https://docs.pingdom.com/API_3.1.yaml) and [SolarWinds outage definitions](https://documentation.solarwinds.com/en/success_center/pingdom/content/topics/what-will-trigger-an-outage-in-pingdom-.htm).
+
+### Local rehearsal receipt
+
+The recorded move of Linden Parcel Cooperative took 3.49 seconds for CLI preview and apply on a running local Worker. Its 32 checks included 28 active and four paused. Uptime retained all 12 email destinations, including two paused, and 32 explicit routes. Two maintenance windows produced seven assignments. Of 101 distinct history intervals, 33 were outages and four were unknown. Ten checks were compared with the owner API. Five source checks (7302, 7307, 7309, 7318 and 7332) were also compared in the native browser editor. Replay left every affected table identical and recorded zero deliveries.
+
+The counts, duplicate counts, sample ID pairs and all 49 field-level differences are in `docs/evidence/contracts/migration/pingdom-company.json`. Run `node tests/pingdom-company.mjs` after building to reproduce the move and check that receipt. This rehearsal used the seed test installation’s enrolled owner and two installed runners. The separate local company setup had no enrolled second factor and its preview returned HTTP 403.
+
+## Import individual check definitions
+
 Open **Settings › Backup and files** to preview saved Pingdom check details or a documented capture package. Review every difference before applying. Accepted definitions arrive paused; credentials, runner authority and notification authority require local setup. Importing never executes a source script, contacts an incumbent account, enables monitoring or turns a source status snapshot into current health.
 
 ## Saved responses and capture packages
