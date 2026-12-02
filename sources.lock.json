@@ -10745,7 +10745,7 @@
       "executable": false
     },
     "tests/owner-deploy-lifecycle.mjs": {
-      "sha256": "aad3d67f97e8377d9fcd72235a3180a8bff8a07188876828c905a817a93c96a3",
+      "sha256": "8f67d85affc6cd968042c9a577e999503d811644bc49589d480062fc0aa16c3a",
       "executable": false
     },
     "tests/owner-deploy-lifecycle/auth.mjs": {
