@@ -13,7 +13,7 @@ import {fail,readMove} from './capture.ts'
 // The owner reviews source bytes and destination placement together. One D1 transaction publishes
 // configuration, routing, sourced history and the replay receipt before any schedule can see them.
 export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:boolean){
- const move=readMove(input?.capture), placement=input.locations??{}
+ const placement=input.locations??{}
  if(typeof placement!=='object'||Array.isArray(placement)||Object.values(placement).some(id=>typeof id!=='string'))fail('locations must map source region filters to installed runner IDs')
  const fileDigest=await sha256(JSON.stringify(canonical(input.capture)))
  const sourceDigest=await sha256(JSON.stringify([fileDigest,canonical(placement)]))
@@ -24,19 +24,20 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
   if(apply&&input.digest!==receipt.digest)fail('Apply needs the reviewed digest')
   return {...receipt,unchanged:true}
  }
+ const move=readMove(input.capture)
  const state=await planState(env)
  const destCount=await env.DB.prepare('SELECT count(*) n FROM notification_destinations WHERE deleted_at IS NULL').first<number>('n')
  if(state.monitors.length||destCount)fail('Use a fresh monitoring workspace. Existing routes could otherwise start delivering to imported contacts')
  if(!state.first)fail('Open Locations once to establish the local runner')
  const statements:D1PreparedStatement[]=[], now=Date.now(), ids:{source:number,target:string}[]=[], people:{source:number,target:string,enabled:boolean}[]=[]
- const targets=new Map<number,{id:string,address:string,severities:Set<string>,enabled:boolean}[]>()
+ const targets=new Map<number,{id:string,mailbox:string,severities:Set<string>,enabled:boolean}[]>()
  const counts={checks:move.checks.length,activeChecks:0,contacts:move.contacts.length,teams:move.teams.size,emailDestinations:0,enabledDestinations:0,routes:0,windowDefinitions:move.windows.length,windowAssignments:0,historyIntervals:0,unknownIntervals:0,outages:0}
  for(const c of move.contacts){
   const emails=[]
-  for(const [address,severities] of c.emails){
+  for(const [mailbox,{address,severities}] of c.emails){
    const id='pingdom-contact-'+await stableId(['contact',c.id,address])
    statements.push(...await emailDestinationStatements(env,id,c.name,address,c.enabled,now))
-   emails.push({id,address,severities,enabled:c.enabled})
+   emails.push({id,mailbox,severities,enabled:c.enabled})
    people.push({source:c.id,target:id,enabled:c.enabled})
    counts.emailDestinations++
    if(c.enabled)counts.enabledDestinations++
@@ -62,9 +63,9 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
    const items=targets.get(source)
    if(!items){move.losses.push({kind:'rule',id:check.id,field:'userids.'+source,reason:'Contact missing from saved list (for example a deleted contact). No recipient created'});continue}
    for(const item of items.filter(t=>t.severities.has(check.severity))){
-    const prev=selected.get(item.address)
+    const prev=selected.get(item.mailbox)
     if(prev)move.losses.push({kind:'rule',id:check.id,field:'userids.'+source,reason:'Shared email target selected once on this route'})
-    if(!prev||item.enabled&&!prev.enabled)selected.set(item.address,item)
+    if(!prev||item.enabled&&!prev.enabled)selected.set(item.mailbox,item)
    }
   }
   const destinationIds=[...selected.values()].map(t=>t.id).sort()

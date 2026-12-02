@@ -68,7 +68,7 @@
               },
               {
                 "severity": "HIGH",
-                "address": "watch-3@example.com"
+                "address": "watch-3@EXAMPLE.COM"
               }
             ]
           },
@@ -2653,14 +2653,16 @@
   },
   "savedSettings": {
     "7301": {
-      "userids": "410,412,414,415,499"
+      "userids": "410,412,414,415,499",
+      "teamids": ""
     },
     "7302": {
       "userids": "411,413",
       "teamids": "52"
     },
     "7303": {
-      "userids": "412,414"
+      "userids": "412,414",
+      "teamids": ""
     },
     "7304": {
       "userids": "413,415",
@@ -2669,16 +2671,20 @@
       "notifywhenbackup": false,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7305": {
-      "userids": "414,416"
+      "userids": "414,416",
+      "teamids": ""
     },
     "7306": {
-      "userids": "415,417"
+      "userids": "415,417",
+      "teamids": ""
     },
     "7307": {
-      "userids": "416,418"
+      "userids": "416,418",
+      "teamids": ""
     },
     "7308": {
       "userids": "417,419",
@@ -2687,17 +2693,21 @@
       "notifywhenbackup": true,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7309": {
       "userids": "418,420",
-      "httpStatus": 204
+      "httpStatus": 204,
+      "teamids": ""
     },
     "7310": {
-      "userids": "419,421"
+      "userids": "419,421",
+      "teamids": ""
     },
     "7311": {
-      "userids": "420,410"
+      "userids": "420,410",
+      "teamids": ""
     },
     "7312": {
       "userids": "421,411",
@@ -2706,16 +2716,20 @@
       "notifywhenbackup": true,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7313": {
-      "userids": "410,412"
+      "userids": "410,412",
+      "teamids": ""
     },
     "7314": {
-      "userids": "411,413"
+      "userids": "411,413",
+      "teamids": ""
     },
     "7315": {
-      "userids": "412,414"
+      "userids": "412,414",
+      "teamids": ""
     },
     "7316": {
       "userids": "413,415",
@@ -2724,17 +2738,20 @@
       "notifywhenbackup": false,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7317": {
-      "userids": "414,416"
+      "userids": "414,416",
+      "teamids": ""
     },
     "7318": {
       "userids": "415,417",
       "teamids": "52"
     },
     "7319": {
-      "userids": "416,418"
+      "userids": "416,418",
+      "teamids": ""
     },
     "7320": {
       "userids": "417,419",
@@ -2743,16 +2760,20 @@
       "notifywhenbackup": true,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7321": {
-      "userids": "418,420"
+      "userids": "418,420",
+      "teamids": ""
     },
     "7322": {
-      "userids": "419,421"
+      "userids": "419,421",
+      "teamids": ""
     },
     "7323": {
-      "userids": "420,410"
+      "userids": "420,410",
+      "teamids": ""
     },
     "7324": {
       "userids": "421,411",
@@ -2761,16 +2782,20 @@
       "notifywhenbackup": true,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7325": {
-      "userids": "410,412"
+      "userids": "410,412",
+      "teamids": ""
     },
     "7326": {
-      "userids": "411,413"
+      "userids": "411,413",
+      "teamids": ""
     },
     "7327": {
-      "userids": ""
+      "userids": "",
+      "teamids": ""
     },
     "7328": {
       "userids": "413,415",
@@ -2779,16 +2804,20 @@
       "notifywhenbackup": false,
       "probe_filters": [
         "region:NA"
-      ]
+      ],
+      "teamids": ""
     },
     "7329": {
-      "userids": "414,416"
+      "userids": "414,416",
+      "teamids": ""
     },
     "7330": {
-      "userids": "415,417"
+      "userids": "415,417",
+      "teamids": ""
     },
     "7331": {
-      "userids": "416,418"
+      "userids": "416,418",
+      "teamids": ""
     },
     "7332": {
       "userids": "417,419",

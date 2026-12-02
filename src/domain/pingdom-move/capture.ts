@@ -25,7 +25,19 @@ function contactChannels(targets:any, id:number):[string,any[]][] {
   return [channel,[target]]
  })
 }
+// DNS domains compare without case. Preserve the source spelling for display
+// and keep distinct local parts, which a receiving mail server may distinguish.
+function mailboxKey(address:string){
+ const host=address.lastIndexOf('@')+1
+ return address.slice(0,host)+address.slice(host).toLowerCase()
+}
 const same = (a:any,b:any) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
+function comparisonValue(field:string,value:any){
+ if(field==='severity'&&typeof value==='string')return value.toUpperCase()
+ if((field==='userids'||field==='teamids')&&typeof value==='string')return [...new Set(value.split(','))].sort()
+ if(field==='probe_filters'&&Array.isArray(value))return [...value].sort()
+ return value
+}
 export type Loss = {kind:string,id:number,field:string,reason:string}
 export function readMove(capture:any) {
  if (capture?.format !== 'pingdom-api-3.1' || !capture.responses || Array.isArray(capture.responses)) fail('Expected saved Pingdom API 3.1 responses')
@@ -39,7 +51,7 @@ export function readMove(capture:any) {
  function pages(path:string) {
   used.add(path)
   const page=responses[path]
-  if (!page) fail('Missing saved response for '+path)
+  if (!page || Array.isArray(page) && !page.length) fail('Missing saved response for '+path)
   return Array.isArray(page)?page:[page]
  }
  function unique(rows:any[],kind:'checks'|'contacts'|'teams'|'windows') {
@@ -63,14 +75,16 @@ export function readMove(capture:any) {
   if(c.type==='user'||c.owner)note('contact',c.id,'type/owner','Contact preferences only. Source login and ownership confer no local access')
   if(c.teams?.length) note('contact',c.id,'teams','Source team membership has no native operator identity')
   const targets=c.notification_targets
-  const emails=new Map<string,Set<string>>()
+  const emails=new Map<string,{address:string,severities:Set<string>}>()
   for(const [channel,items] of contactChannels(targets,c.id)) for(const t of items){
    if(channel!=='email'){note('contact',c.id,channel,'No portable destination for this channel');continue}
    if(typeof t?.address!=='string'||!['HIGH','LOW'].includes(t.severity))fail('Invalid email target or severity on contact '+c.id)
    fields(t,['address','severity'],'contact',c.id,'notification_targets.email.')
-   const severities=emails.get(t.address)??new Set<string>()
-   if(severities.has(t.severity))duplicates.targets++
-   severities.add(t.severity); emails.set(t.address,severities)
+   const key=mailboxKey(t.address)
+   const email=emails.get(key)??{address:t.address,severities:new Set<string>()}
+   if(email.severities.has(t.severity))duplicates.targets++
+   email.severities.add(t.severity)
+   emails.set(key,email)
   }
   if(!emails.size)note('contact',c.id,'notification_targets','No portable email destination was supplied')
   return {id:c.id,name:c.name,enabled:!c.paused,emails}
@@ -113,23 +127,41 @@ export function readMove(capture:any) {
   const detail=details.length?details[0]:{}
   if(!detail||detail.id!==undefined&&detail.id!==id)fail('Mismatched detail for check '+id)
   const saved=capture.savedSettings?.[id]??{}, check={...summary,...detail}
+  // A changing live status is expected during extraction. A change to whether a
+  // monitor runs, or to its configuration, needs one consistent capture.
+  const reviewedFields=['name','hostname','resolution','severity','userids','teamids','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup']
+  for(const field of reviewedFields){
+   const evidence=[summary,detail,saved].filter(row=>Object.hasOwn(row,field)).map(row=>comparisonValue(field,row[field]))
+   if(evidence.some(value=>!same(value,evidence[0])))fail('Check '+id+' has conflicting '+field+' settings')
+  }
+  if(summary.status!==undefined && detail.status!==undefined && (summary.status==='paused')!==(detail.status==='paused'))
+   fail('Check '+id+' has conflicting status (paused or active)')
   if(summary.type==='ping'&&check.type==='ping')check.type={ping:{}}
   if(!check.type||Object.keys(check.type).length!==1||!Object.hasOwn(check.type,summary.type))fail('Mismatched protocol for check '+id)
   if(!['up','down','unknown','unconfirmed_down','paused'].includes(check.status))fail('Missing or invalid status on check '+id)
   const common=['id','name','type','hostname','resolution','status','tags','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup','userids','teamids','severity','custom_message','integrationids']
   fields(summary,common,'check',id);fields(detail,common,'check',id)
   fields(saved,['httpStatus','userids','teamids','severity','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup'],'check',id,'savedSettings.')
-  for(const tag of check.tags??[])if(tag.type!==undefined||tag.count!==undefined){note('check',id,'tags.type/count','Names become labels. Pingdom tag metadata stays at source');break}
+  if(!Array.isArray(check.tags))fail('Check '+id+' needs its saved tags (an empty list for no tags)')
+  for(const tag of check.tags)if(tag.type!==undefined||tag.count!==undefined){note('check',id,'tags.type/count','Names become labels. Pingdom tag metadata stays at source');break}
   if(check.integrationids?.length)note('check',id,'integrationids','Integrations are not contact IDs or portable delivery credentials')
   if(check.custom_message)note('check',id,'custom_message','No per-check delivery template. Linked material is never fetched')
   const protocol=check.type[summary.type]
   const supported:Record<string,string[]>={http:['url','port','encryption','verify_certificate','shouldcontain','shouldnotcontain'],tcp:['port','stringtoexpect'],ping:[]}
   if(!supported[summary.type])fail('Unsupported check protocol on '+id+': '+summary.type)
-  for(const key of Object.keys(protocol))if(!supported[summary.type].includes(key))fail('Check '+id+' needs separate review for '+summary.type+'.'+key)
+  for(const [key,value] of Object.entries(protocol)){
+   if(supported[summary.type].includes(key))continue
+   const unusedHttp=summary.type==='http'&&(
+    (['postdata','username','password'].includes(key)&&value==='')||
+    (key==='requestheaders'&&Array.isArray(value)&&value.length===0)||
+    (key==='ssl_down_days_before'&&value===0))
+   const unusedTcp=summary.type==='tcp'&&key==='stringtosend'&&value===''
+   if(!unusedHttp&&!unusedTcp)fail('Check '+id+' needs separate review for '+summary.type+'.'+key)
+  }
   if(protocol.shouldcontain&&protocol.shouldnotcontain)fail('Conflicting keyword conditions on '+id)
   if(check.ipv6||check.responsetime_threshold)fail('Check '+id+' requires an unsupported address family or response-time rule')
-  const filters=check.probe_filters??saved.probe_filters??[], policy={...saved,...check}
-  if(!Array.isArray(filters)||filters.some((f:any)=>typeof f!=='string'||!/^region:\s*[A-Za-z]+$/.test(f)))fail('Invalid region filters on '+id)
+  const filters=check.probe_filters??saved.probe_filters, policy={...saved,...check}
+  if(!Array.isArray(filters)||filters.some((f:any)=>typeof f!=='string'||!/^region:\s*[A-Za-z]+$/.test(f)))fail('Supply probe_filters (an empty list for no region selection) on '+id)
   const mapped=pingdomImporter.map({index:0,label:'Pingdom check '+id,value:{...policy,probe_filters:[]}})
   if(!('definition' in mapped))fail('Check '+id+': '+('refused' in mapped?mapped.refused:mapped.unsupported))
   const definition:any={...(mapped as {definition:any}).definition,maintenanceWindows:byMonitor.get(id)??[],recoverSlots:1}
@@ -142,13 +174,11 @@ export function readMove(capture:any) {
   const recipients=policy.userids
   if(typeof recipients!=='string'||!/^([1-9]\d*(,[1-9]\d*)*)?$/.test(recipients))fail('Supply saved userids (empty for no recipients) on '+id)
   const recipientIds=new Set<number>(recipients.split(',').filter(Boolean).map(Number))
-  if(policy.teamids!==undefined){
-   if(typeof policy.teamids!=='string'||!/^([1-9]\d*(,[1-9]\d*)*)?$/.test(policy.teamids))fail('Invalid teamids on '+id)
-   for(const teamId of policy.teamids.split(',').filter(Boolean).map(Number)){
-    const members=teams.get(teamId)
-    if(!members)fail('Check '+id+' needs saved membership for team '+teamId)
-    for(const member of members!)recipientIds.add(member)
-   }
+  if(typeof policy.teamids!=='string'||!/^([1-9]\d*(,[1-9]\d*)*)?$/.test(policy.teamids))fail('Supply saved teamids (empty for no teams) on '+id)
+  for(const teamId of policy.teamids.split(',').filter(Boolean).map(Number)){
+   const members=teams.get(teamId)
+   if(!members)fail('Check '+id+' needs saved membership for team '+teamId)
+   for(const member of members!)recipientIds.add(member)
   }
   const severity=String(policy.severity??'').toUpperCase()
   if(!['HIGH','LOW'].includes(severity))fail('Supply saved alert severity for '+id)

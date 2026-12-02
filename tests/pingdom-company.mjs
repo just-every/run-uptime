@@ -43,6 +43,17 @@ try{
  const missingRecipients=structuredClone(capture)
  delete missingRecipients.savedSettings[7302].userids
  assert.equal((await post(endpoint+'preview',{capture:missingRecipients,locations})).status,400,'team routing does not imply there are no direct contacts')
+ const sharedMailbox=structuredClone(capture)
+ const roster=sharedMailbox.responses['/alerting/contacts'].contacts
+ const channels=c=>Array.isArray(c.notification_targets)?c.notification_targets:c.notification_targets.email
+ const primary=channels(roster.find(c=>c.id===410)).find(t=>t.severity==='LOW')
+ const other=channels(roster.find(c=>c.id===412)).find(t=>t.severity==='LOW')
+ other.address=primary.address.replace('@example.com','@EXAMPLE.COM')
+ const sharedPreview=await post(endpoint+'preview',{capture:sharedMailbox,locations})
+ assert.equal(sharedPreview.status,200)
+ const sharedPlan=await sharedPreview.json()
+ assert.ok(sharedPlan.losses.some(l=>l.id===7301 && l.field==='userids.412' && l.reason.includes('Shared email target')),
+  'two selected contacts at the same mailbox get one alert even when the domain differs in case')
  const locationFile=join(directory,'locations.json')
  await writeFile(locationFile,JSON.stringify(locations))
  const cli=async(step,data)=>{
@@ -128,6 +139,8 @@ try{
    assert.deepEqual(bulk.monitors[0].availability,report.availability)
    const unknown=source.find(s=>s.status==='unknown')
    const slice=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+unknown.timefrom*1000+'&to='+unknown.timeto*1000)
+   assert.deepEqual(slice.incidentSummary,{count:0,durationInPeriodMs:0},'the previous outage ended exactly at the start of this period')
+   assert.equal(slice.sourceHistory.sourceIncidents.length,0)
    assert.equal(slice.availability.observedMs,0);assert.equal(slice.availability.unknownPercent,100);assert.equal(slice.availability.uptimePercent,null)
   }
   if(id===7307){
@@ -141,6 +154,22 @@ try{
  assert.equal((await get('/api/v1/incidents?source=Pingdom&limit=100')).items.length,33)
  assert.equal((await get('/api/v1/incidents?source=Pingdom&state=open')).items[0].monitorId,targets.get(7307))
  assert.equal((await get('/api/v1/incidents?source=Uptime&limit=100')).items.length,0)
+ const scopedMonitor=targets.get(7307)
+ const keyResponse=await post('/api/credentials',{name:'Single monitor history reader',scopes:['monitoring:read'],
+  expiresAt:Date.now()+3600000,resources:{mode:'selection',monitorIds:[scopedMonitor],tags:[]}})
+ assert.equal(keyResponse.status,201)
+ const scopedKey=await keyResponse.json()
+ const scopedRead=async path=>{
+  const response=await fetch(origin+path,{headers:{authorization:'Bearer '+scopedKey.token}})
+  assert.equal(response.status,200)
+  return response.json()
+ }
+ const lastState=capture.responses['/summary.outage/7307'].summary.states.at(-1)
+ const period=new URLSearchParams({source:'Pingdom',from:String(lastState.timefrom*1000),to:String(lastState.timeto*1000)})
+ const scopedReport=await scopedRead('/api/v1/uptime?'+period)
+ assert.deepEqual(scopedReport.monitors.map(item=>item.monitor.id),[scopedMonitor])
+ const scopedIncidents=await scopedRead('/api/v1/incidents?'+period)
+ assert.deepEqual(scopedIncidents.items.map(item=>item.monitorId),[scopedMonitor])
  const emptyRoute=await get('/api/monitors/'+targets.get(7327)+'/alert-route')
  assert.equal(emptyRoute.readyCount,0)
  assert.deepEqual(emptyRoute.effective.destinationIds,[])

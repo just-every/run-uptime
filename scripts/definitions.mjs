@@ -18,7 +18,7 @@ import { startLocalWorker } from './local-worker.mjs';
 import { localOperation } from '@runeditrun/rer/local/operation';
 import { privateFile, promote } from '@runeditrun/rer/modules/portability/cli-options';
 import { createHash, randomUUID } from 'node:crypto';
-import { decodeDefinitionBytes, DEFINITION_BYTES } from '../src/domain/definitions/format.ts';
+import { parseJson, decodeDefinitionBytes, DEFINITION_BYTES } from '../src/domain/definitions/format.ts';
 import { recogniseFile, exportDefinitions, undoBatch } from '../src/domain/definitions/index.server.ts';
 import { operatorImport } from '../src/domain/business-import/door.server.ts';
 import { ensureFirstRunner } from '../src/domain/runner-registration.server.ts';
@@ -127,7 +127,7 @@ export async function run(argv = process.argv.slice(2)) {
  const company=options.source==='pingdom-company';
  if(options.locations&&!company)throw usage('--locations is for a Pingdom company move.');
  if(company&&(!['preview','apply'].includes(command)||process.env.UPTIME_CI_TOKEN))throw usage('Use owner-authorized preview or apply for a Pingdom company move.');
- const moveInput=company?{capture:JSON.parse(await readInput(options.input,false)),locations:options.locations?JSON.parse(await readInput(options.locations,false)):{},...(options.digest?{digest:options.digest}:{})}:null;
+ const moveInput=company?{capture:parseJson(await readInput(options.input,false),'Pingdom capture'),locations:options.locations?parseJson(await readInput(options.locations,false),'locations file'):{},...(options.digest?{digest:options.digest}:{})}:null;
  if (options.origin) {
   const text=options.input===undefined||company?null:await readInput(options.input);
   if(command.startsWith('history-')||text!==null&&isHistoryFile(text,options.source,options['source-monitor'])){const result=await remoteHistoryCommand(command,options,text);if(options.json)console.log(JSON.stringify(result));else printHistory(result);return 0;}
