@@ -13,12 +13,18 @@ const businessProvisioned=(env:Bindings)=>env.RER_IMPORT_DOOR==='on'
 const ownerExists=(env:Bindings)=>({sql:"EXISTS(SELECT 1 FROM oa_operators WHERE email=? AND role='owner' AND status='active')",params:[env.OWNER_EMAIL??'']})
 const claimPaths=new Set(['/auth/bootstrap','/auth/owner-claim'])
 
-// Both a verified claim and a later owner visit can resume this idempotent write.
 // A settings row records the company's choice, including an explicit opt-out.
-async function initializeImportDoor(env:Bindings){
+export async function initializeImportDoor(env:Bindings,{requireProfile=false}={}){
  if(!businessProvisioned(env))return
  if(await env.DB.prepare('SELECT 1 FROM ik_door_settings WHERE installation_id=?').bind(DOOR_KEY).first())return
- await enableDoorAtFirstClaim(env.DB,DOOR_KEY,ownerExists(env))
+ const owner=ownerExists(env)
+ if(requireProfile){
+  owner.sql+=" AND EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0 AND json_extract(document,'$.email')=?)"
+  owner.params.push(env.OWNER_EMAIL??'')
+  // A profile can arrive before its owner is admitted or detach the installation.
+  if(!await env.DB.prepare('SELECT 1 WHERE '+owner.sql).bind(...owner.params).first())return
+ }
+ await enableDoorAtFirstClaim(env.DB,DOOR_KEY,owner)
 }
 export async function openDoorForOwner(env:Bindings){
  try{await initializeImportDoor(env)}

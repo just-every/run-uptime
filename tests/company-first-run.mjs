@@ -64,11 +64,18 @@ try{
  const legacy=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName}));
  assert.equal((await request('/setup',legacy)).status,200);
  await worker.dispose();worker=null;
- await start('existing',{...trust,UPTIME_FIRST_RUN:'review'});
+ await start('existing',{...trust,UPTIME_FIRST_RUN:'review',RER_IMPORT_DOOR:'on'});
  const memberEmail='lin@alder.example.test',priorEmail='sam@alder.example.test';
  const team=[{email:memberEmail,name:'Lin Reed'},{email:priorEmail,name:'Sam Wells'}].map(person=>({...person,id:randomUUID(),role:'member',invite:1}));
  const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team,logo:null});
+ const importRequest=async(authorization)=>call('/api/rer/import/uploads',{},authorization?{authorization}:{});
+ const importGrant='Bearer '+await sign('rer-import-grant+jwt',{
+  installationId:signer.installationId,action:'uploads',namespace:'uptimerobot',maxBytes:1024,maxChunks:1,maxRecords:1,
+ });
+ assert.equal((await importRequest(importGrant)).status,404,'import approval has no effect before a verified profile or claim');
  assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
+ assert.equal((await importRequest()).status,401,'an accepted profile opens approved imports and still requires a grant');
+ assert.equal((await importRequest(importGrant)).status,400,'a valid grant reaches the import request validation');
  assert.equal((await request('/setup',legacy)).status,200,'signed settings respect an explicit review choice');
  // The company switches an already paired installation to automatic setup.
  await worker.dispose();worker=null;

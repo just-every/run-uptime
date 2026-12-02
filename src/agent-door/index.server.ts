@@ -1,4 +1,5 @@
 import {finishProvisionedFirstRun} from '../domain/provisioned-first-run.server.ts'
+import {initializeImportDoor} from '../domain/business-import/claim-door.server.ts'
 import {boundedRequest,POLICY_BODY_LIMIT} from './bounded-body.server.ts'
 import {rpcError} from '../base/modules/agent-door/wire.ts'
 import {sha256} from '../base/modules/integrations/core/crypto.ts'
@@ -66,6 +67,7 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
    // An acknowledged delivery or authenticated revision replay can repair an
    // interrupted first run using only the profile already in this installation.
    if(path==='/api/rer/business-settings'&&(settings.ok||settings.status===409)){
+    await initializeImportDoor(env,{requireProfile:true})
     await finishProvisionedFirstRun(env,{requireProfile:true})
    }
    return settings
