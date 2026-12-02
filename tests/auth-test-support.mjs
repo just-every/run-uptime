@@ -83,11 +83,32 @@ export async function hostRequest(origin,path,host,extra={}){
  });
 }
 
+// Exercise both body limits over real HTTP. Read the response to an oversized
+// Content-Length before writing any bytes, then send the entire fixture as a
+// stream so the Worker must count it. An early 413 may close a pending upload.
+export async function definitionFetch(url,options){
+ const {body}=options;
+ if (!(typeof body==='string'||body instanceof Uint8Array)||Buffer.byteLength(body)<=2*1024*1024) return fetch(url,options);
+ const declaredStatus=await new Promise((resolve,reject)=>{
+  const headers={...options.headers,'content-length':Buffer.byteLength(body),connection:'close'};
+  const request=httpRequest(url,{method:options.method,headers,agent:false},reply=>{
+   reply.on('error',reject);
+   reply.on('end',()=>{resolve(reply.statusCode);request.destroy()});
+   reply.resume();
+  });
+  request.on('error',reject);
+  request.setTimeout(10000,()=>request.destroy(new Error('The Worker did not refuse an oversized declared upload')));
+  request.flushHeaders();
+ });
+ assert.equal(declaredStatus,413,'the declared file size is refused before its body is sent');
+ return fetch(url,{...options,headers:{...options.headers,connection:'close'},body:new Blob([body]).stream(),duplex:'half'});
+}
+
 // The Definitions view's transport, for HTTP journeys: the server names the file's source and returns its text with request
 // secrets withheld, that text goes to the owner's import door (one NDJSON line, in checked chunks), the door plans and the
 // view reads that plan, and a plan with nothing to apply is cancelled at once; apply posts the reviewed fingerprint until
 // the job completes and reconciles; undo runs through the door.
-export function definitionDoor({origin,cookie,fetcher=fetch}){
+export function definitionDoor({origin,cookie,fetcher=definitionFetch}){
  const call=async(path,{body,headers={}}={})=>{const response=await fetcher(origin+path,{method:body===undefined?'GET':'POST',headers:{origin,cookie,...(body===undefined?{}:{'content-type':'application/json'}),...headers},body});return {status:response.status,body:await response.json().catch(()=>null)}};
  const door=(namespace,step,body)=>call('/api/operator/import/'+step,{body:JSON.stringify(body),headers:{'x-import-source':namespace}});
  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');

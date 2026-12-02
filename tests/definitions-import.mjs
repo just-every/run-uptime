@@ -14,7 +14,7 @@ import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {migratedWorker,runtimeDirectory,cleanupDirectory,availablePorts} from './notify-acceptance-runtime.mjs';
-import {testAuthBindings,authRequest,sessionCookie,finishSetup,definitionDoor,emailSignIn} from './auth-test-support.mjs';
+import {testAuthBindings,authRequest,sessionCookie,finishSetup,definitionDoor,definitionFetch,emailSignIn} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {inviteDoorMember} from './access-door-support.mjs';
 import {populateArchiveFixture} from './archive-fixture.mjs';
@@ -51,7 +51,7 @@ try{
  // The owner opens the console first, which establishes the installation's runner; an import never creates one.
  assert.equal((await fetch(origin+'/api/overview',{headers:{origin,cookie}})).status,200);
  await populateArchiveFixture({...testAuthBindings,UPTIME_ORIGIN:origin,DB});
- const send=(path,body,{type='application/json',headers={},method='POST'}={})=>fetch(origin+path,{method,headers:{origin,cookie,...(body===undefined?{}:{'content-type':type}),...headers},body});
+ const send=(path,body,{type='application/json',headers={},method='POST'}={})=>definitionFetch(origin+path,{method,headers:{origin,cookie,...(body===undefined?{}:{'content-type':type}),...headers},body});
  const json=async response=>({status:response.status,body:await response.json()});
  // Every native table, every row, in storage order. The door's own custody (ik_*) and request admission counts are not
  // the installation's product state: a plan keeps its upload and snapshot there until it is applied, cancelled or erased.

@@ -9461,7 +9461,7 @@
       "executable": false
     },
     "tests/auth-test-support.mjs": {
-      "sha256": "8669f864e737731ab7a8c2b582300d392f2d1f1e5555cf90b56208f8a3af154a",
+      "sha256": "671a48cc7d627739213bbae4dadb29d9b38f9d783433596bbb0ff70375255232",
       "executable": false
     },
     "tests/browser-canary-edge.mjs": {
@@ -9541,7 +9541,7 @@
       "executable": false
     },
     "tests/definitions-import.mjs": {
-      "sha256": "7c7175f563d56efc9d68371bf47724f6f8005b40f49322ce065d34eb1acaf544",
+      "sha256": "f756b9e31ea362205cc50f58701e8f63a4d9c22af18be463846682aba4668813",
       "executable": false
     },
     "tests/definitions-journey.mjs": {
@@ -11013,7 +11013,7 @@
       "executable": false
     },
     "tests/source-history-support.mjs": {
-      "sha256": "e8ebe6178241caf192bf07b50a42689ab7095066fbbb7176ce075eef70d9437f",
+      "sha256": "ce5ce542c0c2f4c27cbd3e0ea56ca4f6d38df501d3abafe3fb8034411bdf0769",
       "executable": false
     },
     "tests/startup-mail-sender-support.mjs": {
