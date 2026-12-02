@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID,webcrypto} from 'node:crypto';
+import surface from '../agent-surface.json' with {type:'json'};
 import {join} from 'node:path';
 import {availablePorts,runtimeDirectory,migratedWorker,cleanupDirectory} from './notify-acceptance-runtime.mjs';
 import {testAuthBindings,authRequest,sessionCookie,emailSignIn} from './auth-test-support.mjs';
@@ -57,7 +58,7 @@ try{
  const settings=await sign('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{display_name:company},team:null,logo:null});
  assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
  const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
-  surface:{seed:'uptime',specialist:'monitoring-operator',tools:[{scope:'uptime:operate'},{scope:'uptime:read'}]},points:[],seq:0,revision:0,listed:new Map()});
+  surface,points:[],seq:0,revision:0,listed:new Map()});
  const args={definition:{name:'Alder website',type:'http',network:'public',url},idempotency_key:randomUUID()};
  const blocked=autonomousPolicy();blocked.rules[0].do='blocked';
  await c.adopt(blocked);
