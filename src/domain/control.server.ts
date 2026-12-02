@@ -35,7 +35,7 @@ import {definitionChange,definitionChangeNote} from './flow-changes.server.ts'
 import {projectRecentAttempts} from './attempt-projection.ts'
 import {acceptanceMs} from './schedule.ts'
 import {classifyStorage} from './storage-error.ts'
-export interface Bindings extends AuthBindings {readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
+export interface Bindings extends AuthBindings {readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
 export function grants(env:Bindings){if(!env.UPTIME_SYNTHETIC_PORT)return [];const port=Number(env.UPTIME_SYNTHETIC_PORT),origin=new URL(env.UPTIME_ORIGIN??'http://localhost'),controlPort=Number(origin.port||(origin.protocol==='https:'?443:80));if(!Number.isInteger(port)||port<1||port>65535||port===controlPort)throw Error('Invalid local endpoint grant');return [port]}
 export async function session(env:Bindings,request:Request){return Boolean(await operatorSession(env,request))}
 async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>,now:number,readOnly=false,clock?:OverviewClock){
@@ -153,6 +153,14 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
  await assertFlowCapacity(env,definition,id);
  const statements=(await revisionStatements(env,definition,old,key,now,actor)).statements,addsFlow=Number(definition.type==='flow'&&old?.definition.type!=='flow');
  if(JSON.stringify(old?.definition.maintenanceWindows??[])!==JSON.stringify(definition.maintenanceWindows??[]))statements.push(auditStatement(env,actor,definition.maintenanceWindows?.length?'maintenance_apply':'maintenance_cancel','monitor',crypto.randomUUID(),'1',[],now));
+ // A delegated monitor can complete first run once it watches the supplied
+ // website. With no website configured, any enabled monitor is sufficient.
+ if(!old&&actor.delegation?.consent&&env.RER_OWNER_CLAIM_INSTALLATION_ID&&env.UPTIME_FIRST_RUN!=='review'&&definition.enabled&&
+  (!env.UPTIME_START_URL||(definition.type==='http'&&definition.network==='public'&&definition.url===new URL(env.UPTIME_START_URL).href))){
+  statements.push(env.DB.prepare(`INSERT INTO uptime_first_run(id,completed_at)
+   SELECT 1,? WHERE EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')
+   ON CONFLICT(id) DO NOTHING`).bind(now,actor.delegation.person.id))
+ }
  if(addsFlow)statements.push(flowCapGuard(env));await withinMonitorCap(env,Number(!old),withinFlowCap(env,addsFlow,env.DB.batch(statements)));return get(env,key)
 }
 export {claimAttempt as claim} from './attempt-claims.server.ts'

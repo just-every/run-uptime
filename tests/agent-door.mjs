@@ -48,6 +48,8 @@ try{
  const call=authRequest(origin);
  assert.equal((await call('/auth/owner-claim',{token:bindings.SETUP_TOKEN,displayName:'Riley Owner',returnTo:'/app'})).status,403,'raw setup token never becomes a signed owner claim');
  const claimed=await call('/auth/owner-claim',{token:claim,displayName:'Riley Owner',returnTo:'/app'});let cookie=sessionCookie(claimed);
+ assert.equal((await (await call('/setup/state')).json()).state,'claimed','the signed claim finishes first run before any owner visit or Business profile');
+ assert.equal((await call('/setup',undefined,{cookie})).headers.get('location'),'/app/monitors');
  const settings=await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{v:1,iss:issuer,aud:origin,sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,jti:randomUUID(),iat,exp:iat+300,rev:1,values:{},logo:null,team:null});
  const paired=await call('/api/rer/business-settings',{settings});assert.equal(paired.status,200);assert.equal((await paired.json()).rev,1);
  const surface={seed:'uptime',specialist:'monitoring-operator',tools:['uptime:read','uptime:evidence','uptime:operate','definitions:preview','events:read'].map(scope=>({scope}))};

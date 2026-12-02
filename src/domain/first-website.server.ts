@@ -72,6 +72,13 @@ export async function watchedWebsite(env:Bindings){
 // they just signed in with, and nowhere else (MAIL_RECIPIENTS and the mail settings still decide whether mail is sent).
 export async function alertOwnerOfFirstWebsite(env:Bindings,email:string){
  if((await decided(env))?.added!==1)return
- if(await env.DB.prepare('SELECT 1 FROM notification_destinations WHERE deleted_at IS NULL LIMIT 1').first())return
- await createDestination(env,{name:'Owner email',kind:'email',address:email})
+ const hasDestination='SELECT 1 FROM notification_destinations WHERE deleted_at IS NULL'
+ if(await env.DB.prepare(hasDestination+' LIMIT 1').first())return
+ try{
+  await createDestination(env,{name:'Owner email',kind:'email',address:email},undefined,
+   mutationGuard(env,`NOT EXISTS(${hasDestination})
+    AND EXISTS(SELECT 1 FROM oa_operators WHERE role='owner' AND status='active' AND email=?)`,[email]))
+ }catch(error){
+  if(classifyStorage(error)?.class!=='guard_conflict')throw error
+ }
 }

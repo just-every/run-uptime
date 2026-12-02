@@ -22,7 +22,11 @@ function upload(lifecycle) {
   const environment = options.environment ?? 'production';
   // The Worker learns its environment so first-run setup names that environment's settings file.
   const source = JSON.parse(await readFile(join(root, 'deploy.json'), 'utf8'));
-  const processEnv = withProviderKey({ MAIL_PROVIDER: source.vars.MAIL_PROVIDER, ...process.env });
+  // rer passes the saved, nonsecret setup answers to the upload hook. Only
+  // these product choices carry into deployment. Hosted settings take priority.
+  const firstRunAnswers = Object.fromEntries(['BUSINESS_NAME', 'UPTIME_FIRST_RUN', 'UPTIME_START_URL']
+   .filter(name => context.input?.[name]).map(name => [name, context.input[name]]));
+  const processEnv = withProviderKey({ MAIL_PROVIDER: source.vars.MAIL_PROVIDER, ...firstRunAnswers, ...process.env });
   const declaration = { ...source, vars: { ...source.vars, UPTIME_DEPLOY_ENVIRONMENT: environment } };
   const planningEnvironment = processEnv;
   const selectedDeclaration=selectMailDeclaration(declaration,planningEnvironment);

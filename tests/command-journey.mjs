@@ -29,7 +29,7 @@ try {
  try { assert.equal((await missing.done).code, 3); } finally { await scratch.stop(missing); }
  // The owner's website is a private-file answer; it reaches the Worker through the installation's own settings and becomes its first monitor.
  const startSite = 'https://start-site.example.test/';
- await writeFile(join(scratch.root, 'answers.json'), JSON.stringify({ UPTIME_START_URL: startSite }), { mode: 0o600 });
+ await writeFile(join(scratch.root, 'answers.json'), JSON.stringify({ UPTIME_FIRST_RUN:'review', UPTIME_START_URL: startSite }), { mode: 0o600 });
  const setup = await invoke(['setup', '--owner-email', 'journey@example.test', '--owner-name', 'Command Owner', '--non-interactive', '--answers', 'answers.json']);
  origin = setup.match(/RER_SETUP_READY (http:\/\/127\.0\.0\.1:\d+)/)?.[1]; assert.ok(origin);
  await assertPortFree(Number(new URL(origin).port));

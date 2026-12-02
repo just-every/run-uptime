@@ -511,6 +511,18 @@
       "why": "The company's own Oncall intake (https://<oncall origin>/api/ingress/intake:<key id>, canonical, no query or fragment). The owner may add an Oncall handoff destination to exactly this address without a fresh second factor; off when absent or malformed."
     },
     {
+      "name": "BUSINESS_NAME",
+      "required": false,
+      "secret": false,
+      "why": "Initial company display name in the console."
+    },
+    {
+      "name": "UPTIME_FIRST_RUN",
+      "required": false,
+      "secret": false,
+      "why": "Finish from installation answers automatically or use the owner review form when set to review."
+    },
+    {
       "name": "UPTIME_START_URL",
       "required": false,
       "secret": false,

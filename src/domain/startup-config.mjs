@@ -1,4 +1,4 @@
-import {publicTarget} from './public-target.mjs';
+import {publicTarget,isLoopbackHostname} from './public-target.mjs';
 import {oncallHandoffUrl} from './oncall-handoff-url.mjs';
 import { configureClaim } from '../base/modules/owner-claim/verify.mjs';
 
@@ -42,7 +42,9 @@ export const configurationTable = Object.freeze([
  { name: 'UPTIME_HEARTBEAT_URL', scopes: app, required: 'optional', valid: value => {try{return publicTarget(value).protocol==='https:'}catch{return false}} },
  // A deploy refuses a malformed Oncall intake; the Worker reads one as unset (no exemption), never as a fault.
  { name: 'ONCALL_HANDOFF_URL', scopes: ['deploy'], required: 'optional', valid: value => Boolean(oncallHandoffUrl(value)) },
- { name: 'UPTIME_START_URL', scopes: app, required: 'optional', valid: value => {try{publicTarget(value);return true}catch{return false}} },
+ { name: 'BUSINESS_NAME', scopes: app, required: 'optional', valid: value => text(value) && value.length<=120 && !/[\x00-\x1f\x7f-\x9f]/.test(value) },
+ { name: 'UPTIME_FIRST_RUN', scopes: app, required: 'optional', valid: value => ['automatic','review'].includes(value) },
+ { name: 'UPTIME_START_URL', scopes: app, required: 'optional', valid: value => {try{return !isLoopbackHostname(publicTarget(value).hostname)}catch{return false}} },
  ...['UPTIME_HEARTBEAT_INTERVAL_MS','UPTIME_RUNNER_STALE_MS','UPTIME_DIGEST_INTERVAL_MS'].map(name=>({name,scopes:app,required:'optional',valid:value=>text(value)&&Number.isSafeInteger(Number(value))&&Number(value)>0})),
  ...['UPTIME_WATCH_AFTER_MS','UPTIME_WATCH_REPEAT_MS'].map(name=>({name,scopes:[...app,'runner'],required:'optional',valid:value=>text(value)&&Number.isSafeInteger(Number(value))&&Number(value)>0})),
  ...['UPTIME_WATCH_WEBHOOK_URL','UPTIME_WATCH_SLACK_URL'].map(name=>({name,scopes:['runner'],required:'optional',valid:value=>{try{return publicTarget(value).protocol==='https:'}catch{return false}}})),

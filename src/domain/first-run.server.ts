@@ -1,3 +1,4 @@
+import {firstRunComplete} from './provisioned-first-run.server.ts'
 import {installationName,saveInstallationName,validateInstallationName} from './installation-name.server.ts'
 import {operatorAuth} from './operator-auth.server.ts'
 import {normalizeEmail} from '../base/modules/operator-auth/policy.mjs'
@@ -14,9 +15,7 @@ import type {Bindings} from './control.server.ts'
 import {publicTarget} from './public-target.mjs'
 
 export const setupRedirect = () => new Response(null,{status:303,headers:{location:'/setup','cache-control':'no-store'}})
-export async function firstRunComplete(env:Pick<Bindings,'DB'>){
- return Boolean(await env.DB.prepare('SELECT completed_at FROM uptime_first_run WHERE id=1').first())
-}
+
 const FORM_LIMIT=16384
 const BAD_SITE='Use a public website address, such as example.com or https://example.com/shop. An address with a password, or on a private network, cannot be checked.'
 // Read the native identity and optional website fields once, retaining the

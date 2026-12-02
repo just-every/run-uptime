@@ -110,8 +110,12 @@ export async function proveMailOff() {
   // The ordinary installation claim, with its actual generated setup authority,
   // creates the fresh owner through Base; no sign-in or invite token is exposed.
   const claimed=await post('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Mail-off owner',returnTo:'/setup'});assert.equal(claimed.status(),303);
+  const setupState=await context.request.get(origin+'/setup/state');
+  assert.equal(setupState.status(),200);
+  assert.equal((await setupState.json()).state,'claimed','fresh mail-off setup finishes at the verified claim');
   await completeBrowserSecondFactor(page,origin);
-  await page.goto(origin+'/setup');await page.getByRole('button',{name:'Continue',exact:true}).click();await page.waitForURL(url=>url.pathname.startsWith('/app'));
+  await page.goto(origin+'/setup');
+  await page.waitForURL(url=>url.pathname==='/app/monitors');
   assert.equal((await context.request.get(origin+'/api/overview')).status(),200);
   assert.equal((await post('/api/external-check',{url:'https://synthetic-uptime-615.example.test/'})).status(),200,'Settings saves from native fresh setup');
   const counts=async()=>({operators:(await db.prepare('SELECT count(*) n FROM oa_operators').first()).n,tokens:(await db.prepare('SELECT count(*) n FROM oa_tokens').first()).n,assignments:(await db.prepare('SELECT count(*) n FROM uptime_member_roles').first()).n});

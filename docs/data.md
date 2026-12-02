@@ -2,7 +2,7 @@ Your monitoring history is yours to take with you. Uptime can export an archive 
 
 ## Export and restore
 
-In the console, open **Settings › Backup and files** to download or restore a backup. On the receiving installation, finish setup and leave the monitor list empty before restoring. Set it up without `UPTIME_START_URL` and leave the **Your website** box empty: either one adds a monitor.
+In the console, open **Settings › Backup and files** to download or restore a backup. Set up the receiving installation without `UPTIME_START_URL` so the monitor list stays empty. If you chose owner review, leave **Your website** empty and choose **Continue** before restoring.
 
 ### Check your backup
 
@@ -91,7 +91,7 @@ Both commands need a native owner session with a second factor verified in the p
    unset UPTIME_ACCESS_COOKIE
    ```
 
-To restore into a new local installation, make a separate folder and run `rer install just-every/run-uptime` there. In its new `run-uptime` checkout, run `rer setup --owner-email EMAIL --non-interactive`, replacing `EMAIL` with the receiving owner's address. Start `rer dev`, open its private `RER_OPEN` link and finish setup without adding monitors. Copy the archive to `exports/uptime.rer` in that checkout and keep the file private. Repeat steps 1–3 with the receiving owner's own session and second factor. Stop receiving dev and run the following within five minutes of verification:
+To restore into a new local installation, make a separate folder and run `rer install just-every/run-uptime` there. In its new `run-uptime` checkout, run `rer setup --owner-email EMAIL --non-interactive`, replacing `EMAIL` with the receiving owner's address. Omit `UPTIME_START_URL` so the receiving monitor list stays empty. Start `rer dev` and open its private `RER_OPEN` link to sign in. Copy the archive to `exports/uptime.rer` in that checkout and keep the file private. Repeat steps 1–3 with the receiving owner's own session and second factor. Stop receiving dev and run the following within five minutes of verification:
 
 ```sh
 rer import --input exports/uptime.rer --yes

@@ -14,8 +14,8 @@ export async function firstWebsiteLine({ env, statePath, worker }) {
   const api = cloudflare({ accountId: env.CLOUDFLARE_ACCOUNT_ID, token: env.CLOUDFLARE_API_TOKEN });
   const sql = "SELECT (SELECT json_extract(definition,'$.intervalMs') FROM monitors WHERE json_extract(definition,'$.url')=?1 AND json_extract(definition,'$.enabled')=1 LIMIT 1) AS interval_ms,(SELECT added FROM uptime_first_website WHERE id=1) AS added";
   const [{ results: [row] }] = await api.request(`/d1/database/${id}/query`, { method: 'POST', body: { sql, params: [url] } });
-  if (Number.isSafeInteger(row?.interval_ms)) return `Uptime is watching ${url} ${row.interval_ms === 60000 ? 'every minute' : `every ${Math.round(row.interval_ms / 1000)} seconds`}. Alerts go to the owner's sign-in address once they finish setup.`;
-  return `Uptime is not watching ${url}: ${row?.added === 0 ? 'this installation already had monitors, and Uptime never changes them' : row?.added === 1 ? 'it was added once and has since been removed or paused; Uptime does not add it again' : 'the health check could not add it; the Worker log names the refusal, and the owner can add it on /setup'}.`;
+  if (Number.isSafeInteger(row?.interval_ms)) return `Uptime is watching ${url} ${row.interval_ms === 60000 ? 'every minute' : `every ${Math.round(row.interval_ms / 1000)} seconds`}. Alerts go to the owner's sign-in address after setup finishes.`;
+  return `Uptime is not watching ${url}: ${row?.added === 0 ? 'this installation already had monitors, and Uptime never changes them' : row?.added === 1 ? 'it was added once and has since been removed or paused; Uptime does not add it again' : 'the health check could not add it; see the Worker log for the refusal and add a monitor in the console'}.`;
  } catch {
   return `Could not read whether Uptime is watching ${url}; the owner sees it under Monitors after signing in.`;
  }
