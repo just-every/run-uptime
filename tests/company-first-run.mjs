@@ -72,7 +72,7 @@ try{
  assert.equal((await request('/setup',legacy)).status,200,'signed settings respect an explicit review choice');
  // The company switches an already paired installation to automatic setup.
  await worker.dispose();worker=null;
- const existingDb=await start('existing',trust);
+ const existingDb=await start('existing',{...trust,UPTIME_START_URL:url});
  const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
   surface,points:[],seq:0,revision:0,listed:new Map()});
  const args={definition:{name:'Alder website',type:'http',network:'public',url},idempotency_key:randomUUID()};
@@ -81,6 +81,12 @@ try{
  assert.equal(errorCode(await c.tool('uptime.monitors.create',args)),'policy_blocked');
  assert.equal((await request('/setup',legacy)).status,200,'a refused agent cannot complete setup');
  await c.adopt(autonomousPolicy());
+ const other=await c.tool('uptime.monitors.create',{
+  definition:{...args.definition,name:'Another site',url:'https://example.net/other'},
+  idempotency_key:randomUUID(),
+ });
+ assert.equal(other.result?.isError,false,errorCode(other));
+ assert.equal((await request('/setup',legacy)).status,200,'an unrelated monitor cannot complete setup before the supplied website is watched');
  args.idempotency_key=randomUUID();
  const created=await c.tool('uptime.monitors.create',args);
  assert.equal(created.result?.isError,false,errorCode(created));
@@ -89,7 +95,9 @@ try{
  assert.equal((await request('/setup',legacy)).headers.get('location'),'/app/monitors');
  const existing=await overview(legacy);
  assert.equal(existing.installationName,company);
- assert.deepEqual(existing.monitors.map(m=>[m.id,m.definition.enabled]),[[created.result.structuredContent.id,true]]);
+ assert.deepEqual(existing.monitors.map(m=>[m.id,m.definition.enabled]).sort(),[
+  [other.result.structuredContent.id,true],[created.result.structuredContent.id,true],
+ ].sort());
  assert.equal((await (await request('/auth/session',legacy)).json()).operator.email,email);
  const joinTeam=async(email)=>{
   const invitation=await deliveredLink(call,{email,kind:'invite'});
@@ -97,7 +105,7 @@ try{
  };
  const member=await joinTeam(memberEmail);
  const memberOverview=await overview(member);
- assert.equal(memberOverview.monitors[0].id,created.result.structuredContent.id);
+ assert.ok(memberOverview.monitors.some(m=>m.id===created.result.structuredContent.id));
  assert.equal((await request('/api/installation-name',member)).status,403);
  // Recreate a member who accepted before the upgrade. Repair only the
  // witnessed read-only assignment and leave an already current member alone.
@@ -110,7 +118,7 @@ try{
  const upgrade=await readFile(new URL('../migrations/0102_business_member_invitation.sql',import.meta.url),'utf8');
  for(const sql of splitSql(upgrade))await existingDb.prepare(sql).run();
  assert.equal(await revision(memberEmail),beforeRevision);
- assert.equal((await overview(prior)).monitors[0].id,created.result.structuredContent.id);
+ assert.ok((await overview(prior)).monitors.some(m=>m.id===created.result.structuredContent.id));
  assert.equal((await request('/api/installation-name',prior)).status,403);
  console.log('COMPANY-FIRST-RUN passed: verified claim, active first monitor, fresh owner sign-in, signed profile, policy refusal and exact MCP replay on a previously claimed installation.');
 }finally{await worker?.dispose();await cleanupDirectory(directory)}

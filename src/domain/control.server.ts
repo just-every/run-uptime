@@ -153,9 +153,10 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
  await assertFlowCapacity(env,definition,id);
  const statements=(await revisionStatements(env,definition,old,key,now,actor)).statements,addsFlow=Number(definition.type==='flow'&&old?.definition.type!=='flow');
  if(JSON.stringify(old?.definition.maintenanceWindows??[])!==JSON.stringify(definition.maintenanceWindows??[]))statements.push(auditStatement(env,actor,definition.maintenanceWindows?.length?'maintenance_apply':'maintenance_cancel','monitor',crypto.randomUUID(),'1',[],now));
- // A company agent can also finish an older, already claimed installation by
- // adding its first monitor through the policy-checked native door.
- if(!old&&actor.delegation?.consent&&env.RER_OWNER_CLAIM_INSTALLATION_ID&&env.UPTIME_FIRST_RUN!=='review'){
+ // A delegated monitor can complete first run once it watches the supplied
+ // website. With no website configured, any enabled monitor is sufficient.
+ if(!old&&actor.delegation?.consent&&env.RER_OWNER_CLAIM_INSTALLATION_ID&&env.UPTIME_FIRST_RUN!=='review'&&definition.enabled&&
+  (!env.UPTIME_START_URL||(definition.type==='http'&&definition.network==='public'&&definition.url===new URL(env.UPTIME_START_URL).href))){
   statements.push(env.DB.prepare(`INSERT INTO uptime_first_run(id,completed_at)
    SELECT 1,? WHERE EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')
    ON CONFLICT(id) DO NOTHING`).bind(now,actor.delegation.person.id))

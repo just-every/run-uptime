@@ -28,11 +28,14 @@ async function firstMonitor(env:Bindings,site:string,now:number){
 
 export async function finishProvisionedFirstRun(env:Bindings,{requireProfile=false}={}){
  if(env.UPTIME_FIRST_RUN==='review'||await firstRunComplete(env))return
- const email=env.OWNER_EMAIL!.trim().toLowerCase()
  const owner="EXISTS(SELECT 1 FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id WHERE o.role='owner' AND o.status='active' AND o.email=?)"
- const profile="EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0 AND json_extract(document,'$.email')=?)"
- const admission=requireProfile?owner+' AND '+profile:owner
- const args=requireProfile?[email,email]:[email]
+ // Base verifies Business profiles against the current primary owner. Fence
+ // the write to that same account, even if the original setup email changed.
+ const profile=`EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0 AND json_extract(document,'$.email')=(
+  SELECT o.email FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=o.id
+  WHERE o.role='owner' AND o.status='active' ORDER BY b.claim_id IS NULL,o.created_at,o.id LIMIT 1))`
+ const admission=requireProfile?profile:owner
+ const args=requireProfile?[]:[env.OWNER_EMAIL!.trim().toLowerCase()]
  // A profile may arrive before the owner claim, or detach an installation.
  if(requireProfile&&!await env.DB.prepare('SELECT 1 WHERE '+admission).bind(...args).first())return
  const now=Date.now()
