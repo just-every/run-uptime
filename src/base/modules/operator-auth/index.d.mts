@@ -1,12 +1,16 @@
 export type Role = 'owner' | 'admin' | 'member';
 export type SessionKind = 'native' | 'review' | 'oidc' | 'password' | 'dev';
 export interface Operator<R extends string = Role> { id: string; email: string; displayName: string; role: R; status: 'invited' | 'active' | 'inactive'; version: number; createdAt: number }
+/** An operator as the members list shows it: needsInvite when only a new, accepted invitation lets them sign in (a cancelled invitation, or staff held by an archive restore). */
+export interface OperatorListing<R extends string = Role> extends Operator<R> { needsInvite: boolean }
 export interface Session<R extends string = Role> { issuer?: string; subject?: string; sid?: string; id: string; kind: SessionKind; operatorId: string; operator: Operator<R>; createdAt: number; expiresAt: number }
 export interface CompletedSession<R extends string = Role> { session: Pick<Session<R>, 'id' | 'kind' | 'createdAt' | 'expiresAt'>; operator: Operator<R>; cookie: string; returnTo: string }
 export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string> }
 export interface MailSender { send(message: MailMessage): Promise<{ status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }> }
-export interface AuthBranding { productName?: string; accentColor?: string; signInPath?: string; /** Same-origin root-relative image pathname served by the installation. */ mark?: string; /** Same-origin path of the seed's served rer-theme.css. */ theme?: string }
-export interface AuthPresentation { readonly productName: string; readonly accentColor: string; readonly signInPath: string; readonly mark?: string; readonly theme?: string }
+/** One line each, at most 280 characters: `signIn` sits under the sign-in heading, `mail` closes sign-in and invitation mail, `lobby` is the Lobby's line (read by the Lobby, ignored here). */
+export interface BrandWording { signIn?: string; mail?: string; lobby?: string }
+export interface AuthBranding { productName?: string; accentColor?: string; signInPath?: string; /** Same-origin root-relative image pathname served by the installation. */ mark?: string; /** Public HTTPS logo shown in place of the seed mark. */ logoUrl?: string; /** Same-origin path of the seed's served rer-theme.css. */ theme?: string; /** The installation's customer-facing wording from its branding source (src/branding.json `wording`); other keys are ignored. */ wording?: BrandWording }
+export interface AuthPresentation { readonly productName: string; readonly accentColor: string; /** True when the seed supplied accentColor: it then wins over a theme's --rer-accent. */ readonly accentChosen?: true; readonly signInPath: string; readonly mark?: string; readonly theme?: string; readonly wording?: Readonly<Pick<BrandWording, 'signIn' | 'mail'>> }
 export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'owner'; expiresInMinutes: number }
 /** A step-up confirmation proves the session's operator again; it issues no new session. */
 export interface StepUpConfirmed { stepUp: StepUpAction; returnTo: string; cookie?: undefined }
@@ -125,6 +129,11 @@ export interface BusinessTeamAdapter {
 }
 export interface AuthOptions<R extends string = Role> {
   businessSettings?: BusinessSettingsIntegration;
+  /** Enables the deployment-signed owner mail check for this Worker version. */
+  mailProofDeployment?: {
+    RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };
+    RER_DEMO?: string; MAIL_PROVIDER?: string; MAIL_RELAY_URL?: string;
+  };
   /** OA store only: trusted source, re-read at approval/run/action time. */
   scheduledPolicies?: () => import('./scheduled/index.mjs').ScheduledPolicy[];
   db: Database; config: AuthConfig; mailSender?: MailSender; clientIp: (request: Request) => string | Promise<string>; rolePolicy?: RolePolicy; clock?: () => number;
@@ -214,9 +223,11 @@ export interface OperatorAuth<R extends string = Role> {
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
   getSession(request: Request): Promise<Session<R> | null>;
   signOut(request: Request): Promise<{ cookie: string }>;
+  /** Remove sign-in rate counters from finished windows; call from a scheduled job. */
+  expireLimits(): Promise<void>;
   /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation. */
   invite(request: Request, input: { email: string; displayName: string; role?: Role; returnTo?: string }): Promise<{ status: 'accepted'; delivery?: 'none'; signInUrl?: string }>;
-  listOperators(request: Request): Promise<Operator<R>[]>;
+  listOperators(request: Request): Promise<OperatorListing<R>[]>;
   /** Cancel a pending invitation using operators:deactivate policy; accepted invitations conflict. */
   cancelInvitation(request: Request, operatorId: string): Promise<Operator<R>>;
   setOperatorStatus(request: Request, operatorId: string, status: 'active' | 'inactive'): Promise<Operator<R>>;
@@ -226,7 +237,7 @@ export interface OperatorAuth<R extends string = Role> {
   delegatedAdministration(input: { personId: string; auditLabel: string; agentId: string }): {
     invite(input: { email: string; displayName: string; role?: 'admin' | 'member'; returnTo?: string }): Promise<{ status: 'accepted' }>;
     setRole(operatorId: string, role: 'admin' | 'member'): Promise<Operator<R>>;
-    listOperators(): Promise<Operator<R>[]>;
+    listOperators(): Promise<OperatorListing<R>[]>;
   };
   listSessions(request: Request, operatorId?: string): Promise<Array<{ id: string; kind: SessionKind; createdAt: number; expiresAt: number; active: boolean }>>;
   revokeSession(request: Request, sessionId: string): Promise<void>;

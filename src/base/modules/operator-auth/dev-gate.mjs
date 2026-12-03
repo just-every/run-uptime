@@ -38,7 +38,7 @@ async function cookieValue(key) {
 // the product and shown beside the wordmark text; a seed that declares no logo shows
 // its product name as text alone.
 const PAGE_STYLE = 'body{margin:0;font:16px/1.5 var(--rer-font-body,system-ui,sans-serif);color:var(--rer-text,#17212e);background:var(--rer-page,#f5f7fa)}main{max-width:36rem;margin:0 auto;padding:32px 16px}'
-  + '.brand{display:flex;align-items:center;gap:12px;margin:0 0 28px;font:600 24px/1.2 var(--rer-font-heading,var(--rer-font-body,inherit));color:var(--rer-text,#17212e)}.brand img{display:block;flex:none;width:40px;height:40px;object-fit:contain}h1{font:600 20px/1.3 var(--rer-font-heading,var(--rer-font-body,inherit));margin:0 0 12px}p{color:var(--rer-muted,#475569);margin:0}p+p{margin-top:12px}code{font:inherit;font-weight:600;color:var(--rer-text,#17212e)}';
+  + '.brand{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%;margin:0 0 28px;font:600 24px/1.2 var(--rer-font-heading,var(--rer-font-body,inherit));color:var(--rer-text,#17212e);overflow-wrap:anywhere}.brand img{display:block;flex:none;width:40px;height:40px;object-fit:contain}.brand span{min-width:0;overflow-wrap:anywhere}h1{font:600 20px/1.3 var(--rer-font-heading,var(--rer-font-body,inherit));margin:0 0 12px}p{color:var(--rer-muted,#475569);margin:0}p+p{margin-top:12px}code{font:inherit;font-weight:600;color:var(--rer-text,#17212e)}';
 // Reads --rer-logo from the linked theme (a script after a stylesheet waits for it) and
 // shows that same-origin file as an <img> named by the product; the text beside it is
 // then hidden from screen readers so the name is announced once.

@@ -699,6 +699,14 @@
         "environment": "all"
       },
       {
+        "path": "/auth/rer-mail-proof",
+        "match": "exact",
+        "kind": "authentication",
+        "class": "authentication",
+        "authentication": "HEAD advertises availability; POST requires a one-use signature bound to this deployment.",
+        "environment": "all"
+      },
+      {
         "path": "/auth/owner-claim",
         "match": "exact",
         "kind": "authentication",
