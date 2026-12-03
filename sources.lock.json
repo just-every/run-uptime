@@ -2637,7 +2637,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "e964863091961b1fbb1092fa2b8e9ac31e95bd218810a99730c9fb6737000049",
+      "sha256": "c9894d05c0826ad4cc09aab68ab40ef1521dde43701bcd1320c45ded1010c38f",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -2649,7 +2649,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "a5950469258ce6de10e60b9f28a758b71978d20c3354e1c30cee806595a20741",
+      "sha256": "f8314fc7c4ce395adfa5f8c5c77dc4cc2ec57c4be9b7492458ef9b0e4b430c36",
       "executable": false
     },
     "public/action-feedback.mjs": {
@@ -9565,7 +9565,7 @@
       "executable": false
     },
     "tests/command-journey.mjs": {
-      "sha256": "befe8e24be34d9a073ae6c0066ab3903f53a8598eb3ee436aae1036e0a224849",
+      "sha256": "20c0e20f6daae0756d27ee2aeaed18392f61143f89fb1a38318d15a0e80b0951",
       "executable": false
     },
     "tests/company-first-run.mjs": {

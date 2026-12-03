@@ -222,8 +222,9 @@ try {
  try {
   await until(async () => {
    if (preview.exitCode !== null || preview.signalCode !== null) {
-    const { code, signal } = await preview.done;
-    assert.fail(`rer preview stopped before RER_READY (${signal ?? `exit ${code}`})\n${await scratch.diagnostic(preview)}`);
+    await scratch.stop(preview);
+    const reason = preview.signalCode ?? `exit ${preview.exitCode}`;
+    assert.fail(`rer preview stopped before RER_READY (${reason})\n${await scratch.diagnostic(preview)}`);
    }
    return preview.output.includes('RER_READY ' + origin);
   });
