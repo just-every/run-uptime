@@ -17,6 +17,7 @@ import {boundedRequest} from './bounded-body.server.ts'
 import {delegation} from './work.server.ts'
 
 export const PINGDOM_MOVE_PATH = '/api/rer/pingdom-move/'
+const businessRunning = 'EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)'
 
 // The import door admits the same Business identity and evaluates the same
 // policy as the other agent operations. Source bytes stay out of approval and replay storage.
@@ -57,7 +58,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  if (!Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations'].includes(key))) {
   return respond({error: 'invalid_upload'}, 400)
  }
- const db = authorizedDatabase(env, access, () => [mutationGuard(env, `EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
+ const db = authorizedDatabase(env, access, () => [mutationGuard(env, `${businessRunning}
   AND EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0 AND json_extract(envelope,'$.seq')=? AND json_extract(envelope,'$.exp')*1000>?)
   AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)`, [state.seq, Date.now(), principal.agent.id, principal.person.id])])
  try { return respond(await stagePingdomMove({...env, DB: db}, body as MoveInput, await moveStageOwner(principal))) }
@@ -90,9 +91,12 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
      measure: value === 'standard' ? 1 : plan.counts.activeChecks}}))
    },
    async run(input, context) {
+    // A held native invocation can resume through the approval endpoint.
+    // Recheck the external Business admission there and at the write itself.
+    if (!await env.DB.prepare(`SELECT ${businessRunning} AS running`).first<number>('running')) throw new ToolRefusal('sponsor_unavailable')
     const access = await authority(env, context, 'import', [], undefined, true)
     const stage = await stageFor(input, context)
-    const live = {...env, DB: authorizedDatabase(env, access)}
+    const live = {...env, DB: authorizedDatabase(env, access, () => [mutationGuard(env, businessRunning, [])])}
     const actor = {kind: 'feature' as const, ref: agentActorRef(context.agent.id), delegation: delegation(context)}
     const digest = readOnly ? undefined : String(input.digest)
     try {

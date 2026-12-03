@@ -4701,7 +4701,7 @@
       "executable": false
     },
     "src/agent-door/pingdom-move.server.ts": {
-      "sha256": "2e8e17def29edfef44b2555e05d96a59dfff38df8a4f962af23fc79d4ce85944",
+      "sha256": "20d8d90217dbda9ea2a9961deb660104257fc69676b4dea452d30b440ebde8ae",
       "executable": false
     },
     "src/agent-door/proof.server.ts": {
