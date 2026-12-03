@@ -131,8 +131,10 @@ export async function proveMailOff() {
   assert.deepEqual(await counts(),beforeInvites);
   await page.goto(origin+'/app/settings/people');
   const accounts=page.locator('#people-accounts');await accounts.getByText(/Email is off.*Invitations need email/).waitFor();
+  const renderedOperators=accounts.locator('.operator-row');
+  await renderedOperators.filter({hasText:answers.OWNER_EMAIL}).waitFor();
   assert.equal(await accounts.getByRole('button',{name:'Send invite',exact:true}).count(),0);
-  assert.equal(await accounts.locator('.operator-row').count(),beforeInvites.operators);
+  assert.equal(await renderedOperators.count(),beforeInvites.operators);
   const capture=async name=>{if(process.env.UPTIME_AUTH_SHOTS){await mkdir(process.env.UPTIME_AUTH_SHOTS,{recursive:true});for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.screenshot({path:join(process.env.UPTIME_AUTH_SHOTS,`mail-off-${name}-${width}.png`),fullPage:true})}await page.setViewportSize({width:1440,height:1000})}};
   await capture('people');
   const destination=await post('/api/notifications/destinations',{name:'Mail-off destination',kind:'email',address:answers.OWNER_EMAIL});assert.equal(destination.status(),201);
