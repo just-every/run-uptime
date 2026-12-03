@@ -2193,7 +2193,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "3cce14530053ce9c1a9ad57a082309a5be3088187c1c9bcaf30765292a77130d",
+      "sha256": "cd577bcb0316177bd11ca61560c9b2561dad8b344e851ff85debb4d2828360e9",
       "executable": false
     },
     "migrations/0001_uptime.sql": {
@@ -2612,12 +2612,12 @@
       "sha256": "0a7b45f1f4074cfb4ff20cb9291ebfb8ab0884e258d76d686b3887d0141a0b53",
       "executable": false
     },
-    "migrations/0102_business_member_invitation.sql": {
-      "sha256": "02a0de831f2f866567e3498eea8f579bbcd0f48f2e35633abab5b1de0a9f296c",
-      "executable": false
-    },
     "migrations/0102_first_website.sql": {
       "sha256": "52d53ac40492abea58599165e1ed083dccd19faf8224222a79dcee192742db1c",
+      "executable": false
+    },
+    "migrations/0103_business_member_invitation.sql": {
+      "sha256": "02a0de831f2f866567e3498eea8f579bbcd0f48f2e35633abab5b1de0a9f296c",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -9489,7 +9489,7 @@
       "executable": false
     },
     "tests/company-first-run.mjs": {
-      "sha256": "c27d1d743df11661fb710233ce6a9bdb3feea56ccda328503ec4d7d2c4283657",
+      "sha256": "cc2515f7ec8297dbdd6fcb5e73e9246d85de8c6eb2a9b6ce351084cce1e4e533",
       "executable": false
     },
     "tests/company-setup.mjs": {
@@ -10729,7 +10729,7 @@
       "executable": false
     },
     "tests/operator-security.mjs": {
-      "sha256": "e1c7c036a69fbe8f1b39eac68026739dcd57dc973defd2d14e6d66f601165b56",
+      "sha256": "1711ca73fa7d0661f791ad34f9b64cb4d6e69113b1243aee26aaa28c194a805c",
       "executable": false
     },
     "tests/ops-healthy-digest-support.mjs": {

@@ -138,7 +138,7 @@ try{
  assert.equal((await request('/api/overview',prior)).status,401);
  const revision=async(email)=>(await existingDb.prepare('SELECT r.revision FROM uptime_member_roles r JOIN oa_operators o ON o.id=r.operator_id WHERE o.email=?').bind(email).first()).revision;
  const beforeRevision=await revision(memberEmail);
- const upgrade=await readFile(new URL('../migrations/0102_business_member_invitation.sql',import.meta.url),'utf8');
+ const upgrade=await readFile(new URL('../migrations/0103_business_member_invitation.sql',import.meta.url),'utf8');
  for(const sql of splitSql(upgrade))await existingDb.prepare(sql).run();
  assert.equal(await revision(memberEmail),beforeRevision);
  assert.ok((await overview(prior)).monitors.some(m=>m.id===created.result.structuredContent.id));

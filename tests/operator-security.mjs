@@ -17,7 +17,7 @@ let worker;
 try{
  worker=await startLocalWorker({port,persist:dir,bindings});const db=await worker.getD1Database('DB');
  const files=(await readdir('migrations')).filter(f=>f.endsWith('.sql')).sort();
- const invitationUpgrade='0102_business_member_invitation.sql';
+ const invitationUpgrade='0103_business_member_invitation.sql';
  for(const file of files.filter(f=>!['0067_edition_access.sql','0068_mfa.sql','0069_alert_teams_filters.sql','0070_incident_mentions.sql','0071_edition_credentials.sql','0072_named_alert_routes.sql','0075_recurring_reports.sql','0085_incident_mention_dispatch.sql',invitationUpgrade].includes(f)))for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
  const call=(path,body,headers={})=>fetch(origin+path,{method:body===undefined?'GET':'POST',redirect:'manual',headers:{origin,'content-type':'application/json',...headers},body:body===undefined?undefined:JSON.stringify(body)});
  let cookie=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Upgrade owner'}));
