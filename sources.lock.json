@@ -3181,7 +3181,7 @@
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "0f64e23aa89d0cf72342adf659ba0850181f91ae10a0b1116b85c97e1cd14666",
+      "sha256": "0b4ba991bce1ab3ba9710f340ada60181ef847e5823d674c1bc9c455d6208a88",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -7528,6 +7528,14 @@
       "sha256": "24234b2120932c2cb4f5fb88211ca3e4288d8f8e81364a43ae697adc4e593cea",
       "executable": false
     },
+    "src/domain/declared-heartbeat.server.ts": {
+      "sha256": "fb7f6df89da1548754c72bcc01536c0b26d246a08ad6a46d07e7a944bb39318a",
+      "executable": false
+    },
+    "src/domain/declared-heartbeats.mjs": {
+      "sha256": "e3587ab784d9d016ca5c1ff7dc20daa85bfec2eb6484ebe74cc66c03ec473117",
+      "executable": false
+    },
     "src/domain/definitions/apply.server.ts": {
       "sha256": "cd7207f5184124316a79b181442d767c95d9658c2a81d1395d022e24eeb0de96",
       "executable": false
@@ -8210,6 +8218,10 @@
     },
     "src/domain/pingdom-move/undo.server.ts": {
       "sha256": "eecde82d7dededccb73c4f40816fa6514083c78ea27e9eae49b054c15dd4b3d6",
+      "executable": false
+    },
+    "src/domain/pingdom-move/watched.ts": {
+      "sha256": "09a50c4314ac5de17ccd67cf61210d7ea7b32d6df3455f23a3197383af09c3e1",
       "executable": false
     },
     "src/domain/planned-maintenance.mjs": {
