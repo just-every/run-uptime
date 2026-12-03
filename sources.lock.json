@@ -10920,6 +10920,10 @@
       "sha256": "f4c5d1a139138cef2ec22f61bf811e83e147173bdcedda31d5e0df268bfe10b6",
       "executable": false
     },
+    "tests/preview-ledger-trace.mjs": {
+      "sha256": "7472905d0659ab9520766e6745602bcb3fe4306e24b86e71be486c2467182921",
+      "executable": false
+    },
     "tests/private-network-routing.mjs": {
       "sha256": "4aae00fa779cf17c8072b511e017ce188ff661270e96f19694c902896062c9c0",
       "executable": false
