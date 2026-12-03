@@ -71,12 +71,18 @@ test('ordinary GET and TCP checks can explicitly record unused options',()=>{
  const expected=readMove(source)
  assert.deepEqual(readMove(capture).checks,expected.checks)
  http.postdata='synthetic-request-body'
+ const contacts=capture.responses['/alerting/contacts'].contacts
+ contacts.find(contact=>contact.id===417).notification_targets.find(target=>'number' in target).number='synthetic-sms-number'
+ contacts.find(contact=>contact.id===412).notification_targets.sms=[{number:'synthetic-grouped-number',severity:'LOW'}]
  const withheld=withholdPingdomRequestValues(capture)
  const held=readMove(withheld)
  assert.equal(held.checks.find(check=>check.id===7301).definition.enabled,false)
  assert.equal(held.checks.find(check=>check.id===7301).definition.method,'POST')
  assert.ok(held.losses.some(loss=>loss.id===7301&&loss.field==='request'))
  assert.ok(!JSON.stringify(withheld).includes(http.postdata))
+ assert.ok(!JSON.stringify(withheld).includes('synthetic-sms-number'))
+ assert.ok(!JSON.stringify(withheld).includes('synthetic-grouped-number'))
+ assert.deepEqual(held.heldTargets,readMove(capture).heldTargets)
  http.postdata=''
  tcp.stringtosend='requires-review'
  assert.throws(()=>readMove(capture),/tcp.stringtosend/)

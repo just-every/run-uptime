@@ -44,7 +44,7 @@ try{
   return createHash('sha256').update(JSON.stringify(reads.map(r=>r.results))).digest('hex')
  }
  const before=await snapshot(), messages=relayMessages.length
- assert.notEqual((await post(endpoint+'preview',{capture})).status,200,'missing placement cannot move a check to the wrong region')
+ assert.equal((await post(endpoint+'preview',{capture,locations:{'region:EU':'invalid'}})).status,400,'explicit mappings must name actual runners')
  const damaged=structuredClone(capture);damaged.responses['/summary.outage/7332'].summary.states[0].timeto=0
  assert.notEqual((await post(endpoint+'apply',{capture:damaged,locations,digest:'stale'})).status,200)
  assert.deepEqual(await snapshot(),before,'a malformed last record cannot cause a partial load')
@@ -69,13 +69,19 @@ try{
  const token=await company.token()
  const cli=async(step,data)=>{
   const args=['scripts/pingdom-move.mjs',step,'--origin',origin]
-  if(step==='stage')args.push('--locations',locationFile,...rawFiles)
+  if(step==='stage'){
+   if(data.locationFile)args.push('--locations',data.locationFile)
+   args.push(...rawFiles)
+  }
   else args.push('--stage-id',data.stageId)
   if(data.digest)args.push('--digest',data.digest)
   const {stdout}=await promisify(execFile)(process.execPath,args,{env:{...process.env,UPTIME_SESSION_COOKIE:'',UPTIME_BUSINESS_AGENT_TOKEN:token}})
   return JSON.parse(stdout)
  }
- const {stageId}=await cli('stage',{})
+ const defaultStage=await cli('stage',{})
+ const defaultPlan=await cli('preview',defaultStage)
+ assert.ok(defaultPlan.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes('region: NA')&&loss.reason.includes('installation default')))
+ const {stageId}=await cli('stage',{locationFile})
  const stageMs=performance.now()-stageStart
  const afterStage=await snapshot()
  assert.deepEqual(afterStage.slice(0,-1),before.slice(0,-1),'stage stores no monitors, contacts or history')
@@ -104,6 +110,7 @@ try{
  const evidence=JSON.parse(await readFile(new URL('../docs/evidence/contracts/migration/pingdom-company.json',import.meta.url),'utf8'))
  for(const loss of evidence.losses)assert.ok(receipt.losses.some(actual=>JSON.stringify(actual)===JSON.stringify(loss)))
  assert.ok(receipt.losses.some(loss=>loss.id===7309&&loss.field==='request'))
+ assert.ok(receipt.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes('installation default')))
  assert.ok(!JSON.stringify(receipt).includes('synthetic-only-request-value'))
  assert.ok(receipt.heldTargets.some(target=>target.source===417&&target.channel==='sms'&&target.status==='held'))
  assert.deepEqual(receipt.duplicates,evidence.duplicates)
@@ -115,7 +122,7 @@ try{
  assert.equal(after[tables.indexOf('oa_operators')],before[tables.indexOf('oa_operators')],'contact-only move grants no login')
  const priorFingerprint=await fingerprint()
  const repeated=await cli('replay',{stageId,digest:plan.digest})
- assert.equal(repeated.unchanged,true);assert.deepEqual(await snapshot(),after);assert.equal(await fingerprint(),priorFingerprint)
+ assert.deepEqual(repeated,{...receipt,unchanged:true,undone:false});assert.deepEqual(await snapshot(),after);assert.equal(await fingerprint(),priorFingerprint)
  assert.equal(relayMessages.length,messages,'no mail or invitation during either import')
  const emailTargets=c=>(Array.isArray(c.notification_targets)?c.notification_targets.filter(t=>'address' in t):c.notification_targets.email)
  const targets=new Map(receipt.checks.map(c=>[c.source,c.target]))
@@ -148,7 +155,7 @@ try{
   assert.equal(route.destinationIds.length,new Set(route.destinationIds).size)
   const expectedAddresses=new Set(expectedTargets.map(c=>emailTargets(c)[0].address))
   assert.deepEqual(new Set(route.destinationIds.map(id=>people.find(p=>p.id===id).address)),expectedAddresses)
-  for(const pref of Object.values(route.contactSettings)){assert.equal(pref.delayMinutes,0);assert.equal(pref.repeatMinutes,settings.notifyagainevery*settings.sendnotificationwhendown*check.resolution);assert.equal(pref.maxRepeats,settings.notifyagainevery?4:null);assert.equal(pref.recovery,settings.notifywhenbackup)}
+  for(const pref of Object.values(route.contactSettings)){assert.equal(pref.delayMinutes,0);assert.equal(pref.repeatMinutes,settings.notifyagainevery*check.resolution);assert.equal(pref.maxRepeats,null);assert.equal(pref.recovery,settings.notifywhenbackup)}
   const source=capture.responses['/summary.outage/'+id].summary.states
   const from=Math.min(...source.map(s=>s.timefrom))*1000,to=capture.capturedAt*1000
   const report=await get('/api/v1/monitors/'+targets.get(id)+'/report?source=Pingdom&from='+from+'&to='+to)
@@ -286,7 +293,7 @@ try{
  assert.equal(await DB.prepare(`SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.enabled')=1`).first('n'),0)
  assert.equal(await size('source_history_rows'),97,'undo keeps immutable source history')
  const afterUndo=await fingerprint()
- assert.equal((await cli('replay',{stageId,digest:plan.digest})).undone,true)
+ assert.deepEqual(await cli('replay',{stageId,digest:plan.digest}),{...receipt,unchanged:true,undone:true})
  assert.equal(await fingerprint(),afterUndo,'an apply replay does not reverse undo')
  assert.equal(relayMessages.length,messages,'undo and post-undo replay send nothing')
  console.log('Pingdom company move: 32 monitors, 12 contacts, 32 routes, 2 windows, 101 source intervals. Agent stage, preview and apply '+(elapsed/1000).toFixed(2)+'s. Identical replay, preserving undo, zero deliveries, owner and signed-out pages passed.')

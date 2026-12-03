@@ -513,7 +513,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "4caceddbd4f815e79db91cba6f2ec5ad25535db006471811e3aef35f311d2148",
+      "sha256": "40dd6aafd92fe7f8baf977d801b02489ba900d28fa9f1abef8971dde1eb723ee",
       "executable": false
     },
     "base-copies.json": {
@@ -2105,7 +2105,7 @@
       "executable": false
     },
     "docs/migrating-pingdom.md": {
-      "sha256": "53a47cde77196b5872f62b8187c6dc481baa2362fd551a2701b4a330231f1264",
+      "sha256": "1b95512f66e58c1e52ed10cbd8c89a4d4846d84fa5cb6bb4a09051fe14095442",
       "executable": false
     },
     "docs/migrating-site24x7.md": {
@@ -3173,7 +3173,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "d99566b1a826cb8c3d965ae3bb824659890a40c53cf4c93af73ae4aea34228f8",
+      "sha256": "7d7568ee2839ad6545eef548ad92ddf895428a26abc7caa7f7ddd21da40affdf",
       "executable": false
     },
     "RELEASE.json": {
@@ -8193,11 +8193,11 @@
       "executable": false
     },
     "src/domain/pingdom-move/capture.ts": {
-      "sha256": "39aa07bfdf1c1939254a8f70531e2d9e03b2c3706154fbce7b89a9dd0072faa0",
+      "sha256": "7a99054b73adb4c78ad9c64330694deb42a3d443895cfa03d6b8f2e713649751",
       "executable": false
     },
     "src/domain/pingdom-move/move.server.ts": {
-      "sha256": "a127c545ab308858d9b21990965c09c5a026e7032d8ab6ad40be44c0e77a98bc",
+      "sha256": "172f4f09dcb80cf7f7c49dae7511ddb1543b5340a7c08415d31941022f56e60d",
       "executable": false
     },
     "src/domain/pingdom-move/stage.server.ts": {
@@ -8205,7 +8205,7 @@
       "executable": false
     },
     "src/domain/pingdom-move/undo.server.ts": {
-      "sha256": "18cdf66f0fe6b7836e584220651c797425e475fbea69db4da867dc38f3dc0af8",
+      "sha256": "eecde82d7dededccb73c4f40816fa6514083c78ea27e9eae49b054c15dd4b3d6",
       "executable": false
     },
     "src/domain/planned-maintenance.mjs": {
@@ -10849,15 +10849,15 @@
       "executable": false
     },
     "tests/pingdom-agent-support.mjs": {
-      "sha256": "55de097194ce9ab64eb61d3dc3b9bbd5bd423e414e0edb49c3ddf5952e8e1453",
+      "sha256": "07230d58b087694c1538740e620c675823cf9761c6349c63fe768e419dc9e2e6",
       "executable": false
     },
     "tests/pingdom-capture.test.mjs": {
-      "sha256": "671e88bb8b08f9ff1a381accea2c46663f8aa7f29a9b41dd685010f4980308c1",
+      "sha256": "437f953a2f2eb752a55193ae4c5ec8d9f3043bf91e1c7c35e2f05cfe01c37049",
       "executable": false
     },
     "tests/pingdom-company.mjs": {
-      "sha256": "ca9e84181dcf77f6a074a0989db87202356c5fb51903e3009614f78ad10cc221",
+      "sha256": "81f330f40a56d03f165e6c278fa363a39d5f7de3daed30df2d82611582580d1b",
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {

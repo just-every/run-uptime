@@ -31,7 +31,7 @@ export async function undoPingdomMove(env: Bindings, stage: MoveStage, digest: s
   outcomes.push({monitorId: id, outcome: 'paused'})
  }
  const result = {digest, undoneAt: now, outcomes}
- statements.push(env.DB.prepare('UPDATE pingdom_move_receipts SET undo_state=?,undo_receipt=? WHERE singleton=1').bind('{}', JSON.stringify(result)),
+ statements.push(env.DB.prepare('UPDATE pingdom_move_receipts SET undo_receipt=? WHERE singleton=1').bind(JSON.stringify(result)),
   auditStatement(env, actor, 'pingdom_move_undo', 'import'))
  await env.DB.batch(statements)
  return result

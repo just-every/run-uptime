@@ -2,7 +2,7 @@ _Authored by sd, 2026-11-17 (UTC). Public source documentation checked on that d
 
 ## Move a company into a fresh installation
 
-Set up Uptime for the company with no starter monitor, then pair the installation with its Business. Use the company's approved agent and its installation-scoped access token with `uptime:operate` in `UPTIME_BUSINESS_AGENT_TOKEN`. The agent runs the move through `scripts/pingdom-move.mjs`. The signed-in console can inspect the resulting monitors, routes and history.
+Set up Uptime for the company without `UPTIME_START_URL` or notification destinations, then pair the installation with its Business. Use the company's approved agent and its installation-scoped access token with `uptime:operate` in `UPTIME_BUSINESS_AGENT_TOKEN`. The agent runs the move through `scripts/pingdom-move.mjs`. The signed-in console can inspect the resulting monitors, routes and history.
 
 Save successful, unmodified JSON response bodies from [Pingdom Public API 3.1](https://docs.pingdom.com/). The destination tool reads those files directly. Save each page as its own file and pass repeated `--response PATH=FILE` arguments for that endpoint. The path is relative to `/api/3.1` and omits the query string.
 
@@ -14,7 +14,7 @@ Save successful, unmodified JSON response bodies from [Pingdom Public API 3.1](h
 | `/maintenance` | Every page of maintenance definitions. |
 | `/summary.outage/{id}` | Outage and uptime intervals for each check, with the explicit date range you want to retain. |
 
-Run `stage` with the saved response files and `--captured-at` set to the UTC Unix timestamp in seconds at the end of capture. If a source check selects locations, also pass `--locations locations.json` mapping the exact source filters to installed Uptime runner IDs. Set up the corresponding runners before moving the company. Uptime refuses an unresolved region mapping.
+Run `stage` with the saved response files and `--captured-at` set to the UTC Unix timestamp in seconds at the end of capture. Uptime reports each unmatched source region and assigns its checks to the installation’s default runner. For equivalent placement, pass `--locations locations.json` mapping exact source filters to previously installed Uptime runner IDs.
 
 ```sh
 node scripts/pingdom-move.mjs stage --origin "$UPTIME_ORIGIN" --captured-at "$PINGDOM_CAPTURED_AT" \
@@ -27,12 +27,12 @@ node scripts/pingdom-move.mjs replay --origin "$UPTIME_ORIGIN" --stage-id "$STAG
 node scripts/pingdom-move.mjs undo --origin "$UPTIME_ORIGIN" --stage-id "$STAGE_ID" --digest "$DIGEST"
 ```
 
-Use `stageId` from stage and `digest` from preview. The Business token, current company policy and native import authority apply at each step. Preview names missing or unsupported data. Apply commits configurations and history together. Replay returns the completed outcome without changing anything. Undo pauses checks that are still as imported and reports later changes it preserved. It retains their monitoring evidence and the source contact records. Replaying apply after undo leaves the checks paused. A stage expires after one hour. Apply clears the staged data immediately.
+Use `stageId` from stage and `digest` from preview. Use the same Business agent, sponsoring person, client and consent for every step. The Business token, current company policy and native import authority apply at each step. Preview names missing or unsupported data. Apply commits configurations and history together. Replay returns the original check and contact mappings, losses and hold status without changing anything. Undo pauses checks that are still as imported and reports later changes it preserved. It retains their monitoring evidence and the source contact records. Replaying apply after undo leaves the checks paused. A stage expires after one hour. Apply clears the staged data immediately.
 
 | Pingdom data | Uptime result |
 | --- | --- |
-| HTTP, TCP, Ping, supported DNS and SMTP checks | Check IDs, monitor settings, cadence, names, labels and location placement carry. Active checks that have the settings they need can start observing. Source-paused checks stay paused. Checks needing authentication, custom headers or a request body are held paused until configured locally. Source request values are withheld. |
-| Alert email contacts and teams | Enabled emails stay enabled, paused emails stay disabled. Saved direct and team recipients are resolved to per-check email selections with the documented severity and timing. Missing recipient evidence is reported. SMS targets appear as held in the move result, without their phone numbers or delivery authority. Pingdom account memberships and login roles remain with SolarWinds. |
+| HTTP, TCP, Ping, supported DNS and SMTP checks | Check IDs, monitor settings, cadence, names and labels carry. The preview names source regions assigned to the default runner. Active checks that have the settings they need can start observing. Source-paused checks stay paused. Checks needing authentication, custom headers or a request body are held paused until configured locally. Source request values are withheld. |
+| Alert email contacts and teams | Enabled emails stay enabled, paused emails stay disabled. Saved direct and team recipients are resolved to per-check email selections with their severity, recovery preference and repeat interval in check-resolution minutes. Missing recipient evidence is reported. SMS targets appear as held in the move result, without their phone numbers or delivery authority. Pingdom account memberships and login roles remain with SolarWinds. |
 | Alert routing | Imported routes match no alert origin until the company edits them. To turn on delivery deliberately, use **Alerts → Edit alert route → Alert origin** on the monitor. Select the origins you want or turn off **Only some**, then preview and apply. Source incidents never queue notifications. |
 | Maintenance windows | UTC one-time, daily and simple weekly windows carry to the affected monitors. Other recurrence needs explicit occurrences and is refused. |
 | Outages | Source-labelled up, down and unknown intervals appear in reports. Gaps and unknown intervals stay out of the uptime denominator. Open source outages are bounded by the capture time for duration. |

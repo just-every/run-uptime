@@ -45,6 +45,24 @@ const requestFields=['username','password','postdata']
 export function withholdPingdomRequestValues(capture:unknown):unknown {
  if(!capture||typeof capture!=='object'||!('responses' in capture)||!capture.responses||typeof capture.responses!=='object')return capture
  const copy=structuredClone(capture as {responses:Record<string,any>})
+ const contacts=copy.responses['/alerting/contacts']
+ for(const page of [contacts].flat()){
+  if(!Array.isArray(page?.contacts))continue
+  for(const contact of page.contacts){
+   if(!contact?.notification_targets)continue
+   const targets=contact.notification_targets
+   if(Array.isArray(targets)){
+    contact.notification_targets=targets.map(target=>{
+     if(!target||typeof target!=='object'||Array.isArray(target)||Object.hasOwn(target,'address'))return target
+     return Object.hasOwn(target,'number')?{number:'[withheld]'}:{}
+    })
+   }else if(typeof targets==='object'){
+    for(const [channel,items] of Object.entries(targets)){
+     if(channel!=='email'&&Array.isArray(items))targets[channel]=items.map(()=>({}))
+    }
+   }
+  }
+ }
  for(const [path,response] of Object.entries(copy.responses)){
   if(!/^\/checks\/[1-9]\d*$/.test(path))continue
   for(const page of Array.isArray(response)?response:[response]){
@@ -103,12 +121,13 @@ export function readMove(capture:any) {
     if(channel==='sms')heldTargets.push({source:c.id,channel,status:'held',sourceEnabled:!c.paused})
     note('contact',c.id,channel,'No portable destination for this channel');continue
    }
-   if(typeof t?.address!=='string'||!['HIGH','LOW'].includes(t.severity))fail('Invalid email target or severity on contact '+c.id)
+   const severity=String(t?.severity??'').toUpperCase()
+   if(typeof t?.address!=='string'||!['HIGH','LOW'].includes(severity))fail('Invalid email target or severity on contact '+c.id)
    fields(t,['address','severity'],'contact',c.id,'notification_targets.email.')
    const key=mailboxKey(t.address)
    const email=emails.get(key)??{address:t.address,severities:new Set<string>()}
-   if(email.severities.has(t.severity))duplicates.targets++
-   email.severities.add(t.severity)
+   if(email.severities.has(severity))duplicates.targets++
+   email.severities.add(severity)
    emails.set(key,email)
   }
   if(!emails.size)note('contact',c.id,'notification_targets','No portable email destination was supplied')
@@ -166,7 +185,10 @@ export function readMove(capture:any) {
   if(!check.type||Object.keys(check.type).length!==1||!Object.hasOwn(check.type,summary.type))fail('Mismatched protocol for check '+id)
   if(!['up','down','unknown','unconfirmed_down','paused'].includes(check.status))fail('Missing or invalid status on check '+id)
   const common=['id','name','type','hostname','resolution','status','tags','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup','userids','teamids','teams','severity','severity_level','custom_message','integrationids']
-  fields(summary,common,'check',id);fields(detail,common,'check',id)
+  const statusFields=['created','lastdownend','lastdownstart','lasterrortime','lastresponsetime','lasttesttime','ipv6','responsetime_threshold']
+  const topLevelHttp=summary.type==='http'?['url','verify_certificate']:[]
+  fields(summary,[...common,...statusFields,...topLevelHttp],'check',id)
+  fields(detail,[...common,...statusFields,...topLevelHttp],'check',id)
   fields(saved,['httpStatus','userids','teamids','severity','probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup'],'check',id,'savedSettings.')
   if(!Array.isArray(check.tags))fail('Check '+id+' needs its saved tags (an empty list for no tags)')
   for(const tag of check.tags)if(tag.type!==undefined||tag.count!==undefined){note('check',id,'tags.type/count','Names become labels. Pingdom tag metadata stays at source');break}
@@ -233,7 +255,7 @@ export function readMove(capture:any) {
   }
   const history=[...states.values()].sort((a,b)=>a.from-b.from)
   if(history.some((s,i)=>i>0&&s.from<history[i-1].to))fail('Overlapping history intervals for '+id)
-  return {id,definition,status:check.status,filters,recipients:[...recipientIds],severity,repeatMinutes:repeat*down*check.resolution,recovery,history}
+  return {id,definition,status:check.status,filters,recipients:[...recipientIds],severity,repeatMinutes:repeat*check.resolution,recovery,history}
  })
  for(const key of Object.keys(responses))if(!used.has(key))fail('Unsupported response path: '+key)
  for(const key of Object.keys(capture.savedSettings??{}))if(!checksById.has(Number(key)))fail('Settings reference a missing check')

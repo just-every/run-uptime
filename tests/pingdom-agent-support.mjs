@@ -44,8 +44,15 @@ export async function pingdomResponseFiles(capture, directory) {
    delete summary.severity;
    for (const key of ['probe_filters','sendnotificationwhendown','notifyagainevery','notifywhenbackup']) if (saved[key] !== undefined) check[key] = saved[key];
    if (check.probe_filters?.length === 0) delete check.probe_filters;
+   if (summary.id === 7307) check.probe_filters = ['region: NA'];
    if (check.type?.http) check.type.http.requestheaders = {'User-Agent':'Synthetic Linden status check'};
    if (summary.id === 7309) Object.assign(check.type.http,{username:'synthetic-probe-user',password:'synthetic-only-request-value'});
+  }
+ }
+ for (const contact of responses['/alerting/contacts'].contacts) {
+  const targets = contact.notification_targets;
+  for (const target of Array.isArray(targets) ? targets.filter(target => 'address' in target) : targets.email) {
+   target.severity = target.severity.toLowerCase();
   }
  }
  const args = ['--captured-at',String(capture.capturedAt)];
