@@ -62,6 +62,12 @@ other URL or request format, a later change, rotation or erasure of the
 destination, and the same save by an admin or member still ask for a second
 factor.
 
+An owner with no second factor enrolled can also issue the heartbeat key of a
+heartbeat monitor whose exact name the deployment declares in
+`UPTIME_DECLARED_HEARTBEATS`. The audit trail records it. Every other monitor,
+an admin or member, and the same monitor once the owner has enrolled a factor
+still ask for a fresh second factor.
+
 ## Command line (alternative)
 
 Put your live native Base session cookie in `UPTIME_ACCESS_COOKIE` in your private

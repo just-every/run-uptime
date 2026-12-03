@@ -6,10 +6,11 @@ import {checkSecondFactor,requestNeedsStepUp,mfaCondition,mfaResponse} from './m
 import {authenticatedSession,type AuthBindings} from './operator-auth.server.ts'
 import {ownersOwnAlert} from './owner-alert-address.server.ts'
 import {ownersOncallHandoff} from './oncall-handoff.server.ts'
+import {ownersDeclaredHeartbeat} from './declared-heartbeat.server.ts'
 // @ts-ignore Edition role vocabulary is shared with command helpers.
 import {baseRole,permitted,requestPermission} from './role-permissions.mjs'
 export type Scope={kind:'service'|'team';value:string}
-export type Access={session:NonNullable<Awaited<ReturnType<typeof authenticatedSession>>>;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[];fresh?:boolean;stepUpExempt?:'owner_address'|'oncall_handoff'}
+export type Access={session:NonNullable<Awaited<ReturnType<typeof authenticatedSession>>>;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[];fresh?:boolean;stepUpExempt?:'owner_address'|'oncall_handoff'|'declared_heartbeat'}
 // A delegated person has native account authority, never a manufactured browser session.
 export type AgentAccess={proofReference?:string;kind:'agent';operatorId:string;operatorVersion:number;nativeRole:string;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[]}
 export class AccessError extends Error {status:number;constructor(status=403,message?:string){super(message??(status===401?'Owner session required':'Product permission required'));this.status=status}}
@@ -65,7 +66,8 @@ export async function permission(env:AuthBindings,request:Request,input?:unknown
   }
  }
  const needsStepUp=requestNeedsStepUp(request,input)
- const stepUpExempt=!needsStepUp?undefined:await ownersOwnAlert(env,request,input)?'owner_address' as const:ownersOncallHandoff(env,request,input,session.operator.role,row.role)?'oncall_handoff' as const:undefined
+ const stepUpExempt=!needsStepUp?undefined:await ownersOwnAlert(env,request,input)?'owner_address' as const:ownersOncallHandoff(env,request,input,session.operator.role,row.role)?'oncall_handoff' as const
+  :await ownersDeclaredHeartbeat(env,request,session.operator.id,session.operator.role,row.role)?'declared_heartbeat' as const:undefined
  const fresh=needsStepUp&&!stepUpExempt;if(fresh)await checkSecondFactor(env,session,true)
  return {session,role:row.role,revision:row.revision,scopes,action:wanted.action,monitorIds:ids,fresh,...(stepUpExempt?{stepUpExempt}:{})}
 }

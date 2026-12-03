@@ -36,6 +36,9 @@ try{
  const location=await post('/api/runners',{networkLabel:'European test runner'});assert.equal(location.status,201);const europe=await location.json()
  assert.ok(local&&europe.runnerId)
  const locations={'region:EU':europe.runnerId,'region:NA':local.runnerId}, input={capture,locations}
+ // The company already watches one of its Pingdom URLs here: that check arrives paused and named beside this monitor.
+ const watching=await post('/api/monitors',{name:'Warehouse API (local)',url:'https://NODE-17.example.com./v2/health?view=queue'});assert.equal(watching.status,201)
+ const localWatch=await watching.json()
  const size=async table=>await DB.prepare('SELECT COUNT(*) n FROM '+table).first('n')
  const tables=['monitors','revisions','notification_destinations','notification_credentials','alert_routes','source_history_batches','source_history_rows','pingdom_move_receipts','notification_jobs','integration_deliveries','oa_operators','uptime_audit']
  const snapshot=async()=>Promise.all(tables.map(size))
@@ -67,19 +70,26 @@ try{
  await company.pair()
  const stageStart=performance.now(), rawFiles=await pingdomResponseFiles(capture,directory)
  const token=await company.token()
+ // A real read key is refused GET /maintenance (403): its saved error body is staged as that response.
+ const refusedCapture=structuredClone(capture)
+ refusedCapture.responses['/maintenance']={error:{statuscode:403,statusdesc:'Forbidden',errormessage:'Access to this resource is forbidden'}}
+ await mkdir(join(directory,'refused'))
+ const refusedFiles=await pingdomResponseFiles(refusedCapture,join(directory,'refused'))
  const cli=async(step,data)=>{
   const args=['scripts/pingdom-move.mjs',step,'--origin',origin]
   if(step==='stage'){
    if(data.locationFile)args.push('--locations',data.locationFile)
-   args.push(...rawFiles)
+   args.push(...(data.files??rawFiles))
   }
   else args.push('--stage-id',data.stageId)
   if(data.digest)args.push('--digest',data.digest)
   const {stdout}=await promisify(execFile)(process.execPath,args,{env:{...process.env,UPTIME_SESSION_COOKIE:'',UPTIME_BUSINESS_AGENT_TOKEN:token}})
   return JSON.parse(stdout)
  }
- const defaultStage=await cli('stage',{})
+ const defaultStage=await cli('stage',{files:refusedFiles})
  const defaultPlan=await cli('preview',defaultStage)
+ assert.deepEqual(defaultPlan.unknown,['maintenance windows: unknown (Pingdom refused the read)'],'a refused maintenance read is named, and the capture carries on')
+ assert.deepEqual([defaultPlan.counts.checks,defaultPlan.counts.windowDefinitions,defaultPlan.counts.windowAssignments],[32,null,0])
  assert.ok(defaultPlan.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes('region: NA')&&loss.reason.includes(local.networkLabel)))
  const {stageId}=await cli('stage',{locationFile})
  const stageMs=performance.now()-stageStart
@@ -103,8 +113,10 @@ try{
  const receipt=await cli('apply',{stageId,digest:plan.digest})
  const elapsed=performance.now()-applyStart+previewMs+stageMs
  assert.equal(await size('pingdom_move_stage'),0)
- assert.deepEqual(receipt.counts,{checks:32,activeChecks:27,contacts:12,teams:2,emailDestinations:12,enabledDestinations:10,routes:32,windowDefinitions:2,windowAssignments:7,historyIntervals:101,unknownIntervals:4,outages:33})
+ assert.deepEqual(receipt.counts,{checks:32,activeChecks:26,contacts:12,teams:2,emailDestinations:12,enabledDestinations:10,routes:32,windowDefinitions:2,windowAssignments:7,historyIntervals:101,unknownIntervals:4,outages:33})
  assert.deepEqual(receipt.duplicates,{checks:1,contacts:1,teams:0,windows:0,states:1,targets:1})
+ assert.deepEqual(receipt.alreadyWatched,[{source:7317,name:'Warehouse API',localMonitor:{id:localWatch.id,name:'Warehouse API (local)'}}])
+ assert.deepEqual(receipt.unknown,[])
  for(const [kind,id,field] of [['contact',417,'sms'],['rule',7301,'userids.499'],['check',7309,'custom_message'],['check',7309,'integrationids']])assert.ok(receipt.losses.some(l=>l.kind===kind&&l.id===id&&l.field===field))
  assert.ok(!JSON.stringify(receipt).includes('@'))
  const evidence=JSON.parse(await readFile(new URL('../docs/evidence/contracts/migration/pingdom-company.json',import.meta.url),'utf8'))
@@ -126,6 +138,8 @@ try{
  assert.equal(relayMessages.length,messages,'no mail or invitation during either import')
  const emailTargets=c=>(Array.isArray(c.notification_targets)?c.notification_targets.filter(t=>'address' in t):c.notification_targets.email)
  const targets=new Map(receipt.checks.map(c=>[c.source,c.target]))
+ assert.equal((await get('/api/monitor-editor?monitor='+targets.get(7317))).definition.enabled,false,'the duplicate arrives paused')
+ assert.equal((await get('/api/monitor-editor?monitor='+localWatch.id)).definition.enabled,true,'the local monitor keeps running')
  const people=await get('/api/notifications/destinations')
  const defaults=await get('/api/alert-route')
  assert.equal(people.filter(p=>p.explicitOnly).length,12)
@@ -290,11 +304,11 @@ try{
  }
  const undo=await cli('undo',{stageId,digest:plan.digest})
  assert.equal(undo.outcomes.filter(item=>item.outcome==='paused').length,32)
- assert.equal(await DB.prepare(`SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.enabled')=1`).first('n'),0)
+ assert.deepEqual((await DB.prepare(`SELECT id FROM monitors WHERE json_extract(definition,'$.enabled')=1`).all()).results.map(r=>r.id),[localWatch.id],'undo pauses only imported checks')
  assert.equal(await size('source_history_rows'),97,'undo keeps immutable source history')
  const afterUndo=await fingerprint()
  assert.deepEqual(await cli('replay',{stageId,digest:plan.digest}),{...receipt,unchanged:true,undone:true})
  assert.equal(await fingerprint(),afterUndo,'an apply replay does not reverse undo')
  assert.equal(relayMessages.length,messages,'undo and post-undo replay send nothing')
- console.log('Pingdom company move: 32 monitors, 12 contacts, 32 routes, 2 windows, 101 source intervals. Agent stage, preview and apply '+(elapsed/1000).toFixed(2)+'s. Identical replay, preserving undo, zero deliveries, owner and signed-out pages passed.')
+ console.log('Pingdom company move into a running installation (a refused maintenance read named unknown; one duplicate URL paused and named): 32 monitors, 12 contacts, 32 routes, 2 windows, 101 source intervals. Agent stage, preview and apply '+(elapsed/1000).toFixed(2)+'s. Identical replay, preserving undo, zero deliveries, owner and signed-out pages passed.')
 }finally{await browser?.close();await worker?.dispose();await cleanupDirectory(directory)}

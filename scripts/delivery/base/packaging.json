@@ -115,6 +115,7 @@
         "CLOUDFLARE_MAIL_API_KEY",
         "UPTIME_HEARTBEAT_URL",
         "ONCALL_HANDOFF_URL",
+        "UPTIME_DECLARED_HEARTBEATS",
         "MAIL_API_KEY"
       ],
       "providerEffects": [

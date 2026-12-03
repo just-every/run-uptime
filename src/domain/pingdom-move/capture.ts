@@ -1,7 +1,7 @@
 import {credential} from '../business-import/credential-shapes.ts'
 import {canonical, DefinitionFileError} from '../definitions/format.ts'
 import {pingdomImporter} from '../definitions/importers/pingdom.ts'
-import {readCheckRoutingFields} from './api-responses.ts'
+import {readCheckRoutingFields,refusedRead} from './api-responses.ts'
 // @ts-expect-error The native monitor editor shares this JavaScript validator.
 import {validateMaintenanceWindows} from '../planned-maintenance/schema.mjs'
 
@@ -142,7 +142,13 @@ export function readMove(capture:any) {
   }
  }
  const checksById=new Set(summaries.map(c=>c.id))
- const windows=unique(pages('/maintenance').flatMap(p=>list(p.maintenance,'maintenance')),'windows')
+ // A read key can be refused GET /maintenance (403). The windows are then unknown, not absent: the move
+ // carries none and the preview says so. A missing response is still refused.
+ const unknown:string[]=[]
+ if(!Object.hasOwn(responses,'/maintenance'))fail('Missing saved response for /maintenance. If Pingdom refused the read (HTTP 403), save its error response as /maintenance')
+ const maintenanceRefused=refusedRead(responses['/maintenance'])
+ if(maintenanceRefused){used.add('/maintenance');unknown.push('maintenance windows: unknown (Pingdom refused the read)')}
+ const windows=maintenanceRefused?[]:unique(pages('/maintenance').flatMap(p=>list(p.maintenance,'maintenance')),'windows')
  const byMonitor=new Map<number,any[]>()
  for(const w of windows){
   fields(w,['id','description','from','to','effectiveto','recurrencetype','repeatevery','checks'],'window',w.id)
@@ -259,5 +265,5 @@ export function readMove(capture:any) {
  })
  for(const key of Object.keys(responses))if(!used.has(key))fail('Unsupported response path: '+key)
  for(const key of Object.keys(capture.savedSettings??{}))if(!checksById.has(Number(key)))fail('Settings reference a missing check')
- return {capturedAt,contacts,teams,windows,checks,duplicates,losses,heldTargets}
+ return {capturedAt,contacts,teams,windows,maintenanceRefused,unknown,checks,duplicates,losses,heldTargets}
 }

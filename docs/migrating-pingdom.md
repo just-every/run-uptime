@@ -2,7 +2,7 @@ _Authored by sd, 2026-11-17 (UTC). Public source documentation checked on that d
 
 ## Move a company into a fresh installation
 
-Set up Uptime for the company without `UPTIME_START_URL` or notification destinations, then pair the installation with its Business. Use the company's approved agent and its installation-scoped access token with `uptime:operate` in `UPTIME_BUSINESS_AGENT_TOKEN`. The agent runs the move through `scripts/pingdom-move.mjs`. The signed-in console can inspect the resulting monitors, routes and history.
+Set up Uptime for the company, then pair the installation with its Business. The move can also land in an installation that already runs monitors and destinations: imported contacts are reached only by their own imported routes, never by an existing all-recipients route, and a Pingdom check whose URL (or host and port) and protocol a local monitor already watches arrives paused. The preview lists each one in `alreadyWatched` with the local monitor it matches. Use the company's approved agent and its installation-scoped access token with `uptime:operate` in `UPTIME_BUSINESS_AGENT_TOKEN`. The agent runs the move through `scripts/pingdom-move.mjs`. The signed-in console can inspect the resulting monitors, routes and history.
 
 Save successful, unmodified JSON response bodies from [Pingdom Public API 3.1](https://docs.pingdom.com/). The destination tool reads those files directly. Save each page as its own file and pass repeated `--response PATH=FILE` arguments for that endpoint. The path is relative to `/api/3.1` and omits the query string.
 
@@ -11,7 +11,7 @@ Save successful, unmodified JSON response bodies from [Pingdom Public API 3.1](h
 | `/checks?include_tags=true&include_severity=true` | Every page of uptime checks, with tags, status and severity. |
 | `/checks/{id}?include_teams=true` | Each check's detail, including its team relationships. |
 | `/alerting/contacts`, `/alerting/teams` | The full contact and team lists. |
-| `/maintenance` | Every page of maintenance definitions. |
+| `/maintenance` | Every page of maintenance definitions. If Pingdom refuses the read key (HTTP 403), save that error response instead: the preview then reads `unknown: ["maintenance windows: unknown (Pingdom refused the read)"]` and carries no windows. |
 | `/summary.outage/{id}` | Outage and uptime intervals for each check, with the explicit date range you want to retain. |
 
 Run `stage` with the saved response files and `--captured-at` set to the UTC Unix timestamp in seconds at the end of capture. Uptime reports each unmatched source region and names the installation’s default location for that check. Eligible public checks run on the Cloudflare Worker in a hosted installation. Other checks use the installation runner. For equivalent placement, pass `--locations locations.json` mapping exact source filters to previously installed Uptime runner IDs.

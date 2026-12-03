@@ -10,13 +10,15 @@ import {splitSql} from './migration-support.mjs';
 // Worker; finishing setup tells the owner at their sign-in address; a check fails on the real Cron path and the provider
 // receives one alert for that address only. A hosted owner with no second factor may also add their own address.
 // Any other address still asks for a fresh second factor. The company's own Oncall intake, named by the deploy, saves for
-// the owner alone without a factor; any other URL, mode, change or person still asks. Only DNS, the canary, the target
-// and SendGrid are faked; the Oncall destination stays disabled and no request reaches any Oncall.
+// the owner alone without a factor; any other URL, mode, change or person still asks. A heartbeat monitor the deploy
+// declares gets its key from the factorless owner; an undeclared one still asks, and so does the declared one once a
+// factor is enrolled. Only DNS, the canary, the target and SendGrid are faked; the Oncall destination stays disabled
+// and no request reaches any Oncall.
 const directory=await mkdtemp(join(tmpdir(),'uptime-owner-alert-')),origin='https://uptime.example.test',owner=testAuthBindings.OWNER_EMAIL;
 const intake='https://oncall.example.com/api/ingress/intake:uptime-test',website='https://site.example.test/';
 const mail=[];let worker;
 try{
- worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_START_URL:website},async request=>{
+ worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_DECLARED_HEARTBEATS:'Fleet heartbeat',UPTIME_START_URL:website},async request=>{
   const url=new URL(request.url);
   if(url.hostname==='api.sendgrid.com'){mail.push(await request.json());return new Response(null,{status:202})}
   if(url.origin==='https://cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:url.searchParams.get('type')==='A'?1:28,data:url.searchParams.get('type')==='A'?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]});
@@ -84,6 +86,14 @@ try{
  const site=(await db.prepare("SELECT state FROM monitors WHERE json_extract(definition,'$.url')=?").bind(website).first());
  assert.equal(JSON.parse(site.state).state,'Healthy','the website\'s long homepage passes its status check');
 
+ // The deploy declares "Fleet heartbeat": the factorless owner issues its key, audited; an undeclared one still asks.
+ const heartbeat=async name=>(await json(await call('/api/monitors',{name,type:'heartbeat',heartbeat:{maxAgeMs:600000,graceMs:1200000}},cookie))).id;
+ const fleet=await heartbeat('Fleet heartbeat'),backup=await heartbeat('Nightly backup');
+ const keyed=await json(await call(`/api/monitors/${fleet}/heartbeat-key`,{},cookie));
+ assert.ok(keyed.token&&keyed.capabilityPath.startsWith(`/api/heartbeats/${fleet}/url/`),'the declared monitor gets its key without a second factor');
+ assert.equal((await db.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='step_up_exempt_heartbeat' AND subject_kind='monitor'").first()).n,1,'the exemption is audited');
+ await refused(await call(`/api/monitors/${backup}/heartbeat-key`,{},cookie),'an undeclared heartbeat monitor still asks');
+
  // A non-owner gets no exemption: once the owner holds a factor and invites an admin, the admin's identical create asks.
  await completeSecondFactor(origin,cookie,fetcher);
  const adminEmail='synthetic-uptime-oncall-admin@example.test';
@@ -93,5 +103,10 @@ try{
  const confirmed=await call('/auth/confirm',{token});assert.equal(confirmed.status,303,await confirmed.clone().text());
  await refused(await call('/api/notifications/destinations',oncall(intake),confirmed.headers.get('set-cookie').split(';')[0]),'an admin creating the same Oncall destination still asks');
  assert.equal(await exempted(),1);
- console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks');
+ // Once the owner holds a factor, the declared monitor's key asks for a fresh proof as before (five minutes on).
+ await db.prepare('UPDATE uptime_mfa_proofs SET verified_at=verified_at-600000').run();
+ const enrolled=await call(`/api/monitors/${fleet}/heartbeat-key`,{},cookie);
+ assert.equal(enrolled.status,403);const step=await enrolled.json();
+ assert.deepEqual([step.code,step.stepUp.hasFactors],['fresh_second_factor_required',true],'with a factor enrolled the step-up applies');
+ console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks; a factorless owner issues the deploy-declared heartbeat key, audited, while an undeclared monitor and an enrolled factor still ask');
 }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}

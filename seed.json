@@ -1,7 +1,7 @@
 {
   "id": "uptime",
   "name": "Uptime",
-  "version": "0.5.48",
+  "version": "0.5.49",
   "maturity": "local-installer-and-owner-deploy-implemented-hosted-unverified",
   "category": "monitoring",
   "spine": {
@@ -509,6 +509,12 @@
       "required": false,
       "secret": true,
       "why": "The company's own Oncall intake (https://<oncall origin>/api/ingress/intake:<key id>, canonical, no query or fragment). The owner may add an Oncall handoff destination to exactly this address without a fresh second factor; off when absent or malformed."
+    },
+    {
+      "name": "UPTIME_DECLARED_HEARTBEATS",
+      "required": false,
+      "secret": true,
+      "why": "Exact names of the heartbeat monitors this deploy declares, comma-separated (at most 20, each 1 to 100 characters). While the owner has no second factor enrolled, the owner may issue such a monitor's heartbeat key without one; off when absent or malformed."
     },
     {
       "name": "BUSINESS_NAME",

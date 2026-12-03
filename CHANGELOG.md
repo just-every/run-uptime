@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.5.49 — 2026-12-03
+
+### Fixed
+
+- A Pingdom company move no longer stops when Pingdom refuses the read key's `GET /maintenance` (HTTP 403). Save that error response as the `/maintenance` file; the preview names maintenance windows as unknown and the rest of the move proceeds.
+- A Pingdom company move can land in an installation that already runs monitors. A Pingdom check that a local monitor already watches (same URL, or host and port, and protocol) arrives paused, and the preview names it with the local monitor it matches.
+
+### Added
+
+- Optional deploy setting `UPTIME_DECLARED_HEARTBEATS` names heartbeat monitors by exact name. While the owner has no second factor enrolled, the owner can issue such a monitor's heartbeat key without one, recorded in the audit trail. Every other step-up action, and the same key once a factor is enrolled, still asks for a fresh second factor.
+
+### Upgrading from 0.5.48
+
+- No database migration. To roll back, redeploy 0.5.48.
+
 ## 0.5.48 — 2026-12-03
 
 - Hosted smoke checks now verify Uptime’s configured sender with one message to the installation owner.

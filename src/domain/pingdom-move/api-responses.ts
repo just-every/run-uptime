@@ -42,3 +42,11 @@ export function readCheckRoutingFields(row: Record<string, unknown>, id: number)
  }
  return fields;
 }
+
+// Pingdom answers a GET its read key may not make with {"error":{"statuscode":403,...}}. A saved
+// refusal is evidence that the data exists but was not read; it is never read as an empty list.
+export function refusedRead(page: unknown): boolean {
+ if (!page || typeof page !== 'object' || Array.isArray(page) || Object.keys(page).join() !== 'error') return false;
+ const error = (page as {error: unknown}).error;
+ return Boolean(error && typeof error === 'object' && (error as {statuscode?: unknown}).statuscode === 403);
+}

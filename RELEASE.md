@@ -1,11 +1,11 @@
-# Release Uptime 0.5.48
+# Release Uptime 0.5.49
 
 A Business agent can move saved Pingdom API 3.1 responses into Uptime. The move carries uptime checks, alert contacts and routes, maintenance and outage history. The company can check the result and enable delivery when ready. Replay preserves the result, and undo pauses untouched monitors while keeping their evidence.
 
 One additive migration, `0104_pingdom_move.sql`, adds local move staging and replay state. To roll back, redeploy 0.5.46.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.186), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.187), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including

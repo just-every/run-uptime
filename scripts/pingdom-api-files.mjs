@@ -1,11 +1,12 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { DEFINITION_BYTES, decodeDefinitionBytes, parseJson } from '../src/domain/definitions/format.ts';
+import { refusedRead } from '../src/domain/pingdom-move/api-responses.ts';
 
 const responsePath = /^\/(?:checks(?:\/[1-9]\d*)?|alerting\/(?:contacts|teams)|maintenance|summary\.outage\/[1-9]\d*)$/;
 const usage = message => Object.assign(new Error(message), { exitCode: 2 });
 
-async function readPage(filePath, label) {
+async function readPage(filePath, label, endpoint) {
  const file = await open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   .catch(() => { throw new Error(`Cannot open the saved Pingdom response for ${label}.`); });
  try {
@@ -15,6 +16,8 @@ async function readPage(filePath, label) {
   const chunks = [];
   for await (const chunk of file.createReadStream({ start: 0, end: DEFINITION_BYTES, autoClose: false })) chunks.push(chunk);
   const page = parseJson(decodeDefinitionBytes(Buffer.concat(chunks)), `saved Pingdom response for ${label}`);
+  // A 403 for /maintenance is kept: the move names maintenance windows as unknown instead of refusing.
+  if (endpoint === '/maintenance' && refusedRead(page)) return page;
   if (!page || typeof page !== 'object' || Array.isArray(page) || Object.hasOwn(page, 'error')) {
    throw new Error(`Supply one successful Pingdom JSON response body for ${label}.`);
   }
@@ -39,7 +42,7 @@ export async function readPingdomApiFiles({ responses, capturedAt }) {
   if (separator < 0 || !responsePath.test(endpoint) || !filePath) {
    throw usage(`Response ${index + 1} needs a supported Pingdom API 3.1 path and local file as PATH=FILE.`);
   }
-  const page = await readPage(filePath, `${endpoint} (response ${index + 1})`);
+  const page = await readPage(filePath, `${endpoint} (response ${index + 1})`, endpoint);
   bytes += Buffer.byteLength(JSON.stringify(page));
   if (bytes > DEFINITION_BYTES) throw new Error('The combined Pingdom responses exceed 2 MiB.');
   if (!pages.has(endpoint)) pages.set(endpoint, []);
