@@ -295,6 +295,20 @@
       ]
     },
     {
+      "path": "migrations/0105_owner_mailboxes.sql",
+      "originPath": "modules/operator-auth/accounts/schema/owner-mailboxes.sql",
+      "revision": "4ee9a18c672bbf9b2a076711b7759b5e40923d75",
+      "files": {
+        "migrations/0105_owner_mailboxes.sql": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9"
+      },
+      "modes": {
+        "migrations/0105_owner_mailboxes.sql": "100644"
+      },
+      "originFiles": [
+        "modules/operator-auth/accounts/schema/owner-mailboxes.sql"
+      ]
+    },
+    {
       "path": "RUN-LOCALLY.md",
       "originPath": "default-seed/RUN-LOCALLY.md",
       "revision": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
@@ -3379,7 +3393,7 @@
     {
       "path": "src/base/modules/operator-auth",
       "originPath": "modules/operator-auth",
-      "revision": "efd5532a66c0b9050c55a8a2f136189326916502",
+      "revision": "4ee9a18c672bbf9b2a076711b7759b5e40923d75",
       "files": {
         "src/base/modules/operator-auth/accounts/adapter.mjs": "989fca51e86ecc80cb150661b6d6cb8b6a57f82a85eb408d1fa6286a8372a3aa",
         "src/base/modules/operator-auth/accounts/admin.mjs": "486708734615e31ec8ddb71570c2288665c38440215140e80904273e046e3dd1",
@@ -3478,7 +3492,7 @@
         "src/base/modules/operator-auth/input.mjs": "0b668bdbdce75d31acc6a2918ed8131d6baeff948d91048bde9fd58fb52a91e8",
         "src/base/modules/operator-auth/local-cli.mjs": "b10dafbf33fc4f342e2c3c6db343afd353c3e6264208216a6155d50e71d1f19a",
         "src/base/modules/operator-auth/loopback.mjs": "13b32a076bce23a3124be1745202c18eda553f298fad3d9f5cb93ac61aee3115",
-        "src/base/modules/operator-auth/mail-proof.mjs": "c2bf6e6957af50d079ecb379e8733649b6bf5469b081bc16502b933748ea3e09",
+        "src/base/modules/operator-auth/mail-proof.mjs": "826fab48e86ad25cf736c81dbe3be7c965259229fc6e7f793ca5779b3d4a93e2",
         "src/base/modules/operator-auth/owner-signin-grant.mjs": "739808e5ad58b982d7d40a0ce2dc3836b90d57f515d8ce904cf6cf90965ed745",
         "src/base/modules/operator-auth/page.mjs": "c17c0a1e508780a96b392c8b2985a76cf7e7b6bf07e73466a52ab74f313b8497",
         "src/base/modules/operator-auth/policy.d.mts": "c0e46fcab9ce8626b8da53f88561eb00a1e83e9460fd91407a32a2daf605c4cf",

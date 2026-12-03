@@ -517,7 +517,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "de15c1f0a8ba154d1eef6c7ae56f7cae91524e8480dabf097ec3d8e52723693d",
+      "sha256": "3da97c7f31e58d1bbe6fca1ee05666dedafbd39d0a410a609187570563240aab",
       "executable": false
     },
     "BASELINE.md": {
@@ -2626,6 +2626,10 @@
     },
     "migrations/0104_pingdom_move.sql": {
       "sha256": "9f1a8d193ab92c5a06c640d5317cbce20ad22dd318ad974c1d3654df7eb00cdf",
+      "executable": false
+    },
+    "migrations/0105_owner_mailboxes.sql": {
+      "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -6640,6 +6644,10 @@
       "sha256": "110642000c26401426790371d1a0aed4016f75c2446c1d67ab54e6753e8d38aa",
       "executable": false
     },
+    "src/base/modules/operator-auth/accounts/owner-mailbox.mjs": {
+      "sha256": "898cbd4175793aa194dbb76e78e3449bd3139782759efdce8a74dc8e5ca36ee1",
+      "executable": false
+    },
     "src/base/modules/operator-auth/accounts/owner-signin.mjs": {
       "sha256": "20a538bf6b343edc3209718174f63f7b2015d98f64c19fe5b5f878e02e83b3a0",
       "executable": false
@@ -6682,6 +6690,10 @@
     },
     "src/base/modules/operator-auth/accounts/schema/operator-auth.sql": {
       "sha256": "e4cf66f7258c5b85876c16f18fb78fe3c9bd998244634ee267bb921403d01912",
+      "executable": false
+    },
+    "src/base/modules/operator-auth/accounts/schema/owner-mailboxes.sql": {
+      "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
       "executable": false
     },
     "src/base/modules/operator-auth/accounts/schema/owner-signin.sql": {
@@ -6957,7 +6969,7 @@
       "executable": false
     },
     "src/base/modules/operator-auth/mail-proof.mjs": {
-      "sha256": "c2bf6e6957af50d079ecb379e8733649b6bf5469b081bc16502b933748ea3e09",
+      "sha256": "826fab48e86ad25cf736c81dbe3be7c965259229fc6e7f793ca5779b3d4a93e2",
       "executable": false
     },
     "src/base/modules/operator-auth/owner-signin-grant.mjs": {

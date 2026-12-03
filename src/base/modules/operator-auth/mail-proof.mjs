@@ -70,7 +70,7 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
 async function reserveProof(store, mode, key, window, email) {
   // The walk relay checks the destination against the verified Business owner.
   if (mode === 'recorder') return store.first('INSERT OR IGNORE INTO oa_limits(key,window,count) VALUES(?,?,1) RETURNING key', [key, window]);
-  if (await store.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oa_owner_mailboxes'")) {
+  if (mode === 'rer' && await store.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oa_owner_mailboxes'")) {
     const reserved = await store.first(`INSERT OR IGNORE INTO oa_limits(key,window,count)
       SELECT ?,?,1 FROM oa_owner_mailboxes m
       JOIN oa_mail_proof_owner o ON o.id=m.operator_id AND o.version=m.operator_version AND o.email=m.email
