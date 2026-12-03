@@ -7,6 +7,7 @@ import { devAdmitted } from '../dev-admission.mjs';
 import { oneClickHref } from './one-click.mjs';
 import { operatorColumns } from './store.mjs';
 import { DEFAULT_ROLES, emailAllowed } from './roles.mjs';
+import { linkUrl } from '../identity/email-link/message.mjs';
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 export function administration(context) {
   const { config, store, clock, authorize, authenticate, newToken, sendLink, limit, requireFreshProof, providers, audit } = context;
@@ -50,9 +51,9 @@ export function administration(context) {
       const now = clock();
       const token = await newToken('invite', safeReturnTo(input.returnTo));
       const mutation = { operatorId: existing?.id ?? crypto.randomUUID(), expectedVersion: existing?.version ?? 1, reinviting, email, displayName: displayName(input.displayName), role, token, now };
-      return { mutation, actor, ...await store.prepareInvitation(mutation, actor, audit), async afterCommit() {
+      return { mutation, actor, ...await store.prepareInvitation(mutation, actor, audit), async afterCommit(revoke) {
         const issued = await store.first('SELECT id FROM oa_tokens WHERE id=? AND revoked_at IS NULL AND consumed_at IS NULL', [token.id]);
-        if (issued) return sendLink(email, token);
+        if (issued) return sendLink(email, token, revoke);
       } };
   }
   return {
@@ -61,7 +62,18 @@ export function administration(context) {
       const plan = await prepareInvitation(request, input);
       const created = await store.invite(plan.mutation, plan.actor, plan);
       if (!created) deny('invitation_conflict', 409);
-      const delivered = await plan.afterCommit();
+      // When the mail cannot reach the invitee (no provider, a refusal, or a relay that mails only the owner), an owner
+      // who made the invitation keeps its link live and is handed it: the same single-use link, with the same expiry,
+      // the mail would have carried. It is returned once, to this owner, and never logged. Anyone else's failed send
+      // still revokes it and answers mail_unavailable.
+      const owner = plan.actor.operator.role === 'owner';
+      let delivered;
+      try { delivered = await plan.afterCommit(owner ? async () => {} : undefined); }
+      catch (error) {
+        if (!owner || !(error instanceof AuthError) || error.code !== 'mail_unavailable') throw error;
+        const { token } = plan.mutation;
+        return { status: 'accepted', delivery: 'failed', inviteUrl: linkUrl(config.origin, token), expiresAt: token.expiresAt };
+      }
       if (delivered === 'accepted' || delivered === 'uncertain') return { status: 'accepted' };
       // A development provider takes the message and sends nothing. Say so; the
       // key-gated local owner who made the invitation also gets the way to open it.
@@ -71,8 +83,12 @@ export function administration(context) {
     async listOperators(request) {
       const actor = await actorFor(request, 'operators:list', undefined, undefined, false);
       const fence = store.actorFence(actor, clock());
-      const rows = await store.statement(`SELECT ${operatorColumns} FROM oa_operators WHERE ${fence.sql} ORDER BY created_at,id`, fence.args).all();
-      return rows.results;
+      // needsInvite: inactive behind an invitation-cancellation marker (a cancelled
+      // invitation, or staff held by an archive restore). Reactivate refuses them;
+      // only the normal invite, accepted, lets them sign in again.
+      const rows = await store.statement(`SELECT ${operatorColumns}, status='inactive' AND EXISTS(SELECT 1 FROM oa_invitation_cancellations c WHERE c.operator_id=oa_operators.id) AS needsInvite
+        FROM oa_operators WHERE ${fence.sql} ORDER BY created_at,id`, fence.args).all();
+      return rows.results.map(row => ({ ...row, needsInvite: !!row.needsInvite }));
     },
     async cancelInvitation(request, operatorId) {
       const target = await targetFor(operatorId);

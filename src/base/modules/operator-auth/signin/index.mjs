@@ -4,7 +4,7 @@
 // a hidden provider's button is simply absent.
 import { escapeHtml } from '../http.mjs';
 import { normalizeEmail, safeReturnTo } from '../policy.mjs';
-import { pageResponse } from '../page.mjs';
+import { pageResponse, signInWording } from '../page.mjs';
 import { oneClickPage } from './one-click.mjs';
 
 const NOTICES = {
@@ -58,7 +58,7 @@ export function createSignInHandler(auth, { setup, links, note, defaultReturnTo 
       href.searchParams.set('returnTo', returnTo);
       return { ...person, href: href.pathname + href.search };
     }) });
-    const parts = [];
+    const parts = [signInWording(branding)];
     const emailAvailable = auth.emailSignInAvailable;
     const notice = noticeFor(url.searchParams.get('notice'), emailAvailable)
       ?? (!emailAvailable && !providers.length ? NOTICES.mail_unavailable : null);

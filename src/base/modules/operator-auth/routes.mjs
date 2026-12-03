@@ -10,6 +10,7 @@ import { securityHeaders, requireLoopback } from './http.mjs';
 import { safeReturnTo } from './policy.mjs';
 import { readInput, readParameters } from './input.mjs';
 import { OWNER_SIGNIN_PATH } from './owner-signin-grant.mjs';
+import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from './mail-proof.mjs';
 const ONE_CLICK_REFUSED = 'This sign-in link did not open here. Open the link from the app itself, or run ~/.local/bin/rer dev --as followed by the email address from the project folder.' + ' ' + terminalHelp;
 function json(value, status = 200) { return Response.json(value, { status, headers: securityHeaders() }); }
 function seeOther(location, cookie) { return new Response(null, { status: 303, headers: { ...securityHeaders(), ...(cookie ? { 'Set-Cookie': cookie } : {}), Location: location } }); }
@@ -34,6 +35,13 @@ export function createAuthHandler(auth) {
       const providerResponse = await oidc?.(request);
       if (providerResponse) return providerResponse;
       if (!path.startsWith('/auth/')) return null;
+      if (path === MAIL_PROOF_PATH) {
+        if (!auth.ownerMailProof || url.search) return json({ error: 'not_found' }, 404);
+        if (request.method === 'HEAD') return new Response(null, { headers: { ...securityHeaders(), 'rer-mail-proof': MAIL_PROOF_PROTOCOL,
+          'rer-mail-proof-availability': auth.ownerMailProof.availability } });
+        if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+        return json(await auth.ownerMailProof.send(request, await readInput(request)));
+      }
       if (path === '/auth/one-click' && auth.oneClick) {
         const value = await auth.oneClick.enter(request, readParameters(url.searchParams));
         return seeOther(value.returnTo, value.cookie);
