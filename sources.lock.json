@@ -444,6 +444,10 @@
       "sha256": "88553433ede3ef0d8415821d27634dc4ac5b2d30724682d8195bf0e1163bafc0",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.53-sign-in-1440.png": {
+      "sha256": "75608c725175dce5d24bd0d829518bdce86b4e801835a7cedc0e271d387e46a8",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -3181,7 +3185,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "b6215dbe1efa818c36637964b227ad62d922e9078aab23749daa371cc88238d1",
+      "sha256": "108de30b14da4f5bce715198d007c37a6c00de4389053fb6cb7751131744a01e",
       "executable": false
     },
     "RELEASE.md": {
