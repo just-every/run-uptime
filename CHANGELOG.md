@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.48 — 2026-12-03
+
+- Hosted smoke checks now verify Uptime’s configured sender with one message to the installation owner.
+
 ## 0.5.47 — 2026-12-03
 
 ### Added
