@@ -218,13 +218,19 @@ try {
  assert.deepEqual(robotApplies.map(step => step.counts), [{ create: 3, unchanged: 0, change: 0, refused: 0, unsupported: 0 }, { create: 0, unchanged: 2, change: 1, refused: 0, unsupported: 0 }]);
  assert.ok(robotApplies.every(step => step.applied.job.state === 'completed'), 'each apply, the catch-up included, completes with the digest its preview printed');
  // Preview serves the fixed production build on the same origin, then stops with its owned processes.
- await machineAvailable(); let preview = scratch.start('node', [rer, 'preview']);
+ await machineAvailable(); const preview = scratch.start('node', [rer, 'preview']);
  try {
-  await until(() => { assert.equal(preview.exitCode, null); return preview.output.includes('RER_READY ' + origin); });
+  await until(async () => {
+   if (preview.exitCode !== null || preview.signalCode !== null) {
+    const { code, signal } = await preview.done;
+    assert.fail(`rer preview stopped before RER_READY (${signal ?? `exit ${code}`})\n${await scratch.diagnostic(preview)}`);
+   }
+   return preview.output.includes('RER_READY ' + origin);
+  });
   const landing = await fetch(origin + '/'); assert.equal(landing.status, 200);
   assert.ok(!(await landing.text()).includes('/@vite/client'), 'preview serves production output, not the Vite dev client');
   for (const group of await descendantGroups(preview.pid)) groups.add(group);
- } finally { await scratch.stop(preview); preview = undefined; }
+ } finally { await scratch.stop(preview); }
  await assertGroupsGone(groups);
  const { startLocalWorker } = await import(pathToFileURL(join(scratch.root, 'scripts/local-worker.mjs')));
  const values = JSON.parse(settings);

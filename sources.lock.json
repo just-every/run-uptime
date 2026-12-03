@@ -9565,7 +9565,7 @@
       "executable": false
     },
     "tests/command-journey.mjs": {
-      "sha256": "c106153412e63ac6816327f2124618b467110aacef4b12a7f32ab595540b683e",
+      "sha256": "befe8e24be34d9a073ae6c0066ab3903f53a8598eb3ee436aae1036e0a224849",
       "executable": false
     },
     "tests/company-first-run.mjs": {
