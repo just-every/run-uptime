@@ -2,6 +2,7 @@ import { deny } from '../errors.mjs';
 import { auditDomainRule } from './domain-audit.mjs';
 import { policyActorFence } from '../scheduled/fence.mjs';
 import { providerPinFence, recordProviderPin } from './provider-pin.mjs';
+import { recordOwnerMailbox } from './owner-mailbox.mjs';
 // D1 batches are transactions. All decisions that grant a session or mutate
 // operator authority are repeated inside the same database transaction.
 // RETURNING keys witness each write; D1 meta.changes also counts trigger writes.
@@ -125,7 +126,7 @@ export class AuthStore {
       WHERE t.token_hash=? AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND t.expires_at>? AND t.operator_version=o.version
       AND (o.status='active' OR (o.status='invited' AND t.kind='invite'))`, [hash, now]);
   }
-  async consume(hash, now, session, allowedEmails, issuer, kind = null) {
+  async consume(hash, now, session, allowedEmails, issuer, kind = null, verifiedOwnerEmail) {
     const allow = allowedEmails === undefined ? { sql: '1', args: [] } : { sql: `o.email IN (${allowedEmails.map(() => '?').join(',') || 'NULL'})`, args: allowedEmails };
     // JS evaluated the configured policy on this issuer snapshot. Bind that
     // approval to the invitation and repeat its authority check in the session
@@ -142,6 +143,7 @@ export class AuthStore {
         AND (o.status='active' OR (o.status='invited' AND t.kind='invite')) AND ${allow.sql}
         AND (t.kind='magic' OR (${authority.sql}))`,
       [session.id, session.hash, kind, now, session.expiresAt, hash, now, ...allow.args, ...authority.args]],
+      ...await recordOwnerMailbox(this, session.id, verifiedOwnerEmail),
       // Only the session just admitted by the full token/issuer/allow-list
       // predicate witnesses acceptance. Removing its cancellation guard and
       // activating the operator are atomic with that admission; failures roll
@@ -187,7 +189,7 @@ export class AuthStore {
     return row?.operatorId === operatorId;
   }
   // A provider session exists only while its binding still names the operator.
-  async issueBound({ issuer, subject, sid = null, associated = false, establish = false, expectedGeneration = null, providerPin, operatorId, expectedVersion, session, now }) {
+  async issueBound({ issuer, subject, sid = null, associated = false, establish = false, expectedGeneration = null, providerPin, operatorId, expectedVersion, session, now, verifiedOwnerEmail }) {
     const pin = providerPinFence(providerPin);
     await this.batch([
       ...(establish ? [[`INSERT INTO oa_external_identities(issuer,subject,operator_id)
@@ -204,6 +206,7 @@ export class AuthStore {
         SELECT ?,?,?,?,generation FROM oa_auth_settings WHERE singleton=1 AND idp_sign_in=1
         AND EXISTS(SELECT 1 FROM oa_sessions WHERE id=?)`, [session.id, issuer, subject, sid, session.id]],
       ...recordProviderPin(providerPin, session.id),
+      ...await recordOwnerMailbox(this, session.id, verifiedOwnerEmail),
       [`UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND kind='password' AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM oa_sessions WHERE id=?)`,[now,operatorId,session.id]],
     ]);
     return this.session(session.hash, now);

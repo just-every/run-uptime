@@ -517,7 +517,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "3a88fa585a07d961886d288fd38230ca5586ab9c7a057c898c5dac64500818a7",
+      "sha256": "de15c1f0a8ba154d1eef6c7ae56f7cae91524e8480dabf097ec3d8e52723693d",
       "executable": false
     },
     "BASELINE.md": {
@@ -6633,7 +6633,7 @@
       "executable": false
     },
     "src/base/modules/operator-auth/accounts/oa.mjs": {
-      "sha256": "8d7f6cbf75b15b9926696778219386bb8b5b89ce788a1571055eef1a08e2e721",
+      "sha256": "5cd9f0485b771297d3c9988984c374f62ca7348735917222490459f8322a4745",
       "executable": false
     },
     "src/base/modules/operator-auth/accounts/one-click.mjs": {
@@ -6713,7 +6713,7 @@
       "executable": false
     },
     "src/base/modules/operator-auth/accounts/store.mjs": {
-      "sha256": "02d1ac1dcd483196bcbdb76a09a86971f3c88944abafa7871007501aa7df3cc4",
+      "sha256": "41ea536cacfd0048b438f59d9ac92a5785d7006799a7daef6190ae2ff1b40340",
       "executable": false
     },
     "src/base/modules/operator-auth/branding.mjs": {
@@ -6957,7 +6957,7 @@
       "executable": false
     },
     "src/base/modules/operator-auth/mail-proof.mjs": {
-      "sha256": "4bf929a0aa18164536df7d7608dc6f8c3c7b3cf1b9f424cdb598aaff39fb617e",
+      "sha256": "c2bf6e6957af50d079ecb379e8733649b6bf5469b081bc16502b933748ea3e09",
       "executable": false
     },
     "src/base/modules/operator-auth/owner-signin-grant.mjs": {
@@ -7025,7 +7025,7 @@
       "executable": false
     },
     "src/base/modules/operator-auth/service.mjs": {
-      "sha256": "1d95203c9b0a1b6a1d80f3eea30b0a35fe1ac81cc4483d90a53221c44b173f80",
+      "sha256": "edaa6354a1cb9100a0e2c34a69a0f633047dbb2a0ed08335518bb69353c1d840",
       "executable": false
     },
     "src/base/modules/operator-auth/signin/index.d.mts": {
@@ -7265,7 +7265,7 @@
       "executable": false
     },
     "src/domain/archive-inventory.ts": {
-      "sha256": "e52345078747e0f7fe170cf43aca7a2e457ab137223473a67f6f056e15d887ea",
+      "sha256": "07df76d632669030adf122a9fe491c933165e58276b47c15817230f6f226ac3b",
       "executable": false
     },
     "src/domain/archive-monitor-validation.ts": {
@@ -7709,7 +7709,7 @@
       "executable": false
     },
     "src/domain/erasure.server.ts": {
-      "sha256": "1d124e7e246bbaf22dfb8e637ee32cb61ed7bc83846d6ee0d0472b2ef8e78cb8",
+      "sha256": "8dda2d01cd7bed29184fafe1092422c42e515909af363f8d9dcefd9cdedb940f",
       "executable": false
     },
     "src/domain/evidence-clock.ts": {
