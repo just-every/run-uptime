@@ -2637,7 +2637,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "f93523293b3f9eae895cff39e9af466ca346c822f0cca8a0d0e616ed0f8599a1",
+      "sha256": "2d5f21bb04091c5a7e4ab868742601b020fd9985d2b5f02bb6cd1a64f364317f",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -2649,7 +2649,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "9abe2bf67f4f5bdf8ad5dd4d803e969200b0789171cf8d015054b83d1bb4bd1a",
+      "sha256": "a5950469258ce6de10e60b9f28a758b71978d20c3354e1c30cee806595a20741",
       "executable": false
     },
     "public/action-feedback.mjs": {
@@ -3177,11 +3177,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "672bdceffd73c3543618eafa7f3f4b064f65ee29a4184ce2175a83173c35ec7a",
+      "sha256": "d68b2c0e994c11a53e0e4a5df1a9a16b302393f23092b04c41e1e63a382db2ca",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "0b4ba991bce1ab3ba9710f340ada60181ef847e5823d674c1bc9c455d6208a88",
+      "sha256": "30277dce447aeb78d0b1e43cea511fd8cebe11171401660af388091a2123a73c",
       "executable": false
     },
     "rer-local-setup.json": {

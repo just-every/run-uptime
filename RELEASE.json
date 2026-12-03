@@ -3,5 +3,5 @@
   "publicReleaseNotes": "A Pingdom company move no longer stops when Pingdom refuses its read key the maintenance list (HTTP 403): the preview names maintenance windows as unknown and the move proceeds. A move can land in an installation that already runs monitors; a Pingdom check a local monitor already watches arrives paused and the preview names the match. A new optional deploy setting, UPTIME_DECLARED_HEARTBEATS, lets an owner with no second factor enrolled issue the heartbeat key of a deploy-declared heartbeat monitor; once a factor is enrolled the key asks for it again. No database migration. To roll back, redeploy 0.5.48.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
   "previousVersion": "0.5.48",
-  "rer": "0.2.187"
+  "rer": "0.2.188"
 }
