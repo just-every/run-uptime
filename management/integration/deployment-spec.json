@@ -648,6 +648,12 @@
       "name": "0104_pingdom_move.sql",
       "sha256": "9f1a8d193ab92c5a06c640d5317cbce20ad22dd318ad974c1d3654df7eb00cdf",
       "sql": "-- A move receipt prevents replay after a local edit or erasure. Contains no source records or addresses.\nCREATE TABLE pingdom_move_receipts (\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n digest TEXT NOT NULL,\n receipt TEXT NOT NULL,\n stage_id TEXT,\n agent_ref TEXT,\n undo_state TEXT NOT NULL DEFAULT '{}',\n undo_receipt TEXT\n);\n\nCREATE TABLE pingdom_move_stage (\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n id TEXT NOT NULL,\n agent_ref TEXT NOT NULL,\n expires_at INTEGER NOT NULL,\n ciphertext TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0105_owner_mailboxes.sql",
+      "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
+      "sql": "-- A verified mailbox belongs to this installation's original active owner.\n-- Existing installations record proof on the next verified sign-in.\nCREATE TABLE oa_owner_mailboxes (\n operator_id TEXT PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n operator_version INTEGER NOT NULL,\n email TEXT NOT NULL\n);\nCREATE TRIGGER oa_owner_mailbox_address_changed AFTER UPDATE OF email ON oa_operators\n WHEN NEW.email<>OLD.email\n BEGIN DELETE FROM oa_owner_mailboxes WHERE operator_id=NEW.id; END;\nCREATE VIEW oa_mail_proof_owner AS\n SELECT o.id,o.version,o.email FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id\n WHERE o.role='owner' AND o.status='active';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

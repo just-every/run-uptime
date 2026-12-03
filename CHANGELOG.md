@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.53 — 2026-12-03
+
+- Uptime verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.
+
+Back up D1 and apply migrations/0105_owner_mailboxes.sql before starting Uptime v0.5.53 with rer 0.2.189. To roll back, redeploy v0.5.52 with the existing database and deployment settings.
+
 ## 0.5.52 — 2026-12-03
 
 ### Fixed

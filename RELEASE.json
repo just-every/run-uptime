@@ -1,7 +1,10 @@
 {
-  "version": "0.5.52",
-  "publicReleaseNotes": "On a hosted installation the Cloudflare Worker now judges heartbeat monitors itself, with no outbound request: Up while the newest check-in is inside the expected period plus grace, Down (with the usual incident and alert) once it is not, and a paused heartbeat is not judged. A heartbeat can be assigned to the Worker, and a new or saved heartbeat goes to it by default unless a private runner has reported in, never to a runner that has never reported. A heartbeat no longer takes an external check. No database migration. To roll back, redeploy 0.5.51.",
+  "version": "0.5.53",
+  "publicReleaseNotes": "Uptime verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.\n\nBack up D1 and apply migrations/0105_owner_mailboxes.sql before starting Uptime v0.5.53 with rer 0.2.189. To roll back, redeploy v0.5.52 with the existing database and deployment settings.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.51",
-  "rer": "0.2.188"
+  "previousVersion": "0.5.52",
+  "rer": "0.2.189",
+  "migrations": [
+    "0105_owner_mailboxes.sql"
+  ]
 }

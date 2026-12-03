@@ -1,11 +1,11 @@
-# Release Uptime 0.5.52
+# Release Uptime 0.5.53
 
-On a hosted installation the Cloudflare Worker now judges heartbeat monitors itself, with no outbound request: Up while the newest check-in is inside the expected period plus grace, Down (with the usual incident and alert) once it is not, and a paused heartbeat is not judged. A heartbeat can be assigned to the Worker, and a new or saved heartbeat goes to it by default unless a private runner has reported in, never to a runner that has never reported. A heartbeat no longer takes an external check.
+Uptime verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.
 
-No database migration. To roll back, redeploy 0.5.51.
+Back up D1 and apply migrations/0105_owner_mailboxes.sql before starting Uptime v0.5.53 with rer 0.2.189. To roll back, redeploy v0.5.52 with the existing database and deployment settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.188), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.189), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including
