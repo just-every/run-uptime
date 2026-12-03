@@ -268,7 +268,7 @@ try{
    for(const [name,path,witness] of [
     ['monitors','/app/monitors',page.getByText('Expéditions — 東京',{exact:true}).first()],
     ['contacts','/app/settings/alerts',page.locator('.destination-rows').first()],
-    ['held-route','/app/monitors/'+targets.get(7301)+'#alerts',page.locator('#alert-route-summary strong')],
+    ['held-route','/app/monitors/'+targets.get(7301)+'#alerts',page.locator('#alert-route-summary > p:first-child > strong')],
     ['editor','/app/monitors/'+targets.get(7318)+'/edit',page.locator('html.editor-context-ready')],
    ]){
     await page.goto(origin+path)
