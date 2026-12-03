@@ -78,6 +78,7 @@ jobs:
       - name: Check edition source lock freshness
         run: node scripts/edition-authoring/cli.mjs check
       - name: Cache runner-owned dependencies and browsers
+        if: ${{ false }}
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
         with:
           path: |-
@@ -125,7 +126,7 @@ jobs:
             data/browser-suites-evidence-*/RESULTS.json
           if-no-files-found: warn
           retention-days: 7
-    name: shards (${{ matrix.name }})
+    name: shards (${{ matrix.name }}, cold ${{ matrix.attempt }})
   light:
     needs: plan
     if: ${{ needs.plan.outputs.coverage == 'light' }}

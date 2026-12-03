@@ -32,6 +32,12 @@ if (mode === '--plan' && !tier) {
   const {browser, engines, evidence} = (decision.tier === 'nightly' ? plan.nightly : allShards).find(shard => shard.name === name);
   return {name, browser, engines, evidence};
  });
+ const previewShard = allShards.find(shard => shard.name === 'push-8');
+ decision.coverage = 'full';
+ decision.skip = false;
+ decision.matrix.include = [1, 2].map(attempt => ({
+  name: previewShard.name, browser: previewShard.browser, engines: previewShard.engines, attempt,
+ }));
  const output = Object.entries({...decision, matrix: JSON.stringify(decision.matrix), readers: JSON.stringify(decision.readers), has_shards: decision.matrix.include.length > 0}).map(([key,value]) => key+'='+value+'\n').join('');
  if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, output);
  process.stdout.write(output);

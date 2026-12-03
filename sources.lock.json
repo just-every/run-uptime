@@ -457,7 +457,7 @@
       "executable": false
     },
     ".github/scripts/verify-ci.mjs": {
-      "sha256": "25cf613dc6b7154d852e50ad0e85dc78581462cb783ff54137b77b93f241cdec",
+      "sha256": "094d7eb2366d2f98a41ce966ec02be9315454e89271b7325845412d03536f43f",
       "executable": false
     },
     ".github/scripts/verify-readers.mjs": {
@@ -489,7 +489,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "7b492844b25da5af16b42250ce3a1866b7ad291a3b24c659094e0590b578a289",
+      "sha256": "678f338aca89f518f2525238f168f100ef29e57949d0933996400e8c8e8baffb",
       "executable": false
     },
     ".gitignore": {
