@@ -43,6 +43,9 @@ export function createEmailLinkLifecycle<R extends string>(options: {
   config: AuthConfig;
   clock?: () => number; mailSender?: MailSender; clientIp: (request: Request) => string | Promise<string>;
   hash: (purpose: string, token: string) => Promise<string>;
+  deferred?: Omit<import('../../index.mjs').DeferredEmailSignIn, 'consume'> & {
+    consume(digest: string, email: string, now: number): Promise<CompletedSession<R> | null>;
+  };
 } & EmailLinkCompletion<R>): Pick<OperatorAuth<R>, 'requestMagicLink' | 'previewLink' | 'confirmLink' | 'requestStepUp' | 'requireStepUp'> & {
   requireFreshProof(actor: Session<R>): Promise<void>;
 };

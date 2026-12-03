@@ -30,7 +30,7 @@ import { ownerMailProof } from './mail-proof.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 export function createOperatorAuth(options) {
-  const { db, config: input, mailSender, clientIp, rolePolicy = defaultRolePolicy, clock = Date.now, hooks = {}, fetch, waitUntil, accounts: nativeAccounts, proofs } = options;
+  const { db, config: input, mailSender, clientIp, rolePolicy = defaultRolePolicy, clock = Date.now, hooks = {}, fetch, waitUntil, accounts: nativeAccounts, proofs, deferredEmailSignIn } = options;
   const config = configure(input);
   if (typeof clientIp !== 'function') throw new AuthError('client_ip_required', 503);
   if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
@@ -62,6 +62,16 @@ export function createOperatorAuth(options) {
     return { link, issuer };
   }
   const email = createEmailLinkLifecycle({ config, clock, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm,
+    deferred: deferredEmailSignIn && {
+      issue: input => deferredEmailSignIn.issue(input),
+      revoke: digest => deferredEmailSignIn.revoke(digest),
+      preview: (digest, now) => deferredEmailSignIn.preview(digest, now),
+      async consume(digest, email, now) {
+        const { token, ...record } = await newSession();
+        const proof = await deferredEmailSignIn.consume(digest, email, now, record);
+        return proof && completed({ token }, await store.session(record.hash, now), proof.returnTo);
+      },
+    },
     persistence: {
       authenticate, requiredProvider: value => accounts.requiredProvider(value),
       limits: (...args) => store.limits(...args), byEmail: value => store.byEmail(value), token: value => store.token(value),
@@ -82,7 +92,7 @@ export function createOperatorAuth(options) {
   const external = legacyAdmission({ admission, config });
   return Object.freeze({
     ...admin,
-    ownerMailProof: ownerMailProof({ config, store, clock, mailSender, deployment: options.mailProofDeployment }),
+    ownerMailProof: ownerMailProof({ config, store, clock, mailSender: options.mailProofSender ?? mailSender, deployment: options.mailProofDeployment }),
     delegatedAdministration: input => delegatedAdministration(adminContext, input),
     businessTeam: businessTeam(adminContext),
     ...businessSettingsControls({ businessSettings: options.businessSettings, config, accounts, authenticate, requireFreshProof, store, clock }),

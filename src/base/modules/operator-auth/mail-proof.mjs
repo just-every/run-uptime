@@ -2,6 +2,7 @@ import { constantEqual, hashToken, validToken } from './crypto.mjs';
 import { deny } from './errors.mjs';
 import { requirePost } from './http.mjs';
 import { safeProviderMessageId } from '../mail/src/core/transport.mjs';
+import { sendSenderTest } from '../mail/src/sender-test.mjs';
 
 export const MAIL_PROOF_PATH = '/auth/rer-mail-proof';
 export const MAIL_PROOF_PROTOCOL = 'rer-mail-proof/1';
@@ -13,12 +14,12 @@ export function mailProofSignature(secret, { origin, fingerprint, versionId, non
 
 function deliveryMode({ MAIL_PROVIDER, MAIL_RELAY_URL }) {
   if (MAIL_PROVIDER === 'cloudflare') return 'cloudflare';
+  if (MAIL_PROVIDER !== 'rer') return null;
   // The owner-path walk binds mail.sender to its HTTPS loopback recorder relay.
-  // The public Business relay uses SendGrid, so smoke never calls it.
   const relay = typeof MAIL_RELAY_URL === 'string' && URL.parse(MAIL_RELAY_URL);
-  if (MAIL_PROVIDER === 'rer' && relay?.protocol === 'https:' && relay.port && relay.pathname === '/api/managed-mail/send' &&
+  if (relay?.protocol === 'https:' && relay.port && relay.pathname === '/api/managed-mail/send' &&
       !relay.username && !relay.password && !relay.search && !relay.hash && ['127.0.0.1', 'localhost'].includes(relay.hostname)) return 'recorder';
-  return null;
+  return relay?.protocol === 'https:' && !relay.username && !relay.password && !relay.search && !relay.hash ? 'rer' : null;
 }
 
 export function ownerMailProof({ config, store, clock, mailSender, deployment }) {
@@ -28,8 +29,11 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
   const provider = deployment.MAIL_PROVIDER?.trim();
   // 'none': this Worker sends no real mail (a demo, or no provider). 'unverifiable': it sends
   // mail, but not through a sender the proof can confirm, so smoke fails and names the Worker.
-  const availability = deployment.RER_DEMO === '1' || !provider || ['none', 'development'].includes(provider) ? 'none'
+  const configured = deployment.RER_DEMO === '1' || !provider || ['none', 'development'].includes(provider) ? 'none'
     : mode && mailSender && config.MAIL_FROM ? 'available' : 'unverifiable';
+  // Older smoke clients cannot read a production relay receipt. They must stop before sending.
+  const availability = request => configured === 'available' && mode === 'rer' && request.headers.get('rer-mail-proof') !== MAIL_PROOF_PROTOCOL
+    ? 'unverifiable' : configured;
   const proof = { protocol: MAIL_PROOF_PROTOCOL, versionId, ...(version ? { version } : {}) };
   async function send(request, input) {
     requirePost(request, config);
@@ -37,7 +41,8 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
     const now = clock();
     if (Object.keys(input).length !== 3 || !validToken(nonce) || !Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + lifetime ||
         !constantEqual(signature, await mailProofSignature(config.SESSION_SECRET, { origin: config.origin, fingerprint, versionId, nonce, expiresAt }))) deny('invalid_mail_proof', 403);
-    if (availability !== 'available') return { ...proof, status: availability };
+    const state = availability(request);
+    if (state !== 'available') return { ...proof, status: state };
 
     const key = `mail-proof:${nonce}`;
     const window = Math.floor(expiresAt / (config.limitWindowSeconds * 1000));
@@ -47,11 +52,16 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
     }
 
     // The proof carries no link, customer data, destination or caller-supplied content.
-    const result = await mailSender.send({ deliveryId: crypto.randomUUID(), from: config.MAIL_FROM, to: [config.OWNER_EMAIL],
-      subject: 'Run Edit Run mail check', text: 'Your deployed tool sent this message when its mail was checked.',
-      ...(mode === 'recorder' ? { messageKey: `rer-mail-proof:${nonce}` } : {}), headers: { 'Auto-Submitted': 'auto-generated' } });
+    let result;
+    try {
+      result = await sendSenderTest(mailSender, config.OWNER_EMAIL, { deliveryId: crypto.randomUUID(), from: config.MAIL_FROM,
+        subject: 'Run Edit Run mail check', text: 'Your deployed tool sent this message when its mail was checked.',
+        ...(mode === 'cloudflare' ? {} : { messageKey: `rer-mail-proof:${nonce}` }) });
+    } catch { return { ...proof, status: 'unconfirmed', mode }; }
+    if (result?.provider !== (mode === 'recorder' ? 'rer' : mode)) return { ...proof, status: 'unconfirmed', mode };
+    if (result.status === 'rejected' || result.status === 'rate_limited') return { ...proof, status: result.status, mode };
     const providerMessageId = safeProviderMessageId(result?.providerMessageId);
-    if (result?.status !== 'accepted' || result.provider !== (mode === 'recorder' ? 'rer' : mode) || !providerMessageId) return { ...proof, status: 'unconfirmed', mode };
+    if (result.status !== 'accepted' || !providerMessageId) return { ...proof, status: 'unconfirmed', mode };
     return { ...proof, status: 'accepted', mode, providerMessageId };
   }
   return { availability, send };
@@ -60,8 +70,8 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
 async function reserveProof(store, mode, key, window, email) {
   // The walk relay checks the destination against the verified Business owner.
   if (mode === 'recorder') return store.first('INSERT OR IGNORE INTO oa_limits(key,window,count) VALUES(?,?,1) RETURNING key', [key, window]);
-  // Direct Cloudflare delivery spends the request only while the installation's
-  // IdP claim still names the active owner's current mailbox.
+  // A production proof spends the request only while the installation's IdP
+  // claim still names the active owner's current mailbox.
   const tables = await store.first("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('oc_owner_claims','oc_idp_grants')");
   if (tables.n !== 2) return false;
   return store.first(`INSERT OR IGNORE INTO oa_limits(key,window,count)

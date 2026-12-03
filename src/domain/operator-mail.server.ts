@@ -1,5 +1,4 @@
 import {mailSender} from './mail.server.ts'
-// @ts-expect-error Maintained Base provider implementation performs validation.
 import {createMailSender,MailValidationError} from '../base/modules/mail/index.mjs'
 import {mailAuthority,mailAuthorityValues} from './operator-mail-authority.ts'
 import {claimAuxiliary,submitAuxiliary,finishAuxiliary,latestAuxiliary} from './auxiliary-execution.server.ts'

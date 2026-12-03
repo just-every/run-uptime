@@ -1,8 +1,8 @@
-# Release Uptime 0.5.50
+# Release Uptime 0.5.51
 
-A deploy can name the company's own Lamp (`LAMP_INTAKE_ORIGIN`, the exact origin of Lamp's public page host). While the owner has no second factor enrolled, the owner can connect that Lamp's Connect Uptime address as an alert destination without one; once a factor is enrolled it asks again.
+Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
 
-No database migration. To roll back, redeploy 0.5.49.
+No database migration. To roll back, redeploy 0.5.50.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.188), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

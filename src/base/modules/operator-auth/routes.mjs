@@ -38,7 +38,7 @@ export function createAuthHandler(auth) {
       if (path === MAIL_PROOF_PATH) {
         if (!auth.ownerMailProof || url.search) return json({ error: 'not_found' }, 404);
         if (request.method === 'HEAD') return new Response(null, { headers: { ...securityHeaders(), 'rer-mail-proof': MAIL_PROOF_PROTOCOL,
-          'rer-mail-proof-availability': auth.ownerMailProof.availability } });
+          'rer-mail-proof-availability': auth.ownerMailProof.availability(request) } });
         if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
         return json(await auth.ownerMailProof.send(request, await readInput(request)));
       }

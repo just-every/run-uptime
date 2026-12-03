@@ -1,4 +1,5 @@
 import { createMailSender } from '../../sender.mjs';
+import { MailValidationError } from '../../core/errors.mjs';
 import { parseAddress } from '../../core/validation.mjs';
 import { sendResult } from '../../core/transport.mjs';
 
@@ -6,7 +7,7 @@ import { sendResult } from '../../core/transport.mjs';
 export function createOwnerRelaySender({ ownerEmail, relayUrl, apiKey }, dependencies) {
   return {
     async send(message) {
-      let result;
+      let result, detail;
       try {
         const owner = parseAddress(ownerEmail).email.toLowerCase();
         const { to } = message;
@@ -17,10 +18,15 @@ export function createOwnerRelaySender({ ownerEmail, relayUrl, apiKey }, depende
           // Only the trusted mailbox can reach the transport, even if the caller changes its array.
           result = await sender.send({ ...message, to: [owner] });
         }
-      } catch {
-        result = sendResult('rer', 'rejected', null, 'invalid_owner_relay_input');
+      } catch (error) {
+        if (error instanceof MailValidationError && error.code === 'unsupported_provider_setting') {
+          detail = error.message;
+          result = sendResult('rer', 'rejected', null, error.code);
+        } else {
+          result = sendResult('rer', 'rejected', null, 'invalid_owner_relay_input');
+        }
       }
-      if (result.status !== 'accepted') console.warn('Owner mail relay failed', result.code);
+      if (result.status !== 'accepted') console.warn('Owner mail relay failed', result.code, ...(detail ? [detail] : []));
       return result;
     },
   };

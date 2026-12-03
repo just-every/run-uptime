@@ -1,4 +1,3 @@
-// @ts-expect-error Base mail adapters are portable JavaScript.
 import {createMailSender,createOwnerRelaySender,MailValidationError} from '../base/modules/mail/index.mjs'
 import {relayMailSender} from './relay-mail.server.ts'
 import type {AuthBindings} from './operator-auth.server.ts'
@@ -28,14 +27,16 @@ function providerSender(env:AuthBindings,dependencies:any={}){
   if(env.RER_DEMO!=='1'&&(env.UPTIME_LOCAL_REVIEW!=='true'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)))throw Error('Development mail requires local runtime');
   return createMailSender({provider,mode:'development'})
  }
- if(!['resend','sendgrid','cloudflare','rer'].includes(provider))throw Error('Invalid MAIL_PROVIDER');
+ if(provider!=='resend'&&provider!=='sendgrid'&&provider!=='cloudflare'&&provider!=='rer')throw Error('Invalid MAIL_PROVIDER');
  const apiKey=provider==='rer'?env.MAIL_API_KEY:provider==='sendgrid'?env.SENDGRID_API_KEY??env.MAIL_PROVIDER_API_KEY:provider==='cloudflare'?env.CLOUDFLARE_MAIL_API_KEY:env.MAIL_PROVIDER_API_KEY;
  if(!apiKey)return null;
  if(provider==='rer'){
-  const relay={relayUrl:env.MAIL_RELAY_URL,apiKey};
-  return relayMailSender(env.MAIL_RECIPIENTS==='owner'
-   ?(observed:any)=>createOwnerRelaySender({ownerEmail:env.OWNER_EMAIL,...relay},observed)
-   :(observed:any)=>createMailSender({provider,mode:'production',...relay},observed),dependencies)
+  const {MAIL_RELAY_URL:relayUrl,OWNER_EMAIL:ownerEmail}=env;
+  if(env.MAIL_RECIPIENTS==='owner'){
+   if(!ownerEmail||!relayUrl)return null;
+   return relayMailSender(observed=>createOwnerRelaySender({ownerEmail,relayUrl,apiKey},observed),dependencies)
+  }
+  return relayMailSender(observed=>createMailSender({provider,mode:'production',relayUrl,apiKey},observed),dependencies)
  }
  return createMailSender({provider,mode:'production',apiKey,...(provider==='cloudflare'?{accountId:env.MAIL_ACCOUNT_ID}:{})},dependencies)
 }

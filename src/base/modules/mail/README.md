@@ -32,6 +32,7 @@ modules/mail/src/sender.mjs
 modules/mail/src/core/errors.mjs
 modules/mail/src/core/transport.mjs
 modules/mail/src/core/validation.mjs
+modules/mail/src/adapters/cloudflare/binding.mjs
 modules/mail/src/adapters/cloudflare/headers.mjs
 modules/mail/src/adapters/cloudflare/index.mjs
 modules/mail/src/adapters/cloudflare/response.mjs
@@ -128,7 +129,7 @@ These are for developing the module itself or documentation. A seed may keep any
 - `modules/mail/README.md` and every `README.md` under `modules/mail/src/`
 
 The provider is explicit: `sendgrid`, `resend`, `cloudflare`, `rer`, `messaging`, or `development`.
-`mode` is required (`production`, `development`, or `test`). SendGrid, Resend, Cloudflare and RER require `apiKey`; Cloudflare additionally requires a 32-hex `accountId`. Messaging instead requires its signed-link configuration (`serviceOrigin`, `installId`, `kid` and `signingKey`) and rejects `apiKey` and `accountId`. A remote provider in test/development mode still makes a real provider request unless the caller explicitly supplies a test fetch. Missing credentials, validation errors, or provider failure never select another provider. Config and messages reject unknown fields so requested features cannot silently disappear.
+`mode` is required (`production`, `development`, or `test`). SendGrid, Resend and RER require `apiKey`. Cloudflare uses the Worker’s `EMAIL` binding supplied as a dependency, or its REST API when configured with an `apiKey` and a 32-hex `accountId`. Messaging instead requires its signed-link configuration (`serviceOrigin`, `installId`, `kid` and `signingKey`) and rejects `apiKey` and `accountId`. A remote provider in test/development mode still makes a real provider request unless the caller explicitly supplies a test fetch. Missing credentials, validation errors, or provider failure never select another provider. Config and messages reject unknown fields so requested features cannot silently disappear.
 
 `createMailSender(config, dependencies?)` returns `{send(message)}`. Dependencies are optional standard `fetch`, `clock: () => epochMilliseconds`, and `timeoutMilliseconds` (a positive safe integer bounding each remote attempt; the default is 15,000). Production normally uses global fetch. Direct provider endpoints are fixed; `rer` uses its assigned relay URL. No retry or automatic replay exists. The sender snapshots configuration at construction and the message at submission.
 
@@ -188,7 +189,8 @@ spaces, tabs or commas. Invalid values fail locally with `invalid_list_id`,
 `invalid_list_archive`, `invalid_list_help`, `invalid_in_reply_to` or
 `invalid_references`. Values are preserved; raw headers are never forwarded.
 Other recipients, attachments, reply-to and every other header, including
-`Message-ID`, are unsupported and fail before dispatch.
+`Message-ID`, are unsupported and fail before dispatch with
+`unsupported_provider_setting` naming the refused field or header (never values).
 
 An optional `messageKey` asks the relay to assign the Message-ID: 1–200 ASCII
 characters from `A-Z a-z 0-9 . _ : -`, matching platform's relay validation at
@@ -232,7 +234,7 @@ SendGrid additionally supports `customArgs: Record<string,string>`, positive saf
 
 - SendGrid requires HTTP 202 for acceptance. Its `X-Message-Id` is nullable. `rer_delivery_id` is correlation, not duplicate suppression. Click, open, and Google Analytics tracking are disabled; subscription tracking is enabled only when requested. `serializeSendGridMessage(message)` exposes validated wire bytes for callers that own durable fingerprints.
 - Resend uses `deliveryId` as `Idempotency-Key` and preserves the returned ID. Resend retains idempotency keys for 24 hours; a reused key with a different payload conflicts. This module does not retry or assume indefinite duplicate suppression. See [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys).
-- Cloudflare uses the [Email Sending REST API](https://developers.cloudflare.com/email-service/api/send-emails/rest-api/), separate from Email Routing's restricted send binding. Both `success` and recipient result data are checked. Partial recipient outcomes remain visible in `recipientResults`; API send results do not assert actual inbox receipt.
+- Cloudflare supports [Workers Email Sending](https://developers.cloudflare.com/email-service/api/send-emails/workers-api/) through `createMailSender({provider: "cloudflare", mode: "production"}, {EMAIL: env.EMAIL})`. The binding returns a message ID on acceptance. The [Email Sending REST API](https://developers.cloudflare.com/email-service/api/send-emails/rest-api/) returns recipient results. Both `success` and recipient result data are checked. Partial recipient outcomes remain visible in `recipientResults`; API send results do not assert actual inbox receipt.
 
 Network loss, redirects, HTTP 408 and 5xx are conservatively `uncertain`; 429 is `rate_limited`, and other definite 4xx rejection is `rejected`. Provider success statuses require their documented semantics. Reconcile uncertain attempts before deciding whether a new submission is safe. No adapter retries or follows redirects.
 

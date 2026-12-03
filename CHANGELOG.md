@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.5.51 — 2026-12-03
+
+- Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
+
 ## 0.5.50 — 2026-12-04
 
 ### Added

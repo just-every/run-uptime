@@ -5,7 +5,6 @@ import {contactReady,advanceContactSchedules,refreshContactQuiet} from './contac
 import {advanceFallbackChains,attemptPhase} from './notification-fallback.server.ts'
 import {auditStatement,automated} from './audit.server.ts'
 import {readCredential,retireObsoleteCredentials,notificationKeyPresent} from './notification-credentials.server.ts'
-// @ts-expect-error Base mail is portable JavaScript verified by the donor suite.
 import {MailValidationError} from '../base/modules/mail/index.mjs'
 import {mailSender,mailConfigured} from './mail.server.ts'
 import {notificationMail,markSubmitted,retireDrillTokens} from './alert-drills.server.ts'
