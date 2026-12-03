@@ -1,7 +1,7 @@
 {
-  "version": "0.5.51",
-  "publicReleaseNotes": "Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner. No database migration. To roll back, redeploy 0.5.50.",
+  "version": "0.5.52",
+  "publicReleaseNotes": "On a hosted installation the Cloudflare Worker now judges heartbeat monitors itself, with no outbound request: Up while the newest check-in is inside the expected period plus grace, Down (with the usual incident and alert) once it is not, and a paused heartbeat is not judged. A heartbeat can be assigned to the Worker, and a new or saved heartbeat goes to it by default unless a private runner has reported in, never to a runner that has never reported. A heartbeat no longer takes an external check. No database migration. To roll back, redeploy 0.5.51.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.50",
+  "previousVersion": "0.5.51",
   "rer": "0.2.188"
 }

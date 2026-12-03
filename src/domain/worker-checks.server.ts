@@ -1,6 +1,6 @@
 import type {Bindings} from './control.server.ts'
 import type {MinuteWork} from './minute-work.server.ts'
-import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,HOSTED_TYPES,hostedInstallation} from './hosted-runner.ts'
 import {protocolRequests} from './worker-protocol-budget.ts'
 // @ts-ignore Shared protocol settings.
 import {isProtocol} from './protocol/settings.mjs'
@@ -12,7 +12,8 @@ function worstCase(definition:any,probes:string[],validated:Set<string>){
  const dns=(url:string)=>validated.has(new URL(url).hostname)?0:2;
  return probes.reduce((sum,probe)=>{
   const canary=definition.assignments?.[probe]?.canaryUrl;
-  const target=isProtocol(definition.type)?
+  // A heartbeat sends no request: it is judged from the receipts already stored.
+  const target=definition.type==='heartbeat'?0:isProtocol(definition.type)?
    protocolRequests(definition)*(definition.retries+1):dns(definition.url)+definition.retries+1;
   return sum+(canary?dns(canary)+1:0)+target;
  },0);
@@ -61,7 +62,7 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  const candidates=env.DB.prepare(`SELECT m.id,m.revision,m.next_due,m.definition,p.version AS snapshot_version,p.retention_days,p.masks,p.safe_values,p.screenshot
   FROM monitors m LEFT JOIN failure_snapshot_settings p ON p.monitor_id=m.id
   WHERE json_extract(definition,'$.enabled')=1 AND json_extract(definition,'$.network')='public'
-  AND COALESCE(json_extract(definition,'$.type'),'http') IN ('http','keyword','tcp','tls','dns','domain')
+  AND COALESCE(json_extract(definition,'$.type'),'http') IN (${HOSTED_TYPES.map(type=>`'${type}'`).join(',')})
   AND COALESCE(json_type(definition,'$.request'),'null')='null'
   AND COALESCE(json_type(definition,'$.tlsTrust'),'null')='null'
   AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?3)

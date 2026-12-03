@@ -58,4 +58,4 @@ This stops the app and its owned runner and practice target. Stop it before depl
 
 ## What next
 
-Dev starts a [private runner](/docs/runner) for local checks and website discovery. Hosted public website checks and notifications run in the Worker; heartbeats, discovery and private targets still need a private runner. To put Uptime on the internet, follow [Deploy to Cloudflare](/docs/deploy).
+Dev starts a [private runner](/docs/runner) for local checks and website discovery. Hosted public website checks, heartbeats and notifications run in the Worker; discovery and private targets still need a private runner. To put Uptime on the internet, follow [Deploy to Cloudflare](/docs/deploy).

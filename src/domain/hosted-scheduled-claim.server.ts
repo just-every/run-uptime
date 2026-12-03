@@ -22,7 +22,8 @@ export type HostedScheduleClaim=HostedClaimResult&{definition:any;snapshotPolicy
 // immutable slot before any probe is sent.
 async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,external:()=>ReturnType<typeof externalCheck>,cronThrough?:number){
  const {definition}=row,dueThrough=cronThrough??now;
- if(row.next_due>dueThrough||activeMaintenance(definition,now)?.mode==='pause'||
+ // A heartbeat's claim snapshots its receipts against a written slot (snapshotHeartbeat): the runner dispatcher claims it.
+ if(definition.type==='heartbeat'||row.next_due>dueThrough||activeMaintenance(definition,now)?.mode==='pause'||
     !definition.probes.every((p:string)=>definition.assignments?.[p]?.runnerId===HOSTED_RUNNER_ID))return null;
  const nearestNext=nextDueAfter(row.next_due,dueThrough,definition.intervalMs);
  // A console kick that fills a slot Cron never delivered, late in its minute, must not

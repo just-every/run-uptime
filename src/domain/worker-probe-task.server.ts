@@ -5,11 +5,12 @@ import {workerProbe} from './worker-http.server.ts'
 import {hostedProbeUserAgent} from './probe-identification.ts'
 import {dnsCache} from './worker-dns.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
+import {workerHeartbeat} from './worker-heartbeat.server.ts'
 import {claimHostedSchedules,type HostedClaimResult,type HostedScheduleClaim} from './hosted-scheduled-claim.server.ts'
 // @ts-ignore Shared protocol settings.
 import {isProtocol} from './protocol/settings.mjs'
 
-export type ScheduledProbeTask={definition:any;probes:string[];snapshotPolicy:Awaited<ReturnType<typeof snapshotSettings>>};
+export type ScheduledProbeTask={definition:any;probes:string[];snapshotPolicy:Awaited<ReturnType<typeof snapshotSettings>>;heartbeatReceipt?:{receivedAt:number|null;job?:any}};
 export type ProbedSlot={attempts:any[];spent:number;validated:string[]};
 /** One due monitor as the scheduled run hands it over: its stored definition text and failure snapshot settings row. */
 export type DueCheck={id:string;revision:number;next_due:number;definition:string;snapshotPolicy:Record<string,unknown>|null};
@@ -46,7 +47,7 @@ export async function probeWorkerTask(env:Bindings,monitorId:string,task:Schedul
    attempt:0,
   }:undefined;
   for(let attempt=0;attempt<=definition.retries;attempt++){
-   const observation=isProtocol(definition.type)?
+   const observation=definition.type==='heartbeat'?workerHeartbeat(definition,probe,task.heartbeatReceipt):isProtocol(definition.type)?
     await (await import('./worker-protocol-diagnostics.server.ts')).workerProtocolProbe(definition,probe,allowance,task.snapshotPolicy):
     await workerProbe(definition,probe,{...context,userAgent});
    attempts.push({...observation,attempt,...(canary?{canary}:{})});

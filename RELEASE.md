@@ -1,8 +1,8 @@
-# Release Uptime 0.5.51
+# Release Uptime 0.5.52
 
-Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
+On a hosted installation the Cloudflare Worker now judges heartbeat monitors itself, with no outbound request: Up while the newest check-in is inside the expected period plus grace, Down (with the usual incident and alert) once it is not, and a paused heartbeat is not judged. A heartbeat can be assigned to the Worker, and a new or saved heartbeat goes to it by default unless a private runner has reported in, never to a runner that has never reported. A heartbeat no longer takes an external check.
 
-No database migration. To roll back, redeploy 0.5.50.
+No database migration. To roll back, redeploy 0.5.51.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.188), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

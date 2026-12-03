@@ -31,7 +31,9 @@ export function evaluate(def, observations, previous = {}, now = Date.now(), adv
   // Assignment-free revisions retain their historical quorum until an owner saves
   // a new revision. New saves always pass assignDefinition's network boundary.
   const legacy=!def.assignments;
-  const agreement=legacy?failures.length>=def.failureQuorum:failingVantages>=2||witnessed;
+  // A heartbeat's failure is the absence of the job's own receipt at this installation, not a network reading, so no
+  // second vantage or external check can confirm or refute it: its terminal failing evaluations are the agreement.
+  const agreement=legacy||def.type==='heartbeat'?failures.length>=def.failureQuorum:failingVantages>=2||witnessed;
   const candidate=agreement?'Failing':fails||failedCanary?'Degraded':unknown?'Unknown':'Healthy';
   const failureStreak=advance?(candidate==='Failing'?(previous.failureStreak??0)+1:0):(previous.failureStreak??0);
   const recoveryStreak=advance?(candidate==='Healthy'?(previous.recoveryStreak??0)+1:0):(previous.recoveryStreak??0);

@@ -12,7 +12,9 @@ import {splitSql} from './migration-support.mjs';
 // Any other address still asks for a fresh second factor. The company's own Oncall intake, named by the deploy, saves for
 // the owner alone without a factor; any other URL, mode, change or person still asks. A heartbeat monitor the deploy
 // declares gets its key from the factorless owner; an undeclared one still asks, and so does the declared one once a
-// factor is enrolled. The company's own Lamp, on the origin the deploy names, connects for the factorless owner; any
+// factor is enrolled. With no private runner the Worker judges heartbeats itself, with no request: a heartbeat goes to it
+// by default, a beat reads Healthy, silence past maxAge plus grace reads Failing and mails the owner, and a paused one is
+// not judged. The company's own Lamp, on the origin the deploy names, connects for the factorless owner; any
 // other URL, format, change or person still asks, and so does the same Lamp once a factor is enrolled. Only DNS, the
 // canary, the target and SendGrid are faked; the Oncall and Lamp destinations stay disabled and no request reaches
 // either.
@@ -97,6 +99,34 @@ try{
  assert.equal((await db.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='step_up_exempt_heartbeat' AND subject_kind='monitor'").first()).n,1,'the exemption is audited');
  await refused(await call(`/api/monitors/${backup}/heartbeat-key`,{},cookie),'an undeclared heartbeat monitor still asks');
 
+ // With no private runner, the Worker judges heartbeats itself and sends no request for them. A new heartbeat goes to
+ // the Worker with no external check, and naming the Worker is accepted. A beat reads Healthy. Silence past maxAge plus
+ // grace reads Failing and mails the owner. A paused heartbeat is not judged.
+ const WORKER='self-00000000-0000-4000-8000-000000000019',settings={maxAgeMs:600000,graceMs:1200000};
+ const stored=async id=>(await db.prepare('SELECT definition,state FROM monitors WHERE id=?').bind(id).first());
+ assert.deepEqual(JSON.parse((await stored(fleet)).definition).assignments,{'local-a':{runnerId:WORKER,networkLabel:'Cloudflare Worker'}},'a new heartbeat goes to the Worker, with no external check');
+ const named=await send('PATCH',`/api/monitors/${backup}`,{name:'Nightly backup',type:'heartbeat',heartbeat:settings,assignments:{'local-a':{runnerId:WORKER}}},cookie);
+ assert.equal(named.status,200,await named.clone().text());
+ const judged=async id=>{
+  await db.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now()-1000,id).run();
+  assert.equal((await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',body:JSON.stringify({scheduled:true})})).status,204);
+  return JSON.parse((await stored(id)).state??'null')?.state;
+ };
+ const beat=await call(keyed.capabilityPath);assert.equal(beat.status,200,await beat.clone().text());
+ assert.equal(await judged(fleet),'Healthy','a beat inside maxAge reads Healthy');
+ const evidence=JSON.parse((await db.prepare("SELECT o.evidence FROM observations o JOIN slots s ON s.id=o.slot_id WHERE s.monitor_id=? ORDER BY s.due_at DESC LIMIT 1").bind(fleet).first()).evidence);
+ assert.deepEqual([evidence.runnerVersion,evidence.outcome,evidence.canary],['uptime-worker/0.1.0','pass',undefined],'the Worker judged it from the receipt, with no request');
+ const alerts=mail.length;
+ await db.prepare('UPDATE heartbeat_authority SET received_at=received_at-? WHERE monitor_id=?').bind(settings.maxAgeMs+settings.graceMs+60000,fleet).run();
+ let state;for(let run=0;run<5&&mail.length===alerts;run++)state=await judged(fleet);
+ assert.equal(state,'Failing','no beat past maxAge plus grace reads Failing');
+ assert.equal(mail.length,alerts+1,'one alert');assert.match(mail.at(-1).subject,/Fleet heartbeat/);
+ assert.deepEqual(mail.at(-1).personalizations.flatMap(p=>p.to).map(r=>r.email),[owner],'to the owner');
+ const paused=await send('PATCH',`/api/monitors/${fleet}`,{name:'Fleet heartbeat',type:'heartbeat',heartbeat:settings,enabled:false},cookie);
+ assert.equal(paused.status,200,await paused.clone().text());
+ const slots=async()=>(await db.prepare('SELECT COUNT(*) n FROM slots WHERE monitor_id=?').bind(fleet).first()).n,before=await slots();
+ await judged(fleet);assert.equal(await slots(),before,'a paused heartbeat is not judged');
+
  // The deploy names the company's Lamp: the factorless owner connects its intake address in the default signed JSON,
  // audited; another URL, another format, and any change, rotate or erase of it still ask.
  const lamp=(url,fields={})=>({name:'Lamp',kind:'webhook',enabled:false,url,webhookTemplate:null,...fields});
@@ -135,5 +165,5 @@ try{
  assert.equal(lampEnrolled.status,403);const lampStep=await lampEnrolled.json();
  assert.deepEqual([lampStep.code,lampStep.stepUp.hasFactors],['fresh_second_factor_required',true],'with a factor enrolled connecting Lamp asks again');
  assert.equal(await lampExempted(),1);
- console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks; a factorless owner issues the deploy-declared heartbeat key, audited, while an undeclared monitor and an enrolled factor still ask; a factorless owner connects the deploy-named Lamp, audited, while any other URL, format, change, person or an enrolled factor still asks');
+ console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks; a factorless owner issues the deploy-declared heartbeat key, audited, while an undeclared monitor and an enrolled factor still ask; the Worker judges heartbeats itself (Healthy on a beat, Failing and one owner mail after maxAge plus grace, unjudged when paused); a factorless owner connects the deploy-named Lamp, audited, while any other URL, format, change, person or an enrolled factor still asks');
 }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}

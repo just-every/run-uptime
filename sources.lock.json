@@ -525,7 +525,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "1b09768ec5ec0fd11a57d1cb31c5aa1a6133f98c822363e2607e99d3f09992fc",
+      "sha256": "9a7be1cb35aeabe78887b1814886000d6214f6310a392d0f18c98ebe006088ef",
       "executable": false
     },
     "CLAUDE.md": {
@@ -601,7 +601,7 @@
       "executable": false
     },
     "docs/deploy.md": {
-      "sha256": "11f656d6175d4925cb9115701238099ea102e54f7a14e5fb13f7a20060802713",
+      "sha256": "3f6a3534fbdc90dce999d6d620091fb0dfaeda935b6e688d6fabfc5b29958e54",
       "executable": false
     },
     "docs/evidence/contracts/archives/archive-restored-1440.png": {
@@ -2069,7 +2069,7 @@
       "executable": true
     },
     "docs/getting-started.md": {
-      "sha256": "ca5172ab33d754ebcfe8d8a5ab8a511bb379c5d699081627aa92632b0722d16b",
+      "sha256": "c81a8443569f954be073d0ae9296205dc5def26f5b693818532d5501688114eb",
       "executable": false
     },
     "docs/grafana/uptime-dashboard.json": {
@@ -2085,7 +2085,7 @@
       "executable": false
     },
     "docs/install.md": {
-      "sha256": "b0c86420592d33efb0e1f13931e006eeab5e2ae517941f09b237396c51d5436f",
+      "sha256": "9c3e9001e6a43c48c686f4feaffbf29835c2f7086b6a4be213266c118f6825cd",
       "executable": false
     },
     "docs/limits.md": {
@@ -2117,7 +2117,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "a71fb9d1e8bc4e7f6f3e22fd6e703d435ff580c147133775e2f0cdf64e0e6fd6",
+      "sha256": "127529760d9ad5b5c7512d5a6f34857e0042a76ebda07699c98101e8d9cb0933",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -2153,7 +2153,7 @@
       "executable": false
     },
     "docs/runner.md": {
-      "sha256": "f116eab9dbbae67968e77c5c49546da6577628fda86868ea32211fafaf81f36f",
+      "sha256": "6fcd661c3c9588298f5f9f86181b5da793ec0d52098a9df1bbd7ac2b795010ec",
       "executable": false
     },
     "docs/same-account-checks.md": {
@@ -2637,7 +2637,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "f8df8b3e551a91d6790f14954221b7b1bb444ceba3c56fa4c2e019f1113607be",
+      "sha256": "e964863091961b1fbb1092fa2b8e9ac31e95bd218810a99730c9fb6737000049",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -3173,15 +3173,15 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "7d7568ee2839ad6545eef548ad92ddf895428a26abc7caa7f7ddd21da40affdf",
+      "sha256": "23375f1fed5efe61833df763dce0e771b06284ba057d478dc6f8ffc5359f127e",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "591c994cc021cf59aa41c3a859ee90d59536e4837f3d972f2dc678f9e146b620",
+      "sha256": "7fa871b8880d5fcc7e670953985a1184ac057bbfa156e0a3cbdc69553aa08718",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "ba2413c490e3b59904880e8465440cb2e834713a0d6a5706358a6f92b5c443d4",
+      "sha256": "c935fef7a945ef3da025529eddd52da1b4e66ef48cc216a6cd3626578fdc5949",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -4657,7 +4657,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "423e6b317c14a033b715c580b801760e0302931601d29478cba351d849a54613",
+      "sha256": "cc3186e802f3720987e84ba8e24975d85f00c3dd02d0c2bd43a01743e0aeeb88",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -7861,11 +7861,11 @@
       "executable": false
     },
     "src/domain/hosted-runner.ts": {
-      "sha256": "8b8f0177a815a9ed4e6d3d397dc856ab7476febfca6f73cf9702c43b0df069fa",
+      "sha256": "f826e0b473776d6e62a723e1a198ebefaf5febcb93864245a0ee1f6476ae3532",
       "executable": false
     },
     "src/domain/hosted-scheduled-claim.server.ts": {
-      "sha256": "1238bf6022d259a22aa84bdc3a5b36560dfc19cc796e93cc41b4b3cfe4450545",
+      "sha256": "32ec1b2ab94fe680200a0f96ce4e29cdca3a10683d908f5292a91eb07192a745",
       "executable": false
     },
     "src/domain/http-assertions.mjs": {
@@ -8265,7 +8265,7 @@
       "executable": false
     },
     "src/domain/policy-evaluation.mjs": {
-      "sha256": "69393124c4a74118cde5d272302f27dee54a374bf2e42cbc3212d08bb487f59d",
+      "sha256": "041cb29829fa80e385e2d0fec41131f496df6ab7a933cd68796e98f3806ce1d4",
       "executable": false
     },
     "src/domain/policy-reason.mjs": {
@@ -8493,7 +8493,7 @@
       "executable": false
     },
     "src/domain/runner-registration.server.ts": {
-      "sha256": "b784254509caddad9b2d9e8a730a7d672ddebfb29609daae72c463e2f5eddb93",
+      "sha256": "481ad185f655e53c7c63b735007e4d5c9a7539ee82b7b18be55d84553d75970d",
       "executable": false
     },
     "src/domain/runner-script.server.ts": {
@@ -8681,7 +8681,7 @@
       "executable": false
     },
     "src/domain/worker-checks.server.ts": {
-      "sha256": "252f3b60cd2032fa8195198e1136dbabf95281dc3cff9c6a76fcbafe0d45c3f4",
+      "sha256": "fb94ae476f48501861bde0449302ddaee60680e69cf1d1034534e37beb44694c",
       "executable": false
     },
     "src/domain/worker-cron.server.ts": {
@@ -8696,6 +8696,10 @@
       "sha256": "b741fcac64957cbd0c04137159cbd279fc5c5b2b64f017d9bdfdc367e866323b",
       "executable": false
     },
+    "src/domain/worker-heartbeat.server.ts": {
+      "sha256": "903b3608b001ac45d8e21617a1d43bfa0510ee2ffbd9ba5799b3d52899bafed6",
+      "executable": false
+    },
     "src/domain/worker-http.server.ts": {
       "sha256": "9eee5f6ef0dae9f8048ea37d0eafb01c7e35a44f7cdc95c2b0428bab5cd1ad4f",
       "executable": false
@@ -8705,7 +8709,7 @@
       "executable": false
     },
     "src/domain/worker-probe-task.server.ts": {
-      "sha256": "b4d71742e99b616ad0e064a183a3e75e12fff5bcbbfae77baff6c0776b93d46c",
+      "sha256": "f549b1d7db544af8c4c4ab16eb524e5550764daead5f3c30f9748f119de4d5d0",
       "executable": false
     },
     "src/domain/worker-protocol-budget.ts": {
@@ -10821,7 +10825,7 @@
       "executable": false
     },
     "tests/owner-alert.mjs": {
-      "sha256": "bb18669a29c8ea2bed393e6770503489934ddd6f6be26c7eb9d48676d3e0344e",
+      "sha256": "2048a632726da39cb1d2648d9724d780fef18c22989aa3d1da4a834cf7dd918e",
       "executable": false
     },
     "tests/owner-deploy-lifecycle.mjs": {

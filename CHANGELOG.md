@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.52 — 2026-12-03
+
+### Fixed
+
+- The hosted Cloudflare Worker judges heartbeat monitors itself, with no outbound request: Up on a check-in inside the expected period plus grace, Down and alerted after it, unjudged while paused. A heartbeat is assignable to the Worker and goes to it by default unless a private runner has reported in, never to a runner that has never reported. A heartbeat takes no external check.
+
 ## 0.5.51 — 2026-12-03
 
 - Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
