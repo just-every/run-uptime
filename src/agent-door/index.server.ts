@@ -4,12 +4,13 @@ import {boundedRequest,POLICY_BODY_LIMIT} from './bounded-body.server.ts'
 import {rpcError} from '../base/modules/agent-door/wire.ts'
 import {sha256} from '../base/modules/integrations/core/crypto.ts'
 import {nativeProof,nativeProofResponse} from './proof.server.ts'
-import {createAgentDoor,type ResourceDefinition,type Trust,type ClassAndFacts} from '../base/modules/agent-door/index.ts'
+import {createAgentDoor,type ResourceDefinition,type Trust,type ClassAndFacts,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {loadCredential,admitCredential} from '../domain/credentials/admission.server.ts'
 import {peopleAdapter,businessSettings} from './people.server.ts'
 import {localAuthority} from './authority.server.ts'
 import {tools,notTools} from './registry.server.ts'
+import {pingdomMoveTools,pingdomStageResponse} from './pingdom-move.server.ts'
 import * as reads from './reads.server.ts'
 export function installationTrust(env:Bindings):Trust|null{
  const values=[env.RER_OWNER_CLAIM_ISSUER,env.RER_OWNER_CLAIM_INSTALLATION_ID,env.RER_OWNER_CLAIM_APP_ORIGIN,env.RER_OWNER_CLAIM_PUBLIC_KEYS]
@@ -38,9 +39,9 @@ export function resourceDefinitions(env:Bindings):ResourceDefinition[]{
   try{return {json:await read(ctx,decodeURIComponent(match[1])),untrusted:true}}catch(error){if(error instanceof Error&&'code' in error&&['not_found','native_permission_required','insufficient_scope','sponsor_unavailable','credential_revoked','native_proof_required'].includes(String(error.code)))return null;throw error}
  }}))
 }
-export function uptimeAgentDoor(env:Bindings){
+function agentOptions(env:Bindings):AgentDoorOptions{
  const people=peopleAdapter(env)
- return createAgentDoor({seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:tools(env),resources:resourceDefinitions(env),notTools,
+ return {seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
  prompts:[{name:'monitoring-shift',title:'Investigate evidence and coordinate a bounded repair',description:'Read immutable scoped evidence, keep target/network/check hypotheses distinct, coordinate the incident, preview the smallest native change, and inspect independent scheduled evidence. Acknowledgment does not establish recovery.',clauses:['AGENT-002','FOLLOWUP-001'],messages:()=>[{role:'user',content:{type:'text',text:'Read scoped immutable evidence and cite competing target, network and check hypotheses. Coordinate the incident without asserting recovery. Preview a minimal monitor or alert-route change; respect current native authority, exact revisions and company policy. After an allowed change inspect independently observed scheduled evidence. Missing evidence remains Unknown. Private evidence requires its separate native grant. No remediation, paging, SMS, voice, arbitrary payment or budget enforcement is provided.'}}]}],
  async localCredentials(request){
   if(!/^Bearer int_[a-f0-9]{64}$/.test(request.headers.get('authorization')??''))return null
@@ -51,10 +52,14 @@ export function uptimeAgentDoor(env:Bindings){
   await admitCredential(env,a,'agent.monitoring.read')
   return {sponsor:{id:a.issuerId},agent:{id:'uptime-key:'+a.id,name:'Monitoring read client'},scopes:a.tokenScopes.includes('monitoring:read')?['uptime:read','events:read']:['definitions:preview'],clientId:'uptime-credential:'+a.id}
  },async currentScopes(principal){const a=await localAuthority(env,principal.clientId,principal.person.id);return a?(a.tokenScopes.includes('monitoring:read')?['uptime:read','events:read']:['definitions:preview']):principal.scopes},
- })
+ }
+}
+export function uptimeAgentDoor(env:Bindings){
+ return createAgentDoor(agentOptions(env))
 }
 export async function agentDoorResponse(env:Bindings,request:Request):Promise<Response|null>{
  const path=new URL(request.url).pathname
+ if(path==='/api/rer/pingdom-move/stage')return pingdomStageResponse(env,request,agentOptions(env))
  if(path==='/api/rer/agent-policy'&&request.method==='POST'){const bounded=await boundedRequest(request,POLICY_BODY_LIMIT);if(!bounded)return Response.json({code:'policy_too_large'},{status:413,headers:{'cache-control':'no-store'}});request=bounded}
  // Reject URL credentials before policy or native identity reads. Even a
  // valid header cannot authorize a request carrying a credential in its URL.

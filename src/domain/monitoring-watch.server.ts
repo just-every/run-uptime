@@ -9,7 +9,7 @@ import {listRunners} from './runner-registration.server.ts'
 import {legacyMonitoringWarning} from './legacy-monitoring.server.ts'
 // @ts-ignore Edition-owned URL boundary.
 import {publicTarget} from './public-target.mjs'
-import {watchDuration,type DueWatch} from './due-watch.server.ts'
+import {watchableMonitor,watchDuration,type DueWatch} from './due-watch.server.ts'
 async function ownerNotice(env:Bindings,id:string,subject:string,text:string,now:number,retryMs:number){
  if(!mailSender(env))return;
  const owner=await ownerAccount(env);if(!owner)return;
@@ -32,8 +32,12 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  const legacy=()=>warning??=legacyMonitoringWarning(env);
  let runners=due.stale||due.digest?await listRunners(env):[];
  // A hosted install's dormant private-runner credential is optional. Watch the networks actually assigned to enabled checks.
- const rows=runners.length?await env.DB.prepare("SELECT definition FROM monitors WHERE json_extract(definition,'$.enabled')=1").all<{definition:string}>():null;const assigned=new Set(rows?.results.flatMap(row=>Object.values(JSON.parse(row.definition).assignments??{}).map((a:any)=>a.runnerId)));
- if(hostedInstallation(env))runners=runners.filter((runner:any)=>assigned.has(runner.runnerId));
+ const rows=runners.length?await env.DB.prepare(`SELECT m.definition,(${watchableMonitor}) AS watchable FROM monitors m
+  WHERE json_extract(m.definition,'$.enabled')=1`).all<{definition:string;watchable:number}>():null;
+ const runnerIds=(row:{definition:string})=>Object.values(JSON.parse(row.definition).assignments??{}).map((a:any)=>a.runnerId);
+ const assigned=new Set(rows?.results.filter(row=>row.watchable).flatMap(runnerIds));
+ const held=new Set(rows?.results.filter(row=>!row.watchable).flatMap(runnerIds));
+ runners=runners.filter(runner=>assigned.has(runner.runnerId)||(!hostedInstallation(env)&&!held.has(runner.runnerId)));
  if(due.stale)for(const row of runners as any[]){if(row.revokedAt!==null)continue;const contact=row.lastContactAt??row.registeredAt;
   if(contact>now||now-contact>staleMs){
    if(assigned.has(row.runnerId)&&!row.hosted)await queueCheckerStopped(env,row,staleMs,now);
@@ -66,7 +70,7 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
   if(ping?.outcome!=='accepted'||now-ping.at>pingMs)return;
  }
  // Array.every on an empty installation is true, but no enabled check is no evidence of health.
- const monitored=await env.DB.prepare("SELECT 1 FROM monitors WHERE json_extract(definition,'$.enabled')=1 LIMIT 1").first();
+ const monitored=await env.DB.prepare(`SELECT 1 FROM monitors m WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor} LIMIT 1`).first();
  if(!monitored||!await healthy())return;
  const warningText=await legacy();
  await ownerNotice(env,digestId,warningText?'Uptime: monitoring configuration needs attention':'Uptime: all healthy',`Scheduled monitoring and runner contact are healthy.${env.UPTIME_HEARTBEAT_URL?' The configured external heartbeat is healthy.':''} Keep the mailbox and phone receiving watcher notices independent of the hosting provider. A missing weekly digest is a signal to investigate.${warningText?`\n\n${warningText}`:''}`,now,retryMs)

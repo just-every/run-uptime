@@ -1,13 +1,8 @@
-# Release Uptime 0.5.46
+# Release Uptime 0.5.47
 
-When a company connects Uptime to its Business, verifying the owner's account
-finishes setup automatically. Uptime uses the company name and starts checking
-the company website every minute when it has the address. The owner can sign in
-and go straight to Monitors. Companies can still choose to review setup.
+A Business agent can move saved Pingdom API 3.1 responses into Uptime. The move carries uptime checks, alert contacts and routes, maintenance and outage history. The company can check the result and enable delivery when ready. Replay preserves the result, and undo pauses untouched monitors while keeping their evidence.
 
-One additive migration, `0103_business_member_invitation.sql`, gives Business
-members who have accepted their invitation the intended read-only access to
-monitors. To roll back, redeploy 0.5.45.
+One additive migration, `0104_pingdom_move.sql`, adds local move staging and replay state. To roll back, redeploy 0.5.46.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.180), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

@@ -1,0 +1,124 @@
+import {authenticate} from '../base/modules/agent-door/credentials.ts'
+import {admit} from '../base/modules/agent-door/admission.ts'
+import {usage, usageToday} from '../base/modules/agent-door/audit.ts'
+import {policyRefusal, policyState} from '../base/modules/agent-door/policy-store.ts'
+import {decide} from '../base/modules/agent-door/policy/decide.ts'
+import {revoked} from '../base/modules/agent-door/execution.ts'
+import {ToolRefusal, type AgentDoorOptions, type ClassId, type ToolContext, type ToolDefinition} from '../base/modules/agent-door/index.ts'
+import {mutationGuard} from '../domain/audit.server.ts'
+import {authorizedDatabase} from '../domain/access-database.server.ts'
+import {agentActorRef} from '../domain/agent-actor.ts'
+import type {Bindings} from '../domain/control.server.ts'
+import {moveStageOwner, stagedPingdomMove, stagePingdomMove, STAGE_BYTES, type MoveInput} from '../domain/pingdom-move/stage.server.ts'
+import {moveReceipt, pingdomMove} from '../domain/pingdom-move/move.server.ts'
+import {undoPingdomMove} from '../domain/pingdom-move/undo.server.ts'
+import {authority} from './authority.server.ts'
+import {boundedRequest} from './bounded-body.server.ts'
+import {delegation} from './work.server.ts'
+
+// Upload bytes use the same Business issuer, subject and policy as the MCP
+// calls. Only a digest goes through MCP approval and replay storage.
+export async function pingdomStageResponse(env: Bindings, request: Request, options: AgentDoorOptions) {
+ const respond = (data: object, status = 200) => Response.json(data, {status, headers: {'cache-control': 'no-store'}})
+ if (request.method !== 'POST') return respond({error: 'method_not_allowed'}, 405)
+ const origin = request.headers.get('origin')
+ if ((origin && origin !== options.origin) || request.headers.get('sec-fetch-site') === 'cross-site') return respond({error: 'origin_refused'}, 403)
+ if (request.headers.get('content-type') !== 'application/json') return respond({error: 'json_required'}, 415)
+ const rt = {options, tools: options.tools, now: Date.now}
+ const state = await policyState(rt), principal = await authenticate(options, request, state.business)
+ if (!principal || principal.source !== 'business' || revoked(state, principal)) return respond({error: 'business_agent_required'}, 401)
+ if (!principal.scopes.includes('uptime:operate')) return respond({error: 'insufficient_scope'}, 403)
+ const refusal = policyRefusal(rt, state, ['standard'])
+ if (refusal) return respond({error: refusal.code}, 403)
+ const sums = await usage(rt, state.document!, principal)
+ const decision = decide({document: state.document!, revision: state.revision,
+  call: {seed: options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes: [{class: 'standard', facts: {measure: 1}}]}, usageToday: usageToday(sums)})
+ if (decision.result !== 'autonomous' && decision.result !== 'review') return respond({error: decision.result === 'approval' ? 'approval_required' : 'policy_blocked'}, 403)
+ const access = await authority(env, principal, 'import', [], undefined, true).catch(() => null)
+ if (!access || access.kind !== 'agent') return respond({error: 'native_permission_required'}, 403)
+ const capacity = await admit(rt, principal)
+ if (capacity !== null) return respond({error: capacity === 'revoked' ? 'business_agent_required' : 'rate_limited'}, capacity === 'revoked' ? 401 : 429)
+ const bounded = await boundedRequest(request, STAGE_BYTES)
+ if (!bounded) return respond({error: 'payload_too_large'}, 413)
+ let body
+ try { body = await bounded.json() } catch { return respond({error: 'invalid_json'}, 400) }
+ if (!body || Array.isArray(body) || typeof body !== 'object' || !Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations'].includes(key))) {
+  return respond({error: 'invalid_upload'}, 400)
+ }
+ const db = authorizedDatabase(env, access, () => [mutationGuard(env, `EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
+  AND EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0 AND json_extract(envelope,'$.seq')=? AND json_extract(envelope,'$.exp')*1000>?)
+  AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)`, [state.seq, Date.now(), principal.agent.id, principal.person.id])])
+ try { return respond(await stagePingdomMove({...env, DB: db}, body as MoveInput, await moveStageOwner(principal))) }
+ catch (error) {
+  return error instanceof Error && 'status' in error && error.status === 400 ? respond({error: error.message}, 400) : respond({error: 'stage_conflict'}, 409)
+ }
+}
+
+const operations = [
+ {name: 'preview', title: 'Preview a staged Pingdom company move', classes: ['standard']},
+ {name: 'apply', title: 'Apply a staged Pingdom company move with alerts held', classes: ['live', 'external']},
+ {name: 'undo', title: 'Pause unchanged imported Pingdom checks and retain their evidence', classes: ['live']},
+] satisfies {name: string; title: string; classes: ClassId[]}[]
+
+export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
+ return operations.map(({name, title, classes}) => {
+  const readOnly = name === 'preview', hex = {type: 'string', pattern: '^[a-f0-9]{64}$'}
+  const args = {stage_id: hex, ...(readOnly ? {} : {digest: hex})}
+  return {
+   name: `uptime.pingdom.${name}`, title, description: title, scope: 'uptime:operate', readOnly,
+   inputSchema: {type: 'object', properties: args, required: Object.keys(args), additionalProperties: false},
+   outputSchema: {type: 'object'}, classes, clauses: ['MIGRATE-002'], untrusted: true,
+   summary: () => ({target: {name: 'Pingdom company move'}, items: [title]}),
+   async classify(input, context, completed) {
+    await authority(env, context, 'import', [], undefined, true)
+    if (completed) return [...completed]
+    const stage = await stageFor(input, context)
+    const plan = await previewOrReplay(env, stage, readOnly ? undefined : String(input.digest))
+    return classes.map(value => ({class: value, facts: {...(value === 'external' ? {counterparty: 'public'} : value === 'live' ? {service: 'monitoring'} : {}),
+     measure: value === 'standard' ? 1 : plan.counts.activeChecks}}))
+   },
+   async run(input, context) {
+    const access = await authority(env, context, 'import', [], undefined, true)
+    const stage = await stageFor(input, context)
+    const live = {...env, DB: authorizedDatabase(env, access)}
+    const actor = {kind: 'feature' as const, ref: agentActorRef(context.agent.id), delegation: delegation(context)}
+    const digest = readOnly ? undefined : String(input.digest)
+    try {
+     if (name === 'undo') return {result: await undoPingdomMove(live, stage, digest!, actor)}
+     const prior = await moveReceipt(live)
+     if (prior) return {result: await previewOrReplay(live, stage, digest)}
+     const source = await stagedPingdomMove(live, stage.id, stage.agentRef)
+     if (!source) throw new ToolRefusal('stage_not_found')
+     return {result: await pingdomMove(live, {...source, digest}, actor, !readOnly, stage)}
+    } catch (error) { return moveRefusal(error) }
+   },
+  }
+ })
+}
+
+async function stageFor(input: Record<string, unknown>, context: ToolContext) {
+ return {id: String(input.stage_id), agentRef: await moveStageOwner(context)}
+}
+async function previewOrReplay(env: Bindings, stage: {id: string; agentRef: string}, digest?: string) {
+ try {
+  const prior = await moveReceipt(env)
+  if (prior) {
+   if (prior.stage_id !== stage.id || prior.agent_ref !== stage.agentRef) throw new ToolRefusal('stage_not_found')
+   const receipt = JSON.parse(prior.receipt)
+   if (digest !== undefined && digest !== receipt.digest) throw new ToolRefusal('stale_preview')
+   return {...receipt, unchanged: true, undone: Boolean(prior.undo_receipt)}
+  }
+  const source = await stagedPingdomMove(env, stage.id, stage.agentRef)
+  if (!source) throw new ToolRefusal('stage_not_found')
+  const plan = await pingdomMove(env, source, {kind: 'feature', ref: 'pingdom-preview'}, false, stage)
+  if (digest !== undefined && digest !== plan.digest) throw new ToolRefusal('stale_preview')
+  return plan
+ } catch (error) { return moveRefusal(error) }
+}
+function moveRefusal(error: unknown): never {
+ if (error instanceof ToolRefusal) throw error
+ if (error instanceof Error && 'status' in error && error.status === 400) {
+  throw new ToolRefusal('pingdom_move_refused', error.message, {reason: error.message})
+ }
+ throw new ToolRefusal('pingdom_move_conflict')
+}

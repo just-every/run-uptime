@@ -1,5 +1,5 @@
 import {type Bindings, MONITOR_LIMIT, revisionStatements} from '../control.server.ts'
-import {type AuditActor, mutationGuard} from '../audit.server.ts'
+import {type AuditActor, auditStatement, mutationGuard} from '../audit.server.ts'
 import {canonical, sha256} from '../definitions/format.ts'
 import {planState} from '../definitions/plan.server.ts'
 import {assignRunners} from '../runner-registration.server.ts'
@@ -9,20 +9,26 @@ import {archiveInserts} from '../archive-inserts.server.ts'
 // @ts-expect-error The native monitor editor shares this JavaScript validator.
 import {validateDefinition} from '../policy.mjs'
 import {fail,readMove} from './capture.ts'
+import type {MoveInput, MoveStage} from './stage.server.ts'
+
+export async function moveReceipt(env:Bindings){
+ return env.DB.prepare('SELECT digest,receipt,stage_id,agent_ref,undo_state,undo_receipt FROM pingdom_move_receipts WHERE singleton=1')
+  .first<{digest:string;receipt:string;stage_id:string|null;agent_ref:string|null;undo_state:string;undo_receipt:string|null}>()
+}
 
 // The owner reviews source bytes and destination placement together. One D1 transaction publishes
 // configuration, routing, sourced history and the replay receipt before any schedule can see them.
-export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:boolean){
+export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,apply:boolean,stage?:MoveStage){
  const placement=input.locations??{}
  if(typeof placement!=='object'||Array.isArray(placement)||Object.values(placement).some(id=>typeof id!=='string'))fail('locations must map source region filters to installed runner IDs')
  const fileDigest=await sha256(JSON.stringify(canonical(input.capture)))
  const sourceDigest=await sha256(JSON.stringify([fileDigest,canonical(placement)]))
- const prior=await env.DB.prepare('SELECT digest,receipt FROM pingdom_move_receipts WHERE singleton=1').first<{digest:string,receipt:string}>()
+ const prior=await moveReceipt(env)
  if(prior){
   if(prior.digest!==sourceDigest)fail('This installation already completed a different Pingdom move. No source or local edit was overwritten')
   const receipt=JSON.parse(prior.receipt)
   if(apply&&input.digest!==receipt.digest)fail('Apply needs the reviewed digest')
-  return {...receipt,unchanged:true}
+  return {...receipt,unchanged:true,undone:Boolean(prior.undo_receipt)}
  }
  const move=readMove(input.capture)
  const state=await planState(env)
@@ -30,6 +36,7 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
  if(state.monitors.length||destCount)fail('Use a fresh monitoring workspace. Existing routes could otherwise start delivering to imported contacts')
  if(!state.first)fail('Open Locations once to establish the local runner')
  const statements:D1PreparedStatement[]=[], now=Date.now(), ids:{source:number,target:string}[]=[], people:{source:number,target:string,enabled:boolean}[]=[]
+ const revisions:{id:string;revision:number}[]=[]
  const targets=new Map<number,{id:string,mailbox:string,severities:Set<string>,enabled:boolean}[]>()
  const counts={checks:move.checks.length,activeChecks:0,contacts:move.contacts.length,teams:move.teams.size,emailDestinations:0,enabledDestinations:0,routes:0,windowDefinitions:move.windows.length,windowAssignments:0,historyIntervals:0,unknownIntervals:0,outages:0}
  for(const c of move.contacts){
@@ -72,7 +79,10 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
   if(destinationIds.length>100)fail('Check '+check.id+' exceeds 100 route recipients')
   const settings=normalizeContactSettings(Object.fromEntries(destinationIds.map(key=>[key,{delayMinutes:0,repeatMinutes:check.repeatMinutes,maxRepeats:check.repeatMinutes?4:null,recovery:check.recovery}])),destinationIds)
   const revision=await revisionStatements(env,def,null,id,now,actor)
-  statements.push(...revision.statements,env.DB.prepare("INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,contact_settings,revision,updated_at) VALUES('monitor',?,'selected',?,?,1,?)").bind(id,JSON.stringify(destinationIds),JSON.stringify(settings),now))
+  revisions.push({id,revision:revision.revision})
+  // No matching alert origin means neither an imported outage nor a new check can queue a delivery.
+  statements.push(...revision.statements,env.DB.prepare(`INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,contact_settings,filters,revision,updated_at)
+   VALUES('monitor',?,'selected',?,?,?,1,?)`).bind(id,JSON.stringify(destinationIds),JSON.stringify(settings),JSON.stringify({origins:[]}),now))
   ids.push({source:check.id,target:id});counts.activeChecks+=Number(def.enabled);counts.routes++;counts.windowAssignments+=def.maintenanceWindows.length
   // Each known contiguous run has its own coverage. Gaps and unknown periods cannot inflate uptime.
   let batch:any=null
@@ -95,13 +105,17 @@ export async function pingdomMove(env:Bindings,input:any,actor:AuditActor,apply:
  // Hash the actual assignments and independent canary settings too; their authority stays installation-local.
  const runnerSnapshot=state.runners.map(r=>[r.runner_id,r.network_label,r.revoked_at,r.capabilities])
  const digest=await sha256(JSON.stringify(canonical({sourceDigest,runnerSnapshot,external:state.external})))
- const receipt={digest,counts,checks:ids,people,duplicates:move.duplicates,losses:move.losses}
+ const receipt={digest,counts,checks:ids,people,duplicates:move.duplicates,losses:move.losses,heldTargets:move.heldTargets,alertsHeld:true}
  if(apply){
   if(input.digest!==digest)fail('File, placement or installation changed. Preview again before applying')
   const empty=mutationGuard(env,'NOT EXISTS(SELECT 1 FROM monitors) AND NOT EXISTS(SELECT 1 FROM notification_destinations WHERE deleted_at IS NULL) AND NOT EXISTS(SELECT 1 FROM pingdom_move_receipts)',[])
   const checkGuard=mutationGuard(env,'(SELECT url FROM external_check WHERE id=1) IS ? AND (SELECT legacy_url FROM external_check WHERE id=1) IS ?',[state.external.url,state.external.legacyUrl])
   const runnerGuards=state.runners.map(r=>mutationGuard(env,'EXISTS(SELECT 1 FROM runners WHERE runner_id=? AND network_label=? AND revoked_at IS ? AND capabilities IS ?) ',[r.runner_id,r.network_label,r.revoked_at,r.capabilities]))
-  await env.DB.batch([empty,checkGuard,...runnerGuards,...statements,...archiveInserts(env,new Map([['source_history_batches',batches],['source_history_rows',rows]])),env.DB.prepare('INSERT INTO pingdom_move_receipts VALUES(1,?,?)').bind(sourceDigest,JSON.stringify({digest,counts,duplicates:move.duplicates}))])
+  const stageGuard=stage?[mutationGuard(env,'EXISTS(SELECT 1 FROM pingdom_move_stage WHERE id=? AND agent_ref=? AND expires_at>?)',[stage.id,stage.agentRef,Date.now()])]:[]
+  await env.DB.batch([empty,checkGuard,...runnerGuards,...stageGuard,...statements,...archiveInserts(env,new Map([['source_history_batches',batches],['source_history_rows',rows]])),
+   env.DB.prepare('INSERT INTO pingdom_move_receipts(singleton,digest,receipt,stage_id,agent_ref,undo_state) VALUES(1,?,?,?,?,?)')
+    .bind(sourceDigest,JSON.stringify({digest,counts,duplicates:move.duplicates,heldTargets:move.heldTargets,alertsHeld:true}),stage?.id??null,stage?.agentRef??null,JSON.stringify({revisions})),
+   env.DB.prepare('DELETE FROM pingdom_move_stage WHERE singleton=1'),auditStatement(env,actor,'pingdom_move_apply','import')])
  }
  return {...receipt,unchanged:false}
 }

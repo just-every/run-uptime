@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
 import {promisify} from 'node:util'
-import {readMove} from '../src/domain/pingdom-move/capture.ts'
+import {readMove,withholdPingdomRequestValues} from '../src/domain/pingdom-move/capture.ts'
 
 const fixture=new URL('fixtures/pingdom-company.synthetic.json',import.meta.url)
 const source=JSON.parse(await readFile(fixture,'utf8'))
@@ -70,8 +70,13 @@ test('ordinary GET and TCP checks can explicitly record unused options',()=>{
  tcp.stringtosend=''
  const expected=readMove(source)
  assert.deepEqual(readMove(capture).checks,expected.checks)
- http.postdata='requires-review'
- assert.throws(()=>readMove(capture),/http.postdata/)
+ http.postdata='synthetic-request-body'
+ const withheld=withholdPingdomRequestValues(capture)
+ const held=readMove(withheld)
+ assert.equal(held.checks.find(check=>check.id===7301).definition.enabled,false)
+ assert.equal(held.checks.find(check=>check.id===7301).definition.method,'POST')
+ assert.ok(held.losses.some(loss=>loss.id===7301&&loss.field==='request'))
+ assert.ok(!JSON.stringify(withheld).includes(http.postdata))
  http.postdata=''
  tcp.stringtosend='requires-review'
  assert.throws(()=>readMove(capture),/tcp.stringtosend/)

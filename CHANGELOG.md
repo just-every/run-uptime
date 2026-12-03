@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.5.47 — 2026-12-03
+
+### Added
+
+- A Business agent can move saved Pingdom API 3.1 checks, alert contacts and routes, maintenance, and outage history using its own installation credential. Alert routes remain held until the company enables delivery. See [Move from Pingdom](docs/migrating-pingdom.md).
+
+### Upgrading from 0.5.46
+
+- The additive migration `0104_pingdom_move.sql` adds local move staging and replay state. To roll back, redeploy 0.5.46.
+
 ## 0.5.46 — 2026-12-03
 
 Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).

@@ -2,6 +2,14 @@ import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
 
 export type DueWatch={stale:boolean;heartbeat:boolean;digest:boolean};
+
+// A move can start collecting observations before the company enables its alerts.
+// Do not use those held monitors to start runner-stale mail or a healthy digest.
+export const watchableMonitor=`NOT EXISTS(SELECT 1 FROM pingdom_move_receipts move
+ CROSS JOIN json_each(move.undo_state,'$.revisions') migrated
+ JOIN alert_routes ar ON ar.scope_kind='monitor' AND ar.scope_value=m.id
+ WHERE json_extract(migrated.value,'$.id')=m.id AND json_array_length(ar.filters,'$.origins')=0
+ AND json_type(ar.filters,'$.origins')='array')`;
 export function watchDuration(value:string|undefined,fallback:number){
  return value===undefined?fallback:Number(value);
 }
@@ -18,7 +26,7 @@ export function watchDue(env:Bindings,now:number){
     AND (?1 OR runner_id<>?2)
     AND (COALESCE(last_contact_at,registered_at)<?3 OR COALESCE(last_contact_at,registered_at)>?4)
     AND ((?1 AND NOT ?5) OR EXISTS(SELECT 1 FROM monitors m CROSS JOIN json_each(m.definition,'$.assignments') a
-      WHERE json_extract(m.definition,'$.enabled')=1 AND json_extract(a.value,'$.runnerId')=r.runner_id))
+      WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor} AND json_extract(a.value,'$.runnerId')=r.runner_id))
     AND ((runner_id<>?2 AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL AND d.id NOT GLOB 'pingdom-contact-*'
       AND NOT EXISTS(SELECT 1 FROM notification_jobs
         WHERE id='checker-stopped:'||r.runner_id||':'||COALESCE(r.last_contact_at,r.registered_at)||':'||d.id)))
@@ -27,7 +35,7 @@ export function watchDue(env:Bindings,now:number){
        AND (finished_at IS NULL OR NOT ((outcome IN ('rejected','rate_limited') AND started_at<=?4-10000)
          OR outcome='expired')))))) AS stale,
   (?7 AND NOT EXISTS(SELECT 1 FROM monitoring_watch WHERE id='external-heartbeat' AND at>?8)) AS heartbeat,
-  (?1 AND EXISTS(SELECT 1 FROM monitors WHERE json_extract(definition,'$.enabled')=1)
+  (?1 AND EXISTS(SELECT 1 FROM monitors m WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor})
     AND NOT EXISTS(SELECT 1 FROM auxiliary_attempts WHERE scope='watch' AND job_id=?9
       AND outcome IN ('accepted','uncertain'))) AS digest`)
   .bind(Number(mail),HOSTED_RUNNER_ID,now-staleMs,now,Number(hostedInstallation(env)),

@@ -376,6 +376,40 @@
       "sponsorEscalation": false
     },
     {
+      "name": "uptime.pingdom.apply",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "live",
+        "external"
+      ],
+      "clauses": [
+        "MIGRATE-002"
+      ]
+    },
+    {
+      "name": "uptime.pingdom.preview",
+      "scope": "uptime:operate",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "MIGRATE-002"
+      ]
+    },
+    {
+      "name": "uptime.pingdom.undo",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "live"
+      ],
+      "clauses": [
+        "MIGRATE-002"
+      ]
+    },
+    {
       "name": "uptime.privacy.erase",
       "scope": "uptime:operate",
       "readOnly": false,

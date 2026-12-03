@@ -5,7 +5,8 @@ import {TABLES,columns} from './archive-schema.ts'
 /** Every permanent schema table has a portability decision. Unknown tables and
  * foreign integration namespaces refuse export rather than silently lose data. */
 export const installationLocalTables:Record<string,string>={
- pingdom_move_receipts:"Local idempotency receipt for the owner-approved company move.",
+ pingdom_move_receipts:"Local idempotency receipt for the company move.",
+ pingdom_move_stage:"Expiring encrypted Pingdom upload; never travels in an archive.",
  ...Object.fromEntries(['alert_drill_consents','alert_drill_schedules','alert_drill_runs','alert_drill_reminders'].map(name=>[name,'Installation-local scheduled drill consent, reminders and proposed corrections; never restored sending authority.'])),
  ...Object.fromEntries(['uptime_agent_revisions','uptime_agent_handoffs','uptime_agent_manual','uptime_agent_discoveries','uptime_agent_notifications'].map(name=>[name,'Installation-local originating agent, consent and one-time runner handoff custody; history retained, never restored execution authority.'])),
  uptime_agent_native_proof:'Installation-local native person proof references, exact action binding and expiry; never restored authentication.',

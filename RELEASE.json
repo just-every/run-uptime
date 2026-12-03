@@ -1,7 +1,7 @@
 {
-  "version": "0.5.46",
-  "publicReleaseNotes": "When a company connects Uptime to its Business, verifying the owner's account finishes setup automatically. Uptime uses the company name and starts checking the company website every minute when it has the address. The owner can sign in and go straight to Monitors. Companies can still choose to review setup. The additive migration (0103_business_member_invitation.sql) gives Business members who have accepted their invitation the intended read-only access to monitors. No Durable Object class or binding changes. To roll back, redeploy 0.5.45. Product screenshot available from the hosted monitor overview at 1440 pixels (.github/assets/release/uptime-0.5.43-monitors-1440.png). — Run Edit Run fleet, 2026-12-03",
+  "version": "0.5.47",
+  "publicReleaseNotes": "A Business agent can move saved Pingdom API 3.1 checks, alert contacts and routes, maintenance and outage history into Uptime using its own installation credential. Imported alert routes are held until the company edits them. Preview reports withheld request values and unsupported targets. Replay is safe and undo preserves monitoring evidence. Additive migration 0104_pingdom_move.sql. To roll back, redeploy 0.5.46.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.45",
+  "previousVersion": "0.5.46",
   "rer": "0.2.180"
 }

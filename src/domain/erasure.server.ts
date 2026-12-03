@@ -33,6 +33,8 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  const initialCounts=await env.DB.batch(allNames.map(({name})=>env.DB.prepare(`SELECT COUNT(*) n FROM "${name}"`)));
  const incidentIds=kind==='monitor'?(await env.DB.prepare("SELECT id FROM outbox WHERE monitor_id=? AND kind='trigger'").bind(id).all<{id:string}>()).results.map(row=>row.id):[];
  const plans:Selection[]=[],discoveryGuards:D1PreparedStatement[]=[],jobIds:string[]=[],jobRows:{id:string;event:string}[]=[],destinationCredentials:string[]=[];
+ // A staged company capture can contain this entity under a source identity.
+ plans.push(selection('pingdom_move_stage','singleton=1'));
  if(kind==='monitor'||kind==='destination'||kind==='operator'){
   const jobs=await env.DB.prepare(kind==='operator'?"SELECT id,event FROM notification_jobs WHERE json_extract(event,'$.preparedBy.for.id')=?":kind==='monitor'?"SELECT id,event FROM notification_jobs WHERE event_id IN(SELECT id FROM outbox WHERE monitor_id=?) OR json_extract(event,'$.monitor.id')=? OR json_extract(event,'$.monitorId')=? OR "+serviceReportJobs:"SELECT id,event FROM notification_jobs WHERE destination_id=?").bind(...(kind==='monitor'?[id,id,id,id]:[id])).all<any>();
   if(kind==='destination')jobs.results.push(...(await env.DB.prepare(`SELECT id,event FROM notification_jobs WHERE ${fallbackJobs}`).bind(id).all<any>()).results);
