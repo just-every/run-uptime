@@ -11,6 +11,7 @@ import { missing, RerError } from '@runeditrun/rer/errors';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings.mjs';
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
+import { ownerPairingSettings, pairingInputs } from '@runeditrun/rer/internal/modules/deploy-kit/pairing-inputs.mjs';
 import { maskedValues, migrateSecrets, savedInputs } from './secret-custody.mjs';
 import { configuredWorkerLimits, workersPaid, workerUploadWithLimits } from './worker-cpu-limit.mjs';
 import { firstWebsiteLine } from './first-website.mjs';
@@ -30,7 +31,7 @@ function upload(lifecycle) {
   const declaration = { ...source, vars: { ...source.vars, UPTIME_DEPLOY_ENVIRONMENT: environment } };
   const planningEnvironment = processEnv;
   const selectedDeclaration=selectMailDeclaration(declaration,planningEnvironment);
-  const declared = new Set([declaration.originVar, ...selectedDeclaration.secrets.map(item => item.binding), ...declaration.d1.map(item => item.binding)]);
+  const declared = new Set([declaration.originVar, ...ownerPairingSettings, ...selectedDeclaration.secrets.map(item => item.binding), ...declaration.d1.map(item => item.binding)]);
   for (const rule of requiredConfiguration({...planningEnvironment,UPTIME_LOCAL_REVIEW:'false'},'worker')) {
    if (!declared.has(rule.name)) throw missing(`Missing deployment configuration declaration: ${rule.name}`);
   }
@@ -67,7 +68,8 @@ function upload(lifecycle) {
    // plan without inventing an origin, and name its pending variable explicitly.
    const { originVar, ...planningDeclaration } = selectedDeclaration;
    const validated = ownerPlan({ project: declaration.project, environment, worker }, planningDeclaration, artifact, { publicDefaults: await switchableDefaults(planningDeclaration) });
-   const plan = { ...validated, workersPaidLimits: limits, d1: validated.d1.map(database => ({ ...database,
+   const pairingSettings = Object.keys(pairingInputs(planningEnvironment));
+   const plan = { ...validated, ...(pairingSettings.length ? { pairingSettings } : {}), workersPaidLimits: limits, d1: validated.d1.map(database => ({ ...database,
     migrations: database.migrations.map(({ sql, ...migration }) => migration),
    })) };
    const pendingVariables = originVar ? [originVar] : [];
@@ -80,9 +82,10 @@ function upload(lifecycle) {
     `  Secret bindings: ${plan.secrets.map(secret => secret.binding).join(', ')}`,
     ...(originVar ? [`  Set by Cloudflare during deployment: ${originVar}`] : []),
    ].join('\n'));
+   if (pairingSettings.length) store.report(`  Business pairing settings (set): ${pairingSettings.join(', ')}`, { names: pairingSettings });
    return { dryRun: true, deployed: false, environment, plan, pendingVariables };
   }
-  const env = ownerEnvironment({ ...processEnv, ...secrets });
+  const env = { ...ownerEnvironment({ ...processEnv, ...secrets }), ...pairingInputs(processEnv) };
   // The deploy kit binds shared mail inputs automatically. Direct providers already have their native key.
   if (env.MAIL_PROVIDER !== 'rer') delete env.MAIL_API_KEY;
   const selected=await saveOwnerDeclaration(root,declaration,env);
@@ -114,7 +117,8 @@ export function deployment(lifecycle) {
   context.store.addSecrets?.(maskedValues(inputs));
   const previous = { ...process.env };
   try {
-   Object.assign(process.env, inputs);
+   // rer already loaded the pairing for this environment with --env-file taking precedence.
+   Object.assign(process.env, Object.fromEntries(Object.entries(inputs).filter(([name]) => !ownerPairingSettings.includes(name))));
    const result = await deployCommand({ ...context, adapter: { ...context.adapter, deploy: hook } });
    if (context.options.dryRun && result.neededForRealDeploy?.length) {
     const inputs = result.neededForRealDeploy.map(item => `  - ${item}`).join('\n');

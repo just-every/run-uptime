@@ -6,8 +6,7 @@ import type {Bindings} from '../control.server.ts'
 import {enableDoorAtFirstClaim} from '../../base/modules/import-kit/src/door/index.ts'
 import {DOOR_KEY} from './context.server.ts'
 
-/** Run Edit Run sets RER_IMPORT_DOOR=on only on an install it provisions for a Business plan the owner approved with the
- * door opted in. Self-host `rer deploy` never sets it, so a self-hosted door stays off until its owner turns it on. */
+/** RER_IMPORT_DOOR=on enables first-claim setup when explicitly configured for this Business installation. */
 const businessProvisioned=(env:Bindings)=>env.RER_IMPORT_DOOR==='on'
 /** Holds once the installation's configured owner exists: no claim admits anyone else. */
 const ownerExists=(env:Bindings)=>({sql:"EXISTS(SELECT 1 FROM oa_operators WHERE email=? AND role='owner' AND status='active')",params:[env.OWNER_EMAIL??'']})
