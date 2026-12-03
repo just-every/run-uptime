@@ -1,14 +1,16 @@
-# Release Uptime 0.5.45
+# Release Uptime 0.5.46
 
-Uptime arrives watching the company's website: UPTIME_START_URL (prefilled from a connected Business or supplied
-explicitly) becomes one monitor checked every minute at the first health
-check, the deploy names it, and first-run setup offers one "Your website" box
-otherwise. Added once, never to an installation that has monitors or finished
-setup. Deployed `/health` reports the release version in `version`. Status-only checks no longer fail on pages over 64 KiB. One additive
-migration, 0102_first_website.sql. To roll back, redeploy 0.5.44.
+When a company connects Uptime to its Business, verifying the owner's account
+finishes setup automatically. Uptime uses the company name and starts checking
+the company website every minute when it has the address. The owner can sign in
+and go straight to Monitors. Companies can still choose to review setup.
+
+One additive migration, `0103_business_member_invitation.sql`, gives Business
+members who have accepted their invitation the intended read-only access to
+monitors. To roll back, redeploy 0.5.45.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.177), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.180), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including

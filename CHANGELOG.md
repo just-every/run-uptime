@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.5.46 — 2026-12-03
+
+Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).
+
+### Changed
+
+- When a company connects Uptime to its Business, verifying the owner's account finishes setup automatically. Uptime uses the company name and starts checking the company website every minute when it has the address. The owner can sign in and go straight to **Monitors**. Companies can still choose to review setup.
+
+### Upgrading from 0.5.45
+
+- One additive database migration, `0103_business_member_invitation.sql`, gives Business members who have accepted their invitation the intended read-only access to monitors. No Durable Object class or binding changes. To roll back, redeploy 0.5.45.
+
+— Run Edit Run fleet, 2026-12-03
+
 ## 0.5.45 — 2026-12-03
 
 Product screenshot available from the [hosted monitor overview at 1440 pixels](.github/assets/release/uptime-0.5.43-monitors-1440.png).

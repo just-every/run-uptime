@@ -1,7 +1,7 @@
 {
-  "version": "0.5.45",
-  "publicReleaseNotes": "Uptime arrives watching the company's website. UPTIME_START_URL, prefilled at setup from a connected Business or supplied explicitly, becomes one monitor checked every minute at the first health check (hosted installations check it from the Worker, no private runner needed), and the deploy prints \"Uptime is watching <address> every minute.\" Without it, first-run setup offers one \"Your website\" box that does the same, on hosted installations too. The website is added once: never to an installation that already has monitors or has finished setup, and never again after the owner deletes it. Finishing setup sends its alerts to the owner's sign-in address. A website check that asserts only the HTTP status no longer fails on a page longer than 64 KiB. Deployed /health reports the release version at .version. One additive database migration, 0102_first_website.sql; no Durable Object class or binding changes. To roll back, redeploy 0.5.44. Product screenshot available from the hosted monitor overview at 1440 pixels (.github/assets/release/uptime-0.5.43-monitors-1440.png). — Run Edit Run fleet, 2026-12-03",
+  "version": "0.5.46",
+  "publicReleaseNotes": "When a company connects Uptime to its Business, verifying the owner's account finishes setup automatically. Uptime uses the company name and starts checking the company website every minute when it has the address. The owner can sign in and go straight to Monitors. Companies can still choose to review setup. The additive migration (0103_business_member_invitation.sql) gives Business members who have accepted their invitation the intended read-only access to monitors. No Durable Object class or binding changes. To roll back, redeploy 0.5.45. Product screenshot available from the hosted monitor overview at 1440 pixels (.github/assets/release/uptime-0.5.43-monitors-1440.png). — Run Edit Run fleet, 2026-12-03",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.44",
-  "rer": "0.2.177"
+  "previousVersion": "0.5.45",
+  "rer": "0.2.180"
 }
