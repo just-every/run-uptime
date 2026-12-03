@@ -4,14 +4,16 @@ import { privateDirectory, readPrivateFile, writePrivateFile } from '@runeditrun
 import { readDeployEnvFile } from '@runeditrun/rer/internal/modules/deploy-kit/env-file.mjs';
 import { refuse } from '@runeditrun/rer/errors';
 import { contained } from '@runeditrun/rer/internal/cli/project.mjs';
+import { ownerPairingSettings } from '@runeditrun/rer/internal/modules/deploy-kit/pairing-inputs.mjs';
 
 export const secretsFile = environment => `.rer/deploy/${environment}.secrets.env`;
 const generated = new Set(['SESSION_SECRET', 'SETUP_TOKEN', 'UPTIME_RUNNER_KEY']);
 const validName = name => /^[A-Z][A-Z0-9_]*$/.test(name);
 const validValue = value => typeof value === 'string' && !/[\r\n\0]/.test(value);
 const same = (left, right) => Object.keys(left).length === Object.keys(right).length && Object.entries(left).every(([name, value]) => right[name] === value);
-// Saved inputs are masked in output, except the company's public website, which the deploy names (first-website.mjs).
-export const maskedValues = values => Object.entries(values).filter(([name]) => name !== 'UPTIME_START_URL').map(([, value]) => value);
+// Saved inputs are masked in output, except the company's public website, which the deploy names (first-website.mjs),
+// and the import door's on/off.
+export const maskedValues = values => Object.entries(values).filter(([name]) => name !== 'UPTIME_START_URL' && name !== 'RER_IMPORT_DOOR').map(([, value]) => value);
 const register = (store, values) => store?.addSecrets?.(maskedValues(values));
 export async function readSecrets(root, environment) {
  try { return await readDeployEnvFile(root, await contained(root, secretsFile(environment), { optional: true, privateFile: true })); }
@@ -106,6 +108,7 @@ export async function migrateSecrets(root, { store, dryRun = false } = {}) {
 }
 export async function savedInputs(root, environment, targets = new Map()) {
  const production = targets.get('production') ?? await readSecrets(root, 'production');
- const shared = Object.fromEntries(Object.entries(production).filter(([name]) => !generated.has(name)));
+ // A Business pairing belongs to one environment's Worker: production's never fills another environment.
+ const shared = Object.fromEntries(Object.entries(production).filter(([name]) => !generated.has(name) && !ownerPairingSettings.includes(name)));
  return { ...shared, ...(targets.get(environment) ?? await readSecrets(root, environment)) };
 }
