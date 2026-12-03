@@ -1,10 +1,8 @@
 {
-  "version": "0.5.53",
-  "publicReleaseNotes": "Uptime verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.\n\nBack up D1 and apply migrations/0105_owner_mailboxes.sql before starting Uptime v0.5.53 with rer 0.2.189. To roll back, redeploy v0.5.52 with the existing database and deployment settings.\n\nProduct screenshot: .github/assets/release/uptime-0.5.53-sign-in-1440.png",
+  "version": "0.5.54",
+  "publicReleaseNotes": "Owner deploys carry the optional Business pairing and import-door settings from the deploy environment file or saved deployment settings. Dry runs list the supplied binding names and withhold their values. Unpaired deployments keep their existing setup.\n\nDeploy with rer 0.2.190. This release adds no migrations. To roll back, redeploy v0.5.53 with the same database.\n\nProduct screenshot: .github/assets/release/uptime-0.5.53-sign-in-1440.png",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.52",
-  "rer": "0.2.189",
-  "migrations": [
-    "0105_owner_mailboxes.sql"
-  ]
+  "previousVersion": "0.5.53",
+  "rer": "0.2.190",
+  "migrations": []
 }

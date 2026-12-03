@@ -1,11 +1,11 @@
-# Release Uptime 0.5.53
+# Release Uptime 0.5.54
 
-Uptime verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.
+Owner deploys carry optional Business pairing and import-door settings from the selected deployment environment. Dry runs list binding names and withhold their values.
 
-Back up D1 and apply migrations/0105_owner_mailboxes.sql before starting Uptime v0.5.53 with rer 0.2.189. To roll back, redeploy v0.5.52 with the existing database and deployment settings.
+Deploy with rer 0.2.190. This release adds no migrations. To roll back, redeploy v0.5.53 with the same database.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.189), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.190), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including
