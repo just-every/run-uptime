@@ -891,8 +891,8 @@
         "environment": "all"
       },
       {
-        "path": "/api/rer/pingdom-move/stage",
-        "match": "exact",
+        "path": "/api/rer/pingdom-move/",
+        "match": "prefix",
         "kind": "credentialed",
         "class": "agents",
         "authentication": "POST only. Business ES256 agent access token with workspace import authority and current signed policy. Upload bytes stay local to this installation.",

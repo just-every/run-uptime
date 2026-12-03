@@ -509,7 +509,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "9307fa8acfa5ff2e529e958590d24421e3e6834c73a6c1087c3ac562e713a8ad",
+      "sha256": "1728527a844ac862469fe562869382565fd3c83a53f6f5e4bed4f756f02b883e",
       "executable": false
     },
     "AGENTS.md": {
@@ -3101,11 +3101,11 @@
       "executable": false
     },
     "public/report-render.js": {
-      "sha256": "2a9a3a853de66889423395debeae7bf56b332255ee26098c907cdef8c60fbfd2",
+      "sha256": "816c061b87a23afe52c6e255faba6fcc7cabc12d693218367c50e5465d1ccf07",
       "executable": false
     },
     "public/report.css": {
-      "sha256": "f527950b1ee43128ae4e3f4c297d72f4aa3cb8fe638bff99f1e1194826745ef4",
+      "sha256": "3c14db41ce741a9194ab023e095c5c6d48dd79cd093dc903f037600167579621",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -4597,7 +4597,7 @@
       "executable": false
     },
     "scripts/pingdom-move.mjs": {
-      "sha256": "21570770e04f010427b4351fa3576801f0e6ef1e3f849bb9b9f7abce74114831",
+      "sha256": "bbfc5ffd22e25aaeae253bbe597d30485f703881983d4cff462ac744be80b723",
       "executable": false
     },
     "scripts/playwright-import/cli.mjs": {
@@ -4657,7 +4657,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "0dde25b62c65983ea8a2692ea7cae29a0e2e20e71d8e2ab431c83ab9ee578679",
+      "sha256": "419b9d398d5d3a4eaf99714fd2a1c6a8eb500e7b314f34a330af8ea6b8cfb5ff",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -4681,7 +4681,7 @@
       "executable": false
     },
     "src/agent-door/index.server.ts": {
-      "sha256": "53a3b3ea8b4e8adaad25c3c91d3a8fd15f8c0da15f2a2015b5783250beb1053c",
+      "sha256": "d62b0373a881631b5f9e4361b1f8645fa48c2e05995026fb433416b96e705c9b",
       "executable": false
     },
     "src/agent-door/manual-check-effects.server.ts": {
@@ -4701,7 +4701,7 @@
       "executable": false
     },
     "src/agent-door/pingdom-move.server.ts": {
-      "sha256": "67f81ceb2026bf487398a398e099c71fbc69c52cc9a785e83fd2be6c1f421bce",
+      "sha256": "2e8e17def29edfef44b2555e05d96a59dfff38df8a4f962af23fc79d4ce85944",
       "executable": false
     },
     "src/agent-door/proof.server.ts": {
@@ -10857,7 +10857,7 @@
       "executable": false
     },
     "tests/pingdom-company.mjs": {
-      "sha256": "cbf356f24cb37da1b0b2ecde858df99c5bdbe3d9a29eb8afde415b8af33500f9",
+      "sha256": "ca9e84181dcf77f6a074a0989db87202356c5fb51903e3009614f78ad10cc221",
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {

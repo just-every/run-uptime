@@ -10,7 +10,7 @@ import {loadCredential,admitCredential} from '../domain/credentials/admission.se
 import {peopleAdapter,businessSettings} from './people.server.ts'
 import {localAuthority} from './authority.server.ts'
 import {tools,notTools} from './registry.server.ts'
-import {pingdomMoveTools,pingdomStageResponse} from './pingdom-move.server.ts'
+import {pingdomMoveTools,pingdomMoveResponse,PINGDOM_MOVE_PATH} from './pingdom-move.server.ts'
 import * as reads from './reads.server.ts'
 export function installationTrust(env:Bindings):Trust|null{
  const values=[env.RER_OWNER_CLAIM_ISSUER,env.RER_OWNER_CLAIM_INSTALLATION_ID,env.RER_OWNER_CLAIM_APP_ORIGIN,env.RER_OWNER_CLAIM_PUBLIC_KEYS]
@@ -59,7 +59,7 @@ export function uptimeAgentDoor(env:Bindings){
 }
 export async function agentDoorResponse(env:Bindings,request:Request):Promise<Response|null>{
  const path=new URL(request.url).pathname
- if(path==='/api/rer/pingdom-move/stage')return pingdomStageResponse(env,request,agentOptions(env))
+ if(path.startsWith(PINGDOM_MOVE_PATH))return pingdomMoveResponse(env,request,agentOptions(env))
  if(path==='/api/rer/agent-policy'&&request.method==='POST'){const bounded=await boundedRequest(request,POLICY_BODY_LIMIT);if(!bounded)return Response.json({code:'policy_too_large'},{status:413,headers:{'cache-control':'no-store'}});request=bounded}
  // Reject URL credentials before policy or native identity reads. Even a
  // valid header cannot authorize a request carrying a credential in its URL.

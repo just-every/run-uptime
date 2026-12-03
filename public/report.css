@@ -35,6 +35,9 @@
 .report-table-wrap .ui-table { font-size: 13px; table-layout: fixed; }
 .report-table-wrap .ui-table th { white-space: normal; }
 .report-table-wrap .ui-table :is(td,th) { padding: 10px 6px; overflow-wrap: anywhere; }
+.report-pingdom-intervals { width: 100%; }
+.report-pingdom-intervals :is(td,th) { padding: 4px 6px; text-align: left; vertical-align: top; }
+.report-pingdom-intervals :is(td,th):first-child { width: 1%; white-space: nowrap; }
 .report-incident { border-top: 1px solid var(--line); padding: 4px 0 16px; }
 .report-incident details { margin-top: 12px; }
 @media (max-width: 540px) {

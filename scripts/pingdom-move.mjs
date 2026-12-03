@@ -27,10 +27,9 @@ async function run() {
  async function post(path, body) {
   const response = await fetch(url.origin + path, {method: 'POST', redirect: 'error', headers, body: JSON.stringify(body)});
   const value = await response.json();
-  if (!response.ok || value.error || value.result?.isError) {
-   const error = value.result?._meta?.['com.runeditrun/error'] ?? value.error;
-   const code = error?.code ?? (typeof error === 'string' ? error : 'request_failed');
-   throw Error(`Pingdom ${step} refused (HTTP ${response.status}): ${error?.reason ?? code}`);
+  if (!response.ok) {
+   const code = typeof value.error === 'string' ? value.error : 'request_failed';
+   throw Error(`Pingdom ${step} refused (HTTP ${response.status}): ${value.reason ?? code}`);
   }
   return value;
  }
@@ -49,10 +48,7 @@ async function run() {
   toolArgs.digest = values.digest;
   toolArgs.idempotency_key = randomUUID();
  }
- const name = step === 'replay' ? 'apply' : step;
- const value = await post('/mcp', {jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name: `uptime.pingdom.${name}`, arguments: toolArgs}});
- if (!value.result?.structuredContent) throw Error(`Pingdom ${step} returned no result.`);
- return value.result.structuredContent;
+ return post('/api/rer/pingdom-move/' + (step === 'replay' ? 'apply' : step), toolArgs);
 }
 
 try { console.log(JSON.stringify(await run())); }

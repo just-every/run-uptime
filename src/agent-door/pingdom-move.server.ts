@@ -4,7 +4,7 @@ import {usage, usageToday} from '../base/modules/agent-door/audit.ts'
 import {policyRefusal, policyState} from '../base/modules/agent-door/policy-store.ts'
 import {decide} from '../base/modules/agent-door/policy/decide.ts'
 import {revoked} from '../base/modules/agent-door/execution.ts'
-import {ToolRefusal, type AgentDoorOptions, type ClassId, type ToolContext, type ToolDefinition} from '../base/modules/agent-door/index.ts'
+import {createAgentDoor, ToolRefusal, type AgentDoorOptions, type ClassId, type ToolContext, type ToolDefinition} from '../base/modules/agent-door/index.ts'
 import {mutationGuard} from '../domain/audit.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {agentActorRef} from '../domain/agent-actor.ts'
@@ -16,10 +16,14 @@ import {authority} from './authority.server.ts'
 import {boundedRequest} from './bounded-body.server.ts'
 import {delegation} from './work.server.ts'
 
-// Upload bytes use the same Business issuer, subject and policy as the MCP
-// calls. Only a digest goes through MCP approval and replay storage.
-export async function pingdomStageResponse(env: Bindings, request: Request, options: AgentDoorOptions) {
+export const PINGDOM_MOVE_PATH = '/api/rer/pingdom-move/'
+
+// The import door admits the same Business identity and evaluates the same
+// policy as the other agent operations. Source bytes stay out of approval and replay storage.
+export async function pingdomMoveResponse(env: Bindings, request: Request, options: AgentDoorOptions) {
  const respond = (data: object, status = 200) => Response.json(data, {status, headers: {'cache-control': 'no-store'}})
+ const url = new URL(request.url), step = url.pathname.slice(PINGDOM_MOVE_PATH.length)
+ if (!['stage','preview','apply','undo'].includes(step) || url.search) return respond({error: 'not_found'}, 404)
  if (request.method !== 'POST') return respond({error: 'method_not_allowed'}, 405)
  const origin = request.headers.get('origin')
  if ((origin && origin !== options.origin) || request.headers.get('sec-fetch-site') === 'cross-site') return respond({error: 'origin_refused'}, 403)
@@ -28,6 +32,18 @@ export async function pingdomStageResponse(env: Bindings, request: Request, opti
  const state = await policyState(rt), principal = await authenticate(options, request, state.business)
  if (!principal || principal.source !== 'business' || revoked(state, principal)) return respond({error: 'business_agent_required'}, 401)
  if (!principal.scopes.includes('uptime:operate')) return respond({error: 'insufficient_scope'}, 403)
+ const bounded = await boundedRequest(request, step === 'stage' ? STAGE_BYTES : 4096)
+ if (!bounded) return respond({error: 'payload_too_large'}, 413)
+ let body
+ try { body = await bounded.json() } catch { return respond({error: 'invalid_json'}, 400) }
+ if (!body || Array.isArray(body) || typeof body !== 'object') return respond({error: 'invalid_upload'}, 400)
+ if (step !== 'stage') {
+  const accepted = step === 'preview' ? ['stage_id'] : ['stage_id','digest','idempotency_key']
+  if (Object.keys(body).some(key => !accepted.includes(key))) return respond({error: 'invalid_arguments'}, 400)
+  const result = await createAgentDoor(options).invoke('uptime.pingdom.'+step, body as Record<string, unknown>, principal)
+  if (result.outcome === 'done') return respond(result.result as object)
+  return respond({error: result.code ?? 'approval_required', ...result.fields, ...(result.approval ? {approval: result.approval} : {})}, 409)
+ }
  const refusal = policyRefusal(rt, state, ['standard'])
  if (refusal) return respond({error: refusal.code}, 403)
  const sums = await usage(rt, state.document!, principal)
@@ -38,11 +54,7 @@ export async function pingdomStageResponse(env: Bindings, request: Request, opti
  if (!access || access.kind !== 'agent') return respond({error: 'native_permission_required'}, 403)
  const capacity = await admit(rt, principal)
  if (capacity !== null) return respond({error: capacity === 'revoked' ? 'business_agent_required' : 'rate_limited'}, capacity === 'revoked' ? 401 : 429)
- const bounded = await boundedRequest(request, STAGE_BYTES)
- if (!bounded) return respond({error: 'payload_too_large'}, 413)
- let body
- try { body = await bounded.json() } catch { return respond({error: 'invalid_json'}, 400) }
- if (!body || Array.isArray(body) || typeof body !== 'object' || !Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations'].includes(key))) {
+ if (!Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations'].includes(key))) {
   return respond({error: 'invalid_upload'}, 400)
  }
  const db = authorizedDatabase(env, access, () => [mutationGuard(env, `EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)
@@ -65,7 +77,7 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
   const readOnly = name === 'preview', hex = {type: 'string', pattern: '^[a-f0-9]{64}$'}
   const args = {stage_id: hex, ...(readOnly ? {} : {digest: hex})}
   return {
-   name: `uptime.pingdom.${name}`, title, description: title, scope: 'uptime:operate', readOnly,
+   name: `uptime.pingdom.${name}`, title, description: title, scope: 'uptime:operate', readOnly, exposure: 'invoke',
    inputSchema: {type: 'object', properties: args, required: Object.keys(args), additionalProperties: false},
    outputSchema: {type: 'object'}, classes, clauses: ['MIGRATE-002'], untrusted: true,
    summary: () => ({target: {name: 'Pingdom company move'}, items: [title]}),

@@ -81,8 +81,8 @@ try{
  assert.deepEqual(afterStage.slice(0,-1),before.slice(0,-1),'stage stores no monitors, contacts or history')
  assert.equal(await size('pingdom_move_stage'),1)
  const foreign=await company.token({client_id:'other-agent-client'})
- const askForeign=await call('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'uptime.pingdom.preview',arguments:{stage_id:stageId}}},{authorization:'Bearer '+foreign})
- assert.equal((await askForeign.json()).result._meta['com.runeditrun/error'].code,'stage_not_found')
+ const askForeign=await call('/api/rer/pingdom-move/preview',{stage_id:stageId},{authorization:'Bearer '+foreign})
+ assert.equal((await askForeign.json()).error,'stage_not_found')
  const previewStart=performance.now()
  const plan=await cli('preview',{stageId})
  const previewMs=performance.now()-previewStart

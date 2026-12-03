@@ -54,7 +54,7 @@ function pingdomHistory(report){
  const intervals=history.pingdomIntervals;
  return `<section aria-labelledby="pingdom-history"><h3 id="pingdom-history">Pingdom history</h3>
  ${facts([['Uptime',percent(source.uptimePercent)],['Observed time',span(source.denominatorMs)],['Downtime',span(source.notPassingMs)]])}
- <details><summary>${number(intervals.length)} source intervals</summary><table><thead><tr><th>Status</th><th>From</th><th>To</th></tr></thead>
+ <details><summary>${number(intervals.length)} source intervals</summary><table class="report-pingdom-intervals"><thead><tr><th>Status</th><th>From</th><th>To</th></tr></thead>
  <tbody>${intervals.map(row=>`<tr><td>${escape(row.status)}</td><td>${at(row.from,report.period.timeZone)}</td><td>${at(row.to,report.period.timeZone)}</td></tr>`).join('')}</tbody></table></details></section>`;
 }
 
