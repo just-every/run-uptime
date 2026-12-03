@@ -68,6 +68,14 @@ heartbeat monitor whose exact name the deployment declares in
 an admin or member, and the same monitor once the owner has enrolled a factor
 still ask for a fresh second factor.
 
+An owner with no second factor enrolled can also connect the company's own Lamp:
+a new webhook destination, in the default signed JSON, whose URL is a Lamp
+**Connect Uptime** address on the origin the deployment names in
+`LAMP_INTAKE_ORIGIN`. The audit trail records it. Any other URL or request
+format, a later change, rotation or erasure of the destination, an admin or
+member, and the same save once the owner has enrolled a factor still ask for a
+fresh second factor.
+
 ## Command line (alternative)
 
 Put your live native Base session cookie in `UPTIME_ACCESS_COOKIE` in your private

@@ -1,7 +1,7 @@
 {
   "id": "uptime",
   "name": "Uptime",
-  "version": "0.5.49",
+  "version": "0.5.50",
   "maturity": "local-installer-and-owner-deploy-implemented-hosted-unverified",
   "category": "monitoring",
   "spine": {
@@ -515,6 +515,12 @@
       "required": false,
       "secret": true,
       "why": "Exact names of the heartbeat monitors this deploy declares, comma-separated (at most 20, each 1 to 100 characters). While the owner has no second factor enrolled, the owner may issue such a monitor's heartbeat key without one; off when absent or malformed."
+    },
+    {
+      "name": "LAMP_INTAKE_ORIGIN",
+      "required": false,
+      "secret": true,
+      "why": "The company's own Lamp: the exact origin of its public page host (https://<host>, nothing after it), where Lamp's Alerts › Connect Uptime address lives. While the owner has no second factor enrolled, the owner may add that Lamp address as a webhook destination in Uptime's default signed JSON without one; off when absent or malformed."
     },
     {
       "name": "BUSINESS_NAME",

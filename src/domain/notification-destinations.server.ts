@@ -34,8 +34,8 @@ export async function emailDestinationStatements(env:Bindings,id:string,displayN
  const endpoint=await endpointFor('email',{address});
  return destinationStatements(env,id,crypto.randomUUID(),now,name(displayName),'email',enabled,{endpoint,signing_secret:null},null)
 }
-// exemptBy: the owner who created the company's Oncall handoff without a fresh second factor; the audit records it.
-export async function createDestination(env:Bindings,input:any,exemptBy?:AuditActor,guard?:D1PreparedStatement){
+// exempt: the owner created the company's Oncall handoff or Lamp without a fresh second factor; the audit records it.
+export async function createDestination(env:Bindings,input:any,exempt?:{actor:AuditActor;action:'step_up_exempt_oncall'|'step_up_exempt_lamp'},guard?:D1PreparedStatement){
  await ensureNotificationCustody(env);
  if(!input||Object.keys(input).some(k=>!['name','kind','enabled','address','url',...webhookFields].includes(k)))throw Error('Invalid destination fields');
  const displayName=name(input.name),kind=input.kind;if(!['email','webhook','slack'].includes(kind))throw Error('Choose email, webhook or Slack');
@@ -46,7 +46,7 @@ export async function createDestination(env:Bindings,input:any,exemptBy?:AuditAc
  const id=crypto.randomUUID(),credentialId=crypto.randomUUID(),now=Date.now(),signingSecret=kind==='webhook'&&(webhook?.signing??true)?secret():null;
  const credential={endpoint,signing_secret:signingSecret,...(webhook?{webhook}:{})},template=webhookConfigText(credential);
  const statements=await destinationStatements(env,id,credentialId,now,displayName,kind,input.enabled!==false,credential,template);
- await env.DB.batch([...(guard?[guard]:[]),...statements,...(exemptBy?[auditStatement(env,exemptBy,'step_up_exempt_oncall','destination',crypto.randomUUID(),'1=1',[],now)]:[])]);
+ await env.DB.batch([...(guard?[guard]:[]),...statements,...(exempt?[auditStatement(env,exempt.actor,exempt.action,'destination',crypto.randomUUID(),'1=1',[],now)]:[])]);
  return {id,name:displayName,kind,enabled:input.enabled!==false,created_at:now,...(kind==='webhook'?webhookMetadata(credential,template):{}),...(signingSecret?{signingSecret}:{})}
 }
 export type DestinationUpdateFence={name:string;enabled:boolean;credentialId:string};

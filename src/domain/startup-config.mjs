@@ -1,6 +1,7 @@
 import {publicTarget,isLoopbackHostname} from './public-target.mjs';
 import {oncallHandoffUrl} from './oncall-handoff-url.mjs';
 import {declaredHeartbeats} from './declared-heartbeats.mjs';
+import {lampIntakeOrigin} from './lamp-intake-origin.mjs';
 import { configureClaim } from '../base/modules/owner-claim/verify.mjs';
 
 // Shared by Worker entry points and Node launchers. Diagnostics contain names only.
@@ -44,6 +45,7 @@ export const configurationTable = Object.freeze([
  // A deploy refuses a malformed Oncall intake; the Worker reads one as unset (no exemption), never as a fault.
  { name: 'ONCALL_HANDOFF_URL', scopes: ['deploy'], required: 'optional', valid: value => Boolean(oncallHandoffUrl(value)) },
  { name: 'UPTIME_DECLARED_HEARTBEATS', scopes: ['deploy'], required: 'optional', valid: value => Boolean(declaredHeartbeats(value)) },
+ { name: 'LAMP_INTAKE_ORIGIN', scopes: ['deploy'], required: 'optional', valid: value => Boolean(lampIntakeOrigin(value)) },
  { name: 'BUSINESS_NAME', scopes: app, required: 'optional', valid: value => text(value) && value.length<=120 && !/[\x00-\x1f\x7f-\x9f]/.test(value) },
  { name: 'UPTIME_FIRST_RUN', scopes: app, required: 'optional', valid: value => ['automatic','review'].includes(value) },
  { name: 'UPTIME_START_URL', scopes: app, required: 'optional', valid: value => {try{return !isLoopbackHostname(publicTarget(value).hostname)}catch{return false}} },

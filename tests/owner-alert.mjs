@@ -12,13 +12,16 @@ import {splitSql} from './migration-support.mjs';
 // Any other address still asks for a fresh second factor. The company's own Oncall intake, named by the deploy, saves for
 // the owner alone without a factor; any other URL, mode, change or person still asks. A heartbeat monitor the deploy
 // declares gets its key from the factorless owner; an undeclared one still asks, and so does the declared one once a
-// factor is enrolled. Only DNS, the canary, the target and SendGrid are faked; the Oncall destination stays disabled
-// and no request reaches any Oncall.
+// factor is enrolled. The company's own Lamp, on the origin the deploy names, connects for the factorless owner; any
+// other URL, format, change or person still asks, and so does the same Lamp once a factor is enrolled. Only DNS, the
+// canary, the target and SendGrid are faked; the Oncall and Lamp destinations stay disabled and no request reaches
+// either.
 const directory=await mkdtemp(join(tmpdir(),'uptime-owner-alert-')),origin='https://uptime.example.test',owner=testAuthBindings.OWNER_EMAIL;
 const intake='https://oncall.example.com/api/ingress/intake:uptime-test',website='https://site.example.test/';
+const lampOrigin='https://lamp-page.example.com',lampIntake=`${lampOrigin}/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/${'k'.repeat(43)}`;
 const mail=[];let worker;
 try{
- worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_DECLARED_HEARTBEATS:'Fleet heartbeat',UPTIME_START_URL:website},async request=>{
+ worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_DECLARED_HEARTBEATS:'Fleet heartbeat',LAMP_INTAKE_ORIGIN:lampOrigin,UPTIME_START_URL:website},async request=>{
   const url=new URL(request.url);
   if(url.hostname==='api.sendgrid.com'){mail.push(await request.json());return new Response(null,{status:202})}
   if(url.origin==='https://cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:url.searchParams.get('type')==='A'?1:28,data:url.searchParams.get('type')==='A'?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]});
@@ -94,6 +97,25 @@ try{
  assert.equal((await db.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='step_up_exempt_heartbeat' AND subject_kind='monitor'").first()).n,1,'the exemption is audited');
  await refused(await call(`/api/monitors/${backup}/heartbeat-key`,{},cookie),'an undeclared heartbeat monitor still asks');
 
+ // The deploy names the company's Lamp: the factorless owner connects its intake address in the default signed JSON,
+ // audited; another URL, another format, and any change, rotate or erase of it still ask.
+ const lamp=(url,fields={})=>({name:'Lamp',kind:'webhook',enabled:false,url,webhookTemplate:null,...fields});
+ const lampExempted=async()=>(await db.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='step_up_exempt_lamp'").first()).n;
+ for(const url of[lampOrigin,lampOrigin+'/',lampIntake+'/',lampIntake+'?',lampIntake+'?k=1',lampIntake.replace(lampOrigin,'https://lamp-page.example.net'),lampIntake.replace(lampOrigin,'https://lamp-page.example.com.attacker.example'),
+  lampIntake.replace(lampOrigin,'https://lamp-page.example.com:8443'),lampIntake.replace('https://','https://agent@'),`${lampOrigin}/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB`,`${lampOrigin}/api/other/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/${'k'.repeat(43)}`,
+  `${lampOrigin}/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/${'k'.repeat(42)}`,'https://hooks.example.com/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/'+'k'.repeat(43)])await refused(await call('/api/notifications/destinations',lamp(url),cookie),`another URL still asks: ${url}`);
+ await refused(await call('/api/notifications/destinations',lamp(lampIntake,{webhookTemplate:{version:1,method:'POST',mode:'json',template:'{}',headerNames:[]},webhookSigning:true}),cookie),'the Lamp address in a custom format still asks');
+ await refused(await call('/api/notifications/destinations',{...lamp(lampIntake),kind:'slack'},cookie),'the Lamp address as another kind still asks');
+ assert.equal(await lampExempted(),0,'no refusal is recorded as an exemption');
+ const connected=await call('/api/notifications/destinations',lamp(lampIntake),cookie);
+ assert.equal(connected.status,201,await connected.clone().text());const lampDestination=await connected.json();
+ assert.ok(lampDestination.signingSecret,'the Lamp destination is signed');
+ assert.deepEqual((await db.prepare("SELECT actor_kind,actor_ref,subject_kind FROM uptime_audit WHERE action='step_up_exempt_lamp'").all()).results,[{actor_kind:'operator',actor_ref:(await db.prepare("SELECT id FROM oa_operators WHERE role='owner'").first()).id,subject_kind:'destination'}],'the exemption is audited once, to the owner');
+ await refused(await send('PATCH','/api/notifications/destinations/'+lampDestination.id,{name:'Lamp',enabled:false,url:lampIntake},cookie),'re-entering its URL still asks');
+ await refused(await call(`/api/notifications/destinations/${lampDestination.id}/rotate`,{},cookie),'rotating its secret still asks');
+ await refused(await send('DELETE','/api/notifications/destinations/'+lampDestination.id,undefined,cookie),'erasing it still asks');
+ assert.equal(await lampExempted(),1);
+
  // A non-owner gets no exemption: once the owner holds a factor and invites an admin, the admin's identical create asks.
  await completeSecondFactor(origin,cookie,fetcher);
  const adminEmail='synthetic-uptime-oncall-admin@example.test';
@@ -102,11 +124,16 @@ try{
  const token=new URL(invitation.content.find(c=>c.type==='text/plain').value.match(/https?:\/\/\S+/)[0]).searchParams.get('token');
  const confirmed=await call('/auth/confirm',{token});assert.equal(confirmed.status,303,await confirmed.clone().text());
  await refused(await call('/api/notifications/destinations',oncall(intake),confirmed.headers.get('set-cookie').split(';')[0]),'an admin creating the same Oncall destination still asks');
+ await refused(await call('/api/notifications/destinations',lamp(lampIntake),confirmed.headers.get('set-cookie').split(';')[0]),'an admin connecting the same Lamp still asks');
  assert.equal(await exempted(),1);
  // Once the owner holds a factor, the declared monitor's key asks for a fresh proof as before (five minutes on).
  await db.prepare('UPDATE uptime_mfa_proofs SET verified_at=verified_at-600000').run();
  const enrolled=await call(`/api/monitors/${fleet}/heartbeat-key`,{},cookie);
  assert.equal(enrolled.status,403);const step=await enrolled.json();
  assert.deepEqual([step.code,step.stepUp.hasFactors],['fresh_second_factor_required',true],'with a factor enrolled the step-up applies');
- console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks; a factorless owner issues the deploy-declared heartbeat key, audited, while an undeclared monitor and an enrolled factor still ask');
+ const lampEnrolled=await call('/api/notifications/destinations',lamp(lampIntake),cookie);
+ assert.equal(lampEnrolled.status,403);const lampStep=await lampEnrolled.json();
+ assert.deepEqual([lampStep.code,lampStep.stepUp.hasFactors],['fresh_second_factor_required',true],'with a factor enrolled connecting Lamp asks again');
+ assert.equal(await lampExempted(),1);
+ console.log('PASS the deploy\'s website is watched once from the Worker and setup alerts the owner; a factorless owner adds their own address and a failing check mails them once; other addresses and URLs still need a fresh second factor; the owner alone adds the deploy-named Oncall intake without one, audited, and every other URL, mode, change and person still asks; a factorless owner issues the deploy-declared heartbeat key, audited, while an undeclared monitor and an enrolled factor still ask; a factorless owner connects the deploy-named Lamp, audited, while any other URL, format, change, person or an enrolled factor still asks');
 }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}

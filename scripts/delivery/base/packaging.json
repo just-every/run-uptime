@@ -116,6 +116,7 @@
         "UPTIME_HEARTBEAT_URL",
         "ONCALL_HANDOFF_URL",
         "UPTIME_DECLARED_HEARTBEATS",
+        "LAMP_INTAKE_ORIGIN",
         "MAIL_API_KEY"
       ],
       "providerEffects": [

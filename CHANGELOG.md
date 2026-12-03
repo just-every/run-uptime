@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.5.50 — 2026-12-04
+
+### Added
+
+- Optional deploy setting `LAMP_INTAKE_ORIGIN` names the company's own Lamp by the exact origin of its public page host. While the owner has no second factor enrolled, the owner can add that Lamp's **Connect Uptime** address as a webhook destination in the default signed JSON without one, recorded in the audit trail. A factorless owner was refused (403 `fresh_second_factor_required`), so no agent could connect Uptime's alerts to Lamp. Any other URL or format, a change, rotation or erasure of the destination, an admin or member, and the same save once a factor is enrolled still ask for a fresh second factor.
+
+### Upgrading from 0.5.49
+
+- No database migration. To roll back, redeploy 0.5.49.
+
 ## 0.5.49 — 2026-12-03
 
 ### Fixed

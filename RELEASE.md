@@ -1,8 +1,8 @@
-# Release Uptime 0.5.49
+# Release Uptime 0.5.50
 
-A Pingdom company move carries on when Pingdom refuses the read key its maintenance list (HTTP 403): the preview names maintenance windows as unknown. The move can land in a running installation, and a check a local monitor already watches arrives paused and is named. A deploy can declare heartbeat monitors (`UPTIME_DECLARED_HEARTBEATS`) whose keys an owner with no second factor enrolled may issue.
+A deploy can name the company's own Lamp (`LAMP_INTAKE_ORIGIN`, the exact origin of Lamp's public page host). While the owner has no second factor enrolled, the owner can connect that Lamp's Connect Uptime address as an alert destination without one; once a factor is enrolled it asks again.
 
-No database migration. To roll back, redeploy 0.5.48.
+No database migration. To roll back, redeploy 0.5.49.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.188), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

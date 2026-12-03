@@ -1,7 +1,7 @@
 {
-  "version": "0.5.49",
-  "publicReleaseNotes": "A Pingdom company move no longer stops when Pingdom refuses its read key the maintenance list (HTTP 403): the preview names maintenance windows as unknown and the move proceeds. A move can land in an installation that already runs monitors; a Pingdom check a local monitor already watches arrives paused and the preview names the match. A new optional deploy setting, UPTIME_DECLARED_HEARTBEATS, lets an owner with no second factor enrolled issue the heartbeat key of a deploy-declared heartbeat monitor; once a factor is enrolled the key asks for it again. No database migration. To roll back, redeploy 0.5.48.",
+  "version": "0.5.50",
+  "publicReleaseNotes": "A new optional deploy setting, LAMP_INTAKE_ORIGIN, names the company's own Lamp by the exact origin of its public page host. While the owner has no second factor enrolled, the owner can add that Lamp's Connect Uptime address as an alert destination (default signed JSON) without one, so an agent can connect Uptime's alerts to Lamp during setup; once a factor is enrolled it asks again. Every other destination, change, rotation and erasure is unchanged. No database migration. To roll back, redeploy 0.5.49.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.48",
+  "previousVersion": "0.5.49",
   "rer": "0.2.188"
 }
