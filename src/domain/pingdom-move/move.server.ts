@@ -3,6 +3,7 @@ import {type AuditActor, auditStatement, mutationGuard} from '../audit.server.ts
 import {canonical, sha256} from '../definitions/format.ts'
 import {planState} from '../definitions/plan.server.ts'
 import {assignRunners} from '../runner-registration.server.ts'
+import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation} from '../hosted-runner.ts'
 import {normalizeContactSettings} from '../contact-schedule.ts'
 import {emailDestinationStatements} from '../notification-destinations.server.ts'
 import {archiveInserts} from '../archive-inserts.server.ts'
@@ -34,7 +35,7 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
  const state=await planState(env)
  const destCount=await env.DB.prepare('SELECT count(*) n FROM notification_destinations WHERE deleted_at IS NULL').first<number>('n')
  if(state.monitors.length||destCount)fail('Use a fresh monitoring workspace. Existing routes could otherwise start delivering to imported contacts')
- if(!state.first)fail('Claim the installation runner before previewing the move')
+ if(!state.first)fail('Wait for the installation runner, then preview the move again')
  const statements:D1PreparedStatement[]=[], now=Date.now(), ids:{source:number,target:string}[]=[], people:{source:number,target:string,enabled:boolean}[]=[]
  const revisions:{id:string;revision:number}[]=[]
  const targets=new Map<number,{id:string,mailbox:string,severities:Set<string>,enabled:boolean}[]>()
@@ -63,8 +64,13 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
    if(runnerIds.has(runner!.runner_id))fail('Distinct regions require distinct installed runners on '+check.id)
    runnerIds.add(runner!.runner_id)
   }
-  if(!filters.length||unplaced.length)runnerIds.add(state.first!)
-  for(const filter of unplaced)move.losses.push({kind:'check',id:check.id,field:'probe_filters',reason:filter+' has no configured equivalent. Assigned to the installation default'})
+  if(!filters.length||unplaced.length){
+   const hosted=hostedInstallation(env)&&!check.requestHeld&&hostedHttp(validateDefinition(check.definition,[]))
+   const preferred=state.runners.find(r=>r.runner_id===(hosted?HOSTED_RUNNER_ID:state.first)&&!r.revoked_at)
+    ??fail('Check '+check.id+' needs an active installation location')
+   runnerIds.add(preferred.runner_id)
+   for(const filter of unplaced)move.losses.push({kind:'check',id:check.id,field:'probe_filters',reason:filter+' has no configured equivalent. Assigned to '+preferred.network_label})
+  }
   const assignments=Object.fromEntries([...runnerIds].map((runnerId,index)=>[['local-a','local-b','local-c'][index],runnerId]))
   const probes=Object.keys(assignments)
   const raw={...check.definition,probes}

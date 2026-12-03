@@ -14,7 +14,7 @@ Save successful, unmodified JSON response bodies from [Pingdom Public API 3.1](h
 | `/maintenance` | Every page of maintenance definitions. |
 | `/summary.outage/{id}` | Outage and uptime intervals for each check, with the explicit date range you want to retain. |
 
-Run `stage` with the saved response files and `--captured-at` set to the UTC Unix timestamp in seconds at the end of capture. Uptime reports each unmatched source region and assigns its checks to the installation’s default runner. For equivalent placement, pass `--locations locations.json` mapping exact source filters to previously installed Uptime runner IDs.
+Run `stage` with the saved response files and `--captured-at` set to the UTC Unix timestamp in seconds at the end of capture. Uptime reports each unmatched source region and names the installation’s default location for that check. Eligible public checks run on the Cloudflare Worker in a hosted installation. Other checks use the installation runner. For equivalent placement, pass `--locations locations.json` mapping exact source filters to previously installed Uptime runner IDs.
 
 ```sh
 node scripts/pingdom-move.mjs stage --origin "$UPTIME_ORIGIN" --captured-at "$PINGDOM_CAPTURED_AT" \

@@ -255,7 +255,7 @@ export function readMove(capture:any) {
   }
   const history=[...states.values()].sort((a,b)=>a.from-b.from)
   if(history.some((s,i)=>i>0&&s.from<history[i-1].to))fail('Overlapping history intervals for '+id)
-  return {id,definition,status:check.status,filters,recipients:[...recipientIds],severity,repeatMinutes:repeat*check.resolution,recovery,history}
+  return {id,definition,status:check.status,filters,requestHeld,recipients:[...recipientIds],severity,repeatMinutes:repeat*check.resolution,recovery,history}
  })
  for(const key of Object.keys(responses))if(!used.has(key))fail('Unsupported response path: '+key)
  for(const key of Object.keys(capture.savedSettings??{}))if(!checksById.has(Number(key)))fail('Settings reference a missing check')

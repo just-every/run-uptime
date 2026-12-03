@@ -2105,7 +2105,7 @@
       "executable": false
     },
     "docs/migrating-pingdom.md": {
-      "sha256": "1b95512f66e58c1e52ed10cbd8c89a4d4846d84fa5cb6bb4a09051fe14095442",
+      "sha256": "c8504a330b16682dfed4c0ee6088badcefc154067712bfa8645452b8329beeaa",
       "executable": false
     },
     "docs/migrating-site24x7.md": {
@@ -8193,15 +8193,15 @@
       "executable": false
     },
     "src/domain/pingdom-move/capture.ts": {
-      "sha256": "7a99054b73adb4c78ad9c64330694deb42a3d443895cfa03d6b8f2e713649751",
+      "sha256": "2b7ab57501b95968fc1e00a153990d266c7baf34160a012f8c6461176dfcfbb0",
       "executable": false
     },
     "src/domain/pingdom-move/move.server.ts": {
-      "sha256": "172f4f09dcb80cf7f7c49dae7511ddb1543b5340a7c08415d31941022f56e60d",
+      "sha256": "6443bbdb68c10fba40ce1e85d303ac236a314303b000c0557fed591c8d75d590",
       "executable": false
     },
     "src/domain/pingdom-move/stage.server.ts": {
-      "sha256": "d63cd5638e4faf975a918bd25bc6ecf6ea5ad4b2b0a81bb2246c13cbfa15ce40",
+      "sha256": "7fe02cd8b702caf23d544c791d2f774202b392cc27afb0c98e8dc19ee0ad1f08",
       "executable": false
     },
     "src/domain/pingdom-move/undo.server.ts": {
@@ -10857,7 +10857,7 @@
       "executable": false
     },
     "tests/pingdom-company.mjs": {
-      "sha256": "81f330f40a56d03f165e6c278fa363a39d5f7de3daed30df2d82611582580d1b",
+      "sha256": "f492dc22635b3175aff0af5894c282db514d8ba8d6232555cc2130316cdcab6e",
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {

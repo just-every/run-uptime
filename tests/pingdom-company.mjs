@@ -80,7 +80,7 @@ try{
  }
  const defaultStage=await cli('stage',{})
  const defaultPlan=await cli('preview',defaultStage)
- assert.ok(defaultPlan.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes('region: NA')&&loss.reason.includes('installation default')))
+ assert.ok(defaultPlan.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes('region: NA')&&loss.reason.includes(local.networkLabel)))
  const {stageId}=await cli('stage',{locationFile})
  const stageMs=performance.now()-stageStart
  const afterStage=await snapshot()
@@ -110,7 +110,7 @@ try{
  const evidence=JSON.parse(await readFile(new URL('../docs/evidence/contracts/migration/pingdom-company.json',import.meta.url),'utf8'))
  for(const loss of evidence.losses)assert.ok(receipt.losses.some(actual=>JSON.stringify(actual)===JSON.stringify(loss)))
  assert.ok(receipt.losses.some(loss=>loss.id===7309&&loss.field==='request'))
- assert.ok(receipt.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes('installation default')))
+ assert.ok(receipt.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes(local.networkLabel)))
  assert.ok(!JSON.stringify(receipt).includes('synthetic-only-request-value'))
  assert.ok(receipt.heldTargets.some(target=>target.source===417&&target.channel==='sms'&&target.status==='held'))
  assert.deepEqual(receipt.duplicates,evidence.duplicates)

@@ -1,6 +1,7 @@
 import {canonical, sha256} from '../definitions/format.ts'
 import {mutationGuard} from '../audit.server.ts'
 import type {Bindings} from '../control.server.ts'
+import {firstRunnerStatements} from '../runner-registration.server.ts'
 // @ts-expect-error Base's AES-GCM and key derivation primitives are shared with notification custody.
 import {keyedHash, seal, unseal} from '../../base/modules/operator-auth/identity/oidc/crypto.mjs'
 import {fail, readMove, withholdPingdomRequestValues} from './capture.ts'
@@ -34,6 +35,7 @@ export async function stagePingdomMove(env: Bindings, input: MoveInput, agentRef
  await env.DB.batch([
   mutationGuard(env, 'NOT EXISTS(SELECT 1 FROM pingdom_move_receipts)', []),
   mutationGuard(env, 'NOT EXISTS(SELECT 1 FROM pingdom_move_stage WHERE agent_ref<>? AND expires_at>?)', [agentRef, now]),
+  ...firstRunnerStatements(env),
   env.DB.prepare(`INSERT INTO pingdom_move_stage VALUES(1,?,?,?,?)
    ON CONFLICT(singleton) DO UPDATE SET id=excluded.id,agent_ref=excluded.agent_ref,expires_at=excluded.expires_at,ciphertext=excluded.ciphertext`).bind(stageId, agentRef, expiresAt, ciphertext),
  ])
