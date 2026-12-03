@@ -218,7 +218,10 @@ try {
  assert.deepEqual(robotApplies.map(step => step.counts), [{ create: 3, unchanged: 0, change: 0, refused: 0, unsupported: 0 }, { create: 0, unchanged: 2, change: 1, refused: 0, unsupported: 0 }]);
  assert.ok(robotApplies.every(step => step.applied.job.state === 'completed'), 'each apply, the catch-up included, completes with the digest its preview printed');
  // Preview serves the fixed production build on the same origin, then stops with its owned processes.
- await machineAvailable(); const preview = scratch.start('node', [rer, 'preview']);
+ const trace = new URL('./preview-ledger-trace.mjs', import.meta.url);
+ await machineAvailable(); const preview = scratch.start('node', [rer, 'preview'], {
+  environment: { NODE_OPTIONS: '--import=' + trace.href },
+ });
  try {
   await until(async () => {
    if (preview.exitCode !== null || preview.signalCode !== null) {
