@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.58 — 2026-12-04
+
+- A Business manager can bind a paused, creator-managed HTTP monitor to an isolated Oncall drill route. Scheduled failure and recovery update the same suppressed alert. The creator and the Oncall manager can inspect delivery receipts and retry interrupted operations.
+
+Deploy with rer 0.2.190. Before upgrading from v0.5.57, record the serving Worker and take a D1 restore point. Migration 0108_monitor_drills.sql adds installation-local sender custody and delivery jobs. Before a Worker put-back, have the original creator pause the monitor, the original Oncall manager retire the route, and the original creator dispose of the monitor. Preserve the D1, migration ledger and installation secrets. On retained 0108, v0.5.57 can read ordinary monitors but refuses product archive export and restore. Reapply v0.5.58 for outstanding drill cleanup and archive access.
+
 ## 0.5.57 — 2026-12-04
 
 - Uptime checks monitor dependencies when an import is applied or undone through the owner or Business import door. A monitor can refer to another monitor created in the same batch. If a referenced monitor is missing, Uptime refuses the batch before it changes monitor definitions or import history.
