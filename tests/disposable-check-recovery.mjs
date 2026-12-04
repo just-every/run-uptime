@@ -52,7 +52,7 @@ export async function observeRecovery(ok,target,id,opened){
 // Leave the target failing throughout this independent control. The receipt's
 // event count distinguishes erasing its trigger from generating a recovery.
 export async function removeWhileFailing(ok,invoke,target){
- const monitor=await ok('monitors.create_disposable',{definition:{...target.definition,name:'Unrecovered control'}});
+ const monitor=await ok('monitors.create',{lifecycle:'creator_managed',definition:{...target.definition,name:'Unrecovered control'}});
  const {id}=monitor;
  await isolateRoute(ok,id);
  const running=await ok('monitors.resume',{id,version:monitor.revision});

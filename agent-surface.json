@@ -287,18 +287,7 @@
         "standard",
         "live",
         "external",
-        "security"
-      ],
-      "clauses": [
-        "MONITOR-001"
-      ],
-      "sponsorEscalation": false
-    },
-    {
-      "name": "uptime.monitors.create_disposable",
-      "scope": "uptime:operate",
-      "readOnly": false,
-      "classes": [
+        "security",
         "access",
         "destructive"
       ],
@@ -1171,8 +1160,9 @@
     },
     {
       "id": "create-disposable",
-      "tool": "uptime.monitors.create_disposable",
+      "tool": "uptime.monitors.create",
       "args": {
+        "lifecycle": "creator_managed",
         "definition": {
           "name": "Native conformance disposable HTTP check",
           "url": "https://disposable.example.test/health"

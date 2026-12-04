@@ -49,8 +49,11 @@ try{
  await c.adopt(autonomousPolicy());
  const messages=allDeliveredMessages().length;
  const ordinary=await ok('monitors.create',{definition:{...target.definition,type:'http',network:'public',enabled:false}});
- const [create,dispose]=['monitors.create_disposable','monitors.dispose'];
- const args={definition:target.definition,idempotency_key:randomUUID()};
+ const [create,dispose]=['monitors.create','monitors.dispose'];
+ for(const invalid of [{enabled:true},{network:'private'},{type:'api'},{method:'POST'}]){
+  assert.equal(errorCode(await invoke(create,{lifecycle:'creator_managed',definition:{...target.definition,...invalid}})),'invalid_arguments');
+ }
+ const args={lifecycle:'creator_managed',definition:target.definition,idempotency_key:randomUUID()};
  const m=await ok(create,args),id=m.id;
  assert.equal(m.current.state,'Paused');assert.deepEqual(await ok(create,args),m);
  assert.equal((await ok('monitors.list')).items.length,2);
@@ -140,4 +143,17 @@ try{
  assert.deepEqual(await ok('routes.read',{id:ordinary.id}),ordinaryRoute);
  assert.equal(allDeliveredMessages().length,messages);assert.equal(outbound,0);
  console.log('PASS cleanup receipt, exact replay, later read/list, removed check history, surviving ordinary monitor and route, zero sends');
+ const shared=await ok(create,{lifecycle:'creator_managed',definition:target.definition});
+ const edited=await invoke('monitors.update',{id:shared.id,version:shared.revision,definition:{name:'Shared check'}},{token:await accessToken(c,{consent:randomUUID()})});
+ assert.equal(edited.result.isError,false);
+ assert.equal(errorCode(await invoke(dispose,{id:shared.id,version:edited.result.structuredContent.revision})),'revision_conflict');
+ const retained=await ok(create,{lifecycle:'creator_managed',definition:target.definition});
+ await c.adopt(autonomousPolicy(),{revoked:{agents:[],consents:[c.consent]}});
+ for(const [name,args] of [[create,{lifecycle:'creator_managed',definition:target.definition}],[dispose,{id:retained.id,version:retained.revision}],[dispose,removal]]){
+  assert.equal((await invoke(name,args)).status,401,'revoked consent cannot create, delete or replay');
+ }
+ const viewer=await accessToken(c,{consent:randomUUID(),scope:'uptime:read'});
+ const inventory=(await invoke('monitors.list',{},{token:viewer})).result.structuredContent.items;
+ assert.deepEqual(inventory.map(row=>row.id).sort(),[ordinary.id,retained.id,shared.id].sort());
+ console.log('PASS signed consent revocation fences creation, owned cleanup and receipt replay; existing records survive');
 }finally{await target?.close();await worker?.dispose();await cleanupDirectory(directory)}
