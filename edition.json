@@ -56,7 +56,7 @@
           "migrations/0082_agent_native_proof.sql",
           "migrations/0083_agent_work.sql",
           "src/base/modules/specialist-events",
-          "migrations/0106_specialist_events.sql"
+          "migrations/0108_specialist_events.sql"
         ],
         "origin": {
           "repository": "https://github.com/runeditrun/base.git",

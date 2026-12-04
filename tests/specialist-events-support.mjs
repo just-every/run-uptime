@@ -5,6 +5,8 @@ import {tmpdir} from 'node:os'
 import {hostedRuntime} from './hosted-auth-runtime.mjs'
 import {testAuthBindings} from './auth-test-support.mjs'
 import {completeSecondFactor} from './mfa-auth-support.mjs'
+import {createHash} from 'node:crypto'
+import {validateDefinition} from '../src/domain/policy.mjs'
 import {splitSql} from './migration-support.mjs'
 
 export async function proveSpecialistEvents() {
@@ -40,7 +42,7 @@ export async function proveSpecialistEvents() {
    return Response.json({Status:0,Answer:[{type:v4?1:28,data:v4?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]})
   }
   if(url.origin==='https://example.com')return new Response('canary ready')
-  if(url.origin===target)return new Response('private response text',{status:healthy?200:503})
+  if(url.origin===target)return new Response('private response text',{status:healthy && url.pathname!=='/restored'?200:503})
   if(url.href!==issuer+'/api/business/'+business+'/specialist-events'){unexpected.push(url.origin);return new Response(null,{status:403})}
   const {response,challenge}=await proof()
   assert.equal(response.status,200)
@@ -51,7 +53,7 @@ export async function proveSpecialistEvents() {
   const verified=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,Buffer.from(request.method+'\n'+url.href+'\n'+body))
   attempts.push({body,verified})
   if(!verified)return new Response(null,{status:401})
-  return attempts.length===1?new Response(null,{status:503}):Response.json({status:'accepted',eventId:JSON.parse(body).eventId,duplicate:false},{status:202})
+  return attempts.filter(a=>a.body===body).length===1?new Response(null,{status:503}):Response.json({status:'accepted',eventId:JSON.parse(body).eventId,duplicate:false},{status:202})
  }
  const start=async()=>{worker=await hostedRuntime(directory,bindings,edge,{now:clock})}
  const tick=async()=>{
@@ -81,6 +83,15 @@ export async function proveSpecialistEvents() {
   assert.equal(bootstrap.status,303)
   cookie=bootstrap.headers.get('set-cookie').split(';')[0]
   await completeSecondFactor(origin,cookie,(url,init)=>owner(new URL(url).pathname,init.body===undefined?undefined:JSON.parse(init.body),init.method),clock)
+  const restoredId='Legacy+'+'r'.repeat(503)
+  const restoredDefinition=validateDefinition({name:'Restored check',url:target+'/restored',confirmSlots:1,recoverSlots:1,retries:0,intervalMs:60000},[])
+  const archive=await (await owner('/api/archive')).json()
+  const definition=JSON.stringify(restoredDefinition)
+  archive.payload.tables.monitors.push({id:restoredId,revision:1,definition,next_due:clock,state:'{"state":"Unknown"}'})
+  archive.payload.tables.revisions.push({monitor_id:restoredId,revision:1,definition,created_at:clock})
+  archive.sha256=createHash('sha256').update(JSON.stringify(archive.payload)).digest('hex')
+  const restore=await owner('/api/restore',archive)
+  assert.ok(restore.ok,await restore.text())
   const unpaired=await monitor('Before pairing')
   await tick()
   for(let i=0;i<100;i++) {
@@ -112,7 +123,30 @@ export async function proveSpecialistEvents() {
   const overview=await (await owner('/api/overview')).json()
   assert.equal(overview.monitors.find(m=>m.id===check.id).state.targetState,'Healthy')
   assert.equal(attempts.length,2,'recovery sends no specialist event')
+  const resumed=await owner('/api/monitors/'+encodeURIComponent(restoredId),{...restoredDefinition,enabled:true},'PATCH')
+  assert.ok(resumed.ok,await resumed.text())
+  await nextTick()
+  const saved=await (await owner('/api/overview')).json()
+  assert.equal(saved.monitors.find(m=>m.id===restoredId).state.targetState,'Failing')
+  const trigger=saved.alerts.find(a=>a.monitor_id===restoredId && a.kind==='trigger')
+  assert.ok(trigger,'a 510-character restored ID still opens its native incident and alert')
+  const restoredDB=await worker.getD1Database('DB')
+  const queued=await restoredDB.prepare('SELECT body FROM rer_specialist_events WHERE resource_id=?').bind(restoredId).first('body')
+  const expectedAlias=(kind,value)=>kind+'.sha256.'+createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const wire=JSON.parse(queued)
+  assert.equal(wire.resourceId,expectedAlias('monitor',restoredId))
+  assert.equal(wire.eventId,expectedAlias('event',trigger.id))
+  await tick()
+  assert.deepEqual(attempts[2],{body:queued,verified:true})
+  const previous=(await (await proof()).response.json()).key
+  bindings.SESSION_SECRET=crypto.randomUUID()
+  await nextTick()
+  const current=(await (await proof()).response.json()).key
+  assert.notEqual(current.x,previous.x)
+  assert.deepEqual(attempts.slice(2),[{body:queued,verified:true},{body:queued,verified:true}])
+  assert.equal(await (await worker.getD1Database('DB')).prepare('SELECT count(*) AS n FROM rer_specialist_events').first('n'),0)
   assert.deepEqual(unexpected,[],'no other destination received a request')
+  console.log('PASS restored monitor incident, native alert and identical signed retry across session secret rotation')
   console.log('PASS signed specialist event for one confirmed failure, retained through refusal, restart and repeat probes')
  } finally {await worker?.dispose();await rm(directory,{recursive:true,force:true})}
 }

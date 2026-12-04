@@ -1,8 +1,8 @@
-# Release Uptime 0.5.55
+# Release Uptime 0.5.56
 
-Paired Business installations can verify their active owner through Run Edit Run's signed owner-status request after the owner completes setup.
+Business managers can create a paused public HTTP check under the installation’s agent policy. The creating manager can isolate its route, observe a scheduled failure and recovery, then pause and dispose of the check. Cleanup preserves shared custody and returns the erasure receipt, table counts and completion time. It requires the original installation, owner, agent, client and consent. Disconnect stops new exchanges. An issued bearer can remain usable until signed expiry unless revocation reaches Uptime.
 
-Deploy with rer 0.2.190. This release adds no migrations. To roll back, redeploy v0.5.54 with the same database and deployment settings.
+Deploy with rer 0.2.190. Migrations 0106 and 0107 add installation-local creator grants, custody fences and receipt bindings. Keep a D1 restore point before upgrading. On same-D1 put-back to v0.5.55, retain these tables. Grants and receipt witnesses are dormant, completed erasure persists, and product archive and restore are unavailable until roll-forward. Dropping the tables loses ownership evidence. Product archives exclude it.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.190), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

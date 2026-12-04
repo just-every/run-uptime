@@ -22,7 +22,12 @@ export async function proveDestinationNameEffects({c,native,db,origin,cookie,pro
   const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name<>'public_rate_limits' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') AND name NOT GLOB '_cf_*' ORDER BY name").all()).results;
   const state={};for(const {name} of tables)state[name]=ordered((await db.prepare(`SELECT * FROM "${name.replaceAll('"','""')}"`).all()).results);return state;
  };
- const proof=async args=>(await native('/agents/native-proof',{agent_id:c.agentId,tool,arguments:args})).reference;
+ const proof=async args=>{
+  // A real second factor can be near expiry after the inventory comparisons.
+  // Verify it before preparing a reference for the allowed call and its replay.
+  await completeSecondFactor(origin,cookie,fetch,Date.now(),{renew:true});
+  return (await native('/agents/native-proof',{agent_id:c.agentId,tool,arguments:args})).reference;
+ };
  const nativeRead=async()=>{
   const rows=await native('/api/notifications/destinations');return rows.find(row=>row.id===record.id);
  };
@@ -85,7 +90,7 @@ export async function proveDestinationNameEffects({c,native,db,origin,cookie,pro
    assert.deepEqual(answer.decision.classes.map(({class:cls,facts})=>({class:cls,facts})),standard);
    assert.equal(answer.decision.disposition,policy==='held'?'review':'autonomous');
    if(mode==='unproved'){assert.equal(errorCode(answer),'native_proof_required');assert.equal(answer.result.structuredContent,undefined)}
-   else {assert.equal(answer.result?.isError,false);assert.deepEqual(answer.result.structuredContent,{updated:true});assert.equal(answer.result.resultType,'complete');}
+   else {assert.equal(answer.result?.isError,false,errorCode(answer));assert.deepEqual(answer.result.structuredContent,{updated:true});assert.equal(answer.result.resultType,'complete');}
    assert.equal(answer.result._meta['com.runeditrun/approval'],undefined);
    if(policy==='autonomous')assert.equal(answer.result._meta['com.runeditrun/review'],undefined);
    checkState(before,after,answer,input,{held:policy==='held',replay:mode==='replay',refused:mode==='unproved',started,ended});

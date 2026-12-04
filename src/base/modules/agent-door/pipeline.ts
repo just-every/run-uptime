@@ -1,3 +1,4 @@
+import {committedResult} from '../../../agent-door/committed-result.server.ts'
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
 import type { CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
@@ -109,6 +110,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (!tool.readOnly && !key) return refuse('idempotency_key_required')
     if (tool.widens === false && row.ignored_arguments.length) return refuse('invalid_arguments')
     if (tool.authority === 'none' && row.ignored_arguments.length) return refuse('undeclared_arguments')
+    let recovered:Awaited<ReturnType<typeof committedResult>>=null
     let previous: { outcome: string | null; decision_id: string } | undefined
     const requestDigest = await digest({ name, arguments: declared, ...(principal.clientId === undefined ? {} : { client_id: principal.clientId }) })
     if (tool.readOnly && requestState !== undefined) {
@@ -119,15 +121,16 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       previous = { outcome: JSON.stringify(saved.result), decision_id: saved.decision_id }
     }
     if (key !== null) {
-      const saved = await rt.options.db.prepare('SELECT digest,outcome,decision_id FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; outcome: string | null; decision_id: string }>()
+      const saved = await rt.options.db.prepare('SELECT digest,outcome,decision_id,created_at FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; outcome: string | null; decision_id: string; created_at:number }>()
       if (saved) {
         if (saved.digest !== requestDigest) return refuse('idempotency_conflict')
-        if (!saved.outcome) return refuse('call_in_progress')
-        previous = saved
+        if(tool.committedResult && validInput)recovered=await committedResult(rt,tool,args,ctx,saved)
+        if (!saved.outcome&&!recovered) return refuse('call_in_progress')
+        previous = recovered?{...saved,outcome:JSON.stringify(recovered.result)}:saved
       }
     }
     if (!raw || !validateSchema(tool.inputSchema, declared)) return refuse('invalid_arguments')
-    const cached = previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined
+    const cached = recovered?.result ?? (previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined)
     // Completed mutations retain their effect evidence after preparation is
     // consumed. Native classification must still admit the current sponsor.
     const completed = !tool.readOnly && cached?.outcome === 'done'
@@ -209,6 +212,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       // A newly required review or approval cannot be satisfied by an older receipt.
       if (decision.result === 'approval' && (cached.decision?.disposition !== 'approval' || cached.decision.revision !== state.revision || canonical(cached.decision.company_policy ?? null) !== canonical(company ?? null))) return refuse('approval_required')
       if (decision.result === 'review' && cached.decision?.disposition !== 'review') return refuse('review_required')
+      if(recovered)await recovered.publish(principal,claimKey!)
       if (cached.outcome === 'done' && cached.receipt) cached.receipt = { ...cached.receipt, decision: cached.decision,
         ...(cached.review ? { review: cached.review } : {}) }
       await recoverAudit(rt, previous.decision_id, JSON.parse(previous.outcome))
@@ -256,7 +260,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       effected = true
       const run = await runTool(rt, tool, args, principal, result, door, approvers)
       result = run.result
-      if (result.outcome === 'done' && decision.result === 'review') result.review = await openReview(rt, name, principal, row.id, evidence, run.undo, door, savedSummary)
+      if (result.outcome === 'done' && decision.result === 'review') result.review = await openReview(rt, name, principal, row.id, evidence, run.undo, door, savedSummary,tool.committedResult?row.id:undefined)
       if (result.code && result.code !== 'output_invalid') effected = false
       if (effected) await saveCall(rt, principal, claimKey, result)
       await appendEvents(rt, run.effects.map(effect => ({ ...effect, actor: { kind: 'agent', ...preparedBy(principal) } })), row.id)

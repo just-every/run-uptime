@@ -309,14 +309,14 @@
       ]
     },
     {
-      "path": "migrations/0106_specialist_events.sql",
+      "path": "migrations/0108_specialist_events.sql",
       "originPath": "modules/specialist-events/schema.sql",
-      "revision": "9e070211088ea1496b829a529e59ce33d461a24a",
+      "revision": "bb43e9f9f528e38a8d3b189f23cccd3bcb0797f3",
       "files": {
-        "migrations/0106_specialist_events.sql": "a00195f9801f4ebb411746c69e0277438aad47d8870a7ad02867a37c1502cc87"
+        "migrations/0108_specialist_events.sql": "d050a39b48c9618c3a219d6dd5e6b4711c6ccdfef3e01250bfe498110dc8399d"
       },
       "modes": {
-        "migrations/0106_specialist_events.sql": "100644"
+        "migrations/0108_specialist_events.sql": "100644"
       },
       "originFiles": [
         "modules/specialist-events/schema.sql"
@@ -1804,7 +1804,36 @@
         "modules/agent-door/transport.ts",
         "modules/agent-door/types.ts",
         "modules/agent-door/wire.ts"
-      ]
+      ],
+      "adapted": {
+        "src/base/modules/agent-door/approval-execution.ts": "bec023a17ccddcc44bb864f4c5f068e13770cf8a",
+        "src/base/modules/agent-door/audit.ts": "bec023a17ccddcc44bb864f4c5f068e13770cf8a",
+        "src/base/modules/agent-door/pipeline.ts": "bec023a17ccddcc44bb864f4c5f068e13770cf8a",
+        "src/base/modules/agent-door/reviews.ts": "bec023a17ccddcc44bb864f4c5f068e13770cf8a",
+        "src/base/modules/agent-door/types.ts": "bec023a17ccddcc44bb864f4c5f068e13770cf8a"
+      },
+      "acknowledged": {
+        "src/base/modules/agent-door/approval-execution.ts": {
+          "sha256": "3287655af25314ffcf673a7f2b5618451c4d8af537e3a3a9d9e14c346794148d",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/audit.ts": {
+          "sha256": "d25a54891d749abd83e42cac5078b3b9831ba2bd6a68a0b8faed2f1447483d8c",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/pipeline.ts": {
+          "sha256": "07ee88dfc5ece96b767550d72959e8d3a90a36dcba0c626c312e60b43f60dab1",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/reviews.ts": {
+          "sha256": "d3135a303c9024d761c22610ba3917c97eea8d8eefc6a57fe9efd9500014f88d",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/types.ts": {
+          "sha256": "96d09d4ea624e958c8fc556efba412e855239903cd9426e3b4ba90b0c6eeb44c",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/base/modules/business-settings",
@@ -3870,15 +3899,15 @@
     {
       "path": "src/base/modules/specialist-events",
       "originPath": "modules/specialist-events",
-      "revision": "9e070211088ea1496b829a529e59ce33d461a24a",
+      "revision": "bb43e9f9f528e38a8d3b189f23cccd3bcb0797f3",
       "files": {
         "src/base/modules/specialist-events/challenge.ts": "b6804bf2d036a3e6358cde8f85a8db63254796c0015937f9da752b364a23c2a0",
         "src/base/modules/specialist-events/json.ts": "30772441d780b4e0be62723361b32be8034d10f647d6c0bf83c6eb25de481913",
-        "src/base/modules/specialist-events/key.ts": "e66ebb7dfa65b2b7b78d84c0f5b3b58f88e4d92ccf64b2975e062a321d0bdfb9",
-        "src/base/modules/specialist-events/outbox.ts": "137cbd1fc351506a1216dacf1a0c0cd8ac69daed3d179a03aecaee5e445c2cf3",
+        "src/base/modules/specialist-events/key.ts": "2c7790ed91e14fb3bfa45baa0f1205891e7b0d8709fa54a510c1b7ba11ec72bf",
+        "src/base/modules/specialist-events/outbox.ts": "708b99ec4792de04c03bffbdc4cb7b4a3eb717d17fb55c6a01b9d8ee0e3a4ce1",
         "src/base/modules/specialist-events/pairing.ts": "4a010d57d95595e515a28784e6bc28e97ad0b06c93ffabbef0557f4553156f5a",
-        "src/base/modules/specialist-events/README.md": "6ee3fdb3d6c2297688b0cb71dd6029b7217edcca20071ef73131facd8b8709e3",
-        "src/base/modules/specialist-events/schema.sql": "a00195f9801f4ebb411746c69e0277438aad47d8870a7ad02867a37c1502cc87"
+        "src/base/modules/specialist-events/README.md": "ab93bdd48a7f86179c95f26d968bae4b3ee199acac904de07c52a131f334b285",
+        "src/base/modules/specialist-events/schema.sql": "d050a39b48c9618c3a219d6dd5e6b4711c6ccdfef3e01250bfe498110dc8399d"
       },
       "modes": {
         "src/base/modules/specialist-events/challenge.ts": "100644",

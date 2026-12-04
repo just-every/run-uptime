@@ -84,6 +84,27 @@ The next deploy automatically moves legacy `.rer/deploy/production-secrets.json`
 
 Inspect deployment readback and `node scripts/deployment/owner-cli.mjs health --environment NAME` under Node 22.20.0, including the deployed-source identity matching the reviewed public commit, then test ordinary email sign-in at `/login`. An unfinished owner must reach `/setup`; an already completed owner must reach `/app` with existing monitors and history. Confirm the separately supervised runner's contact and real results independently. The CLI does not update or supervise that host for you.
 
+### Specialist delivery during session-secret rotation
+
+For a verified Business installation, Uptime keeps pending specialist events and sealed
+signing keys in its local D1 database. When changing `SESSION_SECRET`, follow the
+installation's existing secret-custody procedure for other data protected by that
+secret. Keep the D1 database and event queue in place.
+
+The first delivery or verified key challenge on the new generation creates its signer.
+RER obtains the public key with its usual Business-bound challenge. During a rolling
+update a challenge can reach a worker on the previous generation. Uptime retries
+through the scheduler with the original event ID and body once the rollout settles.
+Rolling back both the application and its secret reuses the previous generation's
+signer. If the former secret is lost, a fresh secret recovers specialist signing.
+Keep compromised secrets retired.
+
+Check IDs from older archives can contain spaces, punctuation or long names. Uptime
+retains the native ID locally for alerts and erasure. A check that needs a wire alias
+uses `monitor.sha256.` followed by the lowercase SHA-256 of its JSON-encoded ID in
+UTF-8. An incident event uses `event.sha256.` by the same rule. Native IDs beginning
+with the corresponding reserved prefix also receive an alias.
+
 ### Remove a hosted installation
 
 First export the hosted product archive from the owner console and back up D1; preserve private settings separately. Run `rer deploy --environment NAME --remove --yes`. Removing D1 permanently destroys the installation's monitors and history. The command checks recorded ownership of the Worker and D1 before deleting, removes only owned resources, and reads back their absence. The Worker owns its Cron trigger; Uptime declares no R2, KV, queues or Workflows. Successful removal deletes only the selected environment's `.rer/deploy/<environment>.secrets.env`; a later deployment generates fresh keys. Use the private backup to supply saved owner and mail inputs again when recreating it. Other environments' settings remain.

@@ -6,6 +6,7 @@ interface Event {
   eventId: string
   type: string
   resourceId: string
+  localResourceId?: string
   occurredAt: string
   payload?: Record<string, unknown>
 }
@@ -23,7 +24,7 @@ export function queueSpecialistEvent(pairing: Pairing, event: Event, afterInsert
       utf8.encode(body).length > 4096) throw Error('Invalid specialist event payload')
   return db.prepare(`INSERT INTO rer_specialist_events(issuer,app_origin,installation,business,event_id,resource_id,body)
     SELECT ?,?,?,business,?,?,? FROM (${livePairing}) WHERE business IS NOT NULL ${afterInsert ? 'AND changes()=1' : ''}
-    ON CONFLICT DO NOTHING`).bind(claim.issuer, claim.appOrigin, claim.installationId, eventId, resourceId, body, ...pairingArgs(pairing))
+    ON CONFLICT DO NOTHING`).bind(claim.issuer, claim.appOrigin, claim.installationId, eventId, event.localResourceId ?? resourceId, body, ...pairingArgs(pairing))
 }
 
 async function deliver(pairing: Pairing, endpoint: string, body: string, eventId: string) {

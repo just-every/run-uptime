@@ -121,7 +121,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,kind,JSON.stringify(event),m.id,m.revision));
    if (kind==='trigger' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
     const {queueCheckFailure}=await import('./specialist-events.server.ts');
-    const pending=queueCheckFailure(env,event,definition.type,slotObservations);
+    const pending=await queueCheckFailure(env,event,definition.type,slotObservations);
     if(pending)statements.push(pending);
    }
    statements.push(...incidentDeliveryStatements(env,event,'1',[]));

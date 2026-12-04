@@ -11,10 +11,10 @@ export function authenticatorCode(secret,now=Date.now(),digits=6){
  return String((hmac.readUInt32BE(offset)&0x7fffffff)%(10**digits)).padStart(digits,'0');
 }
 export function factorRequest(origin,cookie,fetcher=fetch){return (path,body,method=body===undefined?'GET':'POST')=>fetcher(origin+'/api/access/mfa'+path,{method,redirect:'manual',headers:{host:new URL(origin).host,origin,cookie,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})})}
-export async function completeSecondFactor(origin,cookie,fetcher=fetch,now=Date.now()){
+export async function completeSecondFactor(origin,cookie,fetcher=fetch,now=Date.now(),{renew=false}={}){
  const call=factorRequest(origin,cookie,fetcher),statusResponse=await call('/status');assert.equal(statusResponse.status,200,'live Base session reaches factor status');
  const status=await statusResponse.json(),key=origin+'\0'+status.operatorId;
- if(status.fresh)return authenticators.get(key);
+ if(status.fresh&&!renew)return authenticators.get(key);
  let state=authenticators.get(key);
  if(!status.factors.length){
   const pendingResponse=await call('/totp/enroll',{});assert.equal(pendingResponse.status,200,'real TOTP enrollment starts');const pending=await pendingResponse.json();

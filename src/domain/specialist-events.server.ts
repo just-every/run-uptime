@@ -1,7 +1,8 @@
 import type {Bindings} from './control.server.ts'
 import type {NotificationEvent} from './notification-content.ts'
 import {businessClaim, DOOR_KEY} from './business-import/context.server.ts'
-import {specialistPairing} from '../base/modules/specialist-events/pairing.ts'
+import {sha256} from '../base/modules/integrations/core/crypto.ts'
+import {identifier, specialistPairing} from '../base/modules/specialist-events/pairing.ts'
 import {queueSpecialistEvent} from '../base/modules/specialist-events/outbox.ts'
 
 export function eventPairing(env:Bindings) {
@@ -15,7 +16,15 @@ interface Failure { outcome:string; status?:number; checks:{assertion:string; pa
 // check category and numeric status. A target's origin suffices to identify its service.
 const checks = new Set(['status','body','body-absent','body-regex','header','json','latency','connection','timeout',
  'transport','unresolved','dns','tls','expiry','heartbeat','ping','tcp','udp','flow','mail','domain'])
-export function queueCheckFailure(env:Bindings, event:NotificationEvent, monitorType:string, observations:Failure[]) {
+// Reserve the alias prefix even for native IDs that happen to look like a digest.
+// JSON encoding also distinguishes printable IDs containing unpaired UTF-16 surrogates.
+async function wireId(value:string, kind:'event'|'monitor') {
+ const prefix=kind+'.sha256.'
+ if(identifier.test(value) && !value.startsWith(prefix))return value
+ return prefix+await sha256(JSON.stringify(value))
+}
+
+export async function queueCheckFailure(env:Bindings, event:NotificationEvent, monitorType:string, observations:Failure[]) {
  const pairing = eventPairing(env)
  if (!pairing || !event.monitorId) return null
  const failure = observations.find(o => o.outcome === 'target_failure')
@@ -24,6 +33,7 @@ export function queueCheckFailure(env:Bindings, event:NotificationEvent, monitor
   assertion && checks.has(assertion) ? `Failed ${assertion} check` : `Failed ${monitorType} check`
  const target = URL.canParse(event.url) ? new URL(event.url) : null
  const since = new Date(event.observedAt).toISOString()
- return queueSpecialistEvent(pairing, {eventId:event.id, resourceId:event.monitorId, type:'uptime.check.failed', occurredAt:since,
-  payload:{name:event.monitorName, target:target?.host ? `${target.protocol}//${target.host}` : monitorType, reason, since}}, true)
+ const [eventId,resourceId]=await Promise.all([wireId(event.id,'event'),wireId(event.monitorId,'monitor')])
+ return queueSpecialistEvent(pairing, {eventId,resourceId,localResourceId:event.monitorId, type:'uptime.check.failed', occurredAt:since,
+  payload:{name:event.monitorName.slice(0,160), target:target?.host && target.host.length<=255 ? `${target.protocol}//${target.host}` : monitorType, reason, since}}, true)
 }

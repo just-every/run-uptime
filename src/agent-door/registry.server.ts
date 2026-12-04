@@ -1,3 +1,4 @@
+import {disposableActivity,disposableCreatorBinding} from '../domain/disposable-activity.server.ts'
 import {drillConsent,drillScheduleView,scheduleDrills} from '../domain/alert-drill-schedules.server.ts'
 import {executeScheduledDrill,remindDrillOwner,scheduledDrillRecord} from '../domain/alert-drill-scheduler.server.ts'
 import {destinationNameFence,outsideDestinationRoutes,destinationRouteValues} from './destination-name-effects.server.ts'
@@ -34,6 +35,7 @@ import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
+import {committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
 const schema=(properties:Record<string,any>,required=Object.keys(properties)):JsonSchemaObject=>({type:'object',properties,required,additionalProperties:false})
@@ -109,7 +111,7 @@ export function tools(env:Bindings):ToolDefinition[]{
  }
 
 
- const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=authorizedDatabase(env,access),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`;await db.batch([mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,a.version]),env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) VALUES(?,?,?,?,'queued',?,'unclaimed',0,0,1)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition)),env.DB.prepare('INSERT INTO uptime_agent_manual(slot_id,principal) VALUES(?,?)').bind(id,JSON.stringify(delegation(c)))]);c.emit('monitor.check.queued',`uptime://monitors/${m.id}`);return {queued:true,slotId:id,policyAdvanced:false}},async(a,c,completed)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);if(completed)return [...completed];const effects=await manualCheckEffects(env,m);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'}),...(effects?.live?[facts('live',{service:'monitor:'+m.id})]:[])]})
+ const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=authorizedDatabase(env,access),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);await db.batch([mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,a.version]),env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) VALUES(?,?,?,?,'queued',?,'unclaimed',0,0,1)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition)),env.DB.prepare('INSERT INTO uptime_agent_manual(slot_id,principal) VALUES(?,?)').bind(id,JSON.stringify(delegation(c))),...(binding?[disposableActivity(env,m.id,'manual',id,binding)]:[])]);c.emit('monitor.check.queued',`uptime://monitors/${m.id}`);return {queued:true,slotId:id,policyAdvanced:false}},async(a,c,completed)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);if(completed)return [...completed];const effects=await manualCheckEffects(env,m);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'}),...(effects?.live?[facts('live',{service:'monitor:'+m.id})]:[])]})
  manual.summary=async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);const summary=await actionSummary(env,'checks.run',manual.title,a),effects=await manualCheckEffects(env,m);return {...summary,items:[...summary.items,...(effects?manualDebtSummary(effects):[])]}}
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string}),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
@@ -124,11 +126,33 @@ export function tools(env:Bindings):ToolDefinition[]{
   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
  }
  const monitorRevision=async(a:any,c:ToolContext)=>(await current(env,c,a.id)).revision
- const monitorCreationRisk=async(a:any,c:ToolContext)=>{
-  await authority(env,c,'check_write',[],a.definition,true)
-  return monitorCreateEffects(a.definition)
- }
- mutation('monitors.create','Create a native monitor',schema({definition:{type:'object'}}),['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{const access=await authority(env,c,'check_write',[],a.definition,true);const result=await save({...env,DB:authorizedDatabase(env,access)},a.definition,undefined,actor(c));c.emit('monitor.created',`uptime://monitors/${result!.id}`);return reads.monitorRead(env,c,result!.id)},monitorCreationRisk).authority=async(a)=>({subject:'monitor:new',widens:Boolean((a.definition as any)?.privateGrantRef||(a.definition as any)?.request?.credentialRef)})
+ const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
+  intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
+  freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])
+ const createSchema=schema({definition:{type:'object'},lifecycle:{const:'creator_managed'}},['definition'])
+ createSchema.oneOf=[{not:{required:['lifecycle']}},{required:['lifecycle'],properties:{definition:disposableDefinition}}]
+ const create=mutation('monitors.create','Create a native monitor, optionally with creator-bound cleanup',createSchema,
+  ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
+   if(a.lifecycle==='creator_managed')return createDisposable(env,c,a.definition)
+   const access=await authority(env,c,'check_write',[],a.definition,true)
+   const result=await save({...env,DB:authorizedDatabase(env,access)},a.definition,undefined,actor(c))
+   c.emit('monitor.created',`uptime://monitors/${result!.id}`)
+   return reads.monitorRead(env,c,result!.id)
+  },async(a,c)=>{
+   if(a.lifecycle==='creator_managed'){
+    await authority(env,c,'owner',[],undefined,true)
+    return [facts('access',{direction:'widens'}),facts('destructive')]
+   }
+   await authority(env,c,'check_write',[],a.definition,true)
+   return monitorCreateEffects(a.definition)
+  })
+ create.authority=async a=>({subject:'monitor:new',widens:a.lifecycle==='creator_managed'||Boolean((a.definition as any)?.privateGrantRef||(a.definition as any)?.request?.credentialRef)})
+ const disposal=mutation('monitors.dispose','Remove your paused disposable check and its check history',schema({id:string,version:integer}),['destructive'],['MONITOR-001'],
+  (a,c)=>dispose(env,c,a.id,a.version),async(a,c,completed)=>{
+   if(completed){if(!await committedDisposal(env,c,String(a.id),Number(a.version)))throw unavailable();return [...completed]}
+   await disposableSelection(env,c,String(a.id));return [facts('destructive')]
+  },monitorRevision)
+ disposal.committedResult=(a,c)=>committedDisposal(env,c,String(a.id),Number(a.version))
  const monitorSchema=schema({id:string,version:integer,definition:{type:'object',minProperties:1}})
  const update=mutation('monitors.update','Update a native monitor definition',monitorSchema,['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{
   const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=authorizedDatabase(env,access)
@@ -149,7 +173,7 @@ export function tools(env:Bindings):ToolDefinition[]{
  mutation('maintenance.preview','Preview an exact native maintenance selection',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:{type:'object'}}),['standard'],['MAINT-001'],async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds);return previewMaintenance(env,a)},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('standard')]})
  mutation('maintenance.update','Apply the exact previewed maintenance calendar',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:{type:'object'},digest:string}),['live'],['MAINT-001'],async(a,c)=>{const access=await authority(env,c,'maintenance_write',a.monitorIds);const {digest,...input}=a;const result=await applyMaintenance({...env,DB:authorizedDatabase(env,access)},input,digest,actor(c));for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`);return result},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
  mutation('routes.preview','Preview a native alert route',schema({id:string,route:{type:'object'}}),['standard'],['ROUTING-001'],async(a,c)=>{await authority(env,c,'route_write',[a.id],undefined,true);const {monitor,snapshot,...view}=await prepareAlertRouteAssignment(env,a.id,a.route);return view},async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return [facts('standard')]})
- const route=mutation('routes.update','Apply an exact native alert-route preview',schema({id:string,route:{type:'object'},digest:string}),['live','external','access'],['ROUTING-001'],async(a,c)=>{const access=await authority(env,c,'route_write',[a.id],undefined,true);const result=await applyAlertRoute({...env,DB:authorizedDatabase(env,access)},a.id,{...a.route,digest:a.digest},actor(c));c.emit('route.updated',`uptime://routes/${a.id}`);return result},async(a,c,completed)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);if(completed){await reads.routeRead(env,c,String(a.id));return [...completed]}const p=await prepareAlertRouteAssignment(env,String(a.id),a.route);return [facts('live',{service:'alert-routing'}),facts('external',{measure:(p as any).readyCount??0,counterparty:'known'}),facts('access',{direction:'widens'})]})
+ const route=mutation('routes.update','Apply an exact native alert-route preview',schema({id:string,route:{type:'object'},digest:string}),['live','external','access'],['ROUTING-001'],async(a,c)=>{const access=await authority(env,c,'route_write',[a.id],undefined,true);const result=await applyAlertRoute({...env,DB:authorizedDatabase(env,access)},a.id,{...a.route,digest:a.digest},actor(c),await disposableCreatorBinding(env,c)??undefined);c.emit('route.updated',`uptime://routes/${a.id}`);return result},async(a,c,completed)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);if(completed){await reads.routeRead(env,c,String(a.id));return [...completed]}const p=await prepareAlertRouteAssignment(env,String(a.id),a.route);return [facts('live',{service:'alert-routing'}),facts('external',{measure:(p as any).readyCount??0,counterparty:'known'}),facts('access',{direction:'widens'})]})
  route.authority=async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return {subject:`route:${a.id}`,widens:true}}
  const grant=mutation('grants.update','Change a native private-evidence viewer grant',schema({id:string,operator_id:string,granted:{type:'boolean'}}),['access','security'],['EVIDENCE-001'],async(a,c)=>{const access=await authority(env,c,'secret_write',[a.id],undefined,true);const result=await saveEvidenceAccess({...env,DB:authorizedDatabase(env,access)},a.id,{operatorId:a.operator_id,granted:a.granted},actor(c));c.emit('monitor.updated',`uptime://monitors/${a.id}`);return result},async(a,c)=>{await authority(env,c,'secret_write',[String(a.id)],undefined,true);return [facts('access',{direction:a.granted?'widens':'narrows'}),facts('security',{setting:'failure-evidence-grant'})]})
  grant.proof='native';grant.proofKind='step_up'
@@ -157,7 +181,7 @@ export function tools(env:Bindings):ToolDefinition[]{
 
  read('definitions.read','Read redacted native definitions',schema({}),['CODE-001'],async(_,c)=>{await authority(env,c,'export',[],undefined,true);return {monitors:(await reads.monitorList(env,c)).items}})
  read('definitions.preview','Recognize a native definition file without applying it',schema({text:{type:'string',maxLength:2097152}}),['CODE-001'],async(a,c)=>{const access=await authority(env,c,'read');if(access.kind==='credential'){if(!access.tokenScopes.includes('definitions:preview'))throw new ToolRefusal('insufficient_scope');await assertCiFile(env,access,a.text)}return recogniseFile(a.text,'uptime.monitors')})
- const privacy=mutation('privacy.erase','Erase a native monitor and dependent records',schema({id:string,confirmation:string}),['destructive'],['ERASURE-001'],async(a,c)=>{const access=await authority(env,c,'owner',[a.id],undefined,true);const result=await erase({...env,DB:authorizedDatabase(env,access)},'monitor',a.id,actor(c),a.confirmation);c.emit('monitor.erased',`uptime://erasures/${result.receipt.id}`);return result},async(a,c,completed)=>{
+ const privacy=mutation('privacy.erase','Erase a native monitor and dependent records',schema({id:string,confirmation:string}),['destructive'],['ERASURE-001'],async(a,c)=>{const access=await authority(env,c,'owner',[a.id],undefined,true);if(access.kind!=='agent')throw unavailable();const result=await erase({...env,DB:authorizedDatabase(env,access)},'monitor',a.id,actor(c),a.confirmation,undefined,access.operatorId);c.emit('monitor.erased',`uptime://erasures/${result.receipt.id}`);return result},async(a,c,completed)=>{
   // A completed deletion has no live monitor to resolve. Base supplies the
   // original effect facts only for its retained exact-key outcome; current
   // workspace-owner authority, credential scope, policy and proof still apply.

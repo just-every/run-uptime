@@ -106,7 +106,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
     if (cause instanceof ToolRefusal && locked) result.fields = cause.details
     result = { ...result, outcome: 'refused', code: cause instanceof ToolRefusal && (locked || rt.options.companyPolicy && ['company_policy_invalid', 'company_policy_unavailable'].includes(cause.code)) ? cause.code : cause instanceof Error && ['decision_busy', 'approval_evidence_changed', 'consent_revoked'].includes(cause.message) ? cause.message : 'execution_failed' }
   } finally { if (locked) await releaseDecision(rt, row.id) }
-  if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by }
+  if (result.outcome === 'done') result.receipt = { id: rt.tools.find(t=>t.name===saved.tool)?.committedResult ? row.id : crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by }
   result.execution_id = row.id
   const state = result.outcome === 'done' ? 'executed' : 'refused'
   const stored = await retire(rt.options.db, result)

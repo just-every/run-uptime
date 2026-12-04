@@ -1,7 +1,7 @@
 import type {D1Sql} from '../../../base/modules/import-kit/src/d1/types.ts'
 import type {TargetRow} from '../../../base/modules/import-kit/src/types.ts'
 import {canonicalJson} from '../../../base/modules/import-kit/src/provenance/identity.ts'
-import {MONITOR_LIMIT} from '../../control.server.ts'
+import {dependencyTargets,MONITOR_LIMIT} from '../../control.server.ts'
 // @ts-ignore Edition flow vocabulary is JavaScript shared with the runner.
 import {FLOW_LIMITS} from '../../flow.mjs'
 // @ts-ignore Shared catalog recognition.
@@ -31,6 +31,13 @@ export function revisionWrites(row:TargetRow,snapshot:Snapshot,ownerId:string):D
  const started=snapshot.started??null,nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,previous.intervalMs))
  const state=JSON.stringify({state:'Unknown',confirmedFailure:previousState.confirmedFailure??false,
   notificationOpen:previousState.notificationOpen??false,incidentKey:previousState.incidentKey??null,incidentRevision:previousState.incidentRevision??null})
+ const immutable=sql('INSERT INTO revisions(monitor_id,revision,definition,created_at) VALUES(?,?,?,?)',row.targetId,revision,data,now)
+ // Apply and preserving undo both publish through this adapter. Check the
+ // completed batch so a sibling target may be written in either order.
+ if(definition.dependencies?.length){
+  const [predicate,params]=dependencyTargets(definition.dependencies,row.targetId)
+  immutable.finalChecks=[sql(predicate,...params)]
+ }
  const statements:D1Sql[]=[assert(together(nativePredicate(old,row.targetId),markerPredicate(marker,row.targetId)))]
  if(!old)statements.push(assert(sql('(SELECT COUNT(*) FROM monitors)<?',MONITOR_LIMIT)))
  // The reviewed plan matched each entry to one monitor by name; a monitor given that name since refuses the apply.
@@ -39,7 +46,7 @@ export function revisionWrites(row:TargetRow,snapshot:Snapshot,ownerId:string):D
  statements.push(old?
   sql('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?',revision,data,nextDue,state,row.targetId,old.revision):
   sql('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)',row.targetId,revision,data,nextDue,state),
-  sql('INSERT INTO revisions(monitor_id,revision,definition,created_at) VALUES(?,?,?,?)',row.targetId,revision,data,now),
+  immutable,
   sql('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)',row.targetId))
  if(previous?.type==='heartbeat'&&definition.type==='heartbeat'){
   statements.push(sql('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?',revision,row.targetId,old!.revision))
