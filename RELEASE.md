@@ -1,8 +1,8 @@
-# Release Uptime 0.5.57
+# Release Uptime 0.5.58
 
-Uptime checks monitor dependencies when an import is applied or undone through the owner or Business import door. A monitor can refer to another monitor created in the same batch. If a referenced monitor is missing, Uptime refuses the batch before it changes monitor definitions or import history.
+A Business manager can bind a paused, creator-managed HTTP monitor to an isolated Oncall drill route. Scheduled failure and recovery update the same suppressed alert. The creator and the Oncall manager can inspect delivery receipts and retry interrupted operations. Ordinary scheduled service reports exclude isolated drill monitors and their incidents. If an ordinary report already includes the monitor, Uptime preserves that report and refuses drill preparation.
 
-Deploy with rer 0.2.190. This release adds no migrations. Before upgrading from v0.5.56, record the serving Worker version and take a D1 restore point. To roll back, redeploy v0.5.56 with the same D1 and installation settings. Retain migrations 0106 and 0107 and their custody records. Keep imports paused on v0.5.56 until the repaired version is installed again.
+Deploy with rer 0.2.190. Before upgrading from v0.5.57, record the serving Worker and take a D1 restore point. Migration 0108_monitor_drills.sql records installation-local sender custody and delivery jobs. Migration 0109_drill_report_membership.sql checks monitor membership when Uptime saves an ordinary report. Before a Worker put-back, have the original creator pause the monitor, the original Oncall manager retire the route, and the original creator dispose of the monitor. Preserve D1, its migration ledger and installation secrets. With 0108 and 0109 retained, v0.5.57 serves ordinary monitor reads and refuses product archive export and restore. Keep signed v0.5.58 available for forward recovery, archive access and outstanding drill cleanup.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.190), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
