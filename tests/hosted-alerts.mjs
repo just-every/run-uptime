@@ -1,3 +1,4 @@
+import {proveSpecialistEvents} from './specialist-events-support.mjs';
 import {proveHostedProbeIdentification} from './hosted-probe-identification-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import assert from 'node:assert/strict';
@@ -187,6 +188,7 @@ try{
 
 }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}
 
+await proveSpecialistEvents();
 await proveHostedProbeIdentification();
 await proveRelayMail();
 await proveOwnerOnlyMail();

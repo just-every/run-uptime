@@ -49,6 +49,11 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
  // Legacy custody and expired agent replays are also handled on their
  // public doors. A periodic sweep handles installations with no activity.
  if(custodySweep)await sweepCustody(env,now);
+ if(env.RER_OWNER_CLAIM_PUBLIC_KEYS && alerts.remaining>0){
+  const {eventPairing}=await import('./specialist-events.server.ts');
+  const pairing=eventPairing(env);
+  if(pairing)await (await import('../base/modules/specialist-events/outbox.ts')).sendDueSpecialistEvent(pairing);
+ }
 }
 
 async function sweepCustody(env:Bindings,now:number){

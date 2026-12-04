@@ -654,6 +654,12 @@
       "name": "0105_owner_mailboxes.sql",
       "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
       "sql": "-- A verified mailbox belongs to this installation's original active owner.\n-- Existing installations record proof on the next verified sign-in.\nCREATE TABLE oa_owner_mailboxes (\n operator_id TEXT PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n operator_version INTEGER NOT NULL,\n email TEXT NOT NULL\n);\nCREATE TRIGGER oa_owner_mailbox_address_changed AFTER UPDATE OF email ON oa_operators\n WHEN NEW.email<>OLD.email\n BEGIN DELETE FROM oa_owner_mailboxes WHERE operator_id=NEW.id; END;\nCREATE VIEW oa_mail_proof_owner AS\n SELECT o.id,o.version,o.email FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id\n WHERE o.role='owner' AND o.status='active';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0106_specialist_events.sql",
+      "sha256": "a00195f9801f4ebb411746c69e0277438aad47d8870a7ad02867a37c1502cc87",
+      "sql": "-- Installation-local custody. Never export this key or replay this queue on restore.\nCREATE TABLE rer_specialist_event_key (\n  singleton INTEGER PRIMARY KEY CHECK(singleton=1), sealed_key TEXT NOT NULL\n);\nCREATE TABLE rer_specialist_events (\n  issuer TEXT NOT NULL, app_origin TEXT NOT NULL, installation TEXT NOT NULL, business TEXT NOT NULL,\n  event_id TEXT NOT NULL, resource_id TEXT NOT NULL, body TEXT NOT NULL,\n  retry_at INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,\n  PRIMARY KEY(issuer, app_origin, installation, business, event_id)\n);\nCREATE INDEX rer_specialist_due ON rer_specialist_events(issuer, app_origin, installation, business, retry_at);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

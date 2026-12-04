@@ -488,6 +488,17 @@
         "Observations retain protocol step outcomes/timing, synthetic Message-ID, SMTP acceptance, mailbox receipt and cleanup confirmation; an unobserved late message needs owner attention in the dedicated mailbox"
       ],
       "adapters": []
+    },
+    {
+      "id": "paired-specialist-events",
+      "required": false,
+      "requiredWhen": "A confirmed check failure on an installation paired with a Business",
+      "why": "Notify the paired Business specialist of a confirmed outage through its configured RER issuer.",
+      "data": [
+        "Installation, Business, event and check identifiers, check name, target origin or monitor type, failure category or HTTP status, and confirmation time",
+        "ES256 signature and challenge-bound public event key"
+      ],
+      "adapters": []
     }
   ],
   "env": [
@@ -892,6 +903,14 @@
         "kind": "credentialed",
         "class": "imports",
         "authentication": "Off by default (404). When enabled, every request requires a short-lived installation-, namespace- and action-scoped ES256 Business grant.",
+        "environment": "all"
+      },
+      {
+        "path": "/api/rer/specialist-event-key",
+        "match": "exact",
+        "kind": "credentialed",
+        "class": "imports",
+        "authentication": "POST with an ES256 Business challenge bound to this installation, origin and active Business. Returns the challenge and public event signing key.",
         "environment": "all"
       },
       {
