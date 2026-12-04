@@ -34,8 +34,21 @@ async function exercise({c,native,worker,db,target,edge}){
   await native('/api/alert-route/apply',{...input,digest:preview.digest});
  }
  await selectOrdinaryRoute([parent.id,email.id]);
- const ordinary=await ok('monitors.create',{definition:{...target.definition,name:'Ordinary control',enabled:false}});
- const disposable=await ok('monitors.create',{lifecycle:'creator_managed',definition:target.definition});
+ const service='Synthetic checkout',definition={...target.definition,service};
+ const ordinary=await ok('monitors.create',{definition:{...definition,name:'Ordinary control',enabled:false}});
+ const reportsPath=`/api/monitors/${ordinary.id}/report-schedules`;
+ const reportInput={service,destinationId:email.id,period:{period:'24h',timeZone:'UTC'}};
+ const memberIds=report=>report.service.monitors.map(monitor=>monitor.id).sort();
+ const readReport=id=>native(`${reportsPath}/${id}`);
+
+ const shared=await ok('monitors.create',{lifecycle:'creator_managed',definition:{...definition,name:'Frozen report member'}});
+ const snapshot=await native(reportsPath,{...reportInput,dueAt:Date.now()+3600000});
+ assert.deepEqual(memberIds(snapshot.report),[ordinary.id,shared.id].sort());
+ assert.equal(errorCode(await invoke('drills.prepare',{id:shared.id,version:shared.revision})),'disposable_in_use');
+ assert.deepEqual(await readReport(snapshot.id),snapshot,'preparation refusal preserves the existing ordinary snapshot');
+ await ok('monitors.update',{id:shared.id,version:shared.revision,definition:{service:'Synthetic inventory'}});
+
+ const disposable=await ok('monitors.create',{lifecycle:'creator_managed',definition});
  const id=disposable.id,staged={id,version:disposable.revision};
  const bind={...staged,route_id:edge.routeId,idempotency_key:randomUUID()};
  const inspect=()=>ok('drills.inspect',{id});
@@ -83,8 +96,10 @@ async function exercise({c,native,worker,db,target,edge}){
  }
  await target.check(id,503);
  assert.equal((await ok('monitors.read',{id})).current.state,'Failing');
+ assert.equal((await ok('reports.read',{id,period:'24h'})).incidents.length,1);
  assert.deepEqual((await target.pollNotifications()).jobs,[],'a private runner cannot claim the isolated handoff');
  assert.deepEqual(edge.calls,[],'runner intake queues the isolated event without sending it');
+ const recurrence=await native(reportsPath,{...reportInput,dueAt:Date.now()+3000,recurrence:{frequency:'daily',timeZone:'UTC'}});
  await dispatch('trigger','receiver_refused');
  assert.equal((await inspect()).alert_id,null);
  await target.check(id,200);
@@ -116,7 +131,18 @@ async function exercise({c,native,worker,db,target,edge}){
  }
  assert.notEqual(events.trigger[0].event.eventId,events.recover[0].event.eventId);
  assert.deepEqual(await ordinaryDeliveries(),[],'isolated incidents generate zero ordinary deliveries');
- assert.equal(allDeliveredMessages().length,mailBeforeDrill,'no ordinary recipient or owner digest receives drill mail');
+ const {runs}=await readReport(recurrence.id);
+ assert.equal(runs.length,1,'the ordinary recurrence generates its scheduled occurrence');
+ const [run]=runs;
+ assert.equal(run.state,'accepted');
+ assert.deepEqual(memberIds(run.report),[ordinary.id]);
+ assert.deepEqual(run.report.members.map(member=>member.monitor.id),[ordinary.id]);
+ assert.equal(run.report.incidentSummary.count,0);
+ assert.equal(allDeliveredMessages().length,mailBeforeDrill+1,'only the ordinary service report reaches the mail edge');
+ const summaryBody=mail()[0]?.text.match(/\{[^\n]*\}/)?.[0];
+ assert.ok(summaryBody,'the ordinary mailbox receives the service summary');
+ const summary=JSON.parse(summaryBody);
+ assert.deepEqual([summary.service,summary.monitorCount,summary.incidents.count],[service,1,0]);
 
  const archive=JSON.stringify(await native('/api/archive'));
  for(const authority of [edge.routeId,prepared.credential_sha256])assert.ok(!archive.includes(authority),'isolated sending authority stays local');
@@ -126,15 +152,17 @@ async function exercise({c,native,worker,db,target,edge}){
  assert.equal(errorCode(await invoke('drills.inspect',{id})),'not_found');
  assert.equal(await job('trigger'),null);
  assert.equal(await job('recovery'),null);
+ assert.deepEqual((await readReport(run.reportId)).report,run.report,'creator disposal preserves the ordinary recurring snapshot');
+ assert.deepEqual(await readReport(snapshot.id),snapshot,'the original ordinary snapshot still retains its full membership');
 
  await selectOrdinaryRoute([email.id]);
  await ok('monitors.resume',{id:ordinary.id,version:ordinary.revision});
  await target.check(ordinary.id,503);
  await tick();
- const deliveries=(await native('/api/notifications')).deliveries.filter(row=>row.event.monitorId===ordinary.id);
+ const deliveries=(await native('/api/notifications')).deliveries.filter(row=>row.event.monitorId===ordinary.id&&row.event.kind==='trigger');
  assert.deepEqual(deliveries.map(row=>[row.destinationId,row.state]),[[email.id,'accepted']]);
- assert.equal(mail().length,1,'the ordinary route still delivers after isolated cleanup');
+ assert.equal(mail().length,2,'the ordinary route still delivers after isolated cleanup');
  assert.equal(edge.calls.length,count,'ordinary incidents and later ticks cannot use the retired child route');
  edge.verify(prepared.credential_sha256);
- console.log('PASS isolated drill custody, scheduled retry and suppressed receipts, local disposal and ordinary alert delivery');
+ console.log('PASS isolated drill custody, scheduled retry and suppressed receipts, ordinary reports, local disposal and ordinary alert delivery');
 }

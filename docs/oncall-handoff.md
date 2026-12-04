@@ -76,7 +76,10 @@ cannot manufacture an incident handoff. They fail preparation for this profile.
 The agent that created a paused monitor with `lifecycle: "creator_managed"` can
 call `uptime.drills.prepare` with its `id` and current `version`. Preparation
 requires a fresh monitor and one enabled Oncall destination matching the
-deployment's `ONCALL_HANDOFF_URL`. Pass the returned `credential_sha256` to
+deployment's `ONCALL_HANDOFF_URL`. If an ordinary report already contains
+the monitor, preparation returns `disposable_in_use`. Create a fresh monitor
+to preserve that report's history. Once prepared, the monitor is excluded from
+ordinary scheduled and recurring service report deliveries. Pass the returned `credential_sha256` to
 `oncall.drills.prepare`, then give the resulting route ID to `uptime.drills.bind`
 as `route_id` alongside the monitor ID and version. Enable the route in Oncall
 and resume the monitor in Uptime.

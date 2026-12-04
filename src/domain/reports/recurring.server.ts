@@ -3,7 +3,7 @@ import {classifyStorage} from '../storage-error.ts'
 import {mutationGuard} from '../audit.server.ts'
 import {ReportInputError,reportPeriod} from './period.ts'
 import {recurrenceZone,nextReportOccurrence} from './recurrence.ts'
-import {scheduleReport,readScheduledReport} from './schedules.server.ts'
+import {scheduleReport,readScheduledReport,ReportMembershipChanged} from './schedules.server.ts'
 import {monitorReport} from './index.server.ts'
 import {serviceReport} from './service.server.ts'
 
@@ -26,7 +26,7 @@ export async function createRecurringReport(env:Bindings,monitorId:string,input:
  const zone=recurrenceZone(rule.timeZone),period={...input.period,timeZone:zone};reportPeriod(new URLSearchParams(period),now)
  const monitor=await monitorReport(env,monitorId,new URLSearchParams(period));if(!monitor)throw Object.assign(Error('Monitor not found'),{status:404})
  if(input.service!==undefined&&(!input.service||typeof input.service!=='string'||input.service.length>100||!await env.DB.prepare("SELECT 1 FROM monitors WHERE id=? AND json_extract(definition,'$.service')=?").bind(monitorId,input.service).first()))throw new ReportInputError('Choose the selected monitor’s current service')
- if(input.service)await serviceReport(env,input.service,new URLSearchParams(period))
+ if(input.service)await serviceReport(env,input.service,new URLSearchParams(period),now,{forDelivery:true})
  const owner=await env.DB.prepare("SELECT o.version,p.revision FROM oa_operators o JOIN uptime_member_roles p ON p.operator_id=o.id WHERE o.id=? AND o.role='owner' AND o.status='active' AND p.role='owner' AND p.base_version=o.version AND p.base_role=o.role AND NOT EXISTS(SELECT 1 FROM uptime_member_scopes s WHERE s.operator_id=o.id)").bind(actorId).first<{version:number;revision:number}>()
  const recipient=await env.DB.prepare("SELECT d.credential_id FROM notification_destinations d JOIN notification_credentials c ON c.id=d.credential_id WHERE d.id=? AND d.kind IN ('email','slack') AND d.enabled=1 AND d.deleted_at IS NULL AND c.retired_at IS NULL AND c.unavailable_at IS NULL").bind(input.destinationId).first<{credential_id:string}>()
  if(!owner||!recipient)throw new ReportInputError('An active workspace owner and enabled email or Slack destination are required')
@@ -58,7 +58,10 @@ export async function advanceRecurringReports(env:Bindings){
   if(Number((await env.DB.prepare('SELECT COUNT(*) n FROM scheduled_reports').first<{n:number}>())?.n)>=1000){await stop('report_snapshot_limit');continue}
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(`recurring:${row.id}:${row.next_at}`)));digest[6]=(digest[6]&15)|80;digest[8]=(digest[8]&63)|128;const hex=[...digest.slice(0,16)].map(n=>n.toString(16).padStart(2,'0')).join('');const id=`${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`,next=nextReportOccurrence(row.anchor_at,row.frequency,row.time_zone,Math.max(now,row.next_at)),guard=`EXISTS(SELECT 1 FROM report_recurrences r WHERE r.id=? AND r.next_at=? AND r.stopped_at IS NULL AND ${authority} AND ${destination})`
   try{await scheduleReport(env,row.monitor_id,{dueAt:row.next_at,destinationId:row.destination_id,period:JSON.parse(row.period),...(row.service?{service:row.service}:{})},row.actor_id,{id,snapshotAt:row.next_at,guard:{sql:guard,params:[row.id,row.next_at]},tail:[env.DB.prepare('INSERT INTO report_occurrences(recurrence_id,due_at,report_id) VALUES(?,?,?)').bind(row.id,row.next_at,id),env.DB.prepare('UPDATE report_recurrences SET next_at=? WHERE id=? AND next_at=?').bind(next,row.id,row.next_at)]})}
-  catch(error){if(await env.DB.prepare('SELECT 1 FROM report_occurrences WHERE recurrence_id=? AND due_at=?').bind(row.id,row.next_at).first())continue;
+  catch(error){
+   // The snapshot and cursor rolled back together. Leave this occurrence due for a fresh member selection.
+   if(error instanceof ReportMembershipChanged)continue
+   if(await env.DB.prepare('SELECT 1 FROM report_occurrences WHERE recurrence_id=? AND due_at=?').bind(row.id,row.next_at).first())continue;
    if(error instanceof ReportInputError||(error as any)?.status===400){await stop('report_snapshot_refused');continue}
    if(classifyStorage(error)?.class==='guard_conflict'){await stopRevokedReports(env);const current=await env.DB.prepare('SELECT next_at,stopped_at FROM report_recurrences WHERE id=?').bind(row.id).first<any>();if(!current||current.stopped_at!==null||current.next_at!==row.next_at)continue;if(Number((await env.DB.prepare('SELECT COUNT(*) n FROM scheduled_reports').first<{n:number}>())?.n)>=1000){await stop('report_snapshot_limit');continue}}
    throw error}

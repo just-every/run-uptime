@@ -2133,7 +2133,7 @@
       "executable": false
     },
     "docs/oncall-handoff.md": {
-      "sha256": "d8fdca3d110a70e71ec4924a0b01047de4e06d8e5fb2a70f208199f4e26e3afd",
+      "sha256": "1baf7e3051ddc14485d7255547a8eabbc29994ef713c6849814028e9ca989241",
       "executable": false
     },
     "docs/overview.md": {
@@ -2201,7 +2201,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "8cfb488ac4282e266a3b9dee7d42f0699baa1e1b9406a858291463f37e12451e",
+      "sha256": "b995c74b0d09df9434b8eec4ecb4faf50be17a422c814203a1b1cf7635661ae7",
       "executable": false
     },
     "migrations/0001_uptime.sql": {
@@ -2646,6 +2646,10 @@
     },
     "migrations/0108_monitor_drills.sql": {
       "sha256": "c8b0e157b887f5a804c506ff5607e90abe58b32c826cf6b1d46863938b2d570c",
+      "executable": false
+    },
+    "migrations/0109_drill_report_membership.sql": {
+      "sha256": "733c503502b4ca56ef16749f02390606eedc01cc15a51a7f3c7c090d5091814d",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -4709,7 +4713,7 @@
       "executable": false
     },
     "src/agent-door/drills.server.ts": {
-      "sha256": "b0be36b4095c74d7098debef44d7d706c8855774470da00f88f3ed77c5a6e81e",
+      "sha256": "ee4ed02c350af92347155e22600ec22d0be685934664d2a9717542544d4e4d95",
       "executable": false
     },
     "src/agent-door/erasure.server.ts": {
@@ -8501,15 +8505,15 @@
       "executable": false
     },
     "src/domain/reports/recurring.server.ts": {
-      "sha256": "8e805a09f7a72cdcc9c930ba7a682ecdfd328bfacdf28de4297deeeaad6492d6",
+      "sha256": "57099250e8362a5591557b007d1f0b1f82ce7b74e68f365c2519247afa343f04",
       "executable": false
     },
     "src/domain/reports/schedules.server.ts": {
-      "sha256": "5eb3a2041bea2eb25219eabe7efc2a03a0afd6f15c3d930b5a183e819f85abc6",
+      "sha256": "ed7bfc337eeccbc5427596db49826058207365d2b2b3bb67b2ff5e35d0038084",
       "executable": false
     },
     "src/domain/reports/service.server.ts": {
-      "sha256": "900edea4cd6bea263ad7ebd4eef24e6dfe0a66049596a1b59fa836e36b562791",
+      "sha256": "8cc87e08dcd07037b0a13a380c56e237871fcbe8f59d7bfa8645ae21c78eecea",
       "executable": false
     },
     "src/domain/reports/slow.server.ts": {
@@ -9509,7 +9513,7 @@
       "executable": false
     },
     "tests/agent-isolated-drill-support.mjs": {
-      "sha256": "ebe5a996daf18c26fd4dbf98ed39a692a28a947bf35947429bcd5d68916586b7",
+      "sha256": "a2b08b6bb89527a631cc94a1ee23999dce5412c34f54d4da343d352b7b52325d",
       "executable": false
     },
     "tests/agent-manual-debt-support.mjs": {

@@ -61,7 +61,10 @@ const inert=`json_extract(m.definition,'$.enabled')=0 AND json_extract(m.definit
  AND NOT EXISTS(SELECT 1 FROM alert_route_changes WHERE scope_kind='monitor' AND scope_value=m.id)
  AND NOT EXISTS(SELECT 1 FROM alert_routes WHERE scope_kind='monitor' AND scope_value=m.id)
  AND NOT EXISTS(SELECT 1 FROM notification_jobs WHERE json_extract(event,'$.monitorId')=m.id)
- AND NOT EXISTS(SELECT 1 FROM scheduled_reports WHERE monitor_id=m.id)
+ AND NOT EXISTS(SELECT 1 FROM scheduled_reports sr
+  WHERE sr.monitor_id=m.id OR json_extract(sr.report,'$.monitor.id')=m.id
+   OR EXISTS(SELECT 1 FROM json_each(sr.report,'$.service.monitors') member WHERE json_extract(member.value,'$.id')=m.id)
+   OR EXISTS(SELECT 1 FROM json_each(sr.report,'$.members') member WHERE json_extract(member.value,'$.monitor.id')=m.id))
  AND NOT EXISTS(SELECT 1 FROM report_recurrences WHERE monitor_id=m.id)`
 
 async function drillMutation(env:Bindings,ctx:ToolContext,id:string,version:number,tool:string){

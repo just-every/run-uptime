@@ -2,10 +2,13 @@ import {monitorReport,type MonitorReport} from './index.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
 import {credentialMonitorFilter,type CredentialEnvironment} from '../credentials/model.server.ts'
 import {windowMetrics} from '../availability.server.ts'
+import {ordinaryMonitor} from '../due-watch.server.ts'
 import {ReportInputError} from './period.ts'
-export async function serviceReport(env:CredentialEnvironment,service:string,params:URLSearchParams,now=Date.now()){
+export async function serviceReport(env:CredentialEnvironment,service:string,params:URLSearchParams,now=Date.now(),{forDelivery=false}={}){
  if(!service||service.length>100)throw new ReportInputError('Choose a service name')
- const filter=credentialMonitorFilter(env),rows=(await env.DB.prepare(`SELECT id FROM monitors WHERE json_extract(definition,'$.service')=? AND ${filter.sql} ORDER BY id`).bind(service,...filter.params).all<{id:string}>()).results
+ const filter=credentialMonitorFilter(env,'m')
+ const rows=(await env.DB.prepare(`SELECT m.id FROM monitors m WHERE json_extract(m.definition,'$.service')=?
+  AND ${filter.sql} ${forDelivery?'AND '+ordinaryMonitor:''} ORDER BY m.id`).bind(service,...filter.params).all<{id:string}>()).results
  if(!rows.length)return null
  const period=await configuredPeriod(env,params,now),members:MonitorReport[]=[]
  const selected=new URLSearchParams(params);selected.delete('zone');selected.set('timeZone',period.timeZone)
