@@ -46,6 +46,7 @@ export async function drillTarget(http,directory){
    const accepted=await signed('/api/runner/results',{slotId:task.id,attempts:[{...observation,attempt:0,canary:{...canary,attempt:0}}]});
    assert.equal(accepted.accepted,true);
   }
-  return {definition,check,close};
+  const pollNotifications=()=>http.json('/api/runner/notifications',{operation:'poll'},{headers});
+  return {definition,check,pollNotifications,close};
  }catch(error){await close();throw error}
 }

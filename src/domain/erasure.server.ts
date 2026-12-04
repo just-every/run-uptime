@@ -61,6 +61,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  }
  if(['monitor','destination','operator'].includes(kind)){const column=kind==='monitor'?'monitor_id':kind==='destination'?'destination_id':'actor_id';plans.push(selection('report_occurrences',`recurrence_id IN(SELECT id FROM report_recurrences WHERE ${column}=?)`,id),selection('report_recurrences',`${column}=?`,id));}
  if(kind==='monitor'){
+  plans.push(selection('uptime_monitor_drill_jobs','monitor_id=?',id),selection('uptime_monitor_drills','monitor_id=?',id));
   if(disposable)plans.push(selection('uptime_agent_disposable_activity','monitor_id=?',id),selection('uptime_agent_disposable_monitors','monitor_id=?',id),
    selection('uptime_agent_revisions','monitor_id=?',id),selection('uptime_agent_handoffs','monitor_id=?',id),
    selection('uptime_agent_manual','slot_id IN(SELECT id FROM slots WHERE monitor_id=?)',id));

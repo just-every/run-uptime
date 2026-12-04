@@ -1,7 +1,7 @@
 import type {Bindings} from './control.server.ts'
 import {dueDrills} from './due-drills.server.ts'
 import {watchDue,readDueWatch,type DueWatchRow} from './due-watch.server.ts'
-import {dispatchDueNotifications,notificationWork,pendingMentions} from './due-notifications.server.ts'
+import {dispatchDueNotifications,scheduledNotificationWork,pendingMentions,type ScheduledFlags} from './due-notifications.server.ts'
 import {CRON_MINUTE} from './schedule.ts'
 import {SubrequestBudget} from './worker-budget.ts'
 import {recordHostedContact} from './worker-checks.server.ts'
@@ -19,7 +19,7 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
    (token_ciphertext IS NOT NULL AND (expires_at<=?1 OR ?2)) LIMIT 1`).bind(now,Number(custodySweep)),
   dueDrills(env,now),
   watchDue(env,now),
-  notificationWork(env,now),
+  scheduledNotificationWork(env,now),
   pendingMentions(env),
  ])).slice(contactAt?1:0);
  if(auxiliary.results.length){
@@ -38,13 +38,15 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
    return boundedHealth(()=>health(env));
   },async()=>(await import('./control.server.ts')).currentTargetsHealthy(env),now,watch);
  }
- const alerts=new SubrequestBudget(remaining);
+ const alerts=new SubrequestBudget(remaining),flags=jobs.results[0] as ScheduledFlags;
  if(drills.results.length||watch?.stale||auxiliary.results.length){
   // These preceding steps can enqueue work or advance custody.
   await dispatchDueNotifications(env,alerts);
  }else{
-  await dispatchDueNotifications(env,alerts,{jobs:jobs.results.length>0,mentions:mentions.results.length>0});
+  await dispatchDueNotifications(env,alerts,{jobs:Boolean(flags.jobs),mentions:mentions.results.length>0});
  }
+
+ if(flags.drillJobs)await (await import('./monitor-drill-delivery.server.ts')).scheduledMonitorDrills(env,alerts);
 
  // Legacy custody and expired agent replays are also handled on their
  // public doors. A periodic sweep handles installations with no activity.

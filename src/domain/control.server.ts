@@ -1,3 +1,4 @@
+import {ordinaryMonitor} from './due-watch.server.ts'
 import {get,monitorColumns,monitorRow} from './monitor-row.server.ts'
 export {get} from './monitor-row.server.ts'
 import {observationsAt,assignmentsAt} from './check-evidence-query.ts'
@@ -49,7 +50,7 @@ async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>,
 // The watch needs the same evidence and recovery rules as the overview.
 export async function currentTargetsHealthy(env:Bindings){
  const now=Date.now();
- const {results}=await env.DB.prepare(`SELECT ${monitorColumns} FROM monitors`).all<any>();
+ const {results}=await env.DB.prepare(`SELECT ${monitorColumns} FROM monitors m WHERE ${ordinaryMonitor}`).all<any>();
  const enabled=results.map(monitorRow).filter(m=>m.definition.enabled);
  const states=await Promise.all(enabled.map(m=>currentMonitorState(env,m,now)));
  return states.every(state=>state.targetState==='Healthy');

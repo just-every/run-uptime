@@ -35,6 +35,7 @@ import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
+import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
 import {committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
@@ -80,6 +81,7 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
   if(!record)throw unavailable()
   return {kind:'operator',id:record.id}
  }
+ if(name.startsWith('drills.')){await disposableSelection(env,ctx,id);return {kind:'monitor',id}}
  const record=await current(env,ctx,id)
  return {kind:'monitor',id:record.id}
 }
@@ -100,9 +102,10 @@ export function tools(env:Bindings):ToolDefinition[]{
  read('destinations.read','Read destination metadata without endpoint secrets',idSchema,['DELIVERY-001'],(a,c)=>reads.destinationRead(env,c,a.id))
  read('grants.read','Read native effect and evidence grants',idSchema,['API-004'],(a,c)=>reads.grantsRead(env,c,a.id))
  read('discovery.read','Read a native discovery outcome',idSchema,['DISCOVERY-001'],(a,c)=>reads.discoveryRead(env,c,a.id))
+ read('drills.inspect','Read the isolated Oncall route and its acknowledgments',idSchema,['ONCALL-001'],(a,c)=>inspectDrill(env,c,a.id))
  read('evidence.witness','Read native monitoring change witness',schema({}),['MONITOR-001','FOLLOWUP-001'],(_,c)=>reads.witnessRead(env,c))
  function mutation(name:string,title:string,input:JsonSchemaObject,classes:ClassId[],clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classify:ToolDefinition['classify'],revision?:ToolDefinition['revision']){
-  input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}
+  if(!name.startsWith('drills.'))input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}
   const guarded=async(a:any,c:ToolContext)=>{const {proof_reference,...args}=a;let execution=c;
    if(name.startsWith('monitors.')){const old=args.id?await get(env,args.id):null,next={...(old?.definition??{}),...(args.definition??{})};if(requestNeedsStepUp(new Request(new URL('/api/monitors/'+(args.id??''),c.origin),{method:'PATCH'}),next)){
     if(typeof proof_reference!=='string'||!await nativeProof(env).verify({kind:'step_up',tool:'uptime.'+name,args,principal:{person:c.person,agent:c.agent,scopes:[...c.scopes],clientId:c.clientId},reference:proof_reference}))throw new ToolRefusal('native_proof_required','Complete native step-up',{kind:'step_up',handoff:new URL('/app/settings',c.origin).href});execution={...c,nativeProof:{kind:'step_up',reference:proof_reference}}
@@ -126,6 +129,16 @@ export function tools(env:Bindings):ToolDefinition[]{
   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
  }
  const monitorRevision=async(a:any,c:ToolContext)=>(await current(env,c,a.id)).revision
+ const prepare=mutation('drills.prepare','Prepare an isolated Oncall sender on your paused disposable monitor',
+  schema({id:string,version:integer}),['security'],['ONCALL-001'],(a,c)=>prepareDrill(env,c,a.id,a.version),async(a,c)=>{
+   await drillEffects(env,c,String(a.id),Number(a.version));return [facts('security',{setting:'oncall-drill-credential'})]
+  },monitorRevision)
+ prepare.authority=async a=>({subject:'monitor:'+a.id,widens:true})
+ mutation('drills.bind','Bind your isolated sender to one Oncall drill route',
+  schema({id:string,version:integer,route_id:{type:'string',minLength:36,maxLength:36,pattern:'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'}}),
+  ['live','external'],['ONCALL-001'],(a,c)=>bindDrill(env,c,a.id,a.version,a.route_id),async(a,c)=>{
+   await drillEffects(env,c,String(a.id),Number(a.version));return [facts('live',{service:'alert-routing'}),facts('external',{counterparty:'known'})]
+  },monitorRevision)
  const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
   intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
   freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])

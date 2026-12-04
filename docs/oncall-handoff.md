@@ -71,6 +71,29 @@ This profile sends confirmed failures, their configured reminders and matched
 recoveries. Generic test sends, drills, reports and unrelated warning types
 cannot manufacture an incident handoff. They fail preparation for this profile.
 
+## Inspect an isolated Oncall drill
+
+The agent that created a paused monitor with `lifecycle: "creator_managed"` can
+call `uptime.drills.prepare` with its `id` and current `version`. Preparation
+requires a fresh monitor and one enabled Oncall destination matching the
+deployment's `ONCALL_HANDOFF_URL`. Pass the returned `credential_sha256` to
+`oncall.drills.prepare`, then give the resulting route ID to `uptime.drills.bind`
+as `route_id` alongside the monitor ID and version. Enable the route in Oncall
+and resume the monitor in Uptime.
+
+Call `uptime.drills.inspect` with the monitor ID. The top-level `state` advances
+from `prepared` to `bound`, then to `opened` and `recovered` as Oncall
+acknowledges each event. The response includes the route ID, the acknowledged
+alert ID, and the opening and recovery acknowledgment times in Unix milliseconds.
+
+The `jobs` object starts empty. Each queued event adds a `trigger` or
+`recovery` entry with `state`, `attempts`, and the last outcome `code`.
+A `queued` entry with zero attempts awaits its first send. A `queued` entry with
+attempts remaining after a refusal awaits a retry. A `sending` entry has been
+claimed for dispatch, `accepted` records a validated suppressed receipt, and
+`failed` is terminal. After inspection, pause and dispose of the monitor in
+Uptime and retire its route in Oncall.
+
 ## The native event and the three facts
 
 Only Oncall's native event fields are sent: `source`, `eventId`, `service`,

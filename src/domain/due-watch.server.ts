@@ -5,7 +5,9 @@ export type DueWatch={stale:boolean;heartbeat:boolean;digest:boolean};
 
 // A move can start collecting observations before the company enables its alerts.
 // Do not use those held monitors to start runner-stale mail or a healthy digest.
-export const watchableMonitor=`NOT EXISTS(SELECT 1 FROM pingdom_move_receipts move
+// Isolated drills cannot establish ordinary health or start a checker notification.
+export const ordinaryMonitor='NOT EXISTS(SELECT 1 FROM uptime_monitor_drills drill WHERE drill.monitor_id=m.id)'
+export const watchableMonitor=`${ordinaryMonitor} AND NOT EXISTS(SELECT 1 FROM pingdom_move_receipts move
  CROSS JOIN json_each(move.undo_state,'$.revisions') migrated
  JOIN alert_routes ar ON ar.scope_kind='monitor' AND ar.scope_value=m.id
  WHERE json_extract(migrated.value,'$.id')=m.id AND json_array_length(ar.filters,'$.origins')=0

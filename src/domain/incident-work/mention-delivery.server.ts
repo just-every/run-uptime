@@ -9,7 +9,7 @@ const live=`SELECT 1 FROM incident_mentions n JOIN incident_mention_authority a 
  JOIN incident_comments c ON c.id=n.comment_id AND c.version=n.comment_version AND c.deleted_at IS NULL
  JOIN oa_operators o ON o.id=n.recipient_id JOIN uptime_member_roles r ON r.operator_id=o.id
  JOIN monitors m ON m.id=n.monitor_id JOIN outbox e ON e.id=n.incident_id AND e.monitor_id=m.id AND e.kind='trigger' AND e.status<>'imported-inactive'
- WHERE n.id=? AND ${eligibleRecipient} AND o.version=a.operator_version AND r.revision=a.role_revision`
+ WHERE n.id=? AND NOT EXISTS(SELECT 1 FROM uptime_monitor_drills d WHERE d.monitor_id=m.id) AND ${eligibleRecipient} AND o.version=a.operator_version AND r.revision=a.role_revision`
 // Mention mail is a rolling budget: each sender, each recipient and the installation may reserve only so many sends in an
 // hour. A send over budget is recorded as rate_limited and never handed to the provider; the comment itself stands.
 export const MENTION_MAIL_PER_HOUR={sender:30,recipient:20,installation:100}

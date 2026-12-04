@@ -13,7 +13,10 @@ export async function previousInstallation(path){
  const {migratedWorker}=await import(pathToFileURL(join(root,'tests/notify-acceptance-runtime.mjs')));
  const previous=new Set(await readdir(join(root,'migrations')));
  const additions=(await readdir('migrations')).filter(n=>n.endsWith('.sql')&&!previous.has(n)).sort();
- assert.deepEqual(additions,['0106_agent_disposable_monitors.sql','0107_disposable_custody.sql']);
+ // Put-back keeps the existing database. Every applied migration must retain its original bytes.
+ for(const name of previous){
+  if(name.endsWith('.sql'))assert.deepEqual(await readFile(join('migrations',name)),await readFile(join(root,'migrations',name)),name);
+ }
  return {migratedWorker,async upgrade(db){
   for(const name of additions)for(const sql of splitSql(await readFile(join('migrations',name),'utf8')))await db.prepare(sql).run();
  }};

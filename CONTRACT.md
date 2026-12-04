@@ -1230,6 +1230,9 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.destinations.update` | Update a native notification destination | NOTIFY-001 | standard, live, access | declared; unjudged |
 | `uptime.discovery.read` | Read a native discovery outcome | DISCOVERY-001 | standard | declared; unjudged |
 | `uptime.discovery.start` | Start bounded native read-only website discovery | DISCOVERY-001 | external | declared; unjudged |
+| `uptime.drills.bind` | Bind the creator's isolated sender to one Oncall drill route | ONCALL-001 | live, external | declared; unjudged |
+| `uptime.drills.inspect` | Read the creator's isolated route and its opening and recovery acknowledgments | ONCALL-001 | standard | declared; unjudged |
+| `uptime.drills.prepare` | Generate a dedicated credential for a fresh, paused creator-managed monitor and return its digest | ONCALL-001 | security | declared; unjudged |
 | `uptime.evidence.read` | Read authorized private failure snapshots | EVIDENCE-001 | sensitive | declared; unjudged |
 | `uptime.evidence.witness` | Read native monitoring change witness | MONITOR-001, FOLLOWUP-001 | standard | declared; unjudged |
 | `uptime.grants.read` | Read native effect and evidence grants | API-004 | standard | declared; unjudged |

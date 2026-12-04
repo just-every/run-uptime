@@ -153,6 +153,41 @@
       ]
     },
     {
+      "name": "uptime.drills.bind",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "live",
+        "external"
+      ],
+      "clauses": [
+        "ONCALL-001"
+      ]
+    },
+    {
+      "name": "uptime.drills.inspect",
+      "scope": "uptime:read",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "ONCALL-001"
+      ]
+    },
+    {
+      "name": "uptime.drills.prepare",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "security"
+      ],
+      "clauses": [
+        "ONCALL-001"
+      ],
+      "sponsorEscalation": false
+    },
+    {
       "name": "uptime.evidence.read",
       "scope": "uptime:evidence",
       "readOnly": true,
