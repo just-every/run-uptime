@@ -1,8 +1,8 @@
-# Release Uptime 0.5.54
+# Release Uptime 0.5.55
 
-Owner deploys carry optional Business pairing and import-door settings from the selected deployment environment. Dry runs list binding names and withhold their values.
+Paired Business installations can verify their active owner through Run Edit Run's signed owner-status request after the owner completes setup.
 
-Deploy with rer 0.2.190. This release adds no migrations. To roll back, redeploy v0.5.53 with the same database.
+Deploy with rer 0.2.190. This release adds no migrations. To roll back, redeploy v0.5.54 with the same database and deployment settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.190), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
