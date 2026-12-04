@@ -6,7 +6,8 @@ import {readFile} from 'node:fs/promises';
 import {splitSql} from './migration-support.mjs';
 import {availablePorts,runtimeDirectory,migratedWorker,cleanupDirectory} from './notify-acceptance-runtime.mjs';
 import {testAuthBindings,authRequest,sessionCookie,emailSignIn,deliveredLink} from './auth-test-support.mjs';
-import {autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {seedTool} from './business-monitor-mcp.mjs';
+import {accessToken,autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {createProtocol,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
 const directory=await runtimeDirectory(),[port]=await availablePorts(1),origin='http://127.0.0.1:'+port;
@@ -98,22 +99,25 @@ try{
  const existingDb=await start('existing',{...trust,UPTIME_START_URL:url});
  const c=createProtocol({fetch,origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
   surface,points:[],seq:0,revision:0,listed:new Map()});
+ // The manager has no native cookie. A raw MCP call must exercise first run even
+ // when another mode of this tool can require destructive-class approval.
+ const create=async args=>seedTool(fetch,{resource:origin+'/mcp',access_token:await accessToken(c)},'uptime.monitors.create',args,undefined,'2026-07-28');
  const args={definition:{name:'Alder website',type:'http',network:'public',url},idempotency_key:randomUUID()};
  const blocked=autonomousPolicy();blocked.rules[0].do='blocked';
  await c.adopt(blocked);
- assert.equal(errorCode(await c.tool('uptime.monitors.create',args)),'policy_blocked');
+ assert.equal(errorCode(await create(args)),'policy_blocked');
  assert.equal(await publicState(),'unclaimed','a refused agent cannot complete setup');
  await c.adopt(autonomousPolicy());
- const other=await c.tool('uptime.monitors.create',{
+ const other=await create({
   definition:{...args.definition,name:'Another site',url:'https://example.net/other'},
   idempotency_key:randomUUID(),
  });
  assert.equal(other.result?.isError,false,errorCode(other));
  assert.equal(await publicState(),'unclaimed','an unrelated monitor cannot complete setup before the supplied website is watched');
  args.idempotency_key=randomUUID();
- const created=await c.tool('uptime.monitors.create',args);
+ const created=await create(args);
  assert.equal(created.result?.isError,false,errorCode(created));
- const replay=await c.tool('uptime.monitors.create',args);
+ const replay=await create(args);
  assert.equal(replay.result.structuredContent.id,created.result.structuredContent.id);
  assert.equal((await request('/setup',legacy)).headers.get('location'),'/app/monitors');
  const existing=await overview(legacy);

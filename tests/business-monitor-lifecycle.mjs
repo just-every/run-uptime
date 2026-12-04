@@ -10,6 +10,7 @@ import {cleanupDirectory,runtimeDirectory} from './notify-acceptance-runtime.mjs
 import {edgeHeaders,freshFactor,nativeHttp} from './agent-conformance/http.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
 import {checkHeldRequests,decide} from './business-monitor-approvals.mjs';
+import {seedTool} from './business-monitor-mcp.mjs';
 import {managerFixture} from './business-monitor-issuer.mjs';
 import {autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
@@ -43,12 +44,7 @@ test('Business app.access governs the general Uptime lifecycle at the claimed in
  await manager.policy(policy({do:'blocked'}));
  assert.ok(manager.delivered.some(([path,status])=>path==='/api/rer/agent-policy'&&status===200),'signed company policy delivered to Uptime');
  const grant=await manager.access();assert.equal(grant.resource,origin+'/mcp');assert.ok(grant.access_token);
- const invoke=async(name,args,access=grant,meta)=>{
-  const response=await send(access.resource,{method:'POST',headers:{authorization:'Bearer '+access.access_token,accept:'application/json, text/event-stream',
-   'content-type':'application/json','MCP-Protocol-Version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',
-    params:{name:'uptime.'+name,arguments:args,...(meta&&{_meta:meta})}})});
-  const message=await response.json();return {result:message.result,message,status:response.status};
- };
+ const invoke=(name,args,access=grant,meta)=>seedTool(send,access,'uptime.'+name,args,meta);
  const mutate=(name,args,access)=>invoke(name,{idempotency_key:randomUUID(),...args},access);
  const ok=async(name,args)=>{
   const read=/\.(read|history|list)$/.test(name);

@@ -9601,7 +9601,11 @@
       "executable": false
     },
     "tests/business-monitor-lifecycle.mjs": {
-      "sha256": "0da0fdcbd7ceadfb451f5eb85380fa0618a8703e83012690c0a32ac4e5dddbe8",
+      "sha256": "c8a21d44bef00b5a6c8779e30fb76dd3429c54e3833698512c43be90cf8492cd",
+      "executable": false
+    },
+    "tests/business-monitor-mcp.mjs": {
+      "sha256": "14f00755a5746f69918be4765e95892741ea812c4d6512dfdf78724887fb9ef8",
       "executable": false
     },
     "tests/business-provisioned.mjs": {
@@ -9621,7 +9625,7 @@
       "executable": false
     },
     "tests/company-first-run.mjs": {
-      "sha256": "cc2515f7ec8297dbdd6fcb5e73e9246d85de8c6eb2a9b6ce351084cce1e4e533",
+      "sha256": "a71f3360b0e3011f10d1f30ae0d4f91076e63221d09317ff9168668514dceb89",
       "executable": false
     },
     "tests/company-setup.mjs": {
