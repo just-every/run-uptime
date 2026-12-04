@@ -9425,7 +9425,7 @@
       "executable": false
     },
     "tests/agent-destination-name-support.mjs": {
-      "sha256": "ab15bc9adee5a705e8a919d72fbf8b65e1b46fba9cf781a485cbe792e77708bf",
+      "sha256": "66d988fc69c41b30fb20db25e57bc95d9a46a42cff04d9a35a8304509785c9f1",
       "executable": false
     },
     "tests/agent-disposable-monitors.mjs": {
@@ -10777,7 +10777,7 @@
       "executable": false
     },
     "tests/mfa-auth-support.mjs": {
-      "sha256": "962e779665fe6070932439a3958e725a41b47400de52a6689e114b4985ecbf7f",
+      "sha256": "76f860be3fc261745de952312442ece5157eb591122fd45d103c132d6a635c96",
       "executable": false
     },
     "tests/mfa-policy-support.mjs": {
