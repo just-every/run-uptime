@@ -34,6 +34,7 @@ import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
+import {admitDisposableReplay,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
 const schema=(properties:Record<string,any>,required=Object.keys(properties)):JsonSchemaObject=>({type:'object',properties,required,additionalProperties:false})
@@ -124,11 +125,32 @@ export function tools(env:Bindings):ToolDefinition[]{
   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
  }
  const monitorRevision=async(a:any,c:ToolContext)=>(await current(env,c,a.id)).revision
- const monitorCreationRisk=async(a:any,c:ToolContext)=>{
-  await authority(env,c,'check_write',[],a.definition,true)
-  return monitorCreateEffects(a.definition)
- }
- mutation('monitors.create','Create a native monitor',schema({definition:{type:'object'}}),['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{const access=await authority(env,c,'check_write',[],a.definition,true);const result=await save({...env,DB:authorizedDatabase(env,access)},a.definition,undefined,actor(c));c.emit('monitor.created',`uptime://monitors/${result!.id}`);return reads.monitorRead(env,c,result!.id)},monitorCreationRisk).authority=async(a)=>({subject:'monitor:new',widens:Boolean((a.definition as any)?.privateGrantRef||(a.definition as any)?.request?.credentialRef)})
+ const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
+  intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
+  freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])
+ const createSchema=schema({definition:{type:'object'},lifecycle:{const:'creator_managed'}},['definition'])
+ createSchema.oneOf=[{not:{required:['lifecycle']}},{required:['lifecycle'],properties:{definition:disposableDefinition}}]
+ const create=mutation('monitors.create','Create a native monitor, optionally with creator-bound cleanup',createSchema,
+  ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
+   if(a.lifecycle==='creator_managed')return createDisposable(env,c,a.definition)
+   const access=await authority(env,c,'check_write',[],a.definition,true)
+   const result=await save({...env,DB:authorizedDatabase(env,access)},a.definition,undefined,actor(c))
+   c.emit('monitor.created',`uptime://monitors/${result!.id}`)
+   return reads.monitorRead(env,c,result!.id)
+  },async(a,c)=>{
+   if(a.lifecycle==='creator_managed'){
+    await authority(env,c,'owner',[],undefined,true)
+    return [facts('access',{direction:'widens'}),facts('destructive')]
+   }
+   await authority(env,c,'check_write',[],a.definition,true)
+   return monitorCreateEffects(a.definition)
+  })
+ create.authority=async a=>({subject:'monitor:new',widens:a.lifecycle==='creator_managed'||Boolean((a.definition as any)?.privateGrantRef||(a.definition as any)?.request?.credentialRef)})
+ mutation('monitors.dispose','Remove your paused disposable check and its check history',schema({id:string,version:integer}),['destructive'],['MONITOR-001'],
+  (a,c)=>dispose(env,c,a.id,a.version),async(a,c,completed)=>{
+   if(completed){await admitDisposableReplay(env,c,String(a.id),Number(a.version));return [...completed]}
+   await disposableSelection(env,c,String(a.id));return [facts('destructive')]
+  },monitorRevision)
  const monitorSchema=schema({id:string,version:integer,definition:{type:'object',minProperties:1}})
  const update=mutation('monitors.update','Update a native monitor definition',monitorSchema,['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{
   const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=authorizedDatabase(env,access)

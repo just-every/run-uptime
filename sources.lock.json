@@ -513,7 +513,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "1728527a844ac862469fe562869382565fd3c83a53f6f5e4bed4f756f02b883e",
+      "sha256": "580013dc4cf03933ebd207c50f16410112181df245bfbdaa8096f9516f266f6a",
       "executable": false
     },
     "AGENTS.md": {
@@ -529,7 +529,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "b141c39e75e959ffbd5334365506a405de7874e1810524fa9fd7237c066e20f8",
+      "sha256": "2e6741a03324fac6a899da62903514758d90c359b445ca63d3ffaf3a7f7bc4b9",
       "executable": false
     },
     "CLAUDE.md": {
@@ -537,7 +537,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0d987499e4aa3147e5e79360e37a976bbc86d49b170dcd1094a8634bb77334f6",
+      "sha256": "84f4da481e3e8917f045839ddaf9bdc7b33e6df37fea68cf88415d714929d91c",
       "executable": false
     },
     "DEMO.md": {
@@ -2121,7 +2121,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "127529760d9ad5b5c7512d5a6f34857e0042a76ebda07699c98101e8d9cb0933",
+      "sha256": "87dc2b1bb1edad27e9ea2e21540c0a6f9a07ec91ee392b9490bbbf91ec501e80",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -2201,7 +2201,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "5f3fce7177053ff33d46e7f188c6fa47ac74a3ab94f9e702e67b3b3bd38ffaef",
+      "sha256": "de4ff83762aa46663bb49d94655134c7bef553e0a7b14df8cc5a9c6c93b05d62",
       "executable": false
     },
     "migrations/0001_uptime.sql": {
@@ -2636,6 +2636,10 @@
       "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
       "executable": false
     },
+    "migrations/0106_agent_disposable_monitors.sql": {
+      "sha256": "0200fd39341fc4e7e0dc4051781b11b5216ed47ca1ce966530adfdef70ee7aa7",
+      "executable": false
+    },
     "OPERATIONS.json": {
       "sha256": "1d0d8857c00d9b84210c7a1a284fcf0688fbf9a3bb05f29fc8c4f531c73e214b",
       "executable": false
@@ -2645,7 +2649,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "5c952ebd0c96915e712daea87db736639b6c295839d377350b788f26fc2930d7",
+      "sha256": "4bf058924bbcdae45023b4ccaccb34a21d11af5d5cdb7c636cb00a2832d21e7c",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -3185,11 +3189,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "3c2ff1db139762acad6f16c045a3fc6b505ebce10d755cefed1941ed3a7d98e4",
+      "sha256": "df4c903d02d2fa7d7869ae39dfe68ee4f7514e83fa498a843c273cdb4f9c31c0",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "0a057c34aef7707371f008efe69804b8301f881cd91f705a62c67949d15e2261",
+      "sha256": "26ca1aa292a9441b787255e511923f255221da4b52405ee35d7868271908a1b0",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -4665,7 +4669,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "0fac46558ecbb6bb56f6b9ab31748d5615199a8c7fc5e85cb9879f8d013e699b",
+      "sha256": "e932f8cdd44aac6adabed57b79c280e6ddf54e2ea45c3426d9887e1633d044e5",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -4678,6 +4682,10 @@
     },
     "src/agent-door/destination-name-effects.server.ts": {
       "sha256": "6682b8d67bb173722648ca61bff1b19c1118b44133f6ce895046b164e6a7946c",
+      "executable": false
+    },
+    "src/agent-door/disposable-monitors.server.ts": {
+      "sha256": "46cae82ba89db39230c68adb4243aa4a2dbf91a4de4a895989a67490a73757ee",
       "executable": false
     },
     "src/agent-door/erasure.server.ts": {
@@ -4721,7 +4729,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "72a3d7239f7929248fb82aac21c8d2d9b7e2d872c6b6c187aded18b02a6b8096",
+      "sha256": "eeffd2cb39dc527bf39486a6ff133797180f8b2eb804e672e9760adbdb45dc3e",
       "executable": false
     },
     "src/agent-door/work.server.ts": {
@@ -7285,7 +7293,7 @@
       "executable": false
     },
     "src/domain/archive-inventory.ts": {
-      "sha256": "07df76d632669030adf122a9fe491c933165e58276b47c15817230f6f226ac3b",
+      "sha256": "3faa2b2008f051c50bf32cc02f74bc06a9cc3ca2ff6f12aded9e6b2fc97a5484",
       "executable": false
     },
     "src/domain/archive-monitor-validation.ts": {
@@ -7533,7 +7541,7 @@
       "executable": false
     },
     "src/domain/control.server.ts": {
-      "sha256": "b3208fafabd1433ada4a92fe05371f876dee1ef1c95f76082b83b36c0efd1d01",
+      "sha256": "7fa414397b43099a67305f58172531440d825da7850eca9d33f51fc05c1535c8",
       "executable": false
     },
     "src/domain/credential-binding.mjs": {
@@ -7700,6 +7708,10 @@
       "sha256": "010f392bdb501f2a932fdfd52940e6fb6447520929bb7fcf7707980f848d4e1e",
       "executable": false
     },
+    "src/domain/disposable-cleanup.server.ts": {
+      "sha256": "adaca4c838b029463c84cef43e17e2b4edfc7d69cdbc8551e1f188381d586774",
+      "executable": false
+    },
     "src/domain/document-shell.server.ts": {
       "sha256": "baf00594a9756cf64f1fb2365f2be5c407069036a8352b302d7113e32e76b14a",
       "executable": false
@@ -7729,7 +7741,7 @@
       "executable": false
     },
     "src/domain/erasure.server.ts": {
-      "sha256": "8dda2d01cd7bed29184fafe1092422c42e515909af363f8d9dcefd9cdedb940f",
+      "sha256": "836f808475b5c0baed8af26c335cdf0b1a32f50d9b5708b7d7753bb532590bf1",
       "executable": false
     },
     "src/domain/evidence-clock.ts": {
@@ -9413,7 +9425,11 @@
       "executable": false
     },
     "tests/agent-destination-name-support.mjs": {
-      "sha256": "ab15bc9adee5a705e8a919d72fbf8b65e1b46fba9cf781a485cbe792e77708bf",
+      "sha256": "66d988fc69c41b30fb20db25e57bc95d9a46a42cff04d9a35a8304509785c9f1",
+      "executable": false
+    },
+    "tests/agent-disposable-monitors.mjs": {
+      "sha256": "b1fa468c3e964044a4e5edee200bdf74e137c88d6f59f52a3bdccc27e29aa4ca",
       "executable": false
     },
     "tests/agent-door-browser.mjs": {
@@ -9576,6 +9592,22 @@
       "sha256": "6b559e9ba1b1bd3554589b859e2c95f1f839685cfecdc917fab60850b2566469",
       "executable": false
     },
+    "tests/business-monitor-approvals.mjs": {
+      "sha256": "1176146ac1c5797b5d2f92ec6b521bb08fc422f67d6c02206109ebac45834001",
+      "executable": false
+    },
+    "tests/business-monitor-issuer.mjs": {
+      "sha256": "093caa78d1c910eec2113865ee272ed3ab9752103c2b4bc1c050d692df6c1b14",
+      "executable": false
+    },
+    "tests/business-monitor-lifecycle.mjs": {
+      "sha256": "c8a21d44bef00b5a6c8779e30fb76dd3429c54e3833698512c43be90cf8492cd",
+      "executable": false
+    },
+    "tests/business-monitor-mcp.mjs": {
+      "sha256": "14f00755a5746f69918be4765e95892741ea812c4d6512dfdf78724887fb9ef8",
+      "executable": false
+    },
     "tests/business-provisioned.mjs": {
       "sha256": "2aea4605b7ae12b4fbe749e5d01e945e4c6786f0ea2edd6277eb722ca8477924",
       "executable": false
@@ -9593,7 +9625,7 @@
       "executable": false
     },
     "tests/company-first-run.mjs": {
-      "sha256": "cc2515f7ec8297dbdd6fcb5e73e9246d85de8c6eb2a9b6ce351084cce1e4e533",
+      "sha256": "a71f3360b0e3011f10d1f30ae0d4f91076e63221d09317ff9168668514dceb89",
       "executable": false
     },
     "tests/company-setup.mjs": {
@@ -9698,6 +9730,14 @@
     },
     "tests/discovery-sources-portability.mjs": {
       "sha256": "c39f81cd025b8f028c5b9ad8525cfaddb640899b0af781287b6c96427b024547",
+      "executable": false
+    },
+    "tests/disposable-check-recovery.mjs": {
+      "sha256": "3ee7dcd73241808605ac97eafb6cab177e57d0054a3b400854a6dbae23420e64",
+      "executable": false
+    },
+    "tests/disposable-check-target.mjs": {
+      "sha256": "187277617145cf91b226291ec2d7c8f9e46ff6136a94651077c7c0b8897a85ac",
       "executable": false
     },
     "tests/editor-management-edge.mjs": {
@@ -10737,7 +10777,7 @@
       "executable": false
     },
     "tests/mfa-auth-support.mjs": {
-      "sha256": "962e779665fe6070932439a3958e725a41b47400de52a6689e114b4985ecbf7f",
+      "sha256": "76f860be3fc261745de952312442ece5157eb591122fd45d103c132d6a635c96",
       "executable": false
     },
     "tests/mfa-policy-support.mjs": {

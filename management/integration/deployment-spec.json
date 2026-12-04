@@ -654,6 +654,12 @@
       "name": "0105_owner_mailboxes.sql",
       "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
       "sql": "-- A verified mailbox belongs to this installation's original active owner.\n-- Existing installations record proof on the next verified sign-in.\nCREATE TABLE oa_owner_mailboxes (\n operator_id TEXT PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n operator_version INTEGER NOT NULL,\n email TEXT NOT NULL\n);\nCREATE TRIGGER oa_owner_mailbox_address_changed AFTER UPDATE OF email ON oa_operators\n WHEN NEW.email<>OLD.email\n BEGIN DELETE FROM oa_owner_mailboxes WHERE operator_id=NEW.id; END;\nCREATE VIEW oa_mail_proof_owner AS\n SELECT o.id,o.version,o.email FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id\n WHERE o.role='owner' AND o.status='active';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0106_agent_disposable_monitors.sql",
+      "sha256": "0200fd39341fc4e7e0dc4051781b11b5216ed47ca1ce966530adfdef70ee7aa7",
+      "sql": "-- Only an explicit disposable creation inserts a row. Ordinary monitors, including\n-- monitors already present on upgrade or restored from an archive, have no grant.\nCREATE TABLE uptime_agent_disposable_monitors (\n monitor_id TEXT PRIMARY KEY REFERENCES monitors(id) ON DELETE CASCADE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n creator_binding TEXT NOT NULL\n);\n\n-- Once the monitor is gone, the original creator can still read the receipt\n-- under current policy. This witness cannot authorize a monitor mutation.\nCREATE TABLE uptime_agent_disposable_receipts (\n receipt_id TEXT PRIMARY KEY REFERENCES uptime_erasure_receipts(id) ON DELETE CASCADE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n replay_binding TEXT NOT NULL UNIQUE\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

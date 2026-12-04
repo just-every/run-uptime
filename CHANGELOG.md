@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.56 — 2026-12-04
+
+- Business managers can create a paused public HTTP check with creator-bound cleanup under the installation’s agent policy. A manager can verify an empty notification route, observe scheduled failure and recovery, and remove its own check with an auditable receipt. Cleanup requires the original Business consent. Disconnect prevents new access tokens; a previously issued token can remain usable until its five-minute expiry.
+
+Deploy with rer 0.2.190. Migration 0106 adds installation-local cleanup provenance and receipt replay bindings. Existing monitors receive no cleanup grant. To roll back, redeploy v0.5.55 with the same database and retain the additive tables.
+
 ## 0.5.55 — 2026-12-04
 
 - Paired Business installations can verify their active owner through Run Edit Run's signed owner-status request after the owner completes setup.

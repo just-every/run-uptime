@@ -1,3 +1,4 @@
+import {DisposableInUse,disposableGuard,checkDisposableRows,type DisposableCleanup} from './disposable-cleanup.server.ts'
 import {incidentMonitorErasureTables,incidentOperatorErasureStatements} from './incident-work/portability.server.ts'
 import {dependencyMonitorErasureTables} from './dependency-archive.ts'
 import {discoveryMonitorErasureTables,discoveryOperatorErasure} from './discovery-sources-archive.ts'
@@ -18,7 +19,8 @@ const serviceReportJobs="EXISTS(SELECT 1 FROM scheduled_reports sr JOIN json_eac
 const scheduledMonitor="monitor_id=? OR EXISTS(SELECT 1 FROM json_each(json_extract(scheduled_reports.report,'$.service.monitors')) member WHERE json_extract(member.value,'$.id')=?)";
 const fallbackJobs="EXISTS(SELECT 1 FROM json_each(json_extract(event,'$.fallbackContext.previous')) p WHERE json_extract(p.value,'$.destinationId')=?)";
 const selection=(table:string,where:string,...args:unknown[]):Selection=>({table,where,args});
-export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator',id:string,actor:AuditActor,confirmation?:string){
+export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator',id:string,actor:AuditActor,confirmation?:string,disposable?:DisposableCleanup){
+ if(disposable&&kind!=='monitor')throw Error('Disposable cleanup requires a monitor');
  const table=kind==='monitor'?'monitors':kind==='destination'?'notification_destinations':'oa_operators';
  const entity=await env.DB.prepare(`SELECT * FROM ${table} WHERE id=?`).bind(id).first<any>();
  if(!entity)throw Error('Entity not found');
@@ -26,27 +28,30 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  if(kind==='operator'&&entity.role==='owner'&&entity.status==='active'&&Number((await env.DB.prepare("SELECT COUNT(*) n FROM oa_operators WHERE role='owner' AND status='active'").first<any>())?.n)<=1)throw Error(env.UPTIME_LOCAL_REVIEW==='true'?'The last owner cannot be erased. Use rer reset --yes to erase the local installation.':'The last owner cannot be erased. Redeploy to replace the hosted installation.');
  const actingOwner=actor.kind==='operator'?await env.DB.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(actor.ref).first<any>():null;
  if(actor.kind==='operator'&&!actingOwner)throw Error('Owner authorization required');
- const business=kind==='monitor'?await businessErasureScope(env,id,JSON.parse(entity.definition).name):{namespaces:[],uploads:[],archives:[]},businessNamespaces=business.namespaces;
+ const business=kind==='monitor'&&!disposable?await businessErasureScope(env,id,JSON.parse(entity.definition).name):{namespaces:[],uploads:[],archives:[]},businessNamespaces=business.namespaces;
  // Capture counts before discovering dependents: a job or credential arriving
  // while planning must invalidate the transaction, including uncaptured rows.
- const allNames=(await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'rer_portability_%' AND name NOT GLOB '_cf_*'").all<any>()).results;
- const initialCounts=await env.DB.batch(allNames.map(({name})=>env.DB.prepare(`SELECT COUNT(*) n FROM "${name}"`)));
+ // Scoped removal fences the selected monitor and each related set below.
+ // Unrelated writes elsewhere in the installation need not restart it.
+ const allNames=disposable?[]:(await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'rer_portability_%' AND name NOT GLOB '_cf_*'").all<any>()).results;
+ const initialCounts=allNames.length?await env.DB.batch(allNames.map(({name})=>env.DB.prepare(`SELECT COUNT(*) n FROM "${name}"`))):[];
  const incidentIds=kind==='monitor'?(await env.DB.prepare("SELECT id FROM outbox WHERE monitor_id=? AND kind='trigger'").bind(id).all<{id:string}>()).results.map(row=>row.id):[];
  const plans:Selection[]=[],discoveryGuards:D1PreparedStatement[]=[],jobIds:string[]=[],jobRows:{id:string;event:string}[]=[],destinationCredentials:string[]=[];
  // A staged company capture can contain this entity under a source identity.
- plans.push(selection('pingdom_move_stage','singleton=1'));
+ if(!disposable)plans.push(selection('pingdom_move_stage','singleton=1'));
  if(kind==='monitor'||kind==='destination'||kind==='operator'){
   const jobs=await env.DB.prepare(kind==='operator'?"SELECT id,event FROM notification_jobs WHERE json_extract(event,'$.preparedBy.for.id')=?":kind==='monitor'?"SELECT id,event FROM notification_jobs WHERE event_id IN(SELECT id FROM outbox WHERE monitor_id=?) OR json_extract(event,'$.monitor.id')=? OR json_extract(event,'$.monitorId')=? OR "+serviceReportJobs:"SELECT id,event FROM notification_jobs WHERE destination_id=?").bind(...(kind==='monitor'?[id,id,id,id]:[id])).all<any>();
   if(kind==='destination')jobs.results.push(...(await env.DB.prepare(`SELECT id,event FROM notification_jobs WHERE ${fallbackJobs}`).bind(id).all<any>()).results);
+  if(disposable&&jobs.results.length)throw new DisposableInUse();
   jobIds.push(...jobs.results.map(r=>r.id));jobRows.push(...jobs.results);
   discoveryGuards.push(mutationGuard(env,kind==='operator'?"(SELECT COUNT(*) FROM notification_jobs WHERE json_extract(event,'$.preparedBy.for.id')=?)=?":kind==='monitor'?"(SELECT COUNT(*) FROM notification_jobs WHERE event_id IN(SELECT id FROM outbox WHERE monitor_id=?) OR json_extract(event,'$.monitor.id')=? OR json_extract(event,'$.monitorId')=? OR "+serviceReportJobs+")=?":`(SELECT COUNT(*) FROM notification_jobs WHERE destination_id=? OR ${fallbackJobs})=?`,[...(kind==='monitor'?[id,id,id,id]:kind==='operator'?[id]:[id,id]),jobIds.length]));
   if(kind==='destination')destinationCredentials.push(...(await env.DB.prepare('SELECT id FROM notification_credentials WHERE destination_id=?').bind(id).all<any>()).results.map(r=>r.id));
   for(const job of jobIds){plans.push(selection('uptime_agent_notifications','delivery_id=?',job),selection('notification_delivery_attempts','delivery_id=?',job),selection('notification_retry_policy','delivery_id=?',job),selection('integration_attempts','namespace=? AND delivery_id=?','uptime-notifications',job),selection('integration_resolutions','namespace=? AND delivery_id=?','uptime-notifications',job),selection('notification_claim_custody','delivery_id=?',job),selection('integration_deliveries','namespace=? AND id=?','uptime-notifications',job));}
-  const replays=await env.DB.prepare("SELECT * FROM integration_replays WHERE namespace='uptime-notifications'").all<any>();
+  const replays=disposable?[]:(await env.DB.prepare("SELECT * FROM integration_replays WHERE namespace='uptime-notifications'").all<any>()).results;
   const relations=erasureRelations(kind,id,jobRows,destinationCredentials);
-  for(const row of replays.results)if(relations.envelopeRelated(row.envelope))plans.push(selection('integration_replays','namespace=? AND id=?',row.namespace,row.id));
-  const captures=await env.DB.prepare('SELECT sequence,message FROM rer_mail_development_outbox').all<any>();
-  for(const capture of captures.results)if(jobIds.includes(JSON.parse(capture.message).deliveryId))plans.push(selection('rer_mail_development_outbox','sequence=?',capture.sequence));
+  for(const row of replays)if(relations.envelopeRelated(row.envelope))plans.push(selection('integration_replays','namespace=? AND id=?',row.namespace,row.id));
+  const captures=disposable?[]:(await env.DB.prepare('SELECT sequence,message FROM rer_mail_development_outbox').all<any>()).results;
+  for(const capture of captures)if(jobIds.includes(JSON.parse(capture.message).deliveryId))plans.push(selection('rer_mail_development_outbox','sequence=?',capture.sequence));
   plans.push(selection('alert_team_deliveries','trigger_job_id IN(SELECT value FROM json_each(?))',JSON.stringify(jobIds)));
   plans.push(selection('alert_contact_schedules','trigger_job_id IN(SELECT value FROM json_each(?))',JSON.stringify(jobIds)));
   plans.push(selection('alert_recovery_matches','recovery_job_id IN(SELECT value FROM json_each(?)) OR trigger_job_id IN(SELECT value FROM json_each(?))',JSON.stringify(jobIds),JSON.stringify(jobIds)));
@@ -54,6 +59,9 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  }
  if(['monitor','destination','operator'].includes(kind)){const column=kind==='monitor'?'monitor_id':kind==='destination'?'destination_id':'actor_id';plans.push(selection('report_occurrences',`recurrence_id IN(SELECT id FROM report_recurrences WHERE ${column}=?)`,id),selection('report_recurrences',`${column}=?`,id));}
  if(kind==='monitor'){
+  if(disposable)plans.push(selection('uptime_agent_disposable_monitors','monitor_id=?',id),
+   selection('uptime_agent_revisions','monitor_id=?',id),selection('uptime_agent_handoffs','monitor_id=?',id),
+   selection('uptime_agent_manual','slot_id IN(SELECT id FROM slots WHERE monitor_id=?)',id));
   // Resource events are dependent history, including nested evidence resources.
   // Remove them inside the same fenced transaction as the monitor and snapshots.
   const resource='uptime://monitors/'+id;
@@ -103,12 +111,14 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  plans.push(selection(table,'id=?',id));
  const service=await createPortability({db:env.DB,policy:{product:'just-every/uptime-monitor',excludeTables:[...TABLES,...Object.keys(installationLocalTables)]}});
  const statements:D1PreparedStatement[]=actor.kind==='operator'?[mutationGuard(env,"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active' AND version=?)",[actor.ref,actingOwner.version])]:[],counts:Record<string,number>={};
+ if(disposable)statements.push(disposableGuard(env,id,disposable));
  statements.push(...discoveryGuards);
  // Snapshot every selected record and guard it in the same transaction. New
  // dependent rows or edits invalidate the plan instead of leaving unfenced data.
  for(const [index,{name}] of allNames.entries())statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM "${name}")=?`,[(initialCounts[index].results[0] as {n:number}).n]));
  for(const plan of plans){
   const rows=(await env.DB.prepare(`SELECT rowid AS _rowid_,* FROM ${plan.table} WHERE ${plan.where}`).bind(...plan.args).all<any>()).results;
+  if(disposable)checkDisposableRows(plan.table,rows,id);
   const info=(await env.DB.prepare(`PRAGMA table_info(${plan.table})`).all<any>()).results.filter(r=>r.pk).sort((a,b)=>a.pk-b.pk);
   statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM ${plan.table} WHERE ${plan.where})=?`,[...plan.args,rows.length]));
   // A stored failure snapshot row can hold one snapshot for each attempt of a check; the receipt counts snapshots.
@@ -174,8 +184,9 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  }
  if(kind==='operator')statements.push(env.DB.prepare("UPDATE discovery_jobs SET status=CASE WHEN status IN ('queued','running') THEN 'failed' ELSE status END,finished_at=CASE WHEN status IN ('queued','running') THEN ? ELSE finished_at END,stopped_at=CASE WHEN status IN ('queued','running') THEN ? ELSE stopped_at END,stop_reason=CASE WHEN status IN ('queued','running') THEN 'initiator_erased' ELSE stop_reason END,error=CASE WHEN status IN ('queued','running') THEN 'Initiating owner erased; discovery stopped.' ELSE error END,initiator_id=NULL,initiator_version=NULL,initiator_role=NULL,initiator_revision=NULL,initiator_base_role=NULL WHERE initiator_id=?").bind(receipt.completedAt,receipt.completedAt,id),env.DB.prepare('UPDATE scheduled_reports SET actor_id=NULL WHERE actor_id=?').bind(id),env.DB.prepare("UPDATE catalog_route_batches SET actor_kind='anonymized',actor_ref=? WHERE actor_kind='operator' AND actor_ref=?").bind(crypto.randomUUID(),id),env.DB.prepare('UPDATE alert_team_deliveries SET operator_id=NULL WHERE operator_id=?').bind(id),...incidentOperatorErasureStatements(env,id),env.DB.prepare("UPDATE uptime_audit SET actor_kind='anonymized',actor_ref=? WHERE actor_kind='operator' AND actor_ref=?").bind(crypto.randomUUID(),id),env.DB.prepare("UPDATE definition_batches SET actor_kind='anonymized',actor_ref=? WHERE actor_kind='operator' AND actor_ref=?").bind(crypto.randomUUID(),id),env.DB.prepare('UPDATE slow_acknowledgements SET actor_id=NULL WHERE actor_id=?').bind(id),env.DB.prepare('UPDATE dependency_acks SET actor_id=NULL WHERE actor_id=?').bind(id),...discoveryOperatorErasure.map(sql=>env.DB.prepare(sql).bind(id)),env.DB.prepare('UPDATE alert_route_changes SET actor_ref=NULL WHERE actor_ref=?').bind(id),env.DB.prepare('UPDATE alert_drills SET started_by=NULL WHERE started_by=?').bind(id));
  // An erased monitor leaves no import marker, so a later import of the same source record starts afresh.
- if(kind==='monitor')statements.push(env.DB.prepare('DELETE FROM uptime_business_import_targets WHERE monitor_id=?').bind(id),env.DB.prepare('DELETE FROM uptime_business_import_writes WHERE monitor_id=?').bind(id));
- statements.push(env.DB.prepare('INSERT INTO uptime_erasure_receipts(id,entity_kind,counts,completed_at) VALUES(?,?,?,?)').bind(receipt.id,kind,JSON.stringify(counts),receipt.completedAt),...await service.invalidateTransfersStatements(),auditStatement(env,kind==='operator'&&actor.ref===id?{kind:'anonymized',ref:crypto.randomUUID()}:actor,'erase',kind,receipt.id,'1',[],receipt.completedAt));
+ if(kind==='monitor'&&!disposable)statements.push(env.DB.prepare('DELETE FROM uptime_business_import_targets WHERE monitor_id=?').bind(id),env.DB.prepare('DELETE FROM uptime_business_import_writes WHERE monitor_id=?').bind(id));
+ statements.push(env.DB.prepare('INSERT INTO uptime_erasure_receipts(id,entity_kind,counts,completed_at) VALUES(?,?,?,?)').bind(receipt.id,kind,JSON.stringify(counts),receipt.completedAt),...(disposable?[]:await service.invalidateTransfersStatements()),auditStatement(env,kind==='operator'&&actor.ref===id?{kind:'anonymized',ref:crypto.randomUUID()}:actor,'erase',kind,receipt.id,'1',[],receipt.completedAt));
+ if(disposable)statements.push(env.DB.prepare('INSERT INTO uptime_agent_disposable_receipts(receipt_id,operator_id,replay_binding) VALUES(?,?,?)').bind(receipt.id,disposable.operatorId,disposable.replayBinding));
  try{
   if(businessNamespaces.length)await eraseBusinessCustody(env,id,actor,actingOwner.version,businessNamespaces,statements,await service.redactionStatements());
   else await env.DB.batch(statements);
