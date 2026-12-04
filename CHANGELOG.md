@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.57 — 2026-12-04
+
+- Uptime checks monitor dependencies when an import is applied or undone through the owner or Business import door. A monitor can refer to another monitor created in the same batch. If a referenced monitor is missing, Uptime refuses the batch before it changes monitor definitions or import history.
+
+Deploy with rer 0.2.190. This release adds no migrations. Before upgrading from v0.5.56, record the serving Worker version and take a D1 restore point. To roll back, redeploy v0.5.56 with the same D1 and installation settings. Retain migrations 0106 and 0107 and their custody records. Keep imports paused on v0.5.56 until the repaired version is installed again.
+
 ## 0.5.56 — 2026-12-04
 
 - Business managers can create a paused public HTTP check under the installation’s agent policy. The creating manager can isolate its route, observe a scheduled failure and recovery, then pause and dispose of the check. Cleanup preserves shared custody and returns the erasure receipt, table counts and completion time. It requires the original installation, owner, agent, client and consent. Disconnect stops new exchanges. An issued bearer can remain usable until signed expiry unless revocation reaches Uptime.
