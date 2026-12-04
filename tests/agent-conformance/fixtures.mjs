@@ -1,3 +1,4 @@
+import {isolatedDrillRoute} from './isolated-drill.mjs';
 import {destinationNameFixture} from './destination-name.mjs';
 import {prepareManualDebt} from './manual-debt.mjs';
 import {randomUUID} from 'node:crypto';
@@ -62,6 +63,7 @@ export default async function prepare(context) {
  await debtFixture.close();
  const values = {
   ...await destinationNameFixture(context),
+  isolatedDrillRoute:await isolatedDrillRoute(http),
   pausedCreationDefinition: definitionFor('created paused',false),
   ...await pausedUpdateFixture(http,definitionFor('paused name edit',false)),
   manualLive,

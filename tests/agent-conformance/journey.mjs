@@ -1,3 +1,4 @@
+import {checkDrillStep} from './isolated-drill.mjs';
 import {beforeDestinationName,afterDestinationName} from './destination-name.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +10,7 @@ const snapshots = new Map();
 const deletionSnapshots = new Map();
 const sponsorAccess = new Map();
 const creationInventories = new Map();
-const recordAuthority = new Set(['uptime.access.update', 'uptime.destinations.update', 'uptime.monitors.create', 'uptime.monitors.update', 'uptime.routes.update']);
+const recordAuthority = new Set(['uptime.access.update', 'uptime.drills.prepare', 'uptime.destinations.update', 'uptime.monitors.create', 'uptime.monitors.update', 'uptime.routes.update']);
 async function result(tool, name, args) {
  const answer = await tool(name, args);
  assert.equal(answer.result?.isError, false, 'Native journey call completes through the shared door.');
@@ -41,6 +42,7 @@ export async function beforeStep(context) {
 export async function afterStep(context) {
  const {origin, phase, step, result: output, tool} = context;
  await afterDestinationName(context);
+ await checkDrillStep(context);
  if (recordAuthority.has(step.tool)) assert.deepEqual(await nativeHttp(context).json('/api/access/self'), sponsorAccess.get(origin + phase + step.id), 'Record operations leave the current sponsor’s native role and grants unchanged.');
  if(step.id==='create-paused-monitor'){
   const definition=phaseState.get(origin).pausedCreationDefinition,http=nativeHttp(context);

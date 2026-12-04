@@ -513,7 +513,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "f3c23501f58e23ba8859b4b515a91eab36a1ccbbe98c16927e4b0e28ffcc3588",
+      "sha256": "20905474f73c98549e9f91e15b30fac0a058603f23247cf7e404ffab4ba25a2a",
       "executable": false
     },
     "AGENTS.md": {
@@ -9417,7 +9417,7 @@
       "executable": false
     },
     "tests/agent-conformance/fixtures.mjs": {
-      "sha256": "dbfb92746438b77c469f865556c2a413dfcbab7888694e4ca1dbc38a3fefe86c",
+      "sha256": "000b038a3a992a87f217cf903ec17f61e95fdfdddc37a69bddee5ee1d6e1f245",
       "executable": false
     },
     "tests/agent-conformance/http.mjs": {
@@ -9428,8 +9428,12 @@
       "sha256": "47f1ff273c6d2f3a6fc75452a87b1f2708019eac1fcf27887ee9d73aca8ac60a",
       "executable": false
     },
+    "tests/agent-conformance/isolated-drill.mjs": {
+      "sha256": "e25f95ddf8faba5397cdecbb69162ad91814903430b6e550a3236fff652008d6",
+      "executable": false
+    },
     "tests/agent-conformance/journey.mjs": {
-      "sha256": "966e82722b1890f5f0b622bdf04c23cdf9bf3210e76670d04728146368720580",
+      "sha256": "f8583e579b2288ea904bd6a5de90d354028d29763ffa6d2c31e1a159426d799d",
       "executable": false
     },
     "tests/agent-conformance/manual-debt.mjs": {
