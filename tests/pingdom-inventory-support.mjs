@@ -15,8 +15,10 @@ export const pingdomInventory=()=>Array.from({length:12},(_,i)=>({check:{
  i===8?{tcp:{port:6432}}:i===9?{smtp:{port:587,encryption:true}}:i===10?{ping:{}}:{dns:{nameserver:'ns1.protocol.test',expectedip:'192.0.2.10'}},
 }}));
 
-export async function provePingdomInventory({api,origin,certs,scenario,registration,directory,webPort,tcpPort,tlsPort,dnsPort,key}){
+export async function provePingdomInventory({api,origin,verifyOwner,certs,scenario,registration,directory,webPort,tcpPort,tlsPort,dnsPort,key}){
  const fetcher=async(url,init)=>{const {cookie,...headers}=init.headers;const path=new URL(url);const response=await api(path.pathname+path.search,init.body===undefined?undefined:JSON.parse(init.body),headers,init.method);return {status:response.status,json:async()=>response.data}};
+ // The preceding protocol checks can outlast the owner's fresh-factor window.
+ await verifyOwner();
  const door=definitionDoor({origin,cookie:'',fetcher}),source=pingdomInventory(),plan=await door.preview(source,'pingdom');
  assert.equal(plan.status,200,JSON.stringify(plan.body));assert.equal(plan.body.entries.length,20,'twelve checks and eight explicit certificate companions');
  assert.equal(plan.body.counts.create,20,JSON.stringify(plan.body.entries));
@@ -62,6 +64,7 @@ export async function provePingdomInventory({api,origin,certs,scenario,registrat
   const request=scenario.httpRequests.find(r=>r.url==='/inventory/8');assert.equal(request.method,'POST');assert.equal(request.body,'synthetic=ready');assert.equal(request.headers['x-inventory'],'synthetic');assert.equal(request.headers['content-type'],'application/x-www-form-urlencoded');
   assert.equal(edge.state.accepted.length,0,'SMTP probe never sends a message');assert.ok(edge.state.commands.includes('STARTTLS'));
   const first=byName('Inventory check 1'),current=(await api(`/api/overview?monitor=${first.id}`)).data.monitors[0];assert.equal((await api(`/api/monitors/${first.id}`,{...current.definition,enabled:true},{},'PATCH')).status,200);
+  await verifyOwner();
   const again=await door.preview(source,'pingdom');assert.equal(again.status,200);assert.deepEqual(again.body.counts,{create:0,change:0,unchanged:20,refused:0,unsupported:0});
   source[0].check.tags.push({name:'changed-after-local-edits'});
   const conflict=await door.preview(source,'pingdom');assert.equal(conflict.status,200);assert.ok(conflict.body.counts.refused>=1,'changed source cannot overwrite native edits');assert.equal(conflict.body.counts.create+conflict.body.counts.change,0,'no local configuration is offered for overwrite');

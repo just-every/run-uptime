@@ -10925,7 +10925,7 @@
       "executable": false
     },
     "tests/pingdom-inventory-support.mjs": {
-      "sha256": "2a68d972c8783939a9ee0707a9e2ce96ec2d23b4da825652c225992500d24714",
+      "sha256": "7292f24be33beae7602c09ccca23598eb6c38e1bb0f3584bbf50f02b513068f2",
       "executable": false
     },
     "tests/plain-monitor-text-support.mjs": {
@@ -10977,7 +10977,7 @@
       "executable": false
     },
     "tests/protocol-monitors.mjs": {
-      "sha256": "22d0f5fad65f81df23d69aa09bdc1d3d33d279b9aeb7529c620b24d1439449bd",
+      "sha256": "df0c492f233eb85f75408b94494fe74b3c7ce10a8d90e61555599eb4f70e03cb",
       "executable": false
     },
     "tests/protocol-routing.mjs": {

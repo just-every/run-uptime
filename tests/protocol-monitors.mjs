@@ -149,7 +149,8 @@ try{
   const renewed=Date.now()+400*DAY;scenario.registry={status:200,expiresAt:renewed};scenario.registrar={status:200,expiresAt:renewed};r=await step(m.id);assert.equal(r.o.outcome,'pass');assert.equal(r.state.state,'Healthy');
   const renewal=r.alerts.find(a=>a.kind==='renewal');assert.ok(renewal);assert.equal(renewal.event.incidentKey,warning.event.incidentKey);assert.equal(r.alerts.filter(a=>a.kind==='trigger').length,0,'Unknown registry data never opened an incident');await pause(m.id);
  }
- await provePingdomInventory({api,origin,ca,certs,scenario,registration,directory,webPort,tcpPort,tlsPort,dnsPort,key});
+ const verifyOwner = () => completeApiSecondFactor(origin,cookie,api);
+ await provePingdomInventory({api,origin,verifyOwner,certs,scenario,registration,directory,webPort,tcpPort,tlsPort,dnsPort,key});
  assert.deepEqual([...diagnosticKinds].sort(),['TCP','DNS','TLS'].sort());
  console.log(`PROTOCOL-MONITORS completed one owner-to-runner lifecycle: emitted Worker + migrated D1, real Node runner per scheduled check, local TCP/TLS/DNS over HTTPS/RDAP fixtures behind production pinning.`);
 }finally{await close(web);await close(tcp);await close(tlsService);await close(dns);await worker?.dispose();await rm(directory,{recursive:true,force:true})}
