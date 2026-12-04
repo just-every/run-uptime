@@ -65,6 +65,8 @@ export interface ToolDefinition {
    * recorded effect facts instead of requiring consumed preparation state. */
   classify(args: Record<string, unknown>, ctx: ToolContext, completed?: readonly ClassAndFacts[]): ClassAndFacts[] | Promise<ClassAndFacts[]>
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<{ result: unknown; resources?: Array<{ uri: string; name: string }>; undo?: unknown }>
+  /** Read an atomic native receipt for this retained claim. Never execute work on recovery. */
+  committedResult?(args: Record<string, unknown>, ctx: ToolContext): Promise<unknown | null>
   revisionType?: 'integer' | 'number' | 'string'
   revision?(args: Record<string, unknown>, ctx: ToolContext): Promise<string | number | null>
   summary?(args: Record<string, unknown>, ctx: ToolContext): ApprovalSummary | Promise<ApprovalSummary>

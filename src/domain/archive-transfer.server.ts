@@ -1,3 +1,4 @@
+import {fenceCaptureWrites} from './disposable-transfer-write.server.ts'
 import {MONITOR_LIMIT} from './monitor-cap.ts'
 import {TABLES} from './archive-schema.ts'
 import {TRANSFER_BYTES,TRANSFER_ROWS,CHUNK_BYTES} from './archive-transfer-limits.ts'
@@ -23,6 +24,7 @@ export async function archiveTransfer(env:Bindings,request:Request){
  const authorityRequest=new Request(new URL(operation==='export'?'/api/archive':'/api/restore',origin),{method:operation==='export'?'GET':'POST',headers:request.headers});
  const authorize=()=>permission(env,authorityRequest);
  const access=await authorize(),actor=access.session.operator.id;
+ if(request.method==='POST'||request.method==='PUT')env=await fenceCaptureWrites(env);
  insist(!url.search&&['exports','imports'].includes(collection)&&segments.length<=4,'route_not_found',404);
  insist(!id||/^[a-f0-9-]{36}$/.test(id),'job_not_found',404);
  if(request.headers.get('sec-fetch-site')==='cross-site'||request.headers.get('origin')&&request.headers.get('origin')!==origin)throw new PortabilityError('origin_refused',403);

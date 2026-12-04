@@ -1,3 +1,4 @@
+import {disposableActivity} from './disposable-activity.server.ts'
 import {normalizeRouteFilters,normalizeRouteQuiet,routeIds,normalizeRouteSample,filterReasons,quietPreview,type RouteSample} from './alert-route-filters.ts'
 import {liveRecipientSql} from './alert-team-policy.ts'
 import {normalizeContactSettings,defaultContactSettings} from './contact-schedule.ts'
@@ -101,7 +102,7 @@ export async function previewAlertRoute(env:Bindings,monitorId:string,input:any)
 const monitorPlan=async(env:Bindings,monitorId:string,input:any)=>{const prepared=await plan(env,monitorId,input,{readOnly:true});return {...prepared,monitor:prepared.monitor!}};
 export async function prepareAlertRouteAssignment(env:Bindings,monitorId:string,input:any){return monitorPlan(env,monitorId,input)}
 // Batch callers run every guard before any write, then commit all assignments together.
-export function alertRouteAssignmentStatements(env:Bindings,prepared:Awaited<ReturnType<typeof plan>>,actor:AuditActor,remove=false,namedRouteId:string|null=null){
+export function alertRouteAssignmentStatements(env:Bindings,prepared:Awaited<ReturnType<typeof plan>>,actor:AuditActor,remove=false,namedRouteId:string|null=null,creatorBinding?:string){
  const {previous,value,monitor,input}=prepared,current={...prepared.current,namedRouteId},now=Date.now(),changeId=crypto.randomUUID();
  if(remove&&input.scope!=='monitor')throw Error('Only an absent monitor override can be restored by removal');
  const guard=previous.revision?'EXISTS(SELECT 1 FROM alert_routes WHERE scope_kind=? AND scope_value=? AND revision=?)':'NOT EXISTS(SELECT 1 FROM alert_routes WHERE scope_kind=? AND scope_value=?)';
@@ -109,17 +110,18 @@ export function alertRouteAssignmentStatements(env:Bindings,prepared:Awaited<Ret
  const writes=[
   remove?env.DB.prepare("DELETE FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?").bind(value):env.DB.prepare(`INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,contact_settings,fallback,team_ids,filters,quiet_hours,revision,updated_at,named_route_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope_kind,scope_value) DO UPDATE SET mode=excluded.mode,destination_ids=excluded.destination_ids,contact_settings=excluded.contact_settings,fallback=excluded.fallback,team_ids=excluded.team_ids,filters=excluded.filters,quiet_hours=excluded.quiet_hours,revision=excluded.revision,updated_at=excluded.updated_at,named_route_id=excluded.named_route_id`).bind(input.scope,value,input.mode,JSON.stringify(current.destinationIds),JSON.stringify(current.contactSettings),JSON.stringify(current.fallback),JSON.stringify(current.teamIds),JSON.stringify(current.filters),current.quietHours?JSON.stringify(current.quietHours):null,current.revision,now,namedRouteId),
   env.DB.prepare('INSERT INTO alert_route_changes VALUES(?,?,?,?,?,?,?)').bind(changeId,input.scope,value,JSON.stringify(previous),JSON.stringify({...current,updatedAt:now}),now,actor.ref),
+  ...(monitor&&creatorBinding?[disposableActivity(env,monitor.id,'route',changeId,creatorBinding)]:[]),
   auditStatement(env,actor,'alert_route_change','alert_route',changeId,'1',[],now),
  ];return {guards,writes,changeId,revision:current.revision};
 }
-async function applyPlan(env:Bindings,monitorId:string|null,raw:any,actor:AuditActor){
+async function applyPlan(env:Bindings,monitorId:string|null,raw:any,actor:AuditActor,creatorBinding?:string){
  const {digest:approved,...input}=raw,prepared=await plan(env,monitorId,input);
  if(typeof approved!=='string'||approved!==prepared.digest)throw Object.assign(Error('Preview changed; review recipients again'),{status:409});
- const statements=alertRouteAssignmentStatements(env,prepared,actor);
+ const statements=alertRouteAssignmentStatements(env,prepared,actor,false,null,creatorBinding);
  try{await env.DB.batch([...statements.guards,...statements.writes])}catch(error){if(String(error).includes('uptime_audit.id'))throw Object.assign(Error('Route or monitor changed; preview again'),{status:409});throw error}
  return {saved:true,changeId:statements.changeId,revision:statements.revision};
 }
-export async function applyAlertRoute(env:Bindings,monitorId:string,raw:any,actor:AuditActor){return {...await applyPlan(env,monitorId,raw,actor),...await readAlertRoute(env,monitorId)}}
+export async function applyAlertRoute(env:Bindings,monitorId:string,raw:any,actor:AuditActor,creatorBinding?:string){return {...await applyPlan(env,monitorId,raw,actor,creatorBinding),...await readAlertRoute(env,monitorId)}}
 
 // The installation default, which every monitor without a route of its own uses (Settings › Alerts, GET /api/alert-route
 // and POST /api/alert-route/preview and /apply): the same validation, revision guard, digest and audit as a monitor's

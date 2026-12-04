@@ -1,3 +1,4 @@
+import {fenceCaptureWrites} from '../domain/disposable-transfer-write.server.ts'
 import {authenticate} from '../base/modules/agent-door/credentials.ts'
 import {admit} from '../base/modules/agent-door/admission.ts'
 import {usage, usageToday} from '../base/modules/agent-door/audit.ts'
@@ -33,6 +34,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  const state = await policyState(rt), principal = await authenticate(options, request, state.business)
  if (!principal || principal.source !== 'business' || revoked(state, principal)) return respond({error: 'business_agent_required'}, 401)
  if (!principal.scopes.includes('uptime:operate')) return respond({error: 'insufficient_scope'}, 403)
+ if(step==='stage')env=await fenceCaptureWrites(env)
  const bounded = await boundedRequest(request, step === 'stage' ? STAGE_BYTES : 4096)
  if (!bounded) return respond({error: 'payload_too_large'}, 413)
  let body

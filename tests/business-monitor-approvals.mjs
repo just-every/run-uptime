@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
 export async function decide(http,pending,tool,action){
- const handle=pending.result?._meta?.['com.runeditrun/error']?.approval;
+ const handle=pending.result?._meta?.['com.runeditrun/error']?.approval??pending.result?._meta?.['com.runeditrun/approval'];
  assert.ok(handle?.id,tool+' must enter the named approval queue: '+errorCode(pending)+' '+Object.keys(pending.result?._meta??{}));
  const path='/agents/api/approvals/'+encodeURIComponent(handle.id);
  const {approval}=await http.json(path);

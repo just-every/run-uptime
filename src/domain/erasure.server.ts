@@ -1,3 +1,4 @@
+import {disposableTransferFence} from './disposable-transfer.server.ts'
 import {DisposableInUse,disposableGuard,checkDisposableRows,type DisposableCleanup} from './disposable-cleanup.server.ts'
 import {incidentMonitorErasureTables,incidentOperatorErasureStatements} from './incident-work/portability.server.ts'
 import {dependencyMonitorErasureTables} from './dependency-archive.ts'
@@ -19,15 +20,16 @@ const serviceReportJobs="EXISTS(SELECT 1 FROM scheduled_reports sr JOIN json_eac
 const scheduledMonitor="monitor_id=? OR EXISTS(SELECT 1 FROM json_each(json_extract(scheduled_reports.report,'$.service.monitors')) member WHERE json_extract(member.value,'$.id')=?)";
 const fallbackJobs="EXISTS(SELECT 1 FROM json_each(json_extract(event,'$.fallbackContext.previous')) p WHERE json_extract(p.value,'$.destinationId')=?)";
 const selection=(table:string,where:string,...args:unknown[]):Selection=>({table,where,args});
-export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator',id:string,actor:AuditActor,confirmation?:string,disposable?:DisposableCleanup){
+export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator',id:string,actor:AuditActor,confirmation?:string,disposable?:DisposableCleanup,verifiedSponsor?:string){
  if(disposable&&kind!=='monitor')throw Error('Disposable cleanup requires a monitor');
  const table=kind==='monitor'?'monitors':kind==='destination'?'notification_destinations':'oa_operators';
  const entity=await env.DB.prepare(`SELECT * FROM ${table} WHERE id=?`).bind(id).first<any>();
  if(!entity)throw Error('Entity not found');
  if(kind==='monitor'&&confirmation!==JSON.parse(entity.definition).name)throw Error('Type the current monitor name to erase it');
  if(kind==='operator'&&entity.role==='owner'&&entity.status==='active'&&Number((await env.DB.prepare("SELECT COUNT(*) n FROM oa_operators WHERE role='owner' AND status='active'").first<any>())?.n)<=1)throw Error(env.UPTIME_LOCAL_REVIEW==='true'?'The last owner cannot be erased. Use rer reset --yes to erase the local installation.':'The last owner cannot be erased. Redeploy to replace the hosted installation.');
- const actingOwner=actor.kind==='operator'?await env.DB.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(actor.ref).first<any>():null;
- if(actor.kind==='operator'&&!actingOwner)throw Error('Owner authorization required');
+ const sponsor=actor.kind==='operator'?actor.ref:verifiedSponsor;
+ const actingOwner=sponsor?await env.DB.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(sponsor).first<any>():null;
+ if(sponsor&&!actingOwner)throw Error('Owner authorization required');
  const business=kind==='monitor'&&!disposable?await businessErasureScope(env,id,JSON.parse(entity.definition).name):{namespaces:[],uploads:[],archives:[]},businessNamespaces=business.namespaces;
  // Capture counts before discovering dependents: a job or credential arriving
  // while planning must invalidate the transaction, including uncaptured rows.
@@ -59,7 +61,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  }
  if(['monitor','destination','operator'].includes(kind)){const column=kind==='monitor'?'monitor_id':kind==='destination'?'destination_id':'actor_id';plans.push(selection('report_occurrences',`recurrence_id IN(SELECT id FROM report_recurrences WHERE ${column}=?)`,id),selection('report_recurrences',`${column}=?`,id));}
  if(kind==='monitor'){
-  if(disposable)plans.push(selection('uptime_agent_disposable_monitors','monitor_id=?',id),
+  if(disposable)plans.push(selection('uptime_agent_disposable_activity','monitor_id=?',id),selection('uptime_agent_disposable_monitors','monitor_id=?',id),
    selection('uptime_agent_revisions','monitor_id=?',id),selection('uptime_agent_handoffs','monitor_id=?',id),
    selection('uptime_agent_manual','slot_id IN(SELECT id FROM slots WHERE monitor_id=?)',id));
   // Resource events are dependent history, including nested evidence resources.
@@ -111,7 +113,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  plans.push(selection(table,'id=?',id));
  const service=await createPortability({db:env.DB,policy:{product:'just-every/uptime-monitor',excludeTables:[...TABLES,...Object.keys(installationLocalTables)]}});
  const statements:D1PreparedStatement[]=actor.kind==='operator'?[mutationGuard(env,"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active' AND version=?)",[actor.ref,actingOwner.version])]:[],counts:Record<string,number>={};
- if(disposable)statements.push(disposableGuard(env,id,disposable));
+ if(disposable)statements.push(await disposableTransferFence(env,id,confirmation!,service),disposableGuard(env,id,disposable));
  statements.push(...discoveryGuards);
  // Snapshot every selected record and guard it in the same transaction. New
  // dependent rows or edits invalidate the plan instead of leaving unfenced data.
@@ -186,9 +188,16 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  // An erased monitor leaves no import marker, so a later import of the same source record starts afresh.
  if(kind==='monitor'&&!disposable)statements.push(env.DB.prepare('DELETE FROM uptime_business_import_targets WHERE monitor_id=?').bind(id),env.DB.prepare('DELETE FROM uptime_business_import_writes WHERE monitor_id=?').bind(id));
  statements.push(env.DB.prepare('INSERT INTO uptime_erasure_receipts(id,entity_kind,counts,completed_at) VALUES(?,?,?,?)').bind(receipt.id,kind,JSON.stringify(counts),receipt.completedAt),...(disposable?[]:await service.invalidateTransfersStatements()),auditStatement(env,kind==='operator'&&actor.ref===id?{kind:'anonymized',ref:crypto.randomUUID()}:actor,'erase',kind,receipt.id,'1',[],receipt.completedAt));
- if(disposable)statements.push(env.DB.prepare('INSERT INTO uptime_agent_disposable_receipts(receipt_id,operator_id,replay_binding) VALUES(?,?,?)').bind(receipt.id,disposable.operatorId,disposable.replayBinding));
+ if(disposable){
+  // Copy the digest calculated by the admitted door. A missing or replaced claim
+  // aborts the erasure, including tombstones, native audit and the receipt.
+  const clause='agent=? AND key=? AND decision_id=?',args=[disposable.agentId,disposable.callKey,disposable.decisionId]
+  statements.push(mutationGuard(env,`EXISTS(SELECT 1 FROM agent_door_calls WHERE ${clause})`,args),
+   env.DB.prepare(`INSERT INTO uptime_agent_disposable_receipts(receipt_id,operator_id,replay_binding,decision_id,argument_digest)
+    SELECT ?,?,?,decision_id,digest FROM agent_door_calls WHERE ${clause}`).bind(receipt.id,disposable.operatorId,disposable.replayBinding,...args))
+ }
  try{
-  if(businessNamespaces.length)await eraseBusinessCustody(env,id,actor,actingOwner.version,businessNamespaces,statements,await service.redactionStatements());
+  if(businessNamespaces.length)await eraseBusinessCustody(env,id,sponsor!,actingOwner.version,businessNamespaces,statements,await service.redactionStatements());
   else await env.DB.batch(statements);
  }catch(error){if(String(error).includes('last_owner')||(kind==='operator'&&entity.role==='owner'&&entity.status==='active'&&Number((await env.DB.prepare("SELECT COUNT(*) n FROM oa_operators WHERE role='owner' AND status='active'").first<any>())?.n)<=1))throw Error('The last owner cannot be erased. Use rer reset --yes locally or redeploy hosted.');if(String(error).includes('uptime_audit.id')||String(error).includes('agent_erasure_scope_changed'))throw Object.assign(Error('Installation changed during erasure. No data was erased; try again.'),{status:409});throw error}
  return {erased:true,receipt,selfErased:kind==='operator'&&actor.kind==='operator'&&actor.ref===id};

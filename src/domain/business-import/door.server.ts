@@ -1,3 +1,4 @@
+import {fenceCaptureWrites} from '../disposable-transfer-write.server.ts'
 import {permission,accessResponse,type Access} from '../access.server.ts'
 import {authorizedDatabase} from '../access-database.server.ts'
 import type {Bindings} from '../control.server.ts'
@@ -76,6 +77,7 @@ export async function businessImportDoor(env:Bindings,request:Request){
  const row=await env.DB.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(DOOR_KEY).first<{enabled:number}>()
  if(row?.enabled!==1)return finishRequest(request,Response.json({error:'not_found'},{status:404,headers}))
  try{
+  if(request.method==='POST')env=await fenceCaptureWrites(env)
   const owner=await businessOwner(env)
   const handler=createImportDoorHandler({database:env.DB,targets:businessTargets(env,owner),claim:businessClaim(env),
    installationId:DOOR_KEY,ownerPrincipalId:owner,destination:BUSINESS_DESTINATION,format:'ndjson',limits,reversalPolicy:REVERSAL_POLICY,
@@ -93,6 +95,7 @@ export async function ownerImportDoor(env:Bindings,request:Request){
  if(!await ownerSessionPredicate(env,request))return finishRequest(request,Response.json({error:'owner_required'},{status:401,headers}))
  // The console's own request policy: no cross-site request, whatever Origin it claims.
  if(request.headers.get('sec-fetch-site')==='cross-site')return finishRequest(request,Response.json({error:'origin_required'},{status:403,headers}))
+ if(request.method==='POST')env=await fenceCaptureWrites(env)
  return operatorImport(env,request,access.session.operator.email,request=>ownerSessionPredicate(env,request))
 }
 type Authorize=(request:Request)=>Promise<D1Sql|null>
