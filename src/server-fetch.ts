@@ -72,6 +72,8 @@ import {businessImportDoor,ownerImportDoor} from './domain/business-import/door.
 import {businessImportSettings} from './domain/business-import/settings.server.ts'
 import {afterClaim,openDoorForOwner} from './domain/business-import/claim-door.server.ts'
 import {rerRunnerStatus} from './domain/rer-runner-status.server.ts'
+import {rerOwnerClaimStatus} from './domain/rer-owner-claim-status.server.ts'
+import {OWNER_CLAIM_STATUS_PATH} from './base/owner-claim-status.ts'
 import {rerCutoverStatus} from './domain/rer-cutover-status.server.ts'
 import {definitionImportHistory,undoDefinitionImport} from './domain/business-import/history.server.ts'
 import {archiveSelection} from './domain/archive-selection.server.ts';
@@ -455,9 +457,11 @@ const handler={async fetch(request,env,execution){
  const factorDenial=await earlyMfaGate(bindings,request);if(factorDenial)return factorDenial;
  if(path.startsWith('/api/rer/import/'))return businessImportDoor(bindings,request);
  if(path.startsWith('/api/operator/import/'))return ownerImportDoor(bindings,request);
- // Run Edit Run's signed reads (the private runner's contact, and the cutover checks' deliveries and created records):
+ // Run Edit Run's signed reads (the private runner's contact, the cutover checks' deliveries and created records, and
+ // app.verify_owner's native owner):
  // each verified by its own grant, before the console's API policy.
  if(path==='/api/rer/runner-status')return rerRunnerStatus(bindings,request);
+ if(path===OWNER_CLAIM_STATUS_PATH)return rerOwnerClaimStatus(bindings,request);
  if(path==='/api/rer/cutover-status')return rerCutoverStatus(bindings,request);
  if(path.startsWith('/rum/v1/'))return rumDoor(bindings,request);
  // The Lobby at / and GET /setup/state: Base's shared responses, before the public-path guard and the document renderer.

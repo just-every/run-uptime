@@ -42,7 +42,7 @@ try{
  sessionCookie(await call('/auth/bootstrap',{token:testAuthBindings.SETUP_TOKEN,displayName:'Import owner'}));
  const cookie=await emailSignIn(origin,{secondFactor:false});
  // A self-hosted install has no Run Edit Run trust, so RER's signed reads do not exist.
- for(const path of ['/api/rer/runner-status','/api/rer/cutover-status'])assert.equal((await fetch(origin+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer x.y.z'},body:JSON.stringify({since:new Date().toISOString()})})).status,404,path);
+ for(const path of ['/api/rer/runner-status','/api/rer/cutover-status','/api/rer/owner-claim-status'])assert.equal((await fetch(origin+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer x.y.z'},body:JSON.stringify({since:new Date().toISOString()})})).status,404,path);
  const ownerEmail='synthetic-uptime-import-owner@example.test';
  const setup=await fetch(origin+'/setup',{method:'POST',redirect:'manual',headers:{origin,cookie},
   body:new URLSearchParams({email:ownerEmail,displayName:'Import owner',installationName:'Import workspace'})});

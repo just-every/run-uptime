@@ -33,11 +33,14 @@ try{
  // The import door's Business mount: 404 while the door is off, a grant check once it is on.
  const door=async()=>(await fetch(origin+'/api/rer/import/uploads',{method:'POST',headers:{'content-type':'application/json',
   authorization:'Bearer '+await token('rer-import-grant+jwt',{action:'uploads',namespace:'uptimerobot',maxBytes:1024,maxChunks:1,maxRecords:1})},body:'{}'})).status;
- const status=async(authorization,init={})=>{const response=await fetch(origin+'/api/rer/runner-status',{method:'POST',
+ const status=async(authorization,{url=origin+'/api/rer/runner-status',...init}={})=>{const response=await fetch(url,{method:'POST',
   headers:{'content-type':'application/json',...(authorization?{authorization:'Bearer '+authorization}:{})},body:'{}',...init});return {status:response.status,text:await response.text()}};
  const runnerStatus=async(fields={},options)=>status(await token('rer-import-grant+jwt',{action:'runner-status',...fields},options));
 
+ // app.verify_owner's signed read of the native owner, with no session or Origin: as the platform's claim.ts sends it.
+ const ownerStatus=async(fields={},options)=>status(await token('rer-import-grant+jwt',{action:'owner-claim-status',exp:Math.floor(Date.now()/1000)+120,...fields},options),{url:origin+'/api/rer/owner-claim-status'});
  assert.equal(await door(),404,'the door is off before any owner claim');
+ assert.equal((await ownerStatus()).status,409,'no native owner before the claim');
  assert.equal((await call('/auth/bootstrap',{token:'not-the-setup-token',displayName:'Intruder'})).status,403);
  assert.equal(await door(),404,'a refused claim leaves the door off');
  const cookie=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Business owner'}));
@@ -81,6 +84,19 @@ try{
   ['GET',await status(await token('rer-import-grant+jwt',{action:'runner-status'}),{method:'GET',body:undefined}),405],
  ];
  for(const [label,response,expected] of refused){assert.equal(response.status,expected,label);assert.ok(!response.text.includes('state'),label)}
+ const challenge=randomUUID(),verified=await ownerStatus({jti:challenge}),proof=JSON.parse(verified.text),native=await DB.prepare("SELECT id FROM oa_operators WHERE role='owner'").first();
+ assert.equal(verified.status,200,verified.text);
+ assert.deepEqual(proof,{v:1,installationId:bindings.RER_OWNER_CLAIM_INSTALLATION_ID,appOrigin:origin,email:bindings.OWNER_EMAIL,challenge,
+  owner:{id:native.id,role:'owner',status:'active'},importDoor:{enabled:true},deployment:{sourceSha:null,fingerprint:null,versionId:null}});
+ for(const [label,response,expected] of [
+  ['unsigned',await status(null,{url:origin+'/api/rer/owner-claim-status'}),401],
+  ['another key',await ownerStatus({},{signer:stranger}),403],
+  ['expired',await ownerStatus({iat:now-400,exp:now-100}),403],
+  ['another installation',await ownerStatus({installationId:'another-installation'}),403],
+  ['another origin',await ownerStatus({aud:'https://uptime.example.test'}),403],
+  ['another owner',await ownerStatus({email:'someone@example.test'}),403],
+  ['a runner-status grant',await status(await token('rer-import-grant+jwt',{action:'runner-status'}),{url:origin+'/api/rer/owner-claim-status'}),403],
+ ]){assert.equal(response.status,expected,label);assert.ok(!response.text.includes(native.id),label)}
  // RER's signed cutover-status read: per destination, deliveries that made an attempt since `since` and those the
  // receiver accepted, and monitors and incidents created since. A real runner sends through a loopback wire edge.
  const newURL='https://alerts.example.com/intake/uptime-path-secret',oldURL='https://old-pager.example.net/hook/path-secret';

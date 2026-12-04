@@ -521,7 +521,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "3da97c7f31e58d1bbe6fca1ee05666dedafbd39d0a410a609187570563240aab",
+      "sha256": "57e0825c4534d753185ef12f6c5d677c83e7855df6b16a53b98e24ec1979cc4b",
       "executable": false
     },
     "BASELINE.md": {
@@ -2193,7 +2193,7 @@
       "executable": false
     },
     "HANDOVER.md": {
-      "sha256": "5bda334f13684e720dbc179d430bff196b944a12599ae860b7d21795f9b3b061",
+      "sha256": "e37eea0d52e9d07514c6b712d40e56f3d8046401ec218ceb84bd439d7a865f0a",
       "executable": false
     },
     "LICENSE": {
@@ -8953,7 +8953,7 @@
       "executable": false
     },
     "src/server-fetch.ts": {
-      "sha256": "1aee812ad72b2a6522158aaa0d82bf3e5ca00583f134a2da6eb928b42ad681de",
+      "sha256": "91f206bd8392d1709223f340424f58cc279974e16a9802bed060e86016675fcd",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -9569,7 +9569,7 @@
       "executable": false
     },
     "tests/business-provisioned.mjs": {
-      "sha256": "8a02a70dcbd9c6b5973ab930956f2e120e0bdd7c1822589c966d6aee3cc9bd28",
+      "sha256": "2aea4605b7ae12b4fbe749e5d01e945e4c6786f0ea2edd6277eb722ca8477924",
       "executable": false
     },
     "tests/catalog-routes-support.mjs": {
@@ -9645,7 +9645,7 @@
       "executable": false
     },
     "tests/definitions-import.mjs": {
-      "sha256": "7c7175f563d56efc9d68371bf47724f6f8005b40f49322ce065d34eb1acaf544",
+      "sha256": "b301980d5741a63efd438fc4f60f6028d5ce7ecdc6e7c151e8e52f5e03148f58",
       "executable": false
     },
     "tests/definitions-journey.mjs": {
