@@ -513,7 +513,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "1728527a844ac862469fe562869382565fd3c83a53f6f5e4bed4f756f02b883e",
+      "sha256": "04e0d175ffcd2ceac99051eb80a6ff962144c5bcf9559d738e9bb868efe6b7e0",
       "executable": false
     },
     "AGENTS.md": {
@@ -537,7 +537,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0d987499e4aa3147e5e79360e37a976bbc86d49b170dcd1094a8634bb77334f6",
+      "sha256": "a7b415064828cf478b07271e9c14f4fd3c33d8f6758e36f3552eba18aeebfa00",
       "executable": false
     },
     "DEMO.md": {
@@ -2121,7 +2121,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "127529760d9ad5b5c7512d5a6f34857e0042a76ebda07699c98101e8d9cb0933",
+      "sha256": "d2317028fb512e18174452722c4acff8fdaed27d2ba913d30e7d4632e78682a8",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -2201,7 +2201,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "5f3fce7177053ff33d46e7f188c6fa47ac74a3ab94f9e702e67b3b3bd38ffaef",
+      "sha256": "de4ff83762aa46663bb49d94655134c7bef553e0a7b14df8cc5a9c6c93b05d62",
       "executable": false
     },
     "migrations/0001_uptime.sql": {
@@ -2636,6 +2636,10 @@
       "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
       "executable": false
     },
+    "migrations/0106_agent_disposable_monitors.sql": {
+      "sha256": "0200fd39341fc4e7e0dc4051781b11b5216ed47ca1ce966530adfdef70ee7aa7",
+      "executable": false
+    },
     "OPERATIONS.json": {
       "sha256": "1d0d8857c00d9b84210c7a1a284fcf0688fbf9a3bb05f29fc8c4f531c73e214b",
       "executable": false
@@ -2645,7 +2649,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "5c952ebd0c96915e712daea87db736639b6c295839d377350b788f26fc2930d7",
+      "sha256": "4846e9f71a213a28017c4a85a40395c52100017c18c37be3f0c6ed8ba4bc36b1",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -4680,6 +4684,10 @@
       "sha256": "6682b8d67bb173722648ca61bff1b19c1118b44133f6ce895046b164e6a7946c",
       "executable": false
     },
+    "src/agent-door/disposable-monitors.server.ts": {
+      "sha256": "054d84e8ccc5401821ca61a74ae964201deba7322fb2feacdba93c3859f2ab02",
+      "executable": false
+    },
     "src/agent-door/erasure.server.ts": {
       "sha256": "61d1289e62bfd5f9521f8269d8341a67320e4792cd8482fce105baea2e75e42c",
       "executable": false
@@ -4721,7 +4729,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "72a3d7239f7929248fb82aac21c8d2d9b7e2d872c6b6c187aded18b02a6b8096",
+      "sha256": "8a0c2c86d51f4a9b7d34dd5243b02016cc485e822985f8513b386d8a13b6beca",
       "executable": false
     },
     "src/agent-door/work.server.ts": {
@@ -7285,7 +7293,7 @@
       "executable": false
     },
     "src/domain/archive-inventory.ts": {
-      "sha256": "07df76d632669030adf122a9fe491c933165e58276b47c15817230f6f226ac3b",
+      "sha256": "3faa2b2008f051c50bf32cc02f74bc06a9cc3ca2ff6f12aded9e6b2fc97a5484",
       "executable": false
     },
     "src/domain/archive-monitor-validation.ts": {
@@ -7533,7 +7541,7 @@
       "executable": false
     },
     "src/domain/control.server.ts": {
-      "sha256": "b3208fafabd1433ada4a92fe05371f876dee1ef1c95f76082b83b36c0efd1d01",
+      "sha256": "7fa414397b43099a67305f58172531440d825da7850eca9d33f51fc05c1535c8",
       "executable": false
     },
     "src/domain/credential-binding.mjs": {
@@ -7700,6 +7708,10 @@
       "sha256": "010f392bdb501f2a932fdfd52940e6fb6447520929bb7fcf7707980f848d4e1e",
       "executable": false
     },
+    "src/domain/disposable-cleanup.server.ts": {
+      "sha256": "5cb58f81b08b6ec9df506d2e3d0fdffc43dfa30a21c18d1e2e8f3cc1766d17f0",
+      "executable": false
+    },
     "src/domain/document-shell.server.ts": {
       "sha256": "baf00594a9756cf64f1fb2365f2be5c407069036a8352b302d7113e32e76b14a",
       "executable": false
@@ -7729,7 +7741,7 @@
       "executable": false
     },
     "src/domain/erasure.server.ts": {
-      "sha256": "8dda2d01cd7bed29184fafe1092422c42e515909af363f8d9dcefd9cdedb940f",
+      "sha256": "836f808475b5c0baed8af26c335cdf0b1a32f50d9b5708b7d7753bb532590bf1",
       "executable": false
     },
     "src/domain/evidence-clock.ts": {
@@ -9416,6 +9428,10 @@
       "sha256": "ab15bc9adee5a705e8a919d72fbf8b65e1b46fba9cf781a485cbe792e77708bf",
       "executable": false
     },
+    "tests/agent-disposable-monitors.mjs": {
+      "sha256": "e755085ec73b0f26fbf704ec465a30de1d6dd23fb4f029420f86ebf69b92a979",
+      "executable": false
+    },
     "tests/agent-door-browser.mjs": {
       "sha256": "0b4d1d600667e5e9ec22b577438e1231525bd0710b5d3e1ce04f79f600da8130",
       "executable": false
@@ -9698,6 +9714,14 @@
     },
     "tests/discovery-sources-portability.mjs": {
       "sha256": "c39f81cd025b8f028c5b9ad8525cfaddb640899b0af781287b6c96427b024547",
+      "executable": false
+    },
+    "tests/disposable-check-recovery.mjs": {
+      "sha256": "185e2ed156607ffa3b09f6eddbeca9fa4900dc94693cfcd3ea538dbb77072e8c",
+      "executable": false
+    },
+    "tests/disposable-check-target.mjs": {
+      "sha256": "187277617145cf91b226291ec2d7c8f9e46ff6136a94651077c7c0b8897a85ac",
       "executable": false
     },
     "tests/editor-management-edge.mjs": {

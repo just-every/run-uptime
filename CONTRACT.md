@@ -1242,6 +1242,8 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.maintenance.read` | Read a monitor maintenance calendar | MAINT-001 | standard | declared; unjudged |
 | `uptime.maintenance.update` | Apply the exact previewed maintenance calendar | MAINT-001 | live | declared; unjudged |
 | `uptime.monitors.create` | Create a native monitor | MONITOR-001 | standard, live, external, security | declared; unjudged |
+| `uptime.monitors.create_disposable` | Create a paused public HTTP check with creator-bound cleanup | MONITOR-001 | access, destructive | declared; unjudged |
+| `uptime.monitors.dispose` | Remove the creator's paused disposable check and its own check history | MONITOR-001 | destructive | declared; unjudged |
 | `uptime.monitors.history` | Read immutable check observations | READAPI-001 | standard | declared; unjudged |
 | `uptime.monitors.list` | List visible monitors | READAPI-001 | standard | declared; unjudged |
 | `uptime.monitors.pause` | Pause native monitor scheduling | MONITOR-001 | live | declared; unjudged |
