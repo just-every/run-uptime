@@ -7461,7 +7461,7 @@
       "executable": false
     },
     "src/domain/business-import/targets/native-writes.ts": {
-      "sha256": "2ba88416f693b96cc88ea805f1ad36f2e68829be1fc1aca066fb650ea05b4789",
+      "sha256": "8b54599e94d50cdb8f357e3e8cfd1034da090686b26ff0bd7d9496d7319faa33",
       "executable": false
     },
     "src/domain/business-import/targets/policy.ts": {
@@ -7549,7 +7549,7 @@
       "executable": false
     },
     "src/domain/control.server.ts": {
-      "sha256": "795c2a22fab1c1dd3d0b0e8cae58040ff46640e6e8cab10dfff3f15646781767",
+      "sha256": "9d1f161fd6e8bdeb903376e7a1da4f7888e4ff0f960f4252404d68680ea1ca8c",
       "executable": false
     },
     "src/domain/credential-binding.mjs": {
@@ -9449,7 +9449,7 @@
       "executable": false
     },
     "tests/agent-disposable-monitors.mjs": {
-      "sha256": "d121389f27cc53565799f09f4e139ee96c575c88244e8af88c3b12a5e3e4d3e7",
+      "sha256": "a2be1eb1eb4b31b2a0339ee39e62de02dcbafc36a8006af3de87e484cc06ff89",
       "executable": false
     },
     "tests/agent-door-browser.mjs": {
@@ -10706,6 +10706,10 @@
     },
     "tests/hosted-probe-identification-support.mjs": {
       "sha256": "23ab9fb1963b2f0937a67548aff1e79300424dc79c9aabb94e1a387278077757",
+      "executable": false
+    },
+    "tests/import-dependency-integrity.mjs": {
+      "sha256": "81d1f635b90872a6850ef40df9f72a6126e0d70261d29f90cd2509742a11d460",
       "executable": false
     },
     "tests/import-paste-browser-support.mjs": {

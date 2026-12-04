@@ -1,3 +1,4 @@
+import {importDependencyIntegrity} from './import-dependency-integrity.mjs';
 import {decide} from './business-monitor-approvals.mjs';
 import {previousInstallation,restoredWithoutGrant} from './disposable-put-back.mjs';
 import {completedExport,interruptDisposal,attachedImport,proveSharedActivity,proveNativeRevocation,interruptedApproval,importArchiveCall} from './disposable-custody-support.mjs';
@@ -250,6 +251,7 @@ try{
  const viewer=await accessToken(c,{consent:randomUUID(),scope:'uptime:read'});
  const inventory=(await invoke('monitors.list',{},{token:viewer})).result.structuredContent.items;
  assert.deepEqual(inventory.map(row=>row.id).sort(),[ordinary.id,...(previous?[]:[retained.id]),shared.id].sort());
+ if(!previous)await importDependencyIntegrity({http,db,origin,sign,installationId,definition:target.definition,disposedId:removal.id});
  assert.equal(await db.prepare('SELECT COUNT(*) n FROM notification_jobs').first('n'),0);
  assert.equal(allDeliveredMessages().length,messages);assert.equal(outbound,0);
  console.log('PASS signed consent revocation fences creation, owned cleanup and receipt replay; existing records survive');
