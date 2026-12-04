@@ -10945,7 +10945,7 @@
       "executable": false
     },
     "tests/operator-security.mjs": {
-      "sha256": "1711ca73fa7d0661f791ad34f9b64cb4d6e69113b1243aee26aaa28c194a805c",
+      "sha256": "c4ccb61e637aa3b23b57c13897a70fe506e773c7966e321bc6e859ff9dbfdd61",
       "executable": false
     },
     "tests/ops-healthy-digest-support.mjs": {

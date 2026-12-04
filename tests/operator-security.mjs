@@ -17,31 +17,47 @@ let worker;
 try{
  worker=await startLocalWorker({port,persist:dir,bindings});const db=await worker.getD1Database('DB');
  const files=(await readdir('migrations')).filter(f=>f.endsWith('.sql')).sort();
- const invitationUpgrade='0103_business_member_invitation.sql';
- for(const file of files.filter(f=>!['0067_edition_access.sql','0068_mfa.sql','0069_alert_teams_filters.sql','0070_incident_mentions.sql','0071_edition_credentials.sql','0072_named_alert_routes.sql','0075_recurring_reports.sql','0085_incident_mention_dispatch.sql',invitationUpgrade].includes(f)))for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
+ // Pause a production-ordered upgrade at the historical states populated below.
+ let nextMigration=0;
+ async function migrateThrough(last=files.at(-1)){
+  while(nextMigration<files.length && files[nextMigration]<=last){
+   const file=files[nextMigration++];
+   for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
+  }
+ }
+ await migrateThrough('0066_rum_beacon.sql');
  const call=(path,body,headers={})=>fetch(origin+path,{method:body===undefined?'GET':'POST',redirect:'manual',headers:{origin,'content-type':'application/json',...headers},body:body===undefined?undefined:JSON.stringify(body)});
  let cookie=sessionCookie(await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Upgrade owner'}));
  const originalOwner=await db.prepare("SELECT id,version FROM oa_operators WHERE role='owner'").first();
  const legacyAdmin=crypto.randomUUID(),legacyMember=crypto.randomUUID();
  await db.batch([db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,?,'Upgrade admin','admin','active',1,?)").bind(legacyAdmin,'synthetic-upgrade-admin@example.test',Date.now()),db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,?,'Upgrade member','member','active',1,?)").bind(legacyMember,'synthetic-upgrade-member@example.test',Date.now())]);
- for(const file of ['0067_edition_access.sql','0068_mfa.sql'])for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
+ await migrateThrough('0068_mfa.sql');
 
  const upgradeRoute={scope_kind:'service',scope_value:'synthetic-uptime-upgrade',mode:'selected',destination_ids:'[]',revision:3,updated_at:Date.now()};
  await db.prepare('INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,revision,updated_at) VALUES(?,?,?,?,?,?)').bind(...Object.values(upgradeRoute)).run();
- for(const sql of splitSql(await readFile('migrations/0069_alert_teams_filters.sql','utf8')))await db.prepare(sql).run();
- for(const sql of splitSql(await readFile('migrations/0070_incident_mentions.sql','utf8')))await db.prepare(sql).run();
- for(const sql of splitSql(await readFile('migrations/0071_edition_credentials.sql','utf8')))await db.prepare(sql).run();
+ await migrateThrough('0071_edition_credentials.sql');
  const oldTables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY name").all()).results.map(r=>r.name);
  const oldColumns=Object.fromEntries(await Promise.all(oldTables.map(async name=>[name,(await db.prepare(`PRAGMA table_info("${name}")`).all()).results.map(c=>c.name)])));
  const oldRows=async()=>Object.fromEntries(await Promise.all(oldTables.map(async name=>[name,(await db.prepare(`SELECT ${oldColumns[name].map(c=>'"'+c+'"').join(',')} FROM "${name}" ORDER BY rowid`).all()).results])));
- const beforeNamedUpgrade=await oldRows();for(const sql of splitSql(await readFile('migrations/0072_named_alert_routes.sql','utf8')))await db.prepare(sql).run();
+ const beforeNamedUpgrade=await oldRows();
+ await migrateThrough('0072_named_alert_routes.sql');
  assert.deepEqual(await oldRows(),beforeNamedUpgrade,'named-route upgrade preserves every populated preexisting row');
- const beforeRecurringUpgrade=await oldRows();for(const file of ['0075_recurring_reports.sql','0085_incident_mention_dispatch.sql'])for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();assert.deepEqual(await oldRows(),beforeRecurringUpgrade,'recurring-report migration preserves every populated preexisting row');for(const table of ['report_recurrences','report_occurrences'])assert.equal((await db.prepare(`SELECT COUNT(*) n FROM ${table}`).first()).n,0,'upgrade creates no recurring send authority');
+ await migrateThrough('0074_discovery_authority.sql');
+ const beforeRecurringUpgrade=await oldRows();
+ await migrateThrough('0075_recurring_reports.sql');
+ assert.deepEqual(await oldRows(),beforeRecurringUpgrade,'recurring-report migration preserves every populated preexisting row');for(const table of ['report_recurrences','report_occurrences'])assert.equal((await db.prepare(`SELECT COUNT(*) n FROM ${table}`).first()).n,0,'upgrade creates no recurring send authority');
  // The invitation repair reads roles introduced by 0067. These legacy native
  // accounts have no accepted Business invitation, so their access must stay put.
+ await migrateThrough('0102_first_website.sql');
  const beforeInvitations=await oldRows();
- for(const sql of splitSql(await readFile(join('migrations',invitationUpgrade),'utf8')))await db.prepare(sql).run();
+ await migrateThrough('0103_business_member_invitation.sql');
  assert.deepEqual(await oldRows(),beforeInvitations,'invitation repair preserves unrelated identities and access');
+
+ await migrateThrough('0107_disposable_custody.sql');
+ const beforeDrills=await oldRows();
+ await migrateThrough();
+ assert.deepEqual(await oldRows(),beforeDrills,'the drill upgrade preserves unrelated identities and access');
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM uptime_monitor_drills').first()).n,0,'upgrading grants no isolated sender');
 
  for(const table of ['alert_named_routes','catalog_route_batches','catalog_route_batch_entries'])assert.equal((await db.prepare(`SELECT COUNT(*) n FROM ${table}`).first()).n,0,'upgrade creates no named route or assignment authority');
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM uptime_credential_grants').first()).n,0,'populated upgrade creates no API credential grant');
