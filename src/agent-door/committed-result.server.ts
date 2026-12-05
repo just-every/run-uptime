@@ -17,8 +17,8 @@ export async function committedResult(rt:Runtime,tool:ToolDefinition,args:Record
  const admission=await rt.options.db.prepare('SELECT row,evidence FROM agent_door_audit WHERE id=?').bind(claim.decision_id).first<{row:string;evidence:string}>()
  if(!admission)return null
  const row:AuditRow=JSON.parse(admission.row)
- if(row.tombstone||row.tool!==tool.name||row.sponsor.id!==ctx.person.id||row.agent.id!==ctx.agent.id||row.consent!==ctx.consent||row.client_id!==ctx.clientId)return null
- const data=await tool.committedResult(args,ctx)
+ if(row.tombstone||row.tool!==tool.name||row.sponsor.id!==ctx.person.id||row.agent.id!==ctx.agent.id||row.consent!==(ctx.consent??null)||row.client_id!==(ctx.clientId??null))return null
+ const data=await tool.committedResult(args,{...ctx,operationId:row.operation_id})
  if(data===null)return null
  const decision={id:row.id,revision:row.revision,disposition:row.decision,classes:row.classes.map((c,i)=>({...c,...row.rules[i]})),...(row.company_policy?{company_policy:row.company_policy}:{})}
  const result:CallResult={outcome:'done',decision,result:data,untrusted:tool.untrusted}

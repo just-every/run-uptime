@@ -32,7 +32,7 @@ import {findIncident} from '../domain/incident-work/common.server.ts'
 import {applyMaintenance,previewMaintenance} from '../domain/planned-maintenance.server.ts'
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
-import {authority,unavailable} from './authority.server.ts'
+import {authority,isLocalCredentialClient,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
@@ -106,11 +106,15 @@ export function tools(env:Bindings):ToolDefinition[]{
  read('evidence.witness','Read native monitoring change witness',schema({}),['MONITOR-001','FOLLOWUP-001'],(_,c)=>reads.witnessRead(env,c))
  function mutation(name:string,title:string,input:JsonSchemaObject,classes:ClassId[],clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classify:ToolDefinition['classify'],revision?:ToolDefinition['revision']){
   if(!name.startsWith('drills.'))input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}
+  const checkCredential=(a:Record<string,unknown>,c:ToolContext)=>{
+   if(isLocalCredentialClient(c.clientId)&&(name!=='incidents.note'||a.action!==undefined))throw new ToolRefusal('insufficient_scope')
+  }
   const guarded=async(a:any,c:ToolContext)=>{const {proof_reference,...args}=a;let execution=c;
+   checkCredential(a,c)
    if(name.startsWith('monitors.')){const old=args.id?await get(env,args.id):null,next={...(old?.definition??{}),...(args.definition??{})};if(requestNeedsStepUp(new Request(new URL('/api/monitors/'+(args.id??''),c.origin),{method:'PATCH'}),next)){
     if(typeof proof_reference!=='string'||!await nativeProof(env).verify({kind:'step_up',tool:'uptime.'+name,args,principal:{person:c.person,agent:c.agent,scopes:[...c.scopes],clientId:c.clientId},reference:proof_reference}))throw new ToolRefusal('native_proof_required','Complete native step-up',{kind:'step_up',handoff:new URL('/app/settings',c.origin).href});execution={...c,nativeProof:{kind:'step_up',reference:proof_reference}}
    }}return run(args,execution)}
-  const tool:ToolDefinition={name:'uptime.'+name,title,description:title+'. Native validation and immutable revisions remain authoritative.',scope:'uptime:operate',readOnly:false,inputSchema:input,outputSchema:{type:'object'},classes,clauses,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c,completed)=>{try{return await classify(a,c,completed)}catch(error){return nativeRefusal(error)}},run:safeCall(guarded),summary:async(a)=>actionSummary(env,name,title,a),...(revision?{revision}:{})};definitions.push(tool);return tool
+  const tool:ToolDefinition={name:'uptime.'+name,title,description:title+'. Native validation and immutable revisions remain authoritative.',scope:'uptime:operate',readOnly:false,inputSchema:input,outputSchema:{type:'object'},classes,clauses,target:(a,c)=>{checkCredential(a,c);return recordTarget(env,name,a,c)},classify:async(a,c,completed)=>{try{checkCredential(a,c);return await classify(a,c,completed)}catch(error){return nativeRefusal(error)}},run:safeCall(guarded),summary:async(a)=>actionSummary(env,name,title,a),...(revision?{revision}:{})};definitions.push(tool);return tool
  }
 
 
@@ -182,7 +186,8 @@ export function tools(env:Bindings):ToolDefinition[]{
   c.emit('incident.updated',`uptime://incidents/${a.id}`,{version:result.version});return {id:a.id,...result}
  },async(a,c)=>{const incident=await findIncident(env,String(a.id));await authority(env,c,'respond',[incident.monitor_id]);return [facts('standard')]},incidentVersion)
  const notes=incidentNotes(env)
- mutation('incidents.note','Add, edit or delete an internal incident note',incidentNoteSchema,['standard','destructive'],['FOLLOWUP-001'],notes.run,notes.classify,notes.revision).summary=notes.summary
+ const note=mutation('incidents.note','Add, edit or delete an internal incident note',incidentNoteSchema,['standard','destructive'],['FOLLOWUP-001'],notes.run,notes.classify,notes.revision)
+ note.summary=notes.summary;note.committedResult=notes.committedResult
  mutation('maintenance.preview','Preview an exact native maintenance selection',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:{type:'object'}}),['standard'],['MAINT-001'],async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds);return previewMaintenance(env,a)},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('standard')]})
  mutation('maintenance.update','Apply the exact previewed maintenance calendar',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:{type:'object'},digest:string}),['live'],['MAINT-001'],async(a,c)=>{const access=await authority(env,c,'maintenance_write',a.monitorIds);const {digest,...input}=a;const result=await applyMaintenance({...env,DB:authorizedDatabase(env,access)},input,digest,actor(c));for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`);return result},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
  mutation('routes.preview','Preview a native alert route',schema({id:string,route:{type:'object'}}),['standard'],['ROUTING-001'],async(a,c)=>{await authority(env,c,'route_write',[a.id],undefined,true);const {monitor,snapshot,...view}=await prepareAlertRouteAssignment(env,a.id,a.route);return view},async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return [facts('standard')]})

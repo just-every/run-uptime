@@ -7,9 +7,10 @@ import {incidentSnapshots} from '../failure-snapshots.server.ts'
 import {nextContactFollowupDetail} from '../contact-scheduler.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {findIncident,defaultOwner} from './common.server.ts'
+import {projectedCommentOrigin} from './comment-origin.server.ts'
 import {dependencyContext} from './dependencies.server.ts'
 import {agentRefPattern} from '../agent-actor.ts'
-export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,'role'|'scopes'>){
+export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,'role'|'scopes'>,{agentNoteOrigin=false}={}){
  const incident=await findIncident(env,id)
  const [work,comments,histories,entries,operators,jobs,attempts,resolutions,fallbackOwner]=await Promise.all([
   env.DB.prepare('SELECT * FROM incident_work WHERE incident_id=?').bind(id).first<any>(),
@@ -58,6 +59,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   nextDueReason:followup?followup.kind==='reminder'?'Next scheduled reminder':followup.kind==='escalation'?'Next fallback escalation':'Next scheduled contact notification':'No automatic follow-up scheduled',
   rootCause:{version:work?.root_version??0,categoryId:work?.root_category_id??null,categoryLabel:work?.root_category_label??null,text:work?.root_text??'',updatedAt:work?.root_updated_at??null,editor:work?.root_updated_at?person(work.root_editor_id):null},
   comments:comments.results.map(row=>({id:row.id,text:row.text,version:row.version,author:person(row.author_id),createdAt:row.created_at,updatedAt:row.updated_at,deletedAt:row.deleted_at,
+   ...(agentNoteOrigin&&row.agent_origin?{attribution:projectedCommentOrigin(row.agent_origin)}:{}),
    mentions:mentions.filter(mention=>mention.comment_id===row.id).map(mention=>({id:mention.id,version:mention.comment_version,recipient:person(mention.recipient_id),createdAt:mention.created_at,submittedAt:mention.submitted_at,finishedAt:mention.finished_at,outcome:mention.outcome==='submitting'?'uncertain':mention.outcome})),
    history:histories.results.filter(history=>history.comment_id===row.id).map(history=>({version:history.version,text:history.text,editor:person(history.editor_id),editedAt:history.edited_at}))})),
   rootCauseCategories:(await readSettings(env)).categories,

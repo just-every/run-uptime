@@ -2,7 +2,8 @@ import type {Bindings} from '../domain/control.server.ts'
 import {get} from '../domain/control.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {addComment,changeComment} from '../domain/incident-work/comments.server.ts'
-import {findIncident} from '../domain/incident-work/common.server.ts'
+import {findIncident,IncidentWorkError} from '../domain/incident-work/common.server.ts'
+import {commentOrigin,savedAgentComment,type CommentOrigin} from '../domain/incident-work/comment-origin.server.ts'
 import {ToolRefusal,type ToolContext,type ClassAndFacts,type JsonSchemaObject} from '../base/modules/agent-door/index.ts'
 import {authority,unavailable} from './authority.server.ts'
 
@@ -19,14 +20,25 @@ export const incidentNoteSchema:JsonSchemaObject={type:'object',properties:{
 
 export function incidentNotes(env:Bindings){
  async function current(a:Record<string,any>,c:ToolContext,completed=false,checkVersion=true){
-  const incident=await findIncident(env,a.id),access=await authority(env,c,'respond',[incident.monitor_id])
-  if(access.kind==='credential')throw new ToolRefusal('insufficient_scope')
+  const incident=await findIncident(env,a.id),access=await authority(env,c,a.action?'respond':'incident_note_add',[incident.monitor_id])
   if(!a.action)return {incident,access,comment:null}
   const comment=await env.DB.prepare('SELECT id,author_id,version,deleted_at FROM incident_comments WHERE id=? AND incident_id=? AND monitor_id=?').bind(a.comment_id,a.id,incident.monitor_id).first<{id:string;author_id:string;version:number;deleted_at:number|null}>()
   if(!comment||comment.deleted_at!==null&&(a.action==='edit'||!completed))throw unavailable()
   if(comment.author_id!==c.person.id&&!['owner','admin'].includes(access.role))throw new ToolRefusal('native_permission_required')
   if(checkVersion&&!completed&&comment.version!==a.version)throw new ToolRefusal('revision_conflict')
   return {incident,access,comment}
+ }
+ async function origin(a:Record<string,any>,c:ToolContext){
+  if(!c.idempotencyKey)throw new ToolRefusal('idempotency_key_required')
+  return commentOrigin({agentId:c.agent.id,principalId:c.person.id,clientId:c.clientId??null,idempotencyKey:c.idempotencyKey},c.operationId,a.text)
+ }
+ async function replay(a:Record<string,any>,origin:CommentOrigin,retainedClaim=false){
+  const saved=await savedAgentComment(env,origin)
+  if(!saved)return null
+  const prior:CommentOrigin=JSON.parse(saved.agent_origin)
+  if(retainedClaim&&prior.operationId!==origin.operationId)return null
+  if(saved.incident_id!==a.id||prior.principalId!==origin.principalId||prior.clientId!==origin.clientId||prior.textHash!==origin.textHash)throw new ToolRefusal('idempotency_conflict')
+  return {incidentId:a.id,id:saved.id,version:1}
  }
  return {
   async classify(a:Record<string,unknown>,c:ToolContext,completed?:readonly ClassAndFacts[]):Promise<ClassAndFacts[]>{
@@ -39,13 +51,27 @@ export function incidentNotes(env:Bindings){
   async run(a:Record<string,any>,c:ToolContext){
    const {access}=await current(a,c),native={...env,DB:authorizedDatabase(env,access)}
    const actor={id:c.person.id,displayName:c.person.name,access,preparedBy:c.actor,approvers:c.approvers.map(person=>({...person}))}
+   if(!a.action){
+    const source=await origin(a,c),prior=await replay(a,source)
+    if(prior)return prior
+    try{
+     const result=await addComment(native,a.id,{text:a.text},actor,source)
+     c.emit('incident.updated',`uptime://incidents/${a.id}`)
+     return {incidentId:a.id,...result}
+    }catch(error){
+     if(error instanceof IncidentWorkError&&error.code==='incident_not_open')throw new ToolRefusal(error.code,error.message)
+     throw error
+    }
+   }
+   if(access.kind==='credential')throw new ToolRefusal('insufficient_scope')
    const result=a.action==='delete'
-    ?await changeComment(native,a.id,a.comment_id,{version:a.version},actor,true)
-    :a.action==='edit'
-    ?await changeComment(native,a.id,a.comment_id,{text:a.text,version:a.version,mentions:[]},actor)
-    :await addComment(native,a.id,{text:a.text,mentions:[]},actor)
+    ?await changeComment(native,a.id,a.comment_id,{version:a.version},{...actor,access},true)
+    :await changeComment(native,a.id,a.comment_id,{text:a.text,version:a.version,mentions:[]},{...actor,access})
    c.emit('incident.updated',`uptime://incidents/${a.id}`)
    return {incidentId:a.id,...result}
+  },
+  async committedResult(a:Record<string,unknown>,c:ToolContext){
+   return a.action?null:replay(a,await origin(a,c),true)
   },
   async revision(a:Record<string,unknown>,c:ToolContext){return (await current(a,c,false,false)).comment?.version??null},
   async summary(a:Record<string,any>){

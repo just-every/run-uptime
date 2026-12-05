@@ -1,10 +1,14 @@
 import {mentionedMembers,mentionStatements} from './mention-members.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {mutationGuard} from '../audit.server.ts'
-import {type Actor,IncidentWorkError,exact,integer,text,findIncident,actorGuard,timeline,audit,commit} from './common.server.ts'
-export async function addComment(env:Bindings,id:string,input:any,actor:Actor){
- exact(input,['text','mentions']);const value=text(input.text,5000),incident=await findIncident(env,id),now=Date.now(),commentId=crypto.randomUUID(),members=await mentionedMembers(env,incident.monitor_id,input.mentions)
- await commit(env,[actorGuard(env,actor,id),env.DB.prepare('INSERT INTO incident_comments(id,incident_id,monitor_id,author_id,text,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').bind(commentId,id,incident.monitor_id,actor.id,value,now,now),...mentionStatements(env,commentId,id,incident.monitor_id,1,members,now),timeline(env,id,incident.monitor_id,actor,'comment_added',{commentId,version:1},now),audit(env,actor,'incident_comment_add',now)])
+import {type Actor,type CommentAuthor,IncidentWorkError,exact,integer,text,findIncident,actorGuard,timeline,audit,commit} from './common.server.ts'
+import type {CommentOrigin} from './comment-origin.server.ts'
+export async function addComment(env:Bindings,id:string,input:any,actor:CommentAuthor,origin?:CommentOrigin){
+ exact(input,['text','mentions']);const value=text(input.text,5000),incident=await findIncident(env,id),now=Date.now(),commentId=crypto.randomUUID()
+ const members=origin?[]:await mentionedMembers(env,incident.monitor_id,input.mentions)
+ const insert=env.DB.prepare('INSERT INTO incident_comments(id,incident_id,monitor_id,author_id,text,created_at,updated_at,agent_origin) VALUES(?,?,?,?,?,?,?,?)')
+  .bind(commentId,id,incident.monitor_id,actor.id,value,now,now,origin?JSON.stringify(origin):null)
+ await commit(env,[actorGuard(env,actor,id),insert,...mentionStatements(env,commentId,id,incident.monitor_id,1,members,now),timeline(env,id,incident.monitor_id,actor,'comment_added',{commentId,version:1},now),audit(env,actor,'incident_comment_add',now)])
  return {id:commentId,version:1}
 }
 export async function changeComment(env:Bindings,id:string,commentId:string,input:any,actor:Actor,deleting=false){

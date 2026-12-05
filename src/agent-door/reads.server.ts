@@ -8,6 +8,7 @@ import {get,revisions} from '../domain/control.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {incidentDetail} from '../domain/incident-work/read.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
+import {incidentArchiveColumns} from '../domain/incident-work/portability.server.ts'
 import {evidenceSelection} from '../domain/failure-evidence-access.server.ts'
 import {readAlertRoute} from '../domain/alert-routes.server.ts'
 import {destinations} from '../domain/notification-destinations.server.ts'
@@ -45,7 +46,7 @@ export async function historyRead(env:Bindings,ctx:Context,id:string){
 export async function revisionRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'read',[id]);return {id,items:(await revisions(env,id)).map((row:any)=>({revision:row.revision,start:row.start,definition:definitionView(row.definition)}))}}
 export async function incidentRead(env:Bindings,ctx:Context,id:string){
  const incident=await findIncident(env,id).catch(()=>{throw unavailable()});const access=await authority(env,ctx,'read',[incident.monitor_id]);
- const read=await incidentDetail({...env,...(access.kind==='credential'?{readCredential:access}:{})},id,access)
+ const read=await incidentDetail({...env,...(access.kind==='credential'?{readCredential:access}:{})},id,access,{agentNoteOrigin:true})
  // The coordination projection retains narratives as untrusted text, while
  // private snapshots and provider payloads remain under their own grant.
  return {id:read.id,monitorId:read.monitorId,version:read.version,status:read.status,machineState:read.machineState,startedAt:read.startedAt,endedAt:read.endedAt,owner:read.owner,acknowledgedAt:read.acknowledgedAt,stopReason:read.stopReason,nextDue:read.nextDue,nextDueKind:read.nextDueKind,comments:read.comments.map(({history,...comment}:any)=>comment),timeline:read.timeline.filter((row:any)=>!['sibling_handoff','notification_outcome'].includes(row.kind)).map((row:any)=>({id:row.id,at:row.at,actor:row.actor,kind:row.kind,data:Object.fromEntries(['preparedBy','approvers','version','ownerId','channel','revision'].filter(key=>Object.hasOwn(row.data,key)).map(key=>[key,row.data[key]]))}))}
@@ -62,7 +63,7 @@ export async function witnessRead(env:Bindings,ctx:Context){
   ['monitors','SELECT id,revision,definition,next_due,state FROM monitors WHERE id IN(SELECT value FROM json_each(?)) ORDER BY id'],
   ['revisions','SELECT monitor_id,revision,definition FROM revisions WHERE monitor_id IN(SELECT value FROM json_each(?)) ORDER BY monitor_id,revision'],
   ['incidents','SELECT * FROM incident_work WHERE monitor_id IN(SELECT value FROM json_each(?)) ORDER BY incident_id'],
-  ['comments','SELECT * FROM incident_comments WHERE monitor_id IN(SELECT value FROM json_each(?)) ORDER BY id'],
+  ['comments',`SELECT ${incidentArchiveColumns.incident_comments.join(',')} FROM incident_comments WHERE monitor_id IN(SELECT value FROM json_each(?)) ORDER BY id`],
   ['routes','SELECT * FROM alert_routes WHERE scope_value IN(SELECT value FROM json_each(?)) ORDER BY scope_kind,scope_value'],
   ['evidenceGrants','SELECT monitor_id,operator_id,granted_at FROM failure_evidence_grants WHERE monitor_id IN(SELECT value FROM json_each(?)) ORDER BY monitor_id,operator_id'],
   ['effectGrants','SELECT * FROM effect_grants WHERE monitor_id IN(SELECT value FROM json_each(?)) ORDER BY id'],

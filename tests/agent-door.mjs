@@ -2,6 +2,7 @@ import {proveAgentRevocationAudit} from './agent-revocation-audit-support.mjs';
 import {proveDestinationNameEffects} from './agent-destination-name-support.mjs';
 import {proveCommentEditing} from './agent-comment-edit-support.mjs';
 import {proveCommentDeletion} from './agent-comment-delete-support.mjs';
+import {proveMonitorNoteResponder} from './agent-note-responder-support.mjs';
 import {checkAgentArtifacts} from '../src/base/modules/agent-door/index.ts';
 import {uptimeAgentArtifacts} from '../src/agent-door/erasure.server.ts';
 import {proveSavedEmailDestinationFacts} from './agent-destination-facts-support.mjs';
@@ -231,7 +232,8 @@ try{
  await c.adopt(autonomousPolicy());
  // The combined journey can outlive Base's ten-minute email proof. Renew
  // through the native sign-in and second-factor doors before owner role writes.
- cookie=await emailSignIn(origin,{bindings});c.person.cookie=cookie;
+ cookie=await emailSignIn(origin,{bindings,secondFactor:false});c.person.cookie=cookie;
+ await proveMonitorNoteResponder({c,db,proof,providerRequests,existingMonitorId:monitor.id});
  await proveCommentDeletion({c,native,db,proof,providerRequests,reviewer:{id:reviewerId,sub:reviewerSub,cookie:reviewerCookie}});
  await proveCommentEditing({c,native,db,providerRequests,reviewer:{id:reviewerId,sub:reviewerSub,cookie:reviewerCookie}});
  await proveSavedEmailDestinationFacts({c,native,db,sponsorId:sponsor.id});

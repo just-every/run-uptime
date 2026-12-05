@@ -1,12 +1,12 @@
 import {sha256} from '../../base/modules/integrations/core/crypto.ts'
 import type {AuthBindings} from '../operator-auth.server.ts'
-import {credentialFence,credentialLimit,CredentialError,type CredentialAuthority} from './model.server.ts'
+import {credentialFence,credentialLimit,CredentialError,incidentNoteScope,type CredentialAuthority} from './model.server.ts'
 export async function loadCredential(env:AuthBindings,request:Request,required:string):Promise<CredentialAuthority|null>{
  const header=request.headers.get('authorization')??'';if(!/^Bearer int_[a-f0-9]{64}$/.test(header))throw new CredentialError(401,'Credential required')
  const row=await env.DB.prepare(`SELECT g.*,t.id AS token_id,t.scopes FROM integration_tokens t JOIN uptime_credential_grants g ON g.namespace=t.namespace WHERE t.token_hash=?`).bind(await sha256(header.slice(7))).first<any>()
  if(!row)return null
  const tokenScopes=JSON.parse(row.scopes);if(!tokenScopes.includes(required))throw new CredentialError(403,'Credential scope required')
- const authority:CredentialAuthority={kind:'credential',id:row.id,namespace:row.namespace,tokenId:row.token_id,workspaceId:row.workspace_id,issuerId:row.issuer_id,issuerVersion:row.issuer_version,issuerRole:row.issuer_role,roleRevision:row.role_revision,revision:row.revision,resources:JSON.parse(row.resources),environment:row.environment,tokenScopes,requiredScope:required,scopes:[],role:'read-only',action:required==='monitoring:read'?'read':'import',monitorIds:[]}
+ const authority:CredentialAuthority={kind:'credential',id:row.id,namespace:row.namespace,tokenId:row.token_id,workspaceId:row.workspace_id,issuerId:row.issuer_id,issuerVersion:row.issuer_version,issuerRole:row.issuer_role,roleRevision:row.role_revision,revision:row.revision,resources:JSON.parse(row.resources),environment:row.environment,tokenScopes,requiredScope:required,scopes:[],role:'read-only',action:required==='monitoring:read'||required===incidentNoteScope?'read':'import',monitorIds:[]}
  const fence=credentialFence(authority)
  if(!await env.DB.prepare(`SELECT 1 WHERE ${fence.sql}`).bind(...fence.params).first())throw new CredentialError(401,'Credential required')
  authority.scopes=(await env.DB.prepare('SELECT kind,value FROM uptime_member_scopes WHERE operator_id=?').bind(authority.issuerId).all<any>()).results

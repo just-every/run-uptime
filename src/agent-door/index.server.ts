@@ -7,8 +7,9 @@ import {nativeProof,nativeProofResponse} from './proof.server.ts'
 import {createAgentDoor,type ResourceDefinition,type Trust,type ClassAndFacts,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {loadCredential,admitCredential} from '../domain/credentials/admission.server.ts'
+import {incidentNoteScope} from '../domain/credentials/model.server.ts'
 import {peopleAdapter,businessSettings} from './people.server.ts'
-import {localAuthority} from './authority.server.ts'
+import {agentCredentialScope,agentCredentialScopes,isLocalCredentialClient,localAuthority} from './authority.server.ts'
 import {tools,notTools} from './registry.server.ts'
 import {pingdomMoveTools,pingdomMoveResponse,PINGDOM_MOVE_PATH} from './pingdom-move.server.ts'
 import * as reads from './reads.server.ts'
@@ -46,12 +47,17 @@ function agentOptions(env:Bindings):AgentDoorOptions{
  async localCredentials(request){
   if(!/^Bearer int_[a-f0-9]{64}$/.test(request.headers.get('authorization')??''))return null
   const issued=await env.DB.prepare('SELECT scopes FROM integration_tokens WHERE token_hash=?').bind(await sha256(request.headers.get('authorization')!.slice(7))).first<{scopes:string}>();if(!issued)return null
-  const declared=JSON.parse(issued.scopes),required=declared.includes('monitoring:read')?'monitoring:read':declared.includes('definitions:preview')?'definitions:preview':null;if(!required)return null
+  const required=agentCredentialScope(JSON.parse(issued.scopes));if(!required)return null
   const a=await loadCredential(env,request,required);if(!a)return null
   if(a.environment&&request.headers.get('x-uptime-environment')!==a.environment)return null
-  await admitCredential(env,a,'agent.monitoring.read')
-  return {sponsor:{id:a.issuerId},agent:{id:'uptime-key:'+a.id,name:'Monitoring read client'},scopes:a.tokenScopes.includes('monitoring:read')?['uptime:read','events:read']:['definitions:preview'],clientId:'uptime-credential:'+a.id}
- },async currentScopes(principal){const a=await localAuthority(env,principal.clientId,principal.person.id);return a?(a.tokenScopes.includes('monitoring:read')?['uptime:read','events:read']:['definitions:preview']):principal.scopes},
+  await admitCredential(env,a,required===incidentNoteScope?'agent.incident_note':'agent.monitoring.read')
+  return {sponsor:{id:a.issuerId},agent:{id:'uptime-key:'+a.id,name:required===incidentNoteScope?'Incident note responder':'Monitoring read client'},scopes:agentCredentialScopes(a),clientId:'uptime-credential:'+a.id}
+ },async currentScopes(principal){
+  if(!isLocalCredentialClient(principal.clientId))return principal.scopes
+  if(principal.source!=='local')return []
+  const a=await localAuthority(env,principal.clientId,principal.person.id)
+  return a?agentCredentialScopes(a):[]
+ },
  }
 }
 export function uptimeAgentDoor(env:Bindings){

@@ -4,6 +4,10 @@ export type CredentialAuthority={kind:'credential';id:string;namespace:string;to
 export type CredentialEnvironment={DB:D1Database;readCredential?:CredentialAuthority}
 export class CredentialError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status}}
 export const credentialLimit=60
+export const incidentNoteScope='incidents:note'
+export function noteResponderTarget(resources:Resources){
+ return resources.mode==='selection'&&resources.monitorIds.length===1&&!resources.tags.length?resources.monitorIds[0]:null
+}
 // A durable live ceiling, shared by allowed-use admission and later mutation fences.
 export function credentialFence(authority:CredentialAuthority){return {sql:`EXISTS(SELECT 1 FROM uptime_credential_grants g JOIN uptime_credential_workspace w ON w.id=g.workspace_id AND w.singleton=1 JOIN integration_tokens t ON t.namespace=g.namespace JOIN oa_operators o ON o.id=g.issuer_id JOIN uptime_member_roles r ON r.operator_id=o.id
  WHERE g.id=? AND g.namespace=? AND g.workspace_id=? AND g.revision=? AND t.id=? AND ? IN(SELECT value FROM json_each(t.scopes)) AND g.environment IS ? AND t.revoked_at IS NULL AND t.expires_at>(CAST(strftime('%s','now') AS INTEGER)*1000+CAST(substr(strftime('%f','now'),4,3) AS INTEGER))
