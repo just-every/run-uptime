@@ -149,3 +149,7 @@ is measured by rer verify; declaration alone establishes no passing claim.
 The three worker dispatch admissions remain exposed registry facts until Base
 0.2.91 gr-base-0290-invokeonly-1 can hide them from MCP; they are outside the
 CORE contract. Spend caps remain unenforced.
+
+Every agent note add requires an open incident. This applies to
+Business-consented agents, native responders and installer-issued responders.
+An acknowledged incident can still be open.
