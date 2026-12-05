@@ -94,6 +94,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  }
  if(kind==='destination')plans.push(selection('scheduled_reports','destination_id=?',id),selection('alert_recipient_consents','destination_id=?',id),selection('alert_drills','destination_id=?',id),selection('notification_credentials','destination_id=?',id));
  if(kind==='operator'){
+  plans.push(selection('agent_door_installer_grants','sponsor=? OR revoked_person=?',id,id));
   for(const table of ['integration_token_usage','integration_token_events','integration_tokens'])plans.push(selection(table,'namespace IN(SELECT namespace FROM uptime_credential_grants WHERE issuer_id=?)',id));
   plans.push(selection('uptime_credential_limits','grant_id IN(SELECT id FROM uptime_credential_grants WHERE issuer_id=?)',id),selection('uptime_credential_grants','issuer_id=?',id));
   plans.push(selection('incident_mention_authority','id IN(SELECT id FROM incident_mentions WHERE recipient_id=?)',id),selection('incident_mentions','recipient_id=?',id));

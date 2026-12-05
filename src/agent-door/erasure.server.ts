@@ -38,6 +38,7 @@ const decisions=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION S
 const match=(sql:string)=>({sql,params:['values']})
 export const uptimeAgentArtifacts:AgentArtifactMap={artifacts:[
  {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated:'Value-free decision ids and installation Business id only; current projections come from the erasure-aware audit.'},
+ {table:'agent_door_installer_grants',columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated:'Native operator erasure deletes installer grants together with their credential rows in the same edition transaction.'},
  {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],retire:{refs:'policyRefs'}},
  {table:'agent_door_agents',columns:['id','name','specialist','sponsor','sponsor_name','revoked','window','requests','tombstone'],match:match(mentions('agent_door_agents',['sponsor']))},
  {table:'agent_door_calls',columns:['agent','key','digest','decision_id','created_at','state','outcome','expires_at'],match:match(`decision_id IN (${decisions})`)},

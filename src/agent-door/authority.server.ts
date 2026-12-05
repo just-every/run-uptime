@@ -1,3 +1,4 @@
+import {installerSettings} from './installer/settings.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {accessFence,inScope,type AgentAccess,type Scope} from '../domain/access.server.ts'
 import {ToolRefusal,type Person,type Principal,type ResourceContext,type ToolContext} from '../base/modules/agent-door/index.ts'
@@ -27,6 +28,11 @@ export async function localAuthority(env:Bindings,clientId:string|undefined,pers
  const tokenScopes=JSON.parse(row.scopes),requiredScope=agentCredentialScope(tokenScopes)
  if(!requiredScope)throw new ToolRefusal('credential_revoked')
  const a:CredentialAuthority={kind:'credential',id:row.id,namespace:row.namespace,tokenId:row.token_id,workspaceId:row.workspace_id,issuerId:row.issuer_id,issuerVersion:row.issuer_version,issuerRole:row.issuer_role,roleRevision:row.role_revision,revision:row.revision,resources:JSON.parse(row.resources),environment:row.environment,tokenScopes,requiredScope,scopes:[],role:'read-only',action:'read',monitorIds:[]}
+ if(row.installer_id!==null){
+  const settings=installerSettings(env)
+  if(!settings)throw new ToolRefusal('credential_revoked')
+  a.installer={monitor:settings.monitor,kids:Object.keys(settings.keys),installation:settings.installation,issuer:settings.issuer}
+ }
  const fence=credentialFence(a)
  if(!await env.DB.prepare(`SELECT 1 WHERE ${fence.sql}`).bind(...fence.params).first())throw new ToolRefusal('credential_revoked')
  a.scopes=(await env.DB.prepare('SELECT kind,value FROM uptime_member_scopes WHERE operator_id=?').bind(personId).all<Scope>()).results

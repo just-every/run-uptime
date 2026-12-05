@@ -11,7 +11,7 @@ export const lifecycle = { ...localInstaller({
  features, node: '22.20.0', tools: ['pnpm', 'node'], prepare,
  secrets: settingsDefinition(), build: buildCommand, migrate: async ({demo}) => {const [command,args]=migrationCommand(demo?.state ?? '.wrangler/state', !demo);return [command,args,{env:{...runtimeEnvironment(),...await demoEnvironment(demo)}}]},
  start: context => runtimeTarget(context, false),
- owner: { existingOwnerViaSignIn: true, displayName: input => input.displayName ?? 'Owner', returnTo: '/setup' },
+ owner: { existingOwnerViaSignIn: true, path: '/auth/bootstrap', returnTo: '/setup' },
  signIn: { emailKey: 'OWNER_EMAIL', returnTo: '/setup' },
 }), mailOffSignIn: 'rer signin' };
 export const commandAdapter = createCommandAdapter(lifecycle, {

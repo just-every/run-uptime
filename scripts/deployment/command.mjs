@@ -9,6 +9,7 @@ import { ownerSecrets, ownerEnvironment, validateAccount } from './owner-setting
 import { prepareOwnerBuild, ownerProduct } from './owner-prepare.mjs';
 import { missing, RerError } from '@runeditrun/rer/errors';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
+import { ownerDeploy as deployController } from '@runeditrun/rer/internal/cli/deploy.mjs';
 import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings.mjs';
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
 import { ownerPairingSettings, pairingInputs } from '@runeditrun/rer/internal/modules/deploy-kit/pairing-inputs.mjs';
@@ -109,7 +110,10 @@ function upload(lifecycle) {
 // rer normally plans generated values before calling a custom upload hook. This
 // boundary hands old custody over first, then uses that same real rer workflow.
 export function deployment(lifecycle) {
- const hook = upload(lifecycle), sharedDeploy = ownerDeploy('deploy.json', lifecycle);
+ const sharedDeploy = ownerDeploy('deploy.json', lifecycle);
+ // Base substitutes the public factory inside its credential-free build process.
+ if (ownerDeploy !== deployController) return sharedDeploy;
+ const hook = upload(lifecycle);
  return Object.assign(async context => {
   if (context.options.rotateSecret) return sharedDeploy(context);
   const targets = await migrateSecrets(context.root, { store: context.store, dryRun: context.options.dryRun });

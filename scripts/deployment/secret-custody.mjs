@@ -8,6 +8,8 @@ import { ownerPairingSettings } from '@runeditrun/rer/internal/modules/deploy-ki
 
 export const secretsFile = environment => `.rer/deploy/${environment}.secrets.env`;
 const generated = new Set(['SESSION_SECRET', 'SETUP_TOKEN', 'UPTIME_RUNNER_KEY']);
+const installerMonitor = 'UPTIME_INSTALLER_MONITOR_ID';
+const environmentBindings = new Set([...generated, ...ownerPairingSettings, installerMonitor]);
 const validName = name => /^[A-Z][A-Z0-9_]*$/.test(name);
 const validValue = value => typeof value === 'string' && !/[\r\n\0]/.test(value);
 const same = (left, right) => Object.keys(left).length === Object.keys(right).length && Object.entries(left).every(([name, value]) => right[name] === value);
@@ -72,7 +74,7 @@ export async function migrateSecrets(root, { store, dryRun = false } = {}) {
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(entry.name) || !entry.isDirectory()) throw refuse('Invalid legacy deployment environment directory. Legacy settings were kept.');
   const path = `.rer/deploy/environments/${entry.name}/secrets.json`, values = await legacy(root, path, store);
   if (!values) continue;
-  const shared = production ?? await readSecrets(root, 'production');
+  const { [installerMonitor]: _, ...shared } = production ?? await readSecrets(root, 'production');
   sources.push(path);
   targets.set(entry.name, { ...shared, ...values });
  }
@@ -84,7 +86,10 @@ export async function migrateSecrets(root, { store, dryRun = false } = {}) {
    catch { throw refuse(`Cannot inspect legacy deployment record ${file}. Legacy settings were kept.`); }
 
    const environment = file.slice(0, -5);
-   if (record.kind === 'rer-deploy-owner-state' && record.environment === environment && !targets.has(environment)) targets.set(environment, production);
+   if (record.kind === 'rer-deploy-owner-state' && record.environment === environment && !targets.has(environment)) {
+    const { [installerMonitor]: _, ...shared } = production;
+    targets.set(environment, shared);
+   }
   }
  }
  // Check every destination before writing any of them or removing any source.
@@ -108,7 +113,7 @@ export async function migrateSecrets(root, { store, dryRun = false } = {}) {
 }
 export async function savedInputs(root, environment, targets = new Map()) {
  const production = targets.get('production') ?? await readSecrets(root, 'production');
- // A Business pairing belongs to one environment's Worker: production's never fills another environment.
- const shared = Object.fromEntries(Object.entries(production).filter(([name]) => !generated.has(name) && !ownerPairingSettings.includes(name)));
+ // Pairing, generated secrets and the installer monitor belong to one environment's Worker.
+ const shared = Object.fromEntries(Object.entries(production).filter(([name]) => !environmentBindings.has(name)));
  return { ...shared, ...(targets.get(environment) ?? await readSecrets(root, environment)) };
 }

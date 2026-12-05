@@ -1,3 +1,5 @@
+import {issueResponder,installerAuthority} from './installer/receiver.server.ts'
+import {INSTALLER_GRANT_PATH} from './installer/installer-grants.ts'
 import {finishProvisionedFirstRun} from '../domain/provisioned-first-run.server.ts'
 import {initializeImportDoor} from '../domain/business-import/claim-door.server.ts'
 import {boundedRequest,POLICY_BODY_LIMIT} from './bounded-body.server.ts'
@@ -42,13 +44,14 @@ export function resourceDefinitions(env:Bindings):ResourceDefinition[]{
 }
 function agentOptions(env:Bindings):AgentDoorOptions{
  const people=peopleAdapter(env)
- return {seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
+ const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
  prompts:[{name:'monitoring-shift',title:'Investigate evidence and coordinate a bounded repair',description:'Read immutable scoped evidence, keep target/network/check hypotheses distinct, coordinate the incident, preview the smallest native change, and inspect independent scheduled evidence. Acknowledgment does not establish recovery.',clauses:['AGENT-002','FOLLOWUP-001'],messages:()=>[{role:'user',content:{type:'text',text:'Read scoped immutable evidence and cite competing target, network and check hypotheses. Coordinate the incident without asserting recovery. Preview a minimal monitor or alert-route change; respect current native authority, exact revisions and company policy. After an allowed change inspect independently observed scheduled evidence. Missing evidence remains Unknown. Private evidence requires its separate native grant. No remediation, paging, SMS, voice, arbitrary payment or budget enforcement is provided.'}}]}],
  async localCredentials(request){
   if(!/^Bearer int_[a-f0-9]{64}$/.test(request.headers.get('authorization')??''))return null
-  const issued=await env.DB.prepare('SELECT scopes FROM integration_tokens WHERE token_hash=?').bind(await sha256(request.headers.get('authorization')!.slice(7))).first<{scopes:string}>();if(!issued)return null
-  const required=agentCredentialScope(JSON.parse(issued.scopes));if(!required)return null
-  const a=await loadCredential(env,request,required);if(!a)return null
+  const issued=await env.DB.prepare('SELECT scopes FROM integration_tokens WHERE token_hash=?').bind(await sha256(request.headers.get('authorization')!.slice(7))).first<{scopes:string}>();const required=issued?agentCredentialScope(JSON.parse(issued.scopes)):incidentNoteScope
+  if(!required)return null
+  const a=issued?await loadCredential(env,request,required):await installerAuthority(env,request.headers.get('authorization')!.slice(7),options)
+  if(!a)return null
   if(a.environment&&request.headers.get('x-uptime-environment')!==a.environment)return null
   await admitCredential(env,a,required===incidentNoteScope?'agent.incident_note':'agent.monitoring.read')
   return {sponsor:{id:a.issuerId},agent:{id:'uptime-key:'+a.id,name:required===incidentNoteScope?'Incident note responder':'Monitoring read client'},scopes:agentCredentialScopes(a),clientId:'uptime-credential:'+a.id}
@@ -59,6 +62,7 @@ function agentOptions(env:Bindings):AgentDoorOptions{
   return a?agentCredentialScopes(a):[]
  },
  }
+ return options
 }
 export function uptimeAgentDoor(env:Bindings){
  return createAgentDoor(agentOptions(env))
@@ -70,8 +74,9 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
  // Reject URL credentials before policy or native identity reads. Even a
  // valid header cannot authorize a request carrying a credential in its URL.
  if(path==='/mcp'&&new URL(request.url).searchParams.has('access_token'))return rpcError(null,-32001,'Unauthorized',401,undefined,{'www-authenticate':`Bearer resource_metadata="${env.UPTIME_ORIGIN}/.well-known/oauth-protected-resource/mcp"`})
- if(!['/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/business-settings','/rer-business-logo','/rer-business.css','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/'))return null
+ if(![INSTALLER_GRANT_PATH,'/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/business-settings','/rer-business-logo','/rer-business.css','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/'))return null
  try{
+  if(path===INSTALLER_GRANT_PATH)return await issueResponder(env,request,agentOptions(env))
   const proof=await nativeProofResponse(env,request);if(proof)return proof
   const settings=await businessSettings(env).handle(request)
   if(settings){

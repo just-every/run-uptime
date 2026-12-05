@@ -1,0 +1,4 @@
+export async function credentialListing(db:D1Database,id?:string){
+ const rows=(await db.prepare(`SELECT g.id,g.workspace_id,g.resources,g.environment,g.issuer_id,t.name,t.scopes,t.created_at,t.expires_at,t.revoked_at,(SELECT MAX(at) FROM integration_token_usage u WHERE u.namespace=t.namespace AND u.token_id=t.id AND u.allowed=1) last_used FROM uptime_credential_grants g JOIN integration_tokens t ON t.namespace=g.namespace ${id===undefined?'':'WHERE g.id=?'} ORDER BY t.created_at,g.id`).bind(...(id===undefined?[]:[id])).all<any>()).results
+ return rows.map(r=>({id:r.id,workspaceId:r.workspace_id,issuerId:r.issuer_id,name:r.name,scopes:JSON.parse(r.scopes),resources:JSON.parse(r.resources),environment:r.environment,createdAt:r.created_at,expiresAt:r.expires_at,revokedAt:r.revoked_at,lastUsedAt:r.last_used}))
+}

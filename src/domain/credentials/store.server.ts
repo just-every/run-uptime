@@ -1,3 +1,4 @@
+import {credentialListing} from './listing.server.ts'
 import {TokenService} from '../../base/modules/integrations/core/tokens.ts'
 import {IntegrationsRepository} from '../../base/modules/integrations/core/repository.ts'
 import {D1SqlDatabase} from '../../base/modules/integrations/core/database.ts'
@@ -41,6 +42,5 @@ export async function credentialKeys(system:Bindings,request:Request,input?:any)
   const id=decodeURIComponent(path.split('/').pop()!);const row=await env.DB.prepare('SELECT namespace FROM uptime_credential_grants WHERE id=?').bind(id).first<{namespace:string}>();if(!row)throw new CredentialError(404,'Key not found')
   await env.DB.prepare('UPDATE integration_tokens SET revoked_at=coalesce(revoked_at,?) WHERE namespace=?').bind(Date.now(),row.namespace).run();return Response.json({revoked:true})
  }
- const rows=(await env.DB.prepare(`SELECT g.id,g.workspace_id,g.resources,g.environment,g.issuer_id,t.name,t.scopes,t.created_at,t.expires_at,t.revoked_at,(SELECT MAX(at) FROM integration_token_usage u WHERE u.namespace=t.namespace AND u.token_id=t.id AND u.allowed=1) last_used FROM uptime_credential_grants g JOIN integration_tokens t ON t.namespace=g.namespace ORDER BY t.created_at,g.id`).all<any>()).results
- return Response.json(rows.map(r=>({id:r.id,workspaceId:r.workspace_id,issuerId:r.issuer_id,name:r.name,scopes:JSON.parse(r.scopes),resources:JSON.parse(r.resources),environment:r.environment,createdAt:r.created_at,expiresAt:r.expires_at,revokedAt:r.revoked_at,lastUsedAt:r.last_used})))
+ return Response.json(await credentialListing(env.DB))
 }

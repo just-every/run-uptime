@@ -28,6 +28,7 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   const firstDeploy = deploy(root, provider, t.signal, [], {inputs: {
     BUSINESS_NAME:'Alder Instruments',
     OWNER_EMAIL: 'owner@example.test', MAIL_PROVIDER: 'sendgrid', MAIL_FROM: 'sender@synthetic-uptime.dev', SENDGRID_API_KEY: 'test-only-sendgrid-key',
+    UPTIME_INSTALLER_MONITOR_ID: 'monitor-in-production',
   }});
   let duringDeploy;
   try {
@@ -71,6 +72,7 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   assert.equal(uploaded?.value, 'test-only-sendgrid-key', 'an explicit SendGrid credential reaches the Worker');
   assert.ok(!provider.state.secrets.some(item => item.name === 'MAIL_API_KEY'), 'the shared name is a deploy input, not a second Worker secret');
   assert.equal(provider.state.secrets.find(item => item.name === 'MAIL_PROVIDER')?.value, 'sendgrid');
+  assert.equal(provider.state.secrets.find(item => item.name === 'UPTIME_INSTALLER_MONITOR_ID')?.value, 'monitor-in-production');
   for (const [name, value] of Object.entries({BUSINESS_NAME:'Alder Instruments', UPTIME_START_URL:'https://alder.example.test/health', UPTIME_FIRST_RUN:'automatic'})) {
     assert.equal(provider.state.secrets.find(item => item.name === name)?.value, value, name+' reaches the Worker from setup or an explicit deployment setting');
   }
@@ -113,7 +115,8 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   const migrated = await readDeployEnvFile(root, '.rer/deploy/production.secrets.env');
   assert.ok(Object.entries(production).every(([name, value]) => migrated[name] === value), 'upgrade keeps every production key and owner/mail input');
   const staging = await readDeployEnvFile(root, '.rer/deploy/staging.secrets.env');
-  assert.ok(Object.entries({ ...production, ...named }).every(([name, value]) => staging[name] === value), 'upgrade keeps every named key and shared owner/mail input');
+  assert.ok(Object.entries({ ...production, ...named }).filter(([name]) => name !== 'UPTIME_INSTALLER_MONITOR_ID').every(([name, value]) => staging[name] === value), 'upgrade keeps every named key and shared owner/mail input');
+  assert.equal(staging.UPTIME_INSTALLER_MONITOR_ID, undefined, 'named legacy custody does not inherit the production monitor');
   for (const path of [legacyProduction, legacyNamed]) await assert.rejects(stat(path), { code: 'ENOENT' });
   const keptBytes = await readFile(join(root, '.rer/deploy/production.secrets.env'));
   await writeFile(legacyProduction, 'old JSON is no longer an input', { mode: 0o600 });
@@ -129,6 +132,7 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   const namedDeploy = await deploy(root, namedProvider, t.signal, ['--environment', 'staging'], { inputs: false });
   assert.equal(namedDeploy.code, 0, JSON.stringify({code:namedDeploy.code,errorCodes:namedDeploy.errorCodes}));
   assert.ok(Object.entries(named).filter(([name]) => name !== 'CUSTOM_ENV_SETTING' && name !== 'SETUP_TOKEN').every(([name, value]) => namedProvider.state.secrets.find(item => item.name === name)?.value === value), 'named deploy uses its original environment authority');
+  assert.ok(!namedProvider.state.secrets.some(item => item.name === 'UPTIME_INSTALLER_MONITOR_ID'));
   assert.ok((await readDeployEnvFile(root, '.rer/deploy/staging.secrets.env')).CUSTOM_ENV_SETTING === named.CUSTOM_ENV_SETTING, 'undeclared per-environment inputs survive the real command');
 
   const interruptedRoot = await checkout(t), partialProvider = await providerBridge(t);

@@ -1209,6 +1209,29 @@
       ]
     },
     {
+      "path": "src/agent-door/installer/installer-grants.ts",
+      "originPath": "modules/agent-door/installer-grants.ts",
+      "revision": "2fb4350c4711b1735e07c342e5b58704aa6115a3",
+      "files": {
+        "src/agent-door/installer/installer-grants.ts": "a61b3438c551ca7611c159eb3e271d5b77de04356af810c94b3dc72bb02abe27"
+      },
+      "modes": {
+        "src/agent-door/installer/installer-grants.ts": "100644"
+      },
+      "originFiles": [
+        "modules/agent-door/installer-grants.ts"
+      ],
+      "adapted": {
+        "src/agent-door/installer/installer-grants.ts": "2fb4350c4711b1735e07c342e5b58704aa6115a3"
+      },
+      "acknowledged": {
+        "src/agent-door/installer/installer-grants.ts": {
+          "sha256": "2e301d148efe80e4a75b996c8aecf1b6e194c6422753f01a868b3c4ca79ff906",
+          "mode": "100644"
+        }
+      }
+    },
+    {
       "path": "src/base/contract-anchor.mjs",
       "originPath": "foundation/runtime/contract-anchor.mjs",
       "revision": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
