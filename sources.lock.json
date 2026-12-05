@@ -7329,7 +7329,7 @@
       "executable": false
     },
     "src/domain/archive-inventory.ts": {
-      "sha256": "e4c80deb91454fb0710c85e28466a6813d47ec66e73b3d69df05a86605d3d6a7",
+      "sha256": "e8b19632537c34626a29c8aacf49bef3149d62d9d9b2461e2e1f7bcc0339c3b3",
       "executable": false
     },
     "src/domain/archive-monitor-validation.ts": {
