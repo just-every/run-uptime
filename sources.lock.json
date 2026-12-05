@@ -448,6 +448,10 @@
       "sha256": "75608c725175dce5d24bd0d829518bdce86b4e801835a7cedc0e271d387e46a8",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.59-incident-note-1440.png": {
+      "sha256": "cf74a2ab0ce1225cd5a845324f3432887a7f50de37422983a500b1419983c6e6",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -529,7 +533,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "aca1a2b24d4882578680eb6f4655f1806b46ffcc2117bbf09e1b0be21c7c0141",
+      "sha256": "473903660383e35c215eabb6c3c78dd1a529f3f5160722754f05b60e55d7400c",
       "executable": false
     },
     "CLAUDE.md": {
@@ -2665,7 +2669,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "67797ea11bf891b87f710d8b998f284a09565380eedac8f76d2a625e6713e9f1",
+      "sha256": "add5b8751da7c295677fab68bd17bc840239cbf81afd12635507256dda4ac417",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -3205,11 +3209,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "60d07d2e5f731e192c5ccb294f1d66b11ae12de15a158090d74ac17e84114da8",
+      "sha256": "d69dc67b17d33f85bf8a7a0963f55019c83469516c5068fd7d5be0ba60159841",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "d16da08cdd3d3c3fe8e873d64dfc2f4f7280dd6372cd390188e0181e633ad982",
+      "sha256": "e842398b5318a3b2b1294c9d307b7b916c7b1b6f7da2112678971079d294f1a1",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -4685,7 +4689,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "6de9c3cb66a99734058834011bbd573c60db06fd7ecb3a63f905c6f692d06943",
+      "sha256": "3a04b5273a1c7a04d8f3d29c4d62cc4b67d4af1de364a43a1b90177c9622e3cd",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -7993,7 +7997,7 @@
       "executable": false
     },
     "src/domain/incident-work/dependencies.server.ts": {
-      "sha256": "4acd0599b0ca221ddc3bf077340bc2602a31a31995c016dd2b3a4cff45a2e9e4",
+      "sha256": "a781c2c2e5aa1a3ebab3ac693d426325e8b81bdd308fe731d2b66a110a4ba346",
       "executable": false
     },
     "src/domain/incident-work/handler.server.ts": {
@@ -9501,7 +9505,7 @@
       "executable": false
     },
     "tests/agent-drill-journey.mjs": {
-      "sha256": "d817a68d4d7d2f81ad04b093a6c822ab74a2fb8aeee9cb111326497982156c05",
+      "sha256": "317abd09f70f5873970c4ea5dd828761200c7e6adaef01017fdb706f1610b3e6",
       "executable": false
     },
     "tests/agent-drill-schedules-support.mjs": {
@@ -9521,7 +9525,7 @@
       "executable": false
     },
     "tests/agent-isolated-drill-support.mjs": {
-      "sha256": "a2b08b6bb89527a631cc94a1ee23999dce5412c34f54d4da343d352b7b52325d",
+      "sha256": "4f448601eb739132c83d5f3ca8c9b2c3192f463eca86c9e89a9a3272debdcea0",
       "executable": false
     },
     "tests/agent-manual-debt-support.mjs": {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.59 — 2026-12-05
+
+- An owner who has completed second-factor verification can issue an expiring credential to add staff notes to open incidents on one selected monitor. If a reply is lost, the responder can read the incident and match the saved note to its credential and original request key. Staff can see the note and its activity entry in the incident. Acknowledging a drill incident now leaves ordinary incidents and their reminders alone, even when the monitors share a service or group.
+
+Deploy with rer 0.2.190. Record the serving Worker, D1 identity and restore point before applying migration 0111_agent_note_origin.sql. For put-back, pause the responder, keep its pending request keys, and return the Worker to signed v0.5.58 on the same D1. Preserve the migration ledger, credentials, comments and timeline. Keep archive operations and responder work on hold until forward recovery. While serving v0.5.58, give each drill its own service and leave its group empty. After rolling forward, read the original note before retrying a pending request.
+
 ## 0.5.58 — 2026-12-04
 
 - A Business manager can bind a paused, creator-managed HTTP monitor to an isolated Oncall drill route. Scheduled failure and recovery update the same suppressed alert. The creator and the Oncall manager can inspect delivery receipts and retry interrupted operations. Ordinary scheduled service reports exclude isolated drill monitors and their incidents. If an ordinary report already includes the monitor, Uptime preserves that report and refuses drill preparation.

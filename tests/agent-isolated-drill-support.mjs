@@ -166,3 +166,40 @@ async function exercise({c,native,worker,db,target,edge}){
  edge.verify(prepared.credential_sha256);
  console.log('PASS isolated drill custody, scheduled retry and suppressed receipts, ordinary reports, local disposal and ordinary alert delivery');
 }
+
+// A drill acknowledgment stays inside the drill: an ordinary open incident on the
+// same service label keeps its own state, and acknowledging it leaves the drill open.
+export async function proveDrillAcknowledgement({c,native,origin,cookie,directory,db,edge}){
+ const client={request:fetch,origin,cookie};
+ await freshFactor(client);
+ const target=await drillTarget(nativeHttp(client),directory);
+ try{
+  const ok=async(name,args)=>{
+   const answer=await c.tool(`uptime.${name}`,args);
+   assert.equal(answer.result?.isError,false,`${name}: ${errorCode(answer)??answer.status}`);
+   return answer.result.structuredContent;
+  };
+  await native('/api/notifications/destinations',edge.destination);
+  const definition={...target.definition,service:'Synthetic checkout'};
+  const ordinary=await ok('monitors.create',{definition:{...definition,name:'Ordinary same-service control',intervalMs:300000,enabled:false}});
+  await ok('monitors.resume',{id:ordinary.id,version:ordinary.revision});
+  await target.check(ordinary.id,503);
+  const disposable=await ok('monitors.create',{lifecycle:'creator_managed',definition});
+  const staged={id:disposable.id,version:disposable.revision};
+  await ok('drills.prepare',staged);
+  await ok('drills.bind',{...staged,route_id:edge.routeId});
+  await ok('monitors.resume',staged);
+  await target.check(disposable.id,503);
+  const incident=async monitor=>ok('incidents.read',{id:(await db.prepare("SELECT id FROM outbox WHERE monitor_id=? AND kind='trigger'").bind(monitor).first()).id});
+  const [drill,control]=[await incident(disposable.id),await incident(ordinary.id)];
+  assert.deepEqual([drill.status,control.status],['open','open']);
+  await ok('incidents.acknowledge',{id:drill.id,version:drill.version});
+  assert.equal((await incident(disposable.id)).status,'acknowledged');
+  assert.equal((await incident(ordinary.id)).status,'open','a drill acknowledgment never acknowledges an ordinary incident');
+  await ok('incidents.acknowledge',{id:control.id,version:control.version});
+  assert.equal((await incident(ordinary.id)).status,'acknowledged');
+  const after=await incident(disposable.id);
+  assert.equal(after.timeline.filter(row=>row.kind==='acknowledged').length,1,'an ordinary acknowledgment never reaches the drill');
+  console.log('PASS drill acknowledgment stays isolated from same-service ordinary incidents');
+ }finally{await target.close()}
+}

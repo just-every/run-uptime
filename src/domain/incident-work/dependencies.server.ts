@@ -20,13 +20,14 @@ const overlaps=(notice:DependencyNotice,from:number,to:number)=>notice.observedA
 type Found={id:string;monitor_id:string;trigger:NotificationEvent;recovery:NotificationEvent|null}
 export async function dependencyContext(env:Bindings,incident:Found,now=Date.now(),scopes:Scope[]=[]){
  const from=incident.trigger.observedAt,to=incident.recovery?.observedAt??now
- const monitor=await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(incident.monitor_id).first<{definition:string}>()
- const linkedIds=new Set<string>(monitor?(JSON.parse(monitor.definition).dependencies??[]):[])
+ // An isolated drill shares no acknowledgment with provider notices or ordinary incidents.
+ const monitor=await env.DB.prepare('SELECT definition,EXISTS(SELECT 1 FROM uptime_monitor_drills WHERE monitor_id=monitors.id) AS drill FROM monitors WHERE id=?').bind(incident.monitor_id).first<{definition:string;drill:number}>()
+ const linkedIds=new Set<string>(monitor&&!monitor.drill?(JSON.parse(monitor.definition).dependencies??[]):[])
  const filter=credentialMonitorFilter(env)
  const readable=new Set((await env.DB.prepare(`SELECT id,definition FROM monitors WHERE ${filter.sql}`).bind(...filter.params).all<{id:string;definition:string}>()).results.filter(row=>inScope(JSON.parse(row.definition),scopes)).map(row=>row.id))
  const all=(await notices(env,incident.monitor_id)).filter(notice=>readable.has(notice.monitorId)).filter(notice=>overlaps(notice,from,to))
  const linked=all.filter(notice=>linkedIds.has(notice.monitorId)),coincident=all.filter(notice=>!linkedIds.has(notice.monitorId))
- return {linked,coincident,group:await groupIncidents(env,incident,linked,readable,monitor?JSON.parse(monitor.definition):{})}
+ return {linked,coincident,group:monitor?.drill?[]:await groupIncidents(env,incident,linked,readable,monitor?JSON.parse(monitor.definition):{})}
 }
 // Other open incidents whose monitors the owner linked to the same provider notices, still waiting for a response.
 async function groupIncidents(env:Bindings,incident:Found,linked:DependencyNotice[],readable:Set<string>,definition:any){
@@ -38,6 +39,7 @@ async function groupIncidents(env:Bindings,incident:Found,linked:DependencyNotic
    ROW_NUMBER() OVER(PARTITION BY m.id ORDER BY o.rowid DESC) AS rank
   FROM monitors m JOIN outbox o ON o.monitor_id=m.id LEFT JOIN incident_work w ON w.incident_id=o.id
   WHERE m.id<>? AND o.kind='trigger' AND o.status<>'imported-inactive'
+   AND NOT EXISTS(SELECT 1 FROM uptime_monitor_drills d WHERE d.monitor_id=m.id)
    AND NOT EXISTS(SELECT 1 FROM outbox r WHERE r.monitor_id=o.monitor_id AND r.kind='recovery' AND json_extract(r.event,'$.incidentKey')=json_extract(o.event,'$.incidentKey'))
  ) SELECT * FROM open WHERE rank=1 ORDER BY monitor_order`).bind(incident.monitor_id).all<any>()).results.map(row=>({...row,name:JSON.parse(row.definition).name as string,definition:JSON.parse(row.definition),dependencies:(JSON.parse(row.definition).dependencies??[]) as string[]}))
  const found:{incidentId:string;monitorId:string;monitorName:string;status:string}[]=[]
