@@ -7,7 +7,7 @@ import {testAuthBindings,authRequest,sessionCookie,emailSignIn} from './auth-tes
 import {signJws,seconds,autonomousPolicy,policyEnvelope} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {createProtocol} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {proveScheduledDrills,proveDrillSponsorErasure} from './agent-drill-schedules-support.mjs';
-import {proveIsolatedDrill} from './agent-isolated-drill-support.mjs';
+import {proveIsolatedDrill,proveDrillAcknowledgement} from './agent-isolated-drill-support.mjs';
 import {isolatedOncallEdge} from './isolated-oncall-edge.mjs';
 
 async function withDrillInstallation(prove,edge){
@@ -43,8 +43,10 @@ export async function agentDrillJourney(){
   assert.ok(erased.status===401||erased.result?.isError,'an erased sponsor cannot replay the captured schedule');
  });
  await withDrillInstallation(proveIsolatedDrill,isolatedOncallEdge());
+ await withDrillInstallation(proveDrillAcknowledgement,isolatedOncallEdge());
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  await withDrillInstallation(proveIsolatedDrill,isolatedOncallEdge());
+ await withDrillInstallation(proveDrillAcknowledgement,isolatedOncallEdge());
 }
