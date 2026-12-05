@@ -533,7 +533,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "473903660383e35c215eabb6c3c78dd1a529f3f5160722754f05b60e55d7400c",
+      "sha256": "c61674e2cf2981dec3dc169011052d02b1a3957442620f90b57c07a6cf3aac99",
       "executable": false
     },
     "CLAUDE.md": {
@@ -561,7 +561,7 @@
       "executable": false
     },
     "docs/access.md": {
-      "sha256": "530aa0ec5a4ddf040460d29cc4134418cac3fa15db444b36eb9a566bf863cd7a",
+      "sha256": "154188118a23a34e2bfa672da31f576ae011e5d8f529232bb820e16940532d45",
       "executable": false
     },
     "docs/api-keys.md": {
@@ -3213,7 +3213,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d69dc67b17d33f85bf8a7a0963f55019c83469516c5068fd7d5be0ba60159841",
+      "sha256": "e6397163ae0aeea96f2dde1ce6beb775bd954c4a15f3f9fd2703dc5fc8621950",
       "executable": false
     },
     "RELEASE.md": {
