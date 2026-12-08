@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.5.59 — 2026-12-06
+## 0.5.59 — 2026-12-08
 
 - An owner who has completed second-factor verification can issue an expiring credential to add staff notes to open incidents on one selected monitor. If a reply is lost, the responder can read the incident and match the saved note to its credential and original request key. Staff can see the note and its activity entry in the incident. Acknowledging a drill incident now leaves ordinary incidents and their reminders alone, even when the monitors share a service or group.
 - Every agent note add requires an open incident. This applies to Business-consented agents, native responders and installer-issued responders. An acknowledged incident can still be open.
