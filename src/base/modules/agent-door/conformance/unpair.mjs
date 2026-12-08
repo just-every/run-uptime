@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { accessToken, autonomousPolicy } from './crypto.mjs';
+import { advertisedLifetime, longBearer } from './day-bearer.mjs';
+import { seconds } from './crypto.mjs';
 
 const challenged = response => response.status === 401 && /resource_metadata="/.test(response.headers.get('www-authenticate') ?? '');
 const version = '2026-07-28';
@@ -25,6 +27,9 @@ export async function unpairPhase(c, unpair, sponsors, afterRepair) {
  const principals = [['owner', c.person], ...sponsors.slice(1).map(person => [`cross-sponsor.${person.label}`, person])];
  const tokens = new Map();
  for (const [label, person] of principals) tokens.set(label, await accessToken({ ...c, person, agentId: `rer-conformance-${randomUUID()}`, consent: randomUUID() }));
+ // A day-long bearer is live when the installation unpairs, and unpairing is no policy revision: only the detachment can end it.
+ const dayLifetime = await advertisedLifetime(c);
+ if (dayLifetime !== undefined) tokens.set('owner.day', await longBearer({ ...c, agentId: `rer-conformance-${randomUUID()}`, consent: randomUUID() }, dayLifetime, seconds(c.now)));
  const metadata = async () => (await (await raw('/.well-known/oauth-protected-resource/mcp')).json().catch(() => ({}))).authorization_servers;
  const clients = [...c.clients.entries()];
  for (const [label, token] of tokens) {

@@ -63,12 +63,15 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
   } else if (value.revision_signature !== null) return error('policy_revision_invalid')
   const stored = await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<{ envelope: string | null }>()
   const previous = stored?.envelope ? JSON.parse(stored.envelope) as Record<string, unknown> : null
-  const authority = (envelope: Record<string, unknown>) => Object.fromEntries(Object.entries(envelope).filter(([key]) => key !== 'iat' && key !== 'exp'))
+  // The time a sequence was first adopted ends the long bearers issued before it; a same-sequence re-push keeps the earlier time.
+  // It is never earlier than the envelope's own issue time, so a door whose clock lags the issuer's cannot admit a bearer minted before the push.
+  const adoptedAt = previous && previous.seq === value.seq ? previous.adopted_at as number | undefined : Math.max(Math.floor(rt.now() / 1000), value.iat as number)
+  const authority = (envelope: Record<string, unknown>) => Object.fromEntries(Object.entries(envelope).filter(([key]) => key !== 'iat' && key !== 'exp' && key !== 'adopted_at'))
   if (previous && previous.seq === value.seq && canonical(authority(previous)) !== canonical(authority(value))) return error('policy_stale', 409)
   // The equal-sequence comparison and update must refer to the same stored
   // envelope, even if another adoption wins while signatures are verified.
   const result = await db.prepare(`INSERT INTO agent_door_state(id,envelope) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope WHERE agent_door_state.envelope IS NULL OR json_extract(agent_door_state.envelope,'$.seq')<? OR (json_extract(agent_door_state.envelope,'$.seq')=? AND json_extract(agent_door_state.envelope,'$.iat')<? AND agent_door_state.envelope=?)`)
-    .bind(JSON.stringify(value), value.seq, value.seq, value.iat, stored?.envelope ?? null).run()
+    .bind(JSON.stringify(adoptedAt === undefined ? value : { ...value, adopted_at: adoptedAt }), value.seq, value.seq, value.iat, stored?.envelope ?? null).run()
   if (!result.meta.changes) return error('policy_stale', 409)
   if (value.revoked) {
     const revoked = value.revoked as { agents: string[]; consents: string[] }

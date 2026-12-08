@@ -19,7 +19,7 @@ or reset installation remains empty for archive restore.
 | Route | Purpose |
 | --- | --- |
 | `POST /mcp` | Discovery, tools, resources, prompts and subscription streams. `paths` can add aliases; the token audience remains the canonical `/mcp` URI. |
-| `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Canonical MCP resource, trusted authorization server and scopes. |
+| `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Canonical MCP resource, trusted authorization server, scopes and the longest bearer lifetime the door admits. |
 | `POST /api/rer/agent-decisions` | Signed Business pull of public decision projections; see the relay wire below. |
 | `POST /api/rer/agent-policy` | Signed Business policy envelope; body `{"policy":"<JWS>"}`. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |
@@ -81,7 +81,7 @@ runtime hooks, wire reference and test module declarations.
 
 Business access tokens are ES256 `at+jwt` credentials verified against existing
 owner-claim trust, with the canonical MCP audience, sponsor, agent, scopes and
-at most 15 minutes' lifetime and a required `consent` id. Resolve `sub` only
+at most 24 hours' lifetime (advertised as `bearer_max_lifetime_seconds` in the resource metadata) and a required `consent` id. A token that outlasts the door's default short lifetime carries no policy claim, so the door ends it itself on Business Stop, unpairing and the next adopted policy revision, each on the next request. Such a token issued in the 30 seconds after a policy revision is adopted is refused for its whole life, because the door takes the later of its own clock and the envelope's signed issue time as the adoption time and assumes one issuer clock signs both the envelope and the token; the issuer mints a new one after that window. Resolve `sub` only
 through the durable Business-person mapping, never the token's email. Business
 must send settings `owner_id` and team `id` values equal to token `sub` before
 minting access tokens. `operatorAuthPeople` uses the module-owned settings
@@ -114,6 +114,8 @@ needs no migration and leaves the default seed adapter's behavior unchanged. A s
 `revoked: { agents: string[], consents: string[] }`; these refuse the next call
 and expire affected pending approvals. Business delivery of those lists remains
 platform work.
+
+A door returned to a release that predates the adoption time must first drop it from the stored policy, because that release refuses a same-sequence renewal of a policy that carries it: `UPDATE agent_door_state SET envelope=json_remove(envelope,'$.adopted_at') WHERE id=1`, or Business adopts a new policy sequence straight after the return. After any upgrade to a door with this change, Business adopts a new policy sequence at once, so long bearers issued before it end.
 
 The policy catalogue, validator and decision function derive from platform
 commit `72aa71c03d943b53ed43dc73cac17d412c00d8fb`, paths

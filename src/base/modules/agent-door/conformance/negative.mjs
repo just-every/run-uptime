@@ -3,11 +3,15 @@ import { isDeepStrictEqual } from 'node:util';
 import { webcrypto } from 'node:crypto';
 import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from './crypto.mjs';
 import { errorCode, VERSION } from './protocol.mjs';
+import { longBearer } from './day-bearer.mjs';
 
 export async function negativePhase(c) {
  await c.adopt(autonomousPolicy());
+ const adoptedSecond = seconds(c.now);
  await c.prepare('negative');
  const before = await c.witness(), iat = seconds(c.now);
+ // One second over what the door says it admits; a door that says nothing is held to its short default.
+ const advertised = await (await c.request('/.well-known/oauth-protected-resource')).json().then(metadata => metadata.bearer_max_lifetime_seconds, () => undefined);
  const unavailable = await c.mcp('resources/read', { uri: `unregistered://${crypto.randomUUID()}` });
  c.add('BASE-AGENT-003.refusal-code', unavailable.message?.error?.data?.code === (offers(c.surface.capabilities, 'resources') ? 'tool_not_found' : 'capability_not_declared') && unavailable.result === undefined, 'An unregistered resource must refuse with JSON-RPC error.data.code and no content.');
  const noToken = await c.mcp('tools/list', {}, { token: null });
@@ -15,9 +19,11 @@ export async function negativePhase(c) {
  for (const [name, overrides] of [
   ['audience', { aud: 'https://sibling.invalid/mcp' }],
   ['expired', { iat: iat - 600, exp: iat - 1 }],
-  ['lifetime', { iat, exp: iat + 901 }],
+  ['lifetime', {}],
  ]) {
-  const answer = await c.mcp('tools/list', {}, { token: await accessToken(c, overrides) });
+  // The over-limit token is issued after the adoption's clock skew, so only its lifetime can refuse it.
+  const token = name === 'lifetime' ? await longBearer(c, (Number.isInteger(advertised) ? advertised : 900) + 1, adoptedSecond) : await accessToken(c, overrides);
+  const answer = await c.mcp('tools/list', {}, { token });
   c.add(`BASE-AGENT-004.${name === 'audience' ? '2' : '3'}.${name}`, answer.status === 401, `${name} token returned HTTP ${answer.status}, expected 401.`);
  }
  const sponsorProbes = [

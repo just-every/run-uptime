@@ -71,19 +71,19 @@ This clarification does not promote any clause judgment.
 5. Bytes over budget return `budget_exhausted` and no partial content.
 6. Customer-sourced text carries the untrusted marker.
 
-#### BASE-AGENT-004 — Business identity and short-lived, audience-bound tokens
+#### BASE-AGENT-004 — Business identity and audience-bound tokens
 
 *Tier:* Agent surface
 
-**Requirement.** The door is an OAuth 2.1 resource server. Its RFC 9728 metadata names the authorization servers this installation trusts. That is the paired Business when Business provisioned it, verified with the owner-claim trust the installation already holds for its import door; otherwise it is the seed's own sign-in. Access tokens are RFC 9068 JWTs with `aud` set to the seed's canonical MCP URI, `sub` the sponsoring person, `act` the agent (RFC 8693) with its specialist, scopes per tool family, and a lifetime of 15 minutes or less (5 by default). The policy scopes rules on the sponsor, agent and specialist the token names. The consent behind the tokens can last longer and is revocable. Tokens travel only in the Authorization header, and there is no passthrough.
+**Requirement.** The door is an OAuth 2.1 resource server. Its RFC 9728 metadata names the authorization servers this installation trusts. That is the paired Business when Business provisioned it, verified with the owner-claim trust the installation already holds for its import door; otherwise it is the seed's own sign-in. Access tokens are RFC 9068 JWTs with `aud` set to the seed's canonical MCP URI, `sub` the sponsoring person, `act` the agent (RFC 8693) with its specialist, scopes per tool family, and a lifetime of 24 hours or less, which the metadata advertises as `bearer_max_lifetime_seconds`. Business Stop and unpairing refuse a live token on its next request, and a token that outlasts the door's default short lifetime is also ended by the next policy revision: it is refused unless it was issued more than 30 seconds after that revision was adopted (the door takes the later of its own clock and the envelope's signed issue time as the adoption time, and assumes the issuer signs the envelope and the token from one clock, which may run no more than that far ahead of the door's), so a long token issued in the 30 seconds after a revision is refused for its whole life and the issuer mints a new one after that window. Re-signing the same policy sequence does not end it. The policy scopes rules on the sponsor, agent and specialist the token names. The consent behind the tokens can last longer and is revocable. Tokens travel only in the Authorization header, and there is no passthrough.
 
 **Acceptance.**
 1. An unauthenticated call returns 401 with `resource_metadata`, and the metadata names the trusted servers and scopes.
 2. A Business token for this seed works, and the same token sent to a sibling seed returns 401.
-3. An expired token returns 401, and a token with a lifetime over 15 minutes is refused.
+3. An expired token returns 401, and a token with a lifetime over 24 hours is refused.
 4. A read-only token calling a write tool returns 403 `insufficient_scope` with every needed scope in one challenge.
 5. A token in a query string is refused and not logged.
-6. Revoking consent in the seed or in Business refuses the next call within 60 seconds.
+6. Revoking consent in the seed or in Business refuses the next call within 60 seconds. A Business Stop and the sponsor's loss of access refuse a live token on its next request while they last, and, for a token that outlasts the door's default short lifetime, so does a policy revision adopted after it was issued; the same policy sequence signed again does not.
 7. After unpairing, Business tokens are refused and the seed's own sign-in still works.
 8. Before a signed policy envelope binds the installation's Business, or while no paired settings record shows that Business running, a Business token returns 401.
 
@@ -222,7 +222,7 @@ This clarification does not promote any clause judgment.
 | `BASE-AGENT-001` | One MCP door per seed | target | missing | | Not yet judged through this seed's own doors. |
 | `BASE-AGENT-002` | The seed's jobs are tools, through the UI's own actions | target | missing | | Not yet judged through this seed's own doors. |
 | `BASE-AGENT-003` | Records are resources | target | missing | | Not yet judged through this seed's own doors. |
-| `BASE-AGENT-004` | Business identity and short-lived, audience-bound tokens | target | missing | | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-004` | Business identity and audience-bound tokens | target | missing | | Not yet judged through this seed's own doors. |
 | `BASE-AGENT-005` | An agent acts as a person in a role, never more | target | missing | | Not yet judged through this seed's own doors. |
 | `BASE-AGENT-006` | Every action declares its risk class | target | missing | | Not yet judged through this seed's own doors. |
 | `BASE-AGENT-007` | The company's policy decides, at one chokepoint | target | missing | | Not yet judged through this seed's own doors. |

@@ -40,7 +40,9 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  assert.deepEqual((await adopted.json()).adopted,{seq:payload.seq,revision:payload.revision});
  c.seq=payload.seq;c.revision=payload.revision;
  const before=await snapshot(),callsBefore=c.calls.length;
- assert.deepEqual(JSON.parse(before.agent_door_state[0].envelope),payload,'the signed null document is the current policy envelope');
+ const {adopted_at:adoptedAt,...storedEnvelope}=JSON.parse(before.agent_door_state[0].envelope);
+ assert.ok(Number.isInteger(adoptedAt),'the door records when it first adopted the sequence');
+ assert.deepEqual(storedEnvelope,payload,'the signed null document is the current policy envelope');
  assert.deepEqual(before.agent_door_agents,[]);
  assert.deepEqual(before.agent_door_audit,[]);
  assert.deepEqual(before.agent_door_relay,[]);
