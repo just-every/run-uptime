@@ -1,7 +1,7 @@
 import {readSource} from '../source-history/read-selection.ts'
 import {sourceLatency} from '../source-history/latency.ts'
 import {sourceResponseTimes} from '../source-history/response-times.server.ts'
-import {credentialMonitorFilter,type CredentialEnvironment} from '../credentials/model.server.ts'
+import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
 import { latencyQuery } from './latency-query.ts'
 import { maintenanceReportSnapshots } from '../planned-maintenance/report.server.ts'

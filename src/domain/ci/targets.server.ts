@@ -1,6 +1,6 @@
 import type {Bindings} from '../control.server.ts'
-import type {CredentialAuthority} from '../credentials/model.server.ts'
-import {CredentialError} from '../credentials/model.server.ts'
+import type {CredentialAuthority} from '../api-keys/model.server.ts'
+import {CredentialError} from '../api-keys/model.server.ts'
 import {businessTargets} from '../business-import/targets.server.ts'
 import {ciDefinition,ciMonitorPredicate} from './scope.server.ts'
 export function ciTargets(env:Bindings,a:CredentialAuthority){

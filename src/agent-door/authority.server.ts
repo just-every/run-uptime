@@ -2,7 +2,7 @@ import {installerSettings} from './installer/settings.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {accessFence,inScope,type AgentAccess,type Scope} from '../domain/access.server.ts'
 import {ToolRefusal,type Person,type Principal,type ResourceContext,type ToolContext} from '../base/modules/agent-door/index.ts'
-import {credentialFence,credentialMonitorFilter,incidentNoteScope,noteResponderTarget,type CredentialAuthority} from '../domain/credentials/model.server.ts'
+import {credentialFence,credentialMonitorFilter,incidentNoteScope,noteResponderTarget,type CredentialAuthority} from '../domain/api-keys/model.server.ts'
 // @ts-ignore Shared native role vocabulary.
 import {baseRole,permitted} from '../domain/role-permissions.mjs'
 export type Context=Pick<ToolContext,'person'|'agent'|'scopes'|'clientId'|'nativeProof'>

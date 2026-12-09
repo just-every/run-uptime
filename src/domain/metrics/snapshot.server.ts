@@ -1,4 +1,4 @@
-import {credentialMonitorFilter} from '../credentials/model.server.ts'
+import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {metricsReports} from './report.server.ts'
 import {periodIncidents} from '../reports/incidents.server.ts'

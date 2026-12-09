@@ -2,7 +2,7 @@ import {accessFence,type Access,type AgentAccess} from '../access.server.ts'
 import type {Bindings} from '../control.server.ts'
 import type {NotificationEvent} from '../notification-content.ts'
 import {auditStatement,mutationGuard} from '../audit.server.ts'
-import {credentialMonitorFilter,type CredentialAuthority} from '../credentials/model.server.ts'
+import {credentialMonitorFilter,type CredentialAuthority} from '../api-keys/model.server.ts'
 export type Person={id:string;displayName:string}
 export type Actor=Person&{access:Access|AgentAccess;preparedBy?:{agent:{id:string;name:string};for:{id:string;name:string};label:string};approvers?:{id:string;name:string}[]}
 export type CommentAuthor=Omit<Actor,'access'>&{access:Actor['access']|CredentialAuthority}

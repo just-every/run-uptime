@@ -1,7 +1,7 @@
 import {version as buildVersion} from '../../../package.json' with {type:'json'}
 import type {Bindings} from '../../domain/control.server.ts'
-import {credentialListing} from '../../domain/credentials/listing.server.ts'
-import {incidentNoteScope} from '../../domain/credentials/model.server.ts'
+import {credentialListing} from '../../domain/api-keys/listing.server.ts'
+import {incidentNoteScope} from '../../domain/api-keys/model.server.ts'
 import {boundedRequest} from '../bounded-body.server.ts'
 import {localAuthority} from '../authority.server.ts'
 import {installerJob, installerSettings} from './settings.server.ts'

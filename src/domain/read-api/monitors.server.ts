@@ -1,4 +1,4 @@
-import {credentialMonitorFilter} from '../credentials/model.server.ts'
+import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {availabilityOverview} from '../availability.server.ts'
 import {attemptSnapshot} from '../attempt-checkpoint.server.ts'

@@ -1,6 +1,6 @@
 import {readSource,selectAvailability,selectIncidentSummary} from '../source-history/read-selection.ts'
 import {sourceSegments} from '../source-history/segments.server.ts'
-import {credentialMonitorFilter,type CredentialEnvironment} from '../credentials/model.server.ts'
+import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
 import {heartbeatRuns} from '../heartbeat-jobs.server.ts'
 import { periodAvailability } from './coverage.server.ts'

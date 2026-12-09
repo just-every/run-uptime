@@ -1,5 +1,5 @@
 import {readSource} from '../source-history/read-selection.ts'
-import {credentialMonitorFilter} from '../credentials/model.server.ts'
+import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import {configuredPeriod} from '../reports/configured-period.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {monitorReport,ReportInputError} from '../reports/index.server.ts'

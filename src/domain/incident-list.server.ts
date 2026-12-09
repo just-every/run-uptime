@@ -1,6 +1,6 @@
 import {readSource} from './source-history/read-selection.ts'
 import {sourceIncidentList} from './source-history/incidents.server.ts'
-import {credentialMonitorFilter} from './credentials/model.server.ts'
+import {credentialMonitorFilter} from './api-keys/model.server.ts'
 import type {Bindings} from './control.server.ts'
 import {ReportInputError} from './reports/period.ts'
 

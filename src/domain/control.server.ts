@@ -6,7 +6,7 @@ import {recentQuietSlots} from './quiet-checks.ts'
 import {checkerStatus} from './checker-status.ts'
 import {MONITOR_LIMIT} from './monitor-cap.ts'
 import {definitionTimeline} from './incident-work/definition-timeline.server.ts'
-import type {CredentialAuthority} from './credentials/model.server.ts'
+import type {CredentialAuthority} from './api-keys/model.server.ts'
 // @ts-ignore Shared monitor metadata vocabulary.
 import {MONITOR_METADATA_FIELDS} from './monitor-metadata.mjs'
 // @ts-ignore Shared immutable maintenance calendar.

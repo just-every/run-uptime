@@ -1,4 +1,4 @@
-import {credentialMonitorFilter} from '../credentials/model.server.ts'
+import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import {inScope,type Scope} from '../access.server.ts'
 import type {Bindings} from '../control.server.ts'
 import type {NotificationEvent} from '../notification-content.ts'

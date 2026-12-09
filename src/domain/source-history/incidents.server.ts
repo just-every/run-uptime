@@ -1,5 +1,5 @@
 import type {Bindings} from '../control.server.ts'
-import {credentialMonitorFilter} from '../credentials/model.server.ts'
+import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import {ReportInputError} from '../reports/period.ts'
 import {sha256} from '../definitions/format.ts'
 /** A separate cursor space over source rows. No source incident acquires native follow-up authority. */

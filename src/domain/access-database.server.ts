@@ -1,4 +1,4 @@
-import type {CredentialAuthority} from './credentials/model.server.ts'
+import type {CredentialAuthority} from './api-keys/model.server.ts'
 import type {AuthBindings} from './operator-auth.server.ts'
 import {auditStatement,mutationGuard} from './audit.server.ts'
 import {auditsMutation} from './access-audit.server.ts'

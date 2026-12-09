@@ -1,6 +1,6 @@
 import {monitorReport,type MonitorReport} from './index.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
-import {credentialMonitorFilter,type CredentialEnvironment} from '../credentials/model.server.ts'
+import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
 import {windowMetrics} from '../availability.server.ts'
 import {ordinaryMonitor} from '../due-watch.server.ts'
 import {ReportInputError} from './period.ts'

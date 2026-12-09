@@ -1,6 +1,6 @@
 import type {Bindings} from '../control.server.ts'
 import {inScope} from '../access.server.ts'
-import {CredentialError,credentialFence,type CredentialAuthority} from '../credentials/model.server.ts'
+import {CredentialError,credentialFence,type CredentialAuthority} from '../api-keys/model.server.ts'
 import {nativeImporter} from '../definitions/importers/native.ts'
 export const ciNamespace=(a:CredentialAuthority)=>'uptime.monitors:'+a.id
 export function ciDefinition(a:CredentialAuthority,value:any){
