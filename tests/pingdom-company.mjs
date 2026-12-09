@@ -88,7 +88,7 @@ try{
  }
  // Operating Uptime never reaches the import, and the import waits on the owner's import door.
  const operate=await company.token({scope:'uptime:operate events:read'})
- const stageBody={capture,locations}
+ const stageBody={capture:{}} // Both refusals answer before the body is read.
  assert.equal((await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+operate})).status,403,'uptime:operate cannot move Pingdom in')
  const closed=await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+token})
  assert.deepEqual([closed.status,(await closed.json()).error],[403,'import_disabled'],'the import waits on the owner’s import door')
