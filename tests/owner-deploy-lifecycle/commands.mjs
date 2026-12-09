@@ -41,7 +41,8 @@ export async function deploy(root, provider, signal, flags = [], { inputs = true
   // the same preload also works in the real npm/pnpm probe processes.
   await mkdir(join(root, '.rer'), { recursive: true, mode: 0o700 });
   await writeFile(join(root, '.rer/owner-deploy-test-transport.json'), JSON.stringify(provider.transport), { mode: 0o600 });
-  const env = { PATH: commandPath, HOME: root, CI: 'true', ...toolEnvironment,
+  // This test drives the operator's own-account deploy against a recording provider; the isolated route builds in Docker and cannot run here.
+  const env = { PATH: commandPath, HOME: root, CI: 'true', RER_DEPLOY_TRUST: 'operator-trusted', ...toolEnvironment,
     NODE_OPTIONS: `--import=${pathToFileURL(join(root, 'tests/owner-deploy-lifecycle/preload.mjs')).href}`,
     CLOUDFLARE_ACCOUNT_ID: provider.accountId, CLOUDFLARE_API_TOKEN: provider.token,
     // rer's shared production-mail names; Uptime keeps MAIL_API_KEY under the selected provider's own setting.
