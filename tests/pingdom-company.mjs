@@ -86,14 +86,14 @@ try{
   const {stdout}=await promisify(execFile)(process.execPath,args,{env:{...process.env,UPTIME_SESSION_COOKIE:'',UPTIME_BUSINESS_AGENT_TOKEN:token}})
   return JSON.parse(stdout)
  }
- // Operating Uptime never reaches the import, and the import waits on the owner's import door.
+ // The import waits on the owner's import door, and operating Uptime never reaches it, door or not.
  const operate=await company.token({scope:'uptime:operate events:read'})
- const stageBody={capture:{}} // Both refusals answer before the body is read.
- assert.equal((await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+operate})).status,403,'uptime:operate cannot move Pingdom in')
- const closed=await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+token})
- assert.deepEqual([closed.status,(await closed.json()).error],[403,'import_disabled'],'the import waits on the owner’s import door')
- assert.equal(await size('pingdom_move_stage'),0)
+ const stageBody={capture:{}} // Each refusal answers before the body is read.
+ const refusal=async bearer=>{const r=await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+bearer});return [r.status,(await r.json()).error]}
+ assert.deepEqual(await refusal(token),[403,'import_disabled'],'the import waits on the owner’s import door')
  assert.equal((await post('/api/business-import-settings',{enabled:true,revokedKeyIds:[]})).status,200)
+ assert.deepEqual(await refusal(operate),[403,'insufficient_scope'],'uptime:operate cannot move Pingdom in')
+ assert.equal(await size('pingdom_move_stage'),0)
  const defaultStage=await cli('stage',{files:refusedFiles})
  const defaultPlan=await cli('preview',defaultStage)
  assert.deepEqual(defaultPlan.unknown,['maintenance windows: unknown (Pingdom refused the read)'],'a refused maintenance read is named, and the capture carries on')
@@ -310,10 +310,13 @@ try{
    await page.screenshot({path:join(screenshots,`report-${width}.png`),fullPage:true})
   }
  }
+ // Undo brings nothing in: it works with the import door closed again.
+ assert.equal((await post('/api/business-import-settings',{enabled:false,revokedKeyIds:[]})).status,200)
  const undo=await cli('undo',{stageId,digest:plan.digest})
  assert.equal(undo.outcomes.filter(item=>item.outcome==='paused').length,32)
  assert.deepEqual((await DB.prepare(`SELECT id FROM monitors WHERE json_extract(definition,'$.enabled')=1`).all()).results.map(r=>r.id),[localWatch.id],'undo pauses only imported checks')
  assert.equal(await size('source_history_rows'),97,'undo keeps immutable source history')
+ assert.equal((await post('/api/business-import-settings',{enabled:true,revokedKeyIds:[]})).status,200)
  const afterUndo=await fingerprint()
  assert.deepEqual(await cli('replay',{stageId,digest:plan.digest}),{...receipt,unchanged:true,undone:true})
  assert.equal(await fingerprint(),afterUndo,'an apply replay does not reverse undo')

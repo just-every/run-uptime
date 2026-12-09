@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- A Pingdom company move now needs its own `uptime:import` scope and the owner's Business import door, checked at every step and write. `uptime:operate` no longer reaches it, so a Business can let its agents operate Uptime under its policy while imports stay off. A token that carries only `uptime:operate` is refused `insufficient_scope` at the move; with the door off the move answers `import_disabled`.
-
 ## 0.5.59 — 2026-12-08
 
+- A Pingdom company move now needs its own `uptime:import` scope and the owner's Business import door, checked at every step and write; undo, which brings nothing in, needs only the scope. `uptime:operate` no longer reaches it, so a Business can let its agents operate Uptime under its policy while imports stay off. A token that carries only `uptime:operate` is refused `insufficient_scope` at the move; with the door off the move answers `import_disabled`.
 - An owner who has completed second-factor verification can issue an expiring credential to add staff notes to open incidents on one selected monitor. If a reply is lost, the responder can read the incident and match the saved note to its credential and original request key. Staff can see the note and its activity entry in the incident. Acknowledging a drill incident now leaves ordinary incidents and their reminders alone, even when the monitors share a service or group.
 - Every agent note add requires an open incident. This applies to Business-consented agents, native responders and installer-issued responders. An acknowledged incident can still be open.
 - The agent door now accepts Business bearers that live up to 24 hours. Stop, a lost owner or sponsor, revoked consent and every policy change still end a day-long bearer on its next request.
