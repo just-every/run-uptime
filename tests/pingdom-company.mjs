@@ -127,7 +127,7 @@ try{
  assert.deepEqual(receipt.unknown,[])
  for(const [kind,id,field] of [['contact',417,'sms'],['rule',7301,'userids.499'],['check',7309,'custom_message'],['check',7309,'integrationids']])assert.ok(receipt.losses.some(l=>l.kind===kind&&l.id===id&&l.field===field))
  assert.ok(!JSON.stringify(receipt).includes('@'))
- const evidence=JSON.parse(await readFile(new URL('../docs/evidence/contracts/migration/pingdom-company.json',import.meta.url),'utf8'))
+ const evidence=JSON.parse(await readFile(new URL('fixtures/pingdom-company.expected.json',import.meta.url),'utf8'))
  for(const loss of evidence.losses)assert.ok(receipt.losses.some(actual=>JSON.stringify(actual)===JSON.stringify(loss)))
  assert.ok(receipt.losses.some(loss=>loss.id===7309&&loss.field==='request'))
  assert.ok(receipt.losses.some(loss=>loss.id===7307&&loss.field==='probe_filters'&&loss.reason.includes(local.networkLabel)))
