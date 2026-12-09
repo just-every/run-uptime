@@ -63,6 +63,7 @@ import {runnerResultLimit} from './domain/credential-binding.mjs'
 import {signedRunnerBody} from './domain/runner-signature.server.ts'
 import {enrollRunner,authenticateRunner,createRunner,renewJoinCommand,joinRunner,renameRunner,revokeRunner,listRunners,ensureFirstRunner,nameFromPlace,type Runner} from './domain/runner-registration.server.ts'
 import {configurationResponse} from './domain/startup-config.mjs'
+import {d1OverloadedResponse,isD1Overloaded} from './domain/d1-overload.ts'
 import {isPublicDocument,publicPath} from './domain/public-paths.ts'
 import {limitPublicRequest} from './domain/public-rate-limits.server.ts'
 import {erase} from './domain/erasure.server.ts'
@@ -422,6 +423,7 @@ api.onError((error,c)=>{
  if(fault){
   console.error(storageLogLine(c.req.method,storageRoute(c.req.path),fault))
   const operation={class:fault.class,cause:fault.cause,...(fault.operation?{operation:fault.operation}:{})}
+  if(isD1Overloaded(error))return d1OverloadedResponse()
   if(fault.code==='conflict')return c.json({error:'The installation changed during this request. Nothing was saved; try again.',code:'conflict',...operation},409)
   c.header('retry-after','5');return c.json({error:'Storage operation failed',code:'storage_unavailable',retryable:true,...operation},503)
  }

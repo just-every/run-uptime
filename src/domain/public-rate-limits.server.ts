@@ -1,6 +1,7 @@
 import {publicLimits,publicPath,type PublicPath} from './public-paths.ts'
 import type {AuthBindings} from './operator-auth.server.ts'
 import {storageOperation,classifyStorage,storageLogLine} from './storage-error.ts'
+import {d1OverloadedResponse,isD1Overloaded} from './d1-overload.ts'
 
 const windowMs=60_000,hourMs=60*windowMs
 // Only Cloudflare's trusted edge header supplies hosted client identity. A
@@ -54,6 +55,7 @@ export async function limitPublicRequest(env:AuthBindings,request:Request,declar
   // including health; never admit an uncounted request or expose DB details.
   const fault=classifyStorage(error)
   console.error(fault?storageLogLine(request.method,declaration.path,fault):JSON.stringify({event:'storage_error',method:request.method,route:declaration.path,operation:'publicRateLimit.count',class:'other',status:503,cause:'not a D1 error'}))
+  if(isD1Overloaded(error))return d1OverloadedResponse()
   return Response.json({error:'Public request limiter unavailable',code:'storage_unavailable',retryable:true,class:fault?.class??'other',operation:'publicRateLimit.count'},{status:503,headers:{'retry-after':'5','cache-control':'no-store'}})
  }
  if(admitted)return null
