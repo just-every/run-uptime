@@ -513,7 +513,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "a550b13e33f35dca141152c3d856e714e85f910c8161ab627bcc474e11ea55f3",
+      "sha256": "589d1feaca95260475546f6d7bb10cbc13b8df5bb621e678531ee830f97b5d84",
       "executable": false
     },
     "agent-surface.json": {
@@ -541,7 +541,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "cae954a89c66d5579febf5768b12497bff1e222e95cd6f18bcd303790244651a",
+      "sha256": "50eeb7cdf7d217cfbcdcf397c78271efe69fca7b00fb601303d78692feb8f64e",
       "executable": false
     },
     "DEMO.md": {
@@ -577,7 +577,7 @@
       "executable": false
     },
     "docs/contract/acceptance-before-cleanup.md": {
-      "sha256": "2ab20d0bc6ac95e2408549d66c9f7008c535e26126370a04f0dcc67e152bb684",
+      "sha256": "a2372f8ca589119047f84178fb58cc2031d34b6a48580aca5c23509c800c5dbd",
       "executable": false
     },
     "docs/contract/ANCHOR.json": {
@@ -585,7 +585,7 @@
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
-      "sha256": "e14c86ad3ab5741d089f7c374c7d160c9241295e3869379b46a4157c3c640222",
+      "sha256": "1f344cf10227da3e75d5bcad82741e03346fa76c36085976615c173a37c59818",
       "executable": false
     },
     "docs/contract/DONE-AUDIT.md": {
@@ -9569,7 +9569,7 @@
       "executable": false
     },
     "tests/owner-deploy-lifecycle/commands.mjs": {
-      "sha256": "079cd05c105e463cea61fccebd579ca9d39d2ed19832ffe5d83c8695f6cd9cb8",
+      "sha256": "5e69adbfd85851153ee1b0198fecc2e72d3015c0fb4ce497cbe0b615c46c7e7f",
       "executable": false
     },
     "tests/owner-deploy-lifecycle/preload.mjs": {
