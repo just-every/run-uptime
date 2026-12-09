@@ -10,7 +10,7 @@ export async function pingdomBusiness(origin, email) {
  const issuer = 'https://business.example.test', installationId = randomUUID(), kid = 'pingdom-move';
  const keys = {[kid]: await webcrypto.subtle.exportKey('jwk', pair.publicKey)};
  const context = {origin, business:randomUUID(), consent:randomUUID(), agentId:'pingdom-move-'+randomUUID(), revision:0, seq:0,
-  surface:{specialist:'monitoring-operator',tools:[{scope:'uptime:operate'}]}, signer:{issuer,installationId,kid,privateKey:pair.privateKey},
+  surface:{specialist:'monitoring-operator',tools:[{scope:'uptime:import'}]}, signer:{issuer,installationId,kid,privateKey:pair.privateKey},
   person:{email,sub:randomUUID()}};
  const call = authRequest(origin);
  return {

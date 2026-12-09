@@ -16,11 +16,18 @@ import {undoPingdomMove} from '../domain/pingdom-move/undo.server.ts'
 import {authority} from './authority.server.ts'
 import {boundedRequest} from './bounded-body.server.ts'
 import {delegation} from './work.server.ts'
+import {DOOR_KEY} from '../domain/business-import/context.server.ts'
 
 export const PINGDOM_MOVE_PATH = '/api/rer/pingdom-move/'
 const businessRunning = 'EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)'
+// A Pingdom move is an import: it needs its own scope and the owner's import door, rechecked at every write.
+// Operating Uptime (uptime:operate) never reaches it, so a Business may issue that with the door off.
+const IMPORT_SCOPE = 'uptime:import'
+const importOpen = `EXISTS(SELECT 1 FROM ik_door_settings WHERE installation_id='${DOOR_KEY}' AND enabled=1)`
+const writable = `${businessRunning} AND ${importOpen}`
+const doorOpen = async (env: Bindings) => Boolean(await env.DB.prepare(`SELECT ${importOpen} AS open`).first<number>('open'))
 
-// The import door admits the same Business identity and evaluates the same
+// The move admits the same Business identity and evaluates the same
 // policy as the other agent operations. Source bytes stay out of approval and replay storage.
 export async function pingdomMoveResponse(env: Bindings, request: Request, options: AgentDoorOptions) {
  const respond = (data: object, status = 200) => Response.json(data, {status, headers: {'cache-control': 'no-store'}})
@@ -33,7 +40,8 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  const rt = {options, tools: options.tools, now: Date.now}
  const state = await policyState(rt), principal = await authenticate(options, request, state.business)
  if (!principal || principal.source !== 'business' || revoked(state, principal)) return respond({error: 'business_agent_required'}, 401)
- if (!principal.scopes.includes('uptime:operate')) return respond({error: 'insufficient_scope'}, 403)
+ if (!principal.scopes.includes(IMPORT_SCOPE)) return respond({error: 'insufficient_scope'}, 403)
+ if (!await doorOpen(env)) return respond({error: 'import_disabled'}, 403)
  if(step==='stage')env=await fenceCaptureWrites(env)
  const bounded = await boundedRequest(request, step === 'stage' ? STAGE_BYTES : 4096)
  if (!bounded) return respond({error: 'payload_too_large'}, 413)
@@ -60,7 +68,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  if (!Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations'].includes(key))) {
   return respond({error: 'invalid_upload'}, 400)
  }
- const db = authorizedDatabase(env, access, () => [mutationGuard(env, `${businessRunning}
+ const db = authorizedDatabase(env, access, () => [mutationGuard(env, `${writable}
   AND EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0 AND json_extract(envelope,'$.seq')=? AND json_extract(envelope,'$.exp')*1000>?)
   AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)`, [state.seq, Date.now(), principal.agent.id, principal.person.id])])
  try { return respond(await stagePingdomMove({...env, DB: db}, body as MoveInput, await moveStageOwner(principal))) }
@@ -80,12 +88,13 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
   const readOnly = name === 'preview', hex = {type: 'string', pattern: '^[a-f0-9]{64}$'}
   const args = {stage_id: hex, ...(readOnly ? {} : {digest: hex})}
   return {
-   name: `uptime.pingdom.${name}`, title, description: title, scope: 'uptime:operate', readOnly, exposure: 'invoke',
+   name: `uptime.pingdom.${name}`, title, description: title, scope: IMPORT_SCOPE, readOnly, exposure: 'invoke',
    inputSchema: {type: 'object', properties: args, required: Object.keys(args), additionalProperties: false},
    outputSchema: {type: 'object'}, classes, clauses: ['MIGRATE-002'], untrusted: true,
    summary: () => ({target: {name: 'Pingdom company move'}, items: [title]}),
    async classify(input, context, completed) {
     await authority(env, context, 'import', [], undefined, true)
+    if (!await doorOpen(env)) throw new ToolRefusal('import_disabled')
     if (completed) return [...completed]
     const stage = await stageFor(input, context)
     const plan = await previewOrReplay(env, stage, readOnly ? undefined : String(input.digest))
@@ -97,8 +106,9 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
     // Recheck the external Business admission there and at the write itself.
     if (!await env.DB.prepare(`SELECT ${businessRunning} AS running`).first<number>('running')) throw new ToolRefusal('sponsor_unavailable')
     const access = await authority(env, context, 'import', [], undefined, true)
+    if (!await doorOpen(env)) throw new ToolRefusal('import_disabled')
     const stage = await stageFor(input, context)
-    const live = {...env, DB: authorizedDatabase(env, access, () => [mutationGuard(env, businessRunning, [])])}
+    const live = {...env, DB: authorizedDatabase(env, access, () => [mutationGuard(env, writable, [])])}
     const actor = {kind: 'feature' as const, ref: agentActorRef(context.agent.id), delegation: delegation(context)}
     const digest = readOnly ? undefined : String(input.digest)
     try {

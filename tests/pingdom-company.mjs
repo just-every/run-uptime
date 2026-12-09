@@ -86,6 +86,14 @@ try{
   const {stdout}=await promisify(execFile)(process.execPath,args,{env:{...process.env,UPTIME_SESSION_COOKIE:'',UPTIME_BUSINESS_AGENT_TOKEN:token}})
   return JSON.parse(stdout)
  }
+ // Operating Uptime never reaches the import, and the import waits on the owner's import door.
+ const operate=await company.token({scope:'uptime:operate events:read'})
+ const stageBody={capture,locations}
+ assert.equal((await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+operate})).status,403,'uptime:operate cannot move Pingdom in')
+ const closed=await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+token})
+ assert.deepEqual([closed.status,(await closed.json()).error],[403,'import_disabled'],'the import waits on the owner’s import door')
+ assert.equal(await size('pingdom_move_stage'),0)
+ assert.equal((await post('/api/business-import-settings',{enabled:true,revokedKeyIds:[]})).status,200)
  const defaultStage=await cli('stage',{files:refusedFiles})
  const defaultPlan=await cli('preview',defaultStage)
  assert.deepEqual(defaultPlan.unknown,['maintenance windows: unknown (Pingdom refused the read)'],'a refused maintenance read is named, and the capture carries on')
