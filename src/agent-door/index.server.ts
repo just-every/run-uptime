@@ -15,6 +15,7 @@ import {agentCredentialScope,agentCredentialScopes,isLocalCredentialClient,local
 import {tools,notTools} from './registry.server.ts'
 import {pingdomMoveTools,pingdomMoveResponse,PINGDOM_MOVE_PATH} from './pingdom-move.server.ts'
 import * as reads from './reads.server.ts'
+import {d1OverloadedResponse,isD1Overloaded} from '../domain/d1-overload.ts'
 export function installationTrust(env:Bindings):Trust|null{
  const values=[env.RER_OWNER_CLAIM_ISSUER,env.RER_OWNER_CLAIM_INSTALLATION_ID,env.RER_OWNER_CLAIM_APP_ORIGIN,env.RER_OWNER_CLAIM_PUBLIC_KEYS]
  if(values.every(value=>!value))return null
@@ -89,5 +90,8 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
    return settings
   }
   return await uptimeAgentDoor(env).handle(request)
- }catch{return Response.json({code:'agent_door_unavailable'},{status:503,headers:{'cache-control':'no-store'}})}
+ }catch(error){
+  if(isD1Overloaded(error))return d1OverloadedResponse()
+  return Response.json({code:'agent_door_unavailable'},{status:503,headers:{'cache-control':'no-store'}})
+ }
 }

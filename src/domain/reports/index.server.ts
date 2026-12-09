@@ -21,10 +21,12 @@ export async function monitorReport(env: CredentialEnvironment, id: string, para
   const monitor = await env.DB.prepare(`SELECT id,revision,definition FROM monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params)
     .first<{ id: string; revision: number; definition: string }>()
   if (!monitor) return null
-  const [nativeAvailability, latency, allIncidents, slow, flowProfiles] = await Promise.all([
-    periodAvailability(env.DB, id, period), periodLatency(env.DB, id, period, options),
-    periodIncidents(env.DB, id, period, now),periodSlow(env.DB,id,period),periodFlowProfiles(env.DB,id,period,options),
-  ])
+  // One read after another: each evidence read is heavy, and D1 refuses a burst of them within its 10-second window.
+  const nativeAvailability = await periodAvailability(env.DB, id, period)
+  const latency = await periodLatency(env.DB, id, period, options)
+  const allIncidents = await periodIncidents(env.DB, id, period, now)
+  const slow = await periodSlow(env.DB, id, period)
+  const flowProfiles = await periodFlowProfiles(env.DB, id, period, options)
   const rootCauseFilter=params instanceof URLSearchParams?params.get('rootCause'):null
   const incidents=rootCauseFilter?allIncidents.filter(incident=>incident.rootCause.categoryId===rootCauseFilter):allIncidents
   const rootCauseGroups=Object.values(incidents.reduce((groups:Record<string,{categoryId:string|null;categoryLabel:string;count:number;durationInPeriodMs:number}>,incident)=>{

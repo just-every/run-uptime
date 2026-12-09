@@ -3,6 +3,7 @@ import {oncallHandoffUrl} from './oncall-handoff-url.mjs';
 import {declaredHeartbeats} from './declared-heartbeats.mjs';
 import {lampIntakeOrigin} from './lamp-intake-origin.mjs';
 import { configureClaim } from '../base/modules/owner-claim/verify.mjs';
+import { d1OverloadedResponse, isD1Overloaded } from './d1-overload.ts';
 
 // Shared by Worker entry points and Node launchers. Diagnostics contain names only.
 const text = value => typeof value === 'string' && value.length > 0 && value === value.trim() && !/[\r\n\0]/.test(value);
@@ -112,7 +113,7 @@ export async function validateWorkerConfiguration(env) {
  if (!validateWorkerBindings(env)) return;
  let admitted;
  try { admitted = await env.DB.prepare(`SELECT 1 WHERE ${WORKER_ADMITTED}`).first(); }
- catch { throw new Error('Configuration unavailable: DB owner admission'); }
+ catch (error) { if (isD1Overloaded(error)) throw error; throw new Error('Configuration unavailable: DB owner admission'); }
  if (!admitted) throw new Error(WORKER_NOT_ADMITTED);
 }
 // For a caller that carries the owner-admission condition in its own first D1 transaction: validates the
@@ -126,5 +127,8 @@ export function validateWorkerBindings(env) {
 }
 export async function configurationResponse(env) {
  try { await validateWorkerConfiguration(env); return null; }
- catch (error) { return new Response(error.message, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } }); }
+ catch (error) {
+  if (isD1Overloaded(error)) return d1OverloadedResponse();
+  return new Response(error.message, { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+ }
 }

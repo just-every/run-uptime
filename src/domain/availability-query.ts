@@ -26,7 +26,7 @@ WITH params AS (
   -- Quiet checks have no slot row (quiet-checks.ts): those the window can reach, and the newest before it.
   ${quietSlots('(SELECT monitor_id FROM params)',`b.starts_at<=(SELECT now_at FROM params)
     AND b.starts_at>${quietFloor('(SELECT monitor_id FROM params)','(SELECT at FROM window_bound)')}`)}
-), window_floor AS (
+), window_floor AS MATERIALIZED (
   SELECT COALESCE(NULLIF(MAX(
     COALESCE((SELECT MAX(s.due_at) FROM slots s WHERE s.monitor_id=p.monitor_id AND s.manual=0 AND s.due_at<w.at),-1),
     COALESCE((SELECT MAX(q.due_at) FROM quiet_slots q WHERE q.due_at<w.at),-1)),-1),

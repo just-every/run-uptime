@@ -34,6 +34,7 @@ import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,isLocalCredentialClient,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
+import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
 import {committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
@@ -48,7 +49,7 @@ const actor=(ctx:ToolContext)=>({kind:'feature' as const,ref:agentActorRef(ctx.a
 async function current(env:Bindings,ctx:ToolContext,id:string){await authority(env,ctx,'read',[id]);const row=await get(env,id);if(!row)throw unavailable();return row}
 // Native HTTP responses serialize optional fields away. The tool boundary
 // returns that same JSON value before Base validates its output schema.
-function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;const e=error as Error&{status?:number};throw new ToolRefusal(e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused')}
+function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number};throw new ToolRefusal(e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused')}
 function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record<string,unknown>,c:ToolContext)=>{try{return {result:JSON.parse(JSON.stringify(await run(a,c)))}}catch(error){return nativeRefusal(error)}}}
 function summaryItems(value:any,prefix=''):string[]{
  if(Array.isArray(value))return value.flatMap((item,index)=>summaryItems(item,`${prefix} ${index+1}`))
