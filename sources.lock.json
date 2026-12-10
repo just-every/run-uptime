@@ -456,6 +456,10 @@
       "sha256": "e9dcc62116027e86ea58fdc914f8da039a365c192224ce7c1fdf7142015f1a40",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.66-monitors-1440.png": {
+      "sha256": "dd6dc5683eeb54b0a13e661a2e77912e493183549e7e275af5127ca0d495f3ce",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -537,7 +541,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "11dd68393ab8a2208c5491db11faaaa5fcc7150fc765005b11cdb93d521b8196",
+      "sha256": "4ef88ff97a62e211d962a36a532a030e8b8f421c7bc5d4552327a51f1f34c611",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1757,11 +1761,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "dffe14bbd8f3f2e9bf4377c7eaca2d6ad0d4a023bc8554746e9f72c5979343aa",
+      "sha256": "7b591162e7149a5bd2ea8875317f5cdbbc09532f5b22b4e48910207299fbc892",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "57b023467a526b3a269b9732487a7e0118d2d655adb336c684c5d56866a36e06",
+      "sha256": "b3fcbc3be3976fdc38e48013d56cc856712f3e0d76e0c7b8fa70ddea8056edc2",
       "executable": false
     },
     "rer-local-setup.json": {

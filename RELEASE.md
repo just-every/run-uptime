@@ -1,6 +1,6 @@
 # Release Uptime 0.5.66
 
-Monitors shows when a hosted website is waiting for its first check. New monitor opens the form directly when website discovery is unavailable.
+Monitors shows when a hosted website is waiting for its first check. New monitor keeps the company name and opens the form directly when website discovery is unavailable.
 
 This release has no migrations. The signed v0.5.65 release is the put-back on the same database and installation settings.
 

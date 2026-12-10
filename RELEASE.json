@@ -1,6 +1,6 @@
 {
   "version": "0.5.66",
-  "publicReleaseNotes": "The Monitors page shows when a new public website check is waiting for its first result. New monitor opens the working form on hosted installations where website discovery is unavailable. A company that provides its site during deployment sees it in Monitors as soon as the owner opens Uptime.\n\nThis release has no migrations. The signed v0.5.65 release is the put-back on the same database and settings.\n\nProduct screenshot: .github/assets/release/uptime-0.5.66-monitors-1440.png",
+  "publicReleaseNotes": "The Monitors page shows when a new public website check is waiting for its first result. New monitor keeps the company name and opens the monitor form directly when website discovery is unavailable. A company that provides its site during deployment sees it in Monitors as soon as the owner opens Uptime.\n\nThis release has no migrations. The signed v0.5.65 release is the put-back on the same database and settings.\n\nProduct screenshot: .github/assets/release/uptime-0.5.66-monitors-1440.png",
   "sourceRepository": "https://github.com/just-every/run-uptime",
   "previousVersion": "0.5.65",
   "rer": "0.2.220",
