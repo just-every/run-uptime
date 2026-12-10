@@ -212,7 +212,7 @@ function render(refreshDetail=false){if(!data||document.querySelector('dialog[op
   shown=screen;
  }right.hidden=sideHidden();
  markCurrent();showAlertCount();let drawn;
- installationNote.hidden=!['monitors','locations'].includes(view);
+ installationNote.hidden=view!=='locations'&&(view!=='monitors'||data.runner.hosted);
  patch(installationNote,`${data.runner.hosted===false?'This copy runs only on this computer. Checks run only while this computer is on and Uptime is running. <a href="/docs/deploy">Put it online</a>. ':''}Uptime checks your site and tells you when it’s down. It does not publish a page for your customers.`);
  if(view==='monitor')renderMonitorPage({header,actions,area,data,id:pageId,api,action,readUnavailable,lockControls,refreshDetail});
  else{if(view!=='settings'){const buttons=view==='monitors'&&data.access?.monitoringOnly?'':viewActions[view]?.()??'';patch(actions,buttons);actions.hidden=!buttons}summary.hidden=view!=='monitors';

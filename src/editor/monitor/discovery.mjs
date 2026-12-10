@@ -8,11 +8,8 @@ const SCHEME=/^[a-z][a-z0-9+.-]*:\/\//i;
 const hostOf=url=>{try{return new URL(url).hostname}catch{return ''}};
 export function mountDiscovery({form,overview,openCheck,showManualForm,onCheck,focusInput=true}){
  const root=document.querySelector('#discovery'),$=selector=>root.querySelector(selector);
- const panel=$('#discovery-form'),input=$('#discovery-url'),button=$('#discovery-check'),status=$('#discovery-status'),elapsed=$('#discovery-elapsed'),runnerNote=$('#discovery-runner'),problem=$('#discovery-problem'),result=$('#discovery-result'),feedback=$('#discovery-feedback');
- // A hosted demo's Worker answers the check itself; elsewhere a hosted installation needs a private runner with fresh contact.
- const plan=networkPlan(overview),workerAnswers=overview.runner.workerDiscovery===true,needsRunner=overview.runner.hosted&&!overview.runner.privateRunnerReady&&!workerAnswers;
- // The card cannot check anything without a runner: say so, and give the command that starts one. This is state, not fine print.
- if(needsRunner){runnerNote.textContent='Website discovery needs a private runner. Public HTTP and keyword monitors can run in the Cloudflare Worker: choose Fill in the form yourself.';const command=document.createElement('pre');command.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';command.textContent=overview.runner.privateRunnerCommand;runnerNote.append(command)}
+ const panel=$('#discovery-form'),input=$('#discovery-url'),button=$('#discovery-check'),status=$('#discovery-status'),elapsed=$('#discovery-elapsed'),problem=$('#discovery-problem'),result=$('#discovery-result'),feedback=$('#discovery-feedback');
+ const plan=networkPlan(overview);
  const results=createResults({root,form,plan,onFeedback:text=>{feedback.textContent=text},onStarted:id=>{location.href=id?`/app/monitors/${encodeURIComponent(id)}`:'/app/monitors'}});
  // What the owner typed: a private check of an address typed without a scheme opens as http://, as a local server usually is.
  let control,timer,state,entered='';
@@ -23,7 +20,6 @@ export function mountDiscovery({form,overview,openCheck,showManualForm,onCheck,f
   const busy=next==='checking';
   input.readOnly=busy;panel.setAttribute('aria-busy',String(busy));
   button.textContent=busy?'Cancel':label;button.type=busy?'button':'submit';button.classList.toggle('is-secondary',busy||next==='result');
-  runnerNote.hidden=!needsRunner||next!=='start';
   result.hidden=next!=='result';problem.hidden=next!=='problem';
   if(!busy){stopTimer();status.replaceChildren();status.removeAttribute('data-state')}
  }
@@ -87,9 +83,9 @@ export function mountDiscovery({form,overview,openCheck,showManualForm,onCheck,f
   control.abort();setCheckParam(null);show('start');input.focus();
  });
  $('#discovery-empty-manual').addEventListener('click',()=>showManualForm({url:input.value.trim()}));
- input.disabled=needsRunner;button.disabled=needsRunner;
+ input.disabled=false;button.disabled=false;
  root.hidden=false;
- if(openCheck&&!needsRunner){restart();const say=showProgress('');say();watch(openCheck,say)}
- else{show('start');if(!needsRunner&&focusInput)input.focus()}
+ if(openCheck){restart();const say=showProgress('');say();watch(openCheck,say)}
+ else{show('start');if(focusInput)input.focus()}
  return ()=>{control?.abort();stopTimer()};
 }

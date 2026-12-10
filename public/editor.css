@@ -9,7 +9,6 @@
 .editor-back { margin-bottom: 14px; font-size: 14px; }
 .editor-back .ui-icon { width: 16px; height: 16px; }
 .editor-header { margin-bottom: 24px; }
-.editor-description { max-width: 80ch; margin-top: 8px; color: var(--body); }
 .editor-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
 .editor-back[hidden], .editor-cancel[hidden] { display: none; }
 

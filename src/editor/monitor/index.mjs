@@ -14,7 +14,6 @@ import {mountErase} from './erase.mjs';
 export async function mountMonitorEditor(signal){
  const form=document.querySelector('#monitor-form'),message=document.querySelector('#editor-feedback'),notice=document.querySelector('#editor-notice');
  const state=editorState(location.pathname),id=state.id,discovery=document.querySelector('#discovery');
- const description=document.querySelector('.editor-description');
  const loading=document.querySelector('#editor-loading');
  // A link to a console section pushes its path and the router swaps in the console without loading a document, as the
  // console's own section links do (public/app.js). A link opened in a new tab is left to the browser.
@@ -35,7 +34,6 @@ export async function mountMonitorEditor(signal){
   if(url){let host='';try{host=new URL(url).hostname.replace(/^www\./,'')}catch{}prefillManualForm(form,{url,name:host})}
   if(network){form.elements.networkScope.value=network;showType(form,form.elements.checkType.value);if(network==='private')openAdvanced(form)}
   refreshLocations?.();
-  description.hidden=!description.textContent;
   ways.open('manual',{path:manualPath({url,network})});
   form.elements.namedItem(url?'name':'url').focus();
  };
@@ -52,7 +50,7 @@ export async function mountMonitorEditor(signal){
    const loading=document.createElement('p');loading.className='loading-note';loading.role='status';loading.textContent='Loading locations…';
    form.querySelector('#check-from').append(loading);
    message.textContent='Locations are loading. You can fill in the monitor now.';
-   description.hidden=true;discovery.hidden=false;
+   discovery.hidden=false;
    document.querySelector('#discovery-url').disabled=true;document.querySelector('#discovery-check').disabled=true;
    ways=mountWays({root:document.querySelector('#other-ways'),form,overview:context,signal,openForm:()=>showManualForm({url:document.querySelector('#discovery-url').value.trim()})});
    if(state.way==='manual')showManualForm(state);else if(state.way)ways.open(state.way);
@@ -75,12 +73,12 @@ export async function mountMonitorEditor(signal){
    // Without a runner that can look at a website (a hosted installation with no private runner in contact, outside a demo),
    // the form is the working path, so it opens first; public checks still run in the Cloudflare Worker.
    const hostedWithoutRunner=overview.runner.hosted&&!overview.runner.privateRunnerReady&&overview.runner.workerDiscovery!==true;
-   const dispose=mountDiscovery({form,overview,openCheck:hostedWithoutRunner?null:state.discovery,showManualForm,onCheck:()=>ways.close(),focusInput:!ways.current});
-   signal.addEventListener('abort',dispose,{once:true});
-   if(hostedWithoutRunner&&!ways.current){
-    showManualForm();
-    description.textContent='Public checks run in the Cloudflare Worker. ';
-    description.append(Object.assign(document.createElement('a'),{href:'/docs/runner',textContent:'Private runner instructions'}),'.');description.hidden=false;
+   if(hostedWithoutRunner){
+    discovery.hidden=true;
+    if(!ways.current)showManualForm();
+   }else{
+    const dispose=mountDiscovery({form,overview,openCheck:state.discovery,showManualForm,onCheck:()=>ways.close(),focusInput:!ways.current});
+    signal.addEventListener('abort',dispose,{once:true});
    }
   }
   document.documentElement.classList.add('editor-ready','editor-context-ready');

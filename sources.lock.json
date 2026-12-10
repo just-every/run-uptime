@@ -1265,7 +1265,7 @@
       "executable": false
     },
     "public/app.js": {
-      "sha256": "e05ffdd6cc81bd6d4f6260eab53617f8c5526e7e7d0317ba7a79c357a9d7c64f",
+      "sha256": "4fcd92007f248fe4b51eef10f23a197786787dc2de21936beac70907a98b1bf9",
       "executable": false
     },
     "public/archive-view.js": {
@@ -1397,7 +1397,7 @@
       "executable": false
     },
     "public/catalog.js": {
-      "sha256": "ab320047acfa41a665e6fc6f0415f2543d92546e5da7e3d86a047bc2fdd1463d",
+      "sha256": "dbc63287b079b6bdd6d7a497cca246a06221162b1eb9d10111d54f2dbb200680",
       "executable": false
     },
     "public/cleanup-debt.css": {
@@ -1469,7 +1469,7 @@
       "executable": false
     },
     "public/editor.css": {
-      "sha256": "d948f2566c8ee09d478f2c048a1b6b225022d3740d6637ba47bdeedcc211d625",
+      "sha256": "78c9780d6d66815efcc8393c7ae69b8018998656bb1032c8c55aeaf652168dba",
       "executable": false
     },
     "public/editor/catalog.css": {
@@ -1477,7 +1477,7 @@
       "executable": false
     },
     "public/editor/discovery.css": {
-      "sha256": "8e1225a254d87170bfc5747482aa96664b9fdec331a4e8aefd146ff222e170c0",
+      "sha256": "e3c08ea70733e37196d190726da8ec764a2387f704bbc10405e603590ddac941",
       "executable": false
     },
     "public/editor/sources.css": {
@@ -1589,7 +1589,7 @@
       "executable": false
     },
     "public/monitor-list.js": {
-      "sha256": "f4379ae2b7e773633ddc054de1218e9addf0587d663cc1d6ab8661b9bca7f981",
+      "sha256": "f8e4bbdf71c247b79179974ec9b1c55b57291f63b0ac85bd250b12f9a866c47a",
       "executable": false
     },
     "public/monitor-page.css": {
@@ -7457,7 +7457,7 @@
       "executable": false
     },
     "src/editor/monitor/discovery.mjs": {
-      "sha256": "283a512234eb81e6fc4e0359e4283c18f6a202eaf014d685191f75b09d8ca6c0",
+      "sha256": "608b78c89ac01b9031e28892d673c2340f759cdad30463a15e657282311bd114",
       "executable": false
     },
     "src/editor/monitor/erase.mjs": {
@@ -7473,7 +7473,7 @@
       "executable": false
     },
     "src/editor/monitor/index.mjs": {
-      "sha256": "f49cd5bd4da0108c347e085f96f60210aa74a2a1b8af23ddf1cea038ea709961",
+      "sha256": "9d58f50e827204a20a635bd45459e1ba0414662c9a9f13b4a02691c49864904b",
       "executable": false
     },
     "src/editor/monitor/initial-markup.mjs": {
@@ -7941,7 +7941,7 @@
       "executable": false
     },
     "src/ui/editor.html": {
-      "sha256": "34d4903e1dbacd0a4d3939e62ef0ae2f26e024f667cb5ec3a133563ddaf10d5b",
+      "sha256": "ffe3fdbe70b68b9c7bef40b528316f550628c4fceff16b45e918b06e0aa1d259",
       "executable": false
     },
     "src/ui/installation-label.js": {

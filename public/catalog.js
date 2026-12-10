@@ -113,7 +113,7 @@ export function createCatalog({ api, action }) {
     function rows() {
         const { data, readUnavailable } = current, list = host.querySelector('.catalog-rows');
         visible = data.monitors.filter(matches);
-        patch(list, visible.map(m => monitorRow(m, { runners: data.runner.runners, readUnavailable, selected: selected.has(m.id), monitoringOnly: data.access?.monitoringOnly })).join(''));
+        patch(list, visible.map(m => monitorRow(m, { runner: data.runner, readUnavailable, selected: selected.has(m.id), monitoringOnly: data.access?.monitoringOnly })).join(''));
         list.hidden = !visible.length;
         host.querySelector('.catalog-no-results').hidden = visible.length > 0 || !data.monitors.length;
         chips();
