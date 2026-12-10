@@ -40,6 +40,7 @@ import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
 import {committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
+import {connectLamp,connectLampClasses,connectLampInput,connectLampSummary} from './lamp-join.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
 const schema=(properties:Record<string,any>,required=Object.keys(properties)):JsonSchemaObject=>({type:'object',properties,required,additionalProperties:false})
 const idSchema=schema({id:string})
@@ -226,6 +227,7 @@ export function tools(env:Bindings):ToolDefinition[]{
   return fence?[facts('standard')]:[facts('live',{service:'alert-delivery'}),facts('access',{direction:(a.destination as any)?.enabled?'widens':'narrows'})]
  })
  destination.authority=async(a)=>({subject:`destination:${a.id}`,widens:Boolean((a.destination as any)?.enabled||(a.destination as any)?.address||(a.destination as any)?.url)});destination.proof='native';destination.proofKind='step_up'
+ mutation('destinations.connect_lamp',"Join Uptime's alerts to the company's own Lamp",connectLampInput,['external','live'],['NOTIFY-001'],(a,c)=>connectLamp(env,a,c,actor(c)),(a,c)=>connectLampClasses(env,a,c)).summary=async a=>connectLampSummary(a)
  for(const verb of ['test','drill'] as const)mutation('destinations.'+verb,verb==='test'?'Queue an attributed native test send':'Queue a native recipient-confirmed channel drill',idSchema,['external'],[verb==='test'?'NOTIFY-001':'DRILL-001'],async(a,c)=>{const access=await authority(env,c,'secret_write',[],undefined,true),native={...env,DB:authorizedDatabase(env,access)},result=verb==='test'?await testDestination(native,a.id,delegation(c)):await startDrill(native,a.id,c.person.id,delegation(c));c.emit('destination.test.queued',`uptime://destinations/${a.id}`);return result},async(a,c)=>{await reads.destinationRead(env,c,String(a.id));return [facts('external',{counterparty:'known'})]})
  const notification=mutation('destinations.dispatch','Admit an existing native notification at its transport boundary',schema({id:string,delivery_id:string,credential_id:string}),['external'],['DELIVERY-001','NOTIFY-001'],async(a,c)=>{if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required');await reads.destinationRead(env,c,a.id);const job=await env.DB.prepare('SELECT 1 FROM notification_jobs WHERE id=? AND destination_id=? AND credential_id=?').bind(a.delivery_id,a.id,a.credential_id).first();if(!job)throw unavailable();return {admitted:true}},async(a,c)=>{await reads.destinationRead(env,c,String(a.id));return [facts('external',{counterparty:'known'})]})
  notification.exposure='invoke'

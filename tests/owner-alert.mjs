@@ -6,7 +6,7 @@ import {hostedRuntime} from './hosted-auth-runtime.mjs';
 import {testAuthBindings} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {splitSql} from './migration-support.mjs';
-// A stranger's first alert: the deploy names the company's website, so the first health check watches it, once, from the
+// A stranger's first alert: the deploy names the company's website and time zone, so the first health check watches it, once, from the
 // Worker; finishing setup tells the owner at their sign-in address; a check fails on the real Cron path and the provider
 // receives one alert for that address only. A hosted owner with no second factor may also add their own address.
 // Any other address still asks for a fresh second factor. The company's own Oncall intake, named by the deploy, saves for
@@ -23,7 +23,7 @@ const intake='https://oncall.example.com/api/ingress/intake:uptime-test',website
 const lampOrigin='https://lamp-page.example.com',lampIntake=`${lampOrigin}/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/${'k'.repeat(43)}`;
 const mail=[];let worker;
 try{
- worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_DECLARED_HEARTBEATS:'Fleet heartbeat',LAMP_INTAKE_ORIGIN:lampOrigin,UPTIME_START_URL:website},async request=>{
+ worker=await hostedRuntime(directory,{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-owner-alert',ONCALL_HANDOFF_URL:intake,UPTIME_DECLARED_HEARTBEATS:'Fleet heartbeat',LAMP_INTAKE_ORIGIN:lampOrigin,UPTIME_START_URL:website,UPTIME_TIME_ZONE:'Australia/Brisbane'},async request=>{
   const url=new URL(request.url);
   if(url.hostname==='api.sendgrid.com'){mail.push(await request.json());return new Response(null,{status:202})}
   if(url.origin==='https://cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:url.searchParams.get('type')==='A'?1:28,data:url.searchParams.get('type')==='A'?'93.184.215.14':'2606:2800:21f:cb07:6820:80da:af6b:8b2c'}]});
@@ -51,6 +51,9 @@ try{
  const setup=await call('/setup',{},cookie);assert.equal(setup.status,303,await setup.clone().text());assert.equal(setup.headers.get('location'),'/app/monitors');
  assert.deepEqual((await json(await call('/api/notifications/destinations',undefined,cookie))).map(d=>[d.kind,d.address,d.enabled]),[['email',owner,true]],'finishing setup alerts the owner at their sign-in address');
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM monitors').first()).n,1,'setup added no second monitor');
+ // The deploy names the company's time zone: the owner's browser zone does not replace it.
+ const overview=await fetcher(origin+'/api/overview',{method:'GET',headers:{host:'uptime.example.test',origin,cookie,'x-uptime-time-zone':'America/New_York'}});
+ assert.equal((await json(overview)).timeZone,'Australia/Brisbane','alert times use the deploy\'s time zone');
 
  const other=await call('/api/notifications/destinations',{name:'Someone else',kind:'email',address:'synthetic-uptime-other@example.test'},cookie);
  assert.equal(other.status,403);assert.equal((await other.json()).code,'fresh_second_factor_required','another address still asks for a fresh second factor');

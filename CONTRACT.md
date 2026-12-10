@@ -1222,6 +1222,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.checks.run` | Queue a real manual check without changing scheduled health | HTTP-001, INCIDENT-001 | external, live | declared; unjudged |
 | `uptime.definitions.preview` | Recognize a native definition file without applying it | CODE-001 | standard | declared; unjudged |
 | `uptime.definitions.read` | Read redacted native definitions | CODE-001 | standard | declared; unjudged |
+| `uptime.destinations.connect_lamp` | Join Uptime's alerts to the company's own Lamp | NOTIFY-001 | external, live | declared; unjudged |
 | `uptime.destinations.drill` | Queue a native recipient-confirmed channel drill | DRILL-001 | external | declared; unjudged |
 | `uptime.destinations.drill_schedule` | Read consented drills and internal owner reminders | AGENT-004 | standard | declared; unjudged |
 | `uptime.destinations.read` | Read destination metadata without endpoint secrets | DELIVERY-001 | standard | declared; unjudged |

@@ -60,6 +60,18 @@
       ]
     },
     {
+      "name": "uptime.destinations.connect_lamp",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "external",
+        "live"
+      ],
+      "clauses": [
+        "NOTIFY-001"
+      ]
+    },
+    {
       "name": "uptime.destinations.drill",
       "scope": "uptime:operate",
       "readOnly": false,

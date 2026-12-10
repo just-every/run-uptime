@@ -76,6 +76,14 @@ format, a later change, rotation or erasure of the destination, an admin or
 member, and the same save once the owner has enrolled a factor still ask for a
 fresh second factor.
 
+The owner's own agent, on the Business door, joins Uptime to that same Lamp with
+`uptime.destinations.connect_lamp` and no second factor, whether or not one is
+enrolled: the address must pass the same check (a Lamp intake address on
+`LAMP_INTAKE_ORIGIN`, a new webhook in the default signed JSON), and the audit
+trail records the exemption against the agent. Any other address is refused
+there with `lamp_address_required`; another person's agent is refused with
+`owner_agent_required`. Every other destination change keeps its step-up.
+
 ## Command line (alternative)
 
 Put your live native Base session cookie in `UPTIME_ACCESS_COOKIE` in your private

@@ -1,5 +1,6 @@
 import {proveAgentRevocationAudit} from './agent-revocation-audit-support.mjs';
 import {proveDestinationNameEffects} from './agent-destination-name-support.mjs';
+import {proveLampJoin} from './agent-lamp-join-support.mjs';
 import {proveCommentEditing} from './agent-comment-edit-support.mjs';
 import {proveCommentDeletion} from './agent-comment-delete-support.mjs';
 import {proveMonitorNoteResponder} from './agent-note-responder-support.mjs';
@@ -41,7 +42,7 @@ const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},
 const key=await webcrypto.subtle.exportKey('jwk',pair.publicKey),kid='uptime-native-journey',issuer='https://business.example.test',installationId=randomUUID(),sub=randomUUID(),business=randomUUID();
 const directory=await runtimeDirectory(),[port]=await availablePorts(1),origin='http://127.0.0.1:'+port;
 const signer={privateKey:pair.privateKey,kid,issuer,installationId};
-const bindings={...testAuthBindings,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify({[kid]:key}),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,keys:{[kid]:key}})};
+const lampOrigin='https://lamp-page.example.com',bindings={...testAuthBindings,LAMP_INTAKE_ORIGIN:lampOrigin,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify({[kid]:key}),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,keys:{[kid]:key}})};
 let worker,proof;const providerRequests=[];
 try{
  ({worker}=await migratedWorker({port,persist:join(directory,'worker'),bindings,outboundService:async request=>{providerRequests.push({method:request.method,origin:new URL(request.url).origin});throw Error('Unexpected provider request')}}));
@@ -127,6 +128,7 @@ try{
  proof=await nativeDoorBrowser({origin,cookie,directory});
  await proveMonitorStateEffects({c,native,db,proof});
  await proveDestinationNameEffects({c,native,db,origin,cookie,providerRequests});
+ await proveLampJoin({c,db,lampOrigin,providerRequests});
  await provePausedCreation({c,native,db,providerRequests,proof});
  const version=monitor.revision;
  const stale=await c.tool('uptime.monitors.update',{id:monitor.id,version:version-1,definition:{name:'must not save'},expected_revision:version-1});assert.equal(errorCode(stale),'revision_conflict');

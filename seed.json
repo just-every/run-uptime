@@ -520,7 +520,13 @@
       "name": "LAMP_INTAKE_ORIGIN",
       "required": false,
       "secret": true,
-      "why": "The company's own Lamp: the exact origin of its public page host (https://<host>, nothing after it), where Lamp's Alerts › Connect Uptime address lives. While the owner has no second factor enrolled, the owner may add that Lamp address as a webhook destination in Uptime's default signed JSON without one; off when absent or malformed."
+      "why": "The company's own Lamp: the exact origin of its public page host (https://<host>, nothing after it), where Lamp's Alerts › Connect Uptime address lives. While the owner has no second factor enrolled, the owner may add that Lamp address as a webhook destination in Uptime's default signed JSON without one, and the owner's Business agent may add it with uptime.destinations.connect_lamp; off when absent or malformed."
+    },
+    {
+      "name": "UPTIME_TIME_ZONE",
+      "required": false,
+      "secret": true,
+      "why": "The installation's starting notification time zone, an IANA name such as Australia/Brisbane. It stands until an owner or admin saves another through notification preferences; the first console visit no longer seeds the browser's zone over it. Off when absent; a deploy refuses a malformed one."
     },
     {
       "name": "BUSINESS_NAME",
