@@ -24,7 +24,15 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   const who:SavedPrincipal=JSON.parse(row.principal)
   if(!admitted(who))return null
   const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey}
-  await env.DB.prepare('INSERT OR IGNORE INTO uptime_agent_handoffs(id,monitor_id,revision,runner_id,operation_key,args,principal) VALUES(?,?,?,?,?,?,?)').bind(id,row.id,row.revision,runnerId,key,JSON.stringify(args),row.principal).run()
+  // A handoff answered without taking its check (refused for a lapsed policy or a full minute, or failed) leaves that check
+  // still waiting: the monitor's next due time and queued manual slot do not move, so this same key comes back every run.
+  // Hand it over again rather than never checking the monitor until its next edit. A check that was taken keeps its handoff:
+  // its slot exists (or its manual slot left the queue), so no check is ever sent twice.
+  const untaken=row.slot_id?"EXISTS(SELECT 1 FROM slots WHERE id=?2 AND status='queued')":'NOT EXISTS(SELECT 1 FROM slots WHERE id=?2)'
+  await env.DB.batch([
+   env.DB.prepare(`DELETE FROM uptime_agent_handoffs WHERE operation_key=?1 AND delivered_at IS NOT NULL AND ${untaken}`).bind(key,row.slot_id??`${row.id}:${row.revision}:${row.next_due}`),
+   env.DB.prepare('INSERT OR IGNORE INTO uptime_agent_handoffs(id,monitor_id,revision,runner_id,operation_key,args,principal) VALUES(?,?,?,?,?,?,?)').bind(id,row.id,row.revision,runnerId,key,JSON.stringify(args),row.principal),
+  ])
   pending=await env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key).first<any>()
   if(!pending)return null
  }
