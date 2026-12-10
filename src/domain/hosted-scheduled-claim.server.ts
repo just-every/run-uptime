@@ -1,6 +1,6 @@
 import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
-import {acceptanceMs,CRON_MINUTE,missedSlots,nextDueAfter} from './schedule.ts'
+import {acceptanceMs,CRON_MINUTE,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
 import {externalCheck,liveExternalCheck} from './external-check.server.ts'
 import {attemptClock,type AttemptClockRow} from './attempt-checkpoint.server.ts'
 import {interruptedClaimSlots} from './hosted-lease.server.ts'
@@ -26,13 +26,9 @@ async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,ex
  if(definition.type==='heartbeat'||row.next_due>dueThrough||activeMaintenance(definition,now)?.mode==='pause'||
     !definition.probes.every((p:string)=>definition.assignments?.[p]?.runnerId===HOSTED_RUNNER_ID))return null;
  const nearestNext=nextDueAfter(row.next_due,dueThrough,definition.intervalMs);
- // A console kick that fills a slot Cron never delivered, late in its minute, must not
- // leave the next Cron probe seconds behind it: that slot goes to the following grid point.
- const gridNext=cronThrough===undefined&&definition.intervalMs%CRON_MINUTE===0&&nearestNext-now<definition.intervalMs/2?nearestNext+definition.intervalMs:nearestNext;
- // A console kick can win the same slot as Cron. Both advance whole-minute
- // checks to the same grid, even if the kick arrives before Cron's delivery.
+ // A console kick can win the same slot as Cron. Whole-minute checks stay on the same grid.
  const cronNextDueAt=definition.intervalMs%CRON_MINUTE===0?
-  Math.ceil(gridNext/CRON_MINUTE)*CRON_MINUTE:cronThrough===undefined?null:gridNext;
+  hostedMinuteNextDue(nearestNext,now,definition.intervalMs,cronThrough!==undefined):cronThrough===undefined?null:nearestNext;
  const until=now+acceptanceMs(definition),id=`${row.id}:${row.revision}:${row.next_due}`;
  const missedCount=missedSlots(row.next_due,dueThrough,definition.intervalMs);
  const pause=intervals({...definition,maintenanceUntil:0,maintenanceWindows:(definition.maintenanceWindows??[]).filter((w:any)=>w.mode==='pause')},now,until);
@@ -60,7 +56,7 @@ async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,ex
    AND NOT EXISTS(SELECT 1 FROM slots n WHERE n.monitor_id=?2 AND n.manual=0 AND n.due_at>?7
     AND (json_extract(n.hosted,'$.runnerId')=?8 OR EXISTS(SELECT 1 FROM runner_assignments a WHERE a.slot_id=n.id AND a.runner_id=?8)))`)
    .bind(id,row.id,now,until,missedCount,row.revision,row.next_due,
-    HOSTED_RUNNER_ID,JSON.stringify(deliveryAssignments),JSON.stringify(pause),cronNextDueAt,gridNext,definition.intervalMs),
+    HOSTED_RUNNER_ID,JSON.stringify(deliveryAssignments),JSON.stringify(pause),cronNextDueAt,nearestNext,definition.intervalMs),
   attemptClock(env,row.id,row.revision,true),
  ];
  return {statements,task:{id,monitorId:row.id,revision:row.revision,dueAt:row.next_due,definition:task,

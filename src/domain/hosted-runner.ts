@@ -1,3 +1,5 @@
+import {CRON_MINUTE} from './schedule.ts'
+
 // Installation-local execution identity: no bearer credential is issued for the Worker.
 export const HOSTED_RUNNER_ID='self-00000000-0000-4000-8000-000000000019'
 // Checks the Cloudflare Worker runs: public HTTP(S) and keyword checks without runner-local credentials, and the TCP, TLS,
@@ -11,3 +13,10 @@ export const workerDiscovery=(env:{UPTIME_LOCAL_REVIEW?:string;RER_DEMO?:string}
 export const SELF_CHECK_REFUSAL='This app cannot monitor itself from inside the Cloudflare Worker. Choose a private runner for this address.'
 // A heartbeat has no URL, so it never watches the app itself.
 export const ownOrigin=(url:string,origin?:string)=>Boolean(origin&&url&&new URL(url).origin===new URL(origin).origin)
+
+// A private vantage advances from when it actually runs; only Worker-only
+// checks can share the hosted minute grid through every claim and result.
+export function usesHostedMinuteGrid(definition:{intervalMs:number;probes:string[];assignments?:Record<string,{runnerId:string}>},runnerId:string){
+ return runnerId===HOSTED_RUNNER_ID&&definition.intervalMs%CRON_MINUTE===0&&
+  definition.probes.every(probe=>definition.assignments?.[probe]?.runnerId===HOSTED_RUNNER_ID);
+}

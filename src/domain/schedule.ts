@@ -16,3 +16,10 @@ export function missedSlots(dueAt: number, now: number, intervalMs: number): num
 export function nextDueAfter(dueAt: number, now: number, intervalMs: number): number {
   return dueAt + (missedSlots(dueAt, now, intervalMs) + 1) * intervalMs
 }
+
+// A late console kick that fills a dropped tick leaves the next check one grid point
+// later if it would otherwise land less than half an interval after the kick.
+export function hostedMinuteNextDue(nearestNext:number,now:number,intervalMs:number,isCron:boolean){
+ const next=!isCron&&nearestNext-now<intervalMs/2?nearestNext+intervalMs:nearestNext;
+ return Math.ceil(next/CRON_MINUTE)*CRON_MINUTE;
+}

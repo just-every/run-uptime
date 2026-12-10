@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.65 — 2026-12-10
+
+- Keep agent-created Worker checks on the Cron minute grid so a late start does not skip the next scheduled minute.
+- Base the freshness default for new HTTP monitors on their check interval. Saved freshness settings still apply. Interrupted checks remain visible in history, and a passing scheduled check restores Healthy state.
+- No database migration. The signed v0.5.64 release is the put-back on the same database and settings.
+
 ## 0.5.64 — 2026-12-10
 
 - The company deployment guide shows how to deploy Uptime with the owner and company answers in a private JSON file, keep relay settings and owner-only mail in the deploy environment file, then pair the serving Worker with the Business without a rebuild or D1 migration.

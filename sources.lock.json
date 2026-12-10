@@ -452,6 +452,10 @@
       "sha256": "cf74a2ab0ce1225cd5a845324f3432887a7f50de37422983a500b1419983c6e6",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.65-cadence-1440.png": {
+      "sha256": "e9dcc62116027e86ea58fdc914f8da039a365c192224ce7c1fdf7142015f1a40",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -533,7 +537,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "5d389d24d12a95bb9b514369f2720c5eecc99b80a1da17ac449303ba83cb444d",
+      "sha256": "54c6e5a1e66da2a164ffe9a017e94296611d888e72bc32f98ea8e89481940fd1",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1213,7 +1217,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "367b0e9a7b3c13143c41e9a1f3ce15a048f926009ceb4e19f7031eb2980f66af",
+      "sha256": "c8e3f50453a7b5094360465357f88919e411ec5e05eb767ad50025f5e9a42dce",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1753,11 +1757,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "0ec4608287ccdc4a2ca2e8a77fd2b7aa4f592bcf8386b815e8463b85098d97be",
+      "sha256": "449138a554e4ad7256f1f76255b58b7331cd3a4b9c746209bf95a0d51aa6b113",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "b739dacd6b2f3d884c848a8948e229e56b716ff36adfabf2229cebf6af58dfa5",
+      "sha256": "342ce75395d91ecc95a3235d393f0596f41f81fe7fd59f01b62ee77f7575daa7",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3233,7 +3237,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "8d9d6d7d7bf2dd00822745e8cc985d177bf487e537b42326296ca874fcdcc1e5",
+      "sha256": "680cd006ec279bb9f263092de2cf626153ee142dba90309e291dac02984fbfe6",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -3333,11 +3337,11 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "4df456473e0a5ae08d456613f6b4a6abee4141a2a0b995f1a12a57765fc52fed",
+      "sha256": "028208dcd2f045c99891eee8cbd04dda937d070625d914c2312a0f683bed67fe",
       "executable": false
     },
     "src/agent-door/work.server.ts": {
-      "sha256": "4dd139a27bb524257673aabf98ec637766650d01753ef58672be0eb9c68aa953",
+      "sha256": "78f36a136f7259af980ace2ef31efe9bec73e5dd855f458b0a9c956db9d22455",
       "executable": false
     },
     "src/base/contract-anchor.mjs": {
@@ -5977,7 +5981,7 @@
       "executable": false
     },
     "src/domain/attempt-claims.server.ts": {
-      "sha256": "7acbf92d75772150d3a5e250b92c8ea71869721237ab686a0a65c5f9a00e444c",
+      "sha256": "8199033c4774159b8408f50cd3fb90610c23184b1a29e0a5565b34cca9d3df51",
       "executable": false
     },
     "src/domain/attempt-classification.ts": {
@@ -5989,7 +5993,7 @@
       "executable": false
     },
     "src/domain/attempts.server.ts": {
-      "sha256": "066849dd9beeb8b2293beb0d99eaf7693ddbd4675f5beafcc3123bb69c79d903",
+      "sha256": "dd8beea191ae7266e40d291d1a858d8525c9d8d2527a690f91466a1aeae1b30b",
       "executable": false
     },
     "src/domain/audit.server.ts": {
@@ -6521,11 +6525,11 @@
       "executable": false
     },
     "src/domain/hosted-runner.ts": {
-      "sha256": "f826e0b473776d6e62a723e1a198ebefaf5febcb93864245a0ee1f6476ae3532",
+      "sha256": "0c75a5cb5af23a800bc5e605cd1e5123f2b210a213ba055cc125d366e62e87fd",
       "executable": false
     },
     "src/domain/hosted-scheduled-claim.server.ts": {
-      "sha256": "32ec1b2ab94fe680200a0f96ce4e29cdca3a10683d908f5292a91eb07192a745",
+      "sha256": "4e08d2d91a51aa1d97819e7942ab718104792267f727922046a61fe8acaf49f6",
       "executable": false
     },
     "src/domain/http-assertions.mjs": {
@@ -6945,7 +6949,7 @@
       "executable": false
     },
     "src/domain/policy.mjs": {
-      "sha256": "e5a1c9674b8bfc071702c078df18bab74536c491c94f145f4d3cfe6c24e36111",
+      "sha256": "be6fcf6753484e93086488631637794eb1a5aab9ab816d533b02cf7490c7f120",
       "executable": false
     },
     "src/domain/private-runner.ts": {
@@ -7181,7 +7185,7 @@
       "executable": false
     },
     "src/domain/schedule.ts": {
-      "sha256": "c7c09adf9f429b00833022ad3ce8c68a2787980e0bb1fe120037584447d19d5e",
+      "sha256": "12df19a58123dcaa3d41ca986ec20cab2bd263ea598e793714280ef8c10e660f",
       "executable": false
     },
     "src/domain/service-catalog.server.ts": {

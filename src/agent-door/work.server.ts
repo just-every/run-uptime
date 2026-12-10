@@ -11,19 +11,19 @@ const admitted=(who:SavedPrincipal)=>typeof who.operationId==='string'&&who.oper
 // A claimed task is handed to its authenticated runner once, just like native
 // runner_assignments.delivered_at. A lost response remains missing evidence;
 // it cannot become permission to send the same network request twice.
-export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null){
+export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null,dueThrough?:number){
  let pending=await env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId).first<any>()
  if(!pending){
   const manual=await env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId).first<any>()
   const row=manual??await env.DB.prepare(`SELECT m.id,m.revision,m.next_due,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
    WHERE json_extract(m.definition,'$.enabled')=1 AND (m.next_due<=? OR EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=1 AND s.status='queued')) AND (? IS NULL OR m.id=?)
-   AND EXISTS(SELECT 1 FROM json_each(json_extract(m.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(Date.now(),monitorId,monitorId,runnerId).first<any>()
+   AND EXISTS(SELECT 1 FROM json_each(json_extract(m.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(dueThrough??Date.now(),monitorId,monitorId,runnerId).first<any>()
   if(!row)return null
   const state=await env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1').first<any>();
   const policy=state?.envelope?JSON.parse(state.envelope).seq:state?.local_revision??0;
   const who:SavedPrincipal=JSON.parse(row.principal)
   if(!admitted(who))return null
-  const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey}
+  const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey,...(dueThrough===undefined?{}:{due_through:dueThrough})}
   // A handoff answered without taking its check (refused for a lapsed policy or a full minute, or failed) leaves that check
   // still waiting: the monitor's next due time and queued manual slot do not move, so this same key comes back every run.
   // Hand it over again rather than never checking the monitor until its next edit. A check that was taken keeps its handoff:

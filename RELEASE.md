@@ -1,8 +1,8 @@
-# Release Uptime 0.5.64
+# Release Uptime 0.5.65
 
-The company deployment guide shows how to deploy Uptime with the owner and company answers in a private JSON file, keep relay settings and owner-only mail in the deploy environment file, then pair the serving Worker with the Business without a rebuild or D1 migration.
+Worker-only monitors created by an agent now keep their configured whole-minute schedule when Cron starts late. New HTTP monitors with no freshness setting use a default based on their check interval. Existing freshness settings are preserved. An interrupted check stays in history as Interrupted. The monitor returns to Healthy when a scheduled check passes.
 
-This is a documentation release with no migrations. The signed v0.5.63 release is the put-back on the same D1 and installation settings. Use host rer 0.2.227 for the documented first deploy and trust-only pairing. The seed still pins rer 0.2.220.
+This release has no migrations. The signed v0.5.64 release is the put-back on the same D1 and installation settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

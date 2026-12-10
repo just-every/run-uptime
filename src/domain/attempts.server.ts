@@ -8,7 +8,7 @@ import {validateHostedPass} from './hosted-pass-evidence.ts'
 import {finalAttempts,terminalSlot,projectAttempts,foldAttempts} from './attempt-projection.ts'
 import {attemptSnapshot,checkpointStatement,type AttemptClockRow,type ClaimedSlot} from './attempt-checkpoint.server.ts'
 import {classifyAttempts} from './attempt-classification.ts'
-import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,usesHostedMinuteGrid} from './hosted-runner.ts'
 import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
 const utf8=new TextEncoder();
 // Only the in-process executor can supply the immutable claim it just received.
@@ -140,7 +140,8 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    }
   }
   const started=Math.max(...slotEvidence.filter(o=>o.attempt===0).map(o=>o.startedAt));
-  const next=hosted?.cronNextDueAt==null&&Number.isSafeInteger(started)?started+definition.intervalMs:null;
+  const onGrid=hosted?hosted.cronNextDueAt!==null:usesHostedMinuteGrid(definition,runnerId);
+  const next=!onGrid&&Number.isSafeInteger(started)?started+definition.intervalMs:null;
   if(hosted){
    // Unlike a signed runner, the Worker has supplied all attempts at
    // once. Fold this result if no earlier mutable slot blocks the cursor.
