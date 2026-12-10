@@ -58,8 +58,28 @@
       "environment": "UPTIME_RUNNER_KEY"
     },
     {
+      "binding": "ONCALL_HANDOFF_URL",
+      "environment": "ONCALL_HANDOFF_URL",
+      "optional": true
+    },
+    {
+      "binding": "UPTIME_DECLARED_HEARTBEATS",
+      "environment": "UPTIME_DECLARED_HEARTBEATS",
+      "optional": true
+    },
+    {
       "binding": "UPTIME_INSTALLER_MONITOR_ID",
       "environment": "UPTIME_INSTALLER_MONITOR_ID",
+      "optional": true
+    },
+    {
+      "binding": "LAMP_INTAKE_ORIGIN",
+      "environment": "LAMP_INTAKE_ORIGIN",
+      "optional": true
+    },
+    {
+      "binding": "UPTIME_TIME_ZONE",
+      "environment": "UPTIME_TIME_ZONE",
       "optional": true
     }
   ],
@@ -86,7 +106,9 @@
   "publicSettings": [
     "MAIL_PROVIDER",
     "MAIL_RECIPIENTS",
-    "UPTIME_START_URL"
+    "UPTIME_START_URL",
+    "LAMP_INTAKE_ORIGIN",
+    "UPTIME_TIME_ZONE"
   ],
   "vars": {
     "MAIL_PROVIDER": "none",

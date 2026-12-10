@@ -24,10 +24,11 @@ function upload(lifecycle) {
   const environment = options.environment ?? 'production';
   // The Worker learns its environment so first-run setup names that environment's settings file.
   const source = JSON.parse(await readFile(join(root, 'deploy.json'), 'utf8'));
-  // rer passes the saved, nonsecret setup answers to the upload hook. Only
+  // rer passes the saved, nonsecret setup answers to the upload hook, and a deploy's own --answers over them. Only
   // these product choices carry into deployment. Hosted settings take priority.
+  const answers = { ...context.input, ...context.answerInput?.answers };
   const firstRunAnswers = Object.fromEntries(['BUSINESS_NAME', 'UPTIME_FIRST_RUN', 'UPTIME_START_URL']
-   .filter(name => context.input?.[name]).map(name => [name, context.input[name]]));
+   .filter(name => typeof answers[name] === 'string' && answers[name]).map(name => [name, answers[name]]));
   const processEnv = withProviderKey({ MAIL_PROVIDER: source.vars.MAIL_PROVIDER, ...firstRunAnswers, ...process.env });
   const declaration = { ...source, vars: { ...source.vars, UPTIME_DEPLOY_ENVIRONMENT: environment } };
   const planningEnvironment = processEnv;
@@ -123,7 +124,7 @@ export function deployment(lifecycle) {
   try {
    // rer already loaded the pairing for this environment with --env-file taking precedence.
    Object.assign(process.env, Object.fromEntries(Object.entries(inputs).filter(([name]) => !ownerPairingSettings.includes(name))));
-   const result = await deployCommand({ ...context, adapter: { ...context.adapter, deploy: hook } });
+   const result = await deployCommand({ ...context, adapter: { ...context.adapter, deploy: Object.assign(hook, { acceptsDeployAnswers: true }) } });
    if (context.options.dryRun && result.neededForRealDeploy?.length) {
     const inputs = result.neededForRealDeploy.map(item => `  - ${item}`).join('\n');
     throw new RerError('deploy_inputs_missing', `Dry run blocked. Supply these inputs before deploying:\n${inputs}`, 3);
@@ -133,5 +134,5 @@ export function deployment(lifecycle) {
    for (const name of Object.keys(process.env)) if (!Object.hasOwn(previous, name)) delete process.env[name];
    Object.assign(process.env, previous);
   }
- }, { managesHostedOwner: true, declaration: 'deploy.json' });
+ }, { managesHostedOwner: true, declaration: 'deploy.json', acceptsDeployAnswers: true });
 }
