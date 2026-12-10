@@ -34,6 +34,7 @@ import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,isLocalCredentialClient,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
+import {preparedRead} from './prepared-read.ts'
 import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
@@ -89,7 +90,9 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
 export function tools(env:Bindings):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
  function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard']){
-  definitions.push({name:'uptime.'+name,title,description:title+'. Uses current native role, scope and redacted records.',scope:name==='definitions.preview'?'definitions:preview':classes.includes('sensitive')?'uptime:evidence':'uptime:read',readOnly:true,inputSchema:input,outputSchema:{type:'object'},classes,clauses,untrusted:true,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c)=>{await safeCall(run)(a,c);return classes.map(cls=>facts(cls,cls==='sensitive'?{kind:'failure-evidence'}:{}))},run:safeCall(run)})
+  // Classifying reads the record, so a call the caller may not see is refused before policy; its run takes that read.
+  const shared=preparedRead(safeCall(run))
+  definitions.push({name:'uptime.'+name,title,description:title+'. Uses current native role, scope and redacted records.',scope:name==='definitions.preview'?'definitions:preview':classes.includes('sensitive')?'uptime:evidence':'uptime:read',readOnly:true,inputSchema:input,outputSchema:{type:'object'},classes,clauses,untrusted:true,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c)=>{await shared.prepare(a,c);return classes.map(cls=>facts(cls,cls==='sensitive'?{kind:'failure-evidence'}:{}))},run:shared.take})
  }
  read('monitors.list','List visible monitors',schema({}),['READAPI-001'],(_,c)=>reads.monitorList(env,c))
  read('monitors.read','Read one monitor',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))

@@ -3,7 +3,7 @@ import {newestQuiet} from '../quiet-checks.ts'
 import { availabilityBucketReports } from '../availability-buckets.server.ts'
 import { summarizeAvailability } from '../availability-rollup.ts'
 import { windowMetrics } from '../availability.server.ts'
-import type { LatencyStatistics } from '../reports/latency.server.ts'
+import type { LatencyStatistics } from '../reports/latency-series.ts'
 import type { ReportPeriod } from '../reports/period.ts'
 
 const empty:LatencyStatistics = {count:0,minMs:null,meanMs:null,p50Ms:null,p95Ms:null,p99Ms:null,maxMs:null}

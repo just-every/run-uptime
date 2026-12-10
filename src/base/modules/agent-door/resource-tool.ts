@@ -2,22 +2,22 @@ import type { ResourceContext, ResourceDefinition, Runtime, ToolContext, ToolDef
 import { templateMatches } from './registry.ts'
 import { ToolRefusal } from './errors.ts'
 import { policyState } from './policy-store.ts'
-import { canonical } from './policy/document.ts'
 
 const resourceContext = (ctx: ToolContext): ResourceContext => ({ person: ctx.person, agent: ctx.agent, scopes: [...ctx.scopes], clientId: ctx.clientId, db: ctx.db,
   consent: ctx.consent, operationId: ctx.operationId, idempotencyKey: ctx.idempotencyKey, continuationItemId: ctx.continuationItemId })
 const projection = (record: NonNullable<Awaited<ReturnType<ResourceDefinition['read']>>>) => {
-  // Retain classifier inputs and serialize the JSON fallback once for comparison and serving.
-  const value = record.json, text = record.text, untrusted = !!record.untrusted
-  const json = text == null ? JSON.stringify(value) : undefined
-  return { snapshot: canonical({ json: value, text, untrusted, serialized: json === undefined ? undefined : JSON.parse(json) }), text: text ?? json, untrusted }
+  // Retain the served text before a classifier can mutate the record.
+  const text = record.text ?? JSON.stringify(record.json)
+  return { text, untrusted: !!record.untrusted }
 }
 
-/** A resource read uses the same admission, decision and execution as a tool. */
+/** A resource read uses the same admission, decision and execution as a tool. Its classification reads the record,
+ * and its execution serves that same read: the record classified is the record served, and it is read once. A call
+ * executed later (after an approval wait) is classified, and so read, again first. */
 export function resourceTool(rt: Runtime, uri: string): ToolDefinition | undefined {
   const resource = rt.options.resources?.find(resource => templateMatches(resource.uriTemplate, uri))
   if (!resource) return undefined
-  let snapshot: string | undefined
+  let classified: ReturnType<typeof projection> | undefined
   const consentFence = async (ctx: ToolContext) => {
     if (ctx.consent && (await policyState(rt)).revoked.consents.includes(ctx.consent)) throw new ToolRefusal('consent_revoked')
   }
@@ -27,26 +27,20 @@ export function resourceTool(rt: Runtime, uri: string): ToolDefinition | undefin
     inputSchema: { type: 'object', properties: { uri: { type: 'string' } }, required: ['uri'], additionalProperties: false },
     outputSchema: { type: 'object', properties: { contents: { type: 'array', items: { type: 'object' } } }, required: ['contents'], additionalProperties: false },
     async classify(_args, ctx) {
-      snapshot = undefined
+      classified = undefined
       let record: Awaited<ReturnType<typeof resource.read>>
       try { record = await resource.read(uri, resourceContext(ctx)) } catch { record = null }
       if (!record) throw new ToolRefusal('resource_unavailable')
-      // Retain values before a classifier or later read can mutate the record.
-      snapshot = projection(record).snapshot
+      classified = projection(record)
       return resource.classify(record, resourceContext(ctx))
     },
     async run(_args, ctx) {
-      if (snapshot === undefined) throw new ToolRefusal('resource_unavailable')
+      const current = classified
+      classified = undefined
+      if (current === undefined) throw new ToolRefusal('resource_unavailable')
       await consentFence(ctx)
-      const record = await resource.read(uri, resourceContext(ctx))
-      const current = record && projection(record)
-      const contents = current && [{ uri, mimeType: resource.mimeType ?? 'application/json', text: current.text,
-        ...(current.untrusted ? { _meta: { 'com.runeditrun/untrusted': true } } : {}) }]
-      // Fence the awaited read itself, including a revocation inside its hook.
-      await consentFence(ctx)
-      if (!contents) throw new ToolRefusal('resource_unavailable')
-      if (current?.snapshot !== snapshot) throw new ToolRefusal('resource_changed')
-      return { result: { contents } }
+      return { result: { contents: [{ uri, mimeType: resource.mimeType ?? 'application/json', text: current.text,
+        ...(current.untrusted ? { _meta: { 'com.runeditrun/untrusted': true } } : {}) }] } }
     },
   }
 }

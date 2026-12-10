@@ -62,7 +62,7 @@ export const bucketsBetween=(from:string,through:string)=>`b.starts_at>${from}-$
 /** Where the buckets that can hold the monitor's newest quiet check due at or before `through` begin (exclusive).
  * A bucket that starts a full reach before `through` holds only earlier checks; the newest such bucket bounds the
  * search, and one that could only hold checks older than `floor` (a time a slot row already covers) is never visited. */
-export function quietFloor(monitor:string,through:string,floor='0'){
+function quietFloor(monitor:string,through:string,floor='0'){
  return `COALESCE((SELECT starts_at FROM availability_buckets
    WHERE monitor_id=${monitor} AND starts_at<=${through}-${BUCKET_REACH} AND starts_at>${floor}-${BUCKET_REACH} AND checks IS NOT NULL
    ORDER BY starts_at DESC LIMIT 1),${through})-${BUCKET_REACH}`

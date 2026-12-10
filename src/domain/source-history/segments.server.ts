@@ -1,7 +1,7 @@
 import type {Bindings} from '../control.server.ts'
 import {bucketsBetween,quietKeys,recentQuietSlots} from '../quiet-checks.ts'
 import type {ReportPeriod} from '../reports/period.ts'
-import {periodAvailability} from '../reports/coverage.server.ts'
+import {periodAvailability} from '../reports/evidence.server.ts'
 import type {StoredHistoryRow} from './preview.server.ts'
 export type Span=[number,number]
 export function union(spans:Span[]):Span[]{

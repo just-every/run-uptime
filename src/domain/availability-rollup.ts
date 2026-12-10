@@ -1,5 +1,5 @@
 import type { AvailabilityBuckets } from './availability-buckets.server.ts'
-import type { LatencyStatistics } from './reports/latency.server.ts'
+import type { LatencyStatistics } from './reports/latency-series.ts'
 
 const DAY = 86_400_000
 const noSamples:LatencyStatistics = {count:0,minMs:null,meanMs:null,p50Ms:null,p95Ms:null,p99Ms:null,maxMs:null}
@@ -7,6 +7,16 @@ const noSamples:LatencyStatistics = {count:0,minMs:null,meanMs:null,p50Ms:null,p
 type Histogram=Map<number,number>
 function addSample(values:Histogram,value:number){
   values.set(value,(values.get(value)??0)+1)
+}
+
+/** One counted response time: the final result of a selected check location in a valid scheduled check. */
+export type LatencySample={slot:string;probe:string;at:number;duration:number}
+
+/** Nearest-rank statistics of a list of response times. */
+export function durationStatistics(durations:Iterable<number>):LatencyStatistics{
+  const values:Histogram=new Map()
+  for(const duration of durations)addSample(values,duration)
+  return statistics(values)
 }
 
 function statistics(values:Histogram):LatencyStatistics{
@@ -32,7 +42,8 @@ const overlap=(start:number,end:number,spans:Span[])=>{
   return total
 }
 
-export async function summarizeAvailability(buckets:AvailabilityBuckets,from:number,to:number,mode:'overview'|'day'|'metrics'){
+/** `sample`, in metrics mode, receives each response time the latency statistics count. */
+export async function summarizeAvailability(buckets:AvailabilityBuckets,from:number,to:number,mode:'overview'|'day'|'metrics',sample?:(value:LatencySample)=>void){
   const recent=mode!=='metrics'
   const starts=mode==='overview'?[to-DAY,from]:[from]
   const totals=starts.map(()=>({up:0,notPassing:0,paused:0,maintenance:0}))
@@ -75,6 +86,7 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
       let values=byProbe.get(probe)
       if(!values){values=new Map();byProbe.set(probe,values)}
       addSample(values,elapsed);addSample(allSamples,elapsed)
+      sample?.({slot:id,probe,at,duration:elapsed})
     }
   }
   for(const [index,start]of starts.entries()){

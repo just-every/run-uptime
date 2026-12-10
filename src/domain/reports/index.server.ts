@@ -3,8 +3,8 @@ import {sourceSegments} from '../source-history/segments.server.ts'
 import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
 import {heartbeatRuns} from '../heartbeat-jobs.server.ts'
-import { periodAvailability } from './coverage.server.ts'
-import { periodLatency, latencyOptions } from './latency.server.ts'
+import { periodEvidence } from './evidence.server.ts'
+import { latencyOptions } from './latency.server.ts'
 import {periodSlow} from './slow.server.ts'
 import {periodFlowProfiles} from './flow-profiles.server.ts'
 import { periodIncidents } from './incidents.server.ts'
@@ -21,9 +21,7 @@ export async function monitorReport(env: CredentialEnvironment, id: string, para
   const monitor = await env.DB.prepare(`SELECT id,revision,definition FROM monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params)
     .first<{ id: string; revision: number; definition: string }>()
   if (!monitor) return null
-  // One read after another: each evidence read is heavy, and D1 refuses a burst of them within its 10-second window.
-  const nativeAvailability = await periodAvailability(env.DB, id, period)
-  const latency = await periodLatency(env.DB, id, period, options)
+  const { availability: nativeAvailability, latency } = await periodEvidence(env.DB, id, period, options)
   const allIncidents = await periodIncidents(env.DB, id, period, now)
   const slow = await periodSlow(env.DB, id, period)
   const flowProfiles = await periodFlowProfiles(env.DB, id, period, options)
