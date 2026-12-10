@@ -517,7 +517,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "116ec45b7999f77da681f32bb6aa37ec8e6ae9c1a291d4e551c98c493d487d42",
+      "sha256": "2f199bc6ab9010711f1877c812909206d2a4a0f9e205088ffee3d17a6fed530c",
       "executable": false
     },
     "AGENTS.md": {
@@ -8034,6 +8034,10 @@
     },
     "tests/agent-conformance/journey.mjs": {
       "sha256": "f8583e579b2288ea904bd6a5de90d354028d29763ffa6d2c31e1a159426d799d",
+      "executable": false
+    },
+    "tests/agent-conformance/lamp-origin.mjs": {
+      "sha256": "e2f6ec851b99d7c3146bddc913ae4503e47ad027aa20a41360b367a31ce04ec2",
       "executable": false
     },
     "tests/agent-conformance/manual-debt.mjs": {

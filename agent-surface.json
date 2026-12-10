@@ -1019,6 +1019,30 @@
       }
     },
     {
+      "id": "connect-lamp",
+      "tool": "uptime.destinations.connect_lamp",
+      "args": {
+        "url": "https://lamp-page.example.com/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "enabled": false
+      },
+      "expect": [
+        {
+          "class": "external",
+          "facts": {
+            "measure": 1,
+            "counterparty": "internal"
+          }
+        },
+        {
+          "class": "live",
+          "facts": {
+            "measure": 1,
+            "service": "alert-delivery"
+          }
+        }
+      ]
+    },
+    {
       "id": "destination-test",
       "tool": "uptime.destinations.test",
       "args": {
@@ -1602,6 +1626,9 @@
         "SESSION_SECRET": "sessionSecret",
         "ONCALL_HANDOFF_URL": {
           "module": "tests/agent-conformance/isolated-drill.mjs"
+        },
+        "LAMP_INTAKE_ORIGIN": {
+          "module": "tests/agent-conformance/lamp-origin.mjs"
         }
       },
       "initializer": "tests/agent-conformance/owner.mjs"
