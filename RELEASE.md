@@ -1,12 +1,8 @@
-# Release Uptime 0.5.63
+# Release Uptime 0.5.64
 
-Uptime keeps checking a monitor that a company's agent made after one of its scheduled checks is refused. Such a monitor's check is handed to its runner once per due time. When that handoff was refused (the Business's agent policy renewed late, the agent's minute of door calls spent, a busy database), the due time stayed put and the spent handoff came back every minute, so the monitor was never checked again until someone paused and resumed or edited it; a manual check did not restart it. This was so since 0.5.0. The next run now hands over again a check that was not taken, and a check that was taken is never sent twice. A monitor already stuck this way is checked again at the first scheduled run after this update.
+The company deployment guide shows how to deploy Uptime with the owner and company answers in a private JSON file, keep relay settings and owner-only mail in the deploy environment file, then pair the serving Worker with the Business without a rebuild or D1 migration.
 
-A deploy keeps the settings Uptime reads. `deploy.json` declares `LAMP_INTAKE_ORIGIN`, `UPTIME_TIME_ZONE`, `ONCALL_HANDOFF_URL` and `UPTIME_DECLARED_HEARTBEATS`, so rer no longer says it leaves them out, and the deploy now binds `UPTIME_TIME_ZONE`, which 0.5.62's deploy never passed to the Worker, even when a checkout declared it. A company checkout that declared `LAMP_INTAKE_ORIGIN` and `UPTIME_TIME_ZONE` itself updates over that commit without a conflict and can drop it.
-
-`rer deploy --answers answers.json` works, as the set-up skill says: the deploy takes the owner's email and name, `BUSINESS_NAME`, `UPTIME_FIRST_RUN` and `UPTIME_START_URL` from the answers. Deployment settings (mail, `LAMP_INTAKE_ORIGIN` and the like) still go in `--env-file`.
-
-Deploy with rer 0.2.220. This release adds no migrations. Before upgrading from v0.5.62, record the serving Worker and take a D1 restore point. For put-back, return the Worker to signed v0.5.62 on the same D1 and installation settings: nothing stored changes, and a later full deploy of 0.5.62 leaves `UPTIME_TIME_ZONE` unbound again.
+This is a documentation release with no migrations. The signed v0.5.63 release is the put-back on the same D1 and installation settings. Use host rer 0.2.227 for the documented first deploy and trust-only pairing. The seed still pins rer 0.2.220.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

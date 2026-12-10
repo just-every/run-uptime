@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.64 — 2026-12-10
+
+- The company deployment guide shows how to deploy Uptime with the owner and company answers in a private JSON file, keep relay settings and owner-only mail in the deploy environment file, then pair the serving Worker with the Business without a rebuild or D1 migration.
+
+This is a documentation release with no migrations. The signed v0.5.63 release is the put-back on the same D1 and installation settings. Use host rer 0.2.227 for the documented first deploy and trust-only pairing. The seed still pins rer 0.2.220.
+
 ## 0.5.63 — 2026-12-10
 
 - Uptime keeps checking a monitor that a company's agent made after one of its scheduled checks is refused. Such a monitor's check is handed to its runner once per due time. When that handoff was refused (the Business's agent policy renewed late, the agent's minute of door calls spent, a busy database), the due time stayed put and the spent handoff came back every minute, so the monitor was never checked again until someone paused and resumed or edited it; a manual check did not restart it. This was so since 0.5.0. The next run now hands over again a check that was not taken, and a check that was taken is never sent twice. A monitor already stuck this way is checked again at the first scheduled run after this update.
