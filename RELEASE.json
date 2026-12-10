@@ -1,8 +1,8 @@
 {
-  "version": "0.5.65",
-  "publicReleaseNotes": "Worker-only monitors created by an agent now keep their configured whole-minute schedule when Cron starts late. New HTTP monitors with no freshness setting use a default based on their check interval. Existing freshness settings are preserved. An interrupted check stays in history as Interrupted. The monitor returns to Healthy when a scheduled check passes.\n\nThis release has no migrations. The signed v0.5.64 release is the put-back on the same D1 and installation settings.\n\nProduct screenshot: .github/assets/release/uptime-0.5.65-cadence-1440.png",
+  "version": "0.5.66",
+  "publicReleaseNotes": "The Monitors page shows when a new public website check is waiting for its first result. New monitor opens the working form on hosted installations where website discovery is unavailable. A company that provides its site during deployment sees it in Monitors as soon as the owner opens Uptime.\n\nThis release has no migrations. The signed v0.5.65 release is the put-back on the same database and settings.\n\nProduct screenshot: .github/assets/release/uptime-0.5.66-monitors-1440.png",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.64",
+  "previousVersion": "0.5.65",
   "rer": "0.2.220",
   "migrations": []
 }

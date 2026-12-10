@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.66 — 2026-12-10
+
+- Show when a hosted website monitor is waiting for its first check. Keep New monitor as the main action on that screen.
+- Open the monitor form directly when the hosted installation cannot discover checks from a website.
+- No database migration. The signed v0.5.65 release is the put-back on the same database and settings.
+
 ## 0.5.65 — 2026-12-10
 
 - Keep agent-created Worker checks on the Cron minute grid so a late start does not skip the next scheduled minute.

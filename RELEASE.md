@@ -1,8 +1,8 @@
-# Release Uptime 0.5.65
+# Release Uptime 0.5.66
 
-Worker-only monitors created by an agent now keep their configured whole-minute schedule when Cron starts late. New HTTP monitors with no freshness setting use a default based on their check interval. Existing freshness settings are preserved. An interrupted check stays in history as Interrupted. The monitor returns to Healthy when a scheduled check passes.
+Monitors shows when a hosted website is waiting for its first check. New monitor opens the form directly when website discovery is unavailable.
 
-This release has no migrations. The signed v0.5.64 release is the put-back on the same D1 and installation settings.
+This release has no migrations. The signed v0.5.65 release is the put-back on the same database and installation settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
