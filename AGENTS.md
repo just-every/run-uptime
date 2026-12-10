@@ -25,12 +25,11 @@ or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
 
 ## Set up for a company
 
-To set Uptime up for a company (its name, brand and data, a deploy to its own
-Cloudflare account, or a connection to the company's own agent), do not use the
-review launch above. Follow
-[github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness):
-its `README.md`, then `skills/bring-it-up`. There, asking the owner for the
-company's name and details is right.
+To deploy Uptime for a company or pair it with the company's Business, follow
+the [agent harness README](https://github.com/runeditrun/agent-harness) and its
+[set-up skill](https://github.com/runeditrun/agent-harness/tree/main/skills/set-up).
+Use the [Uptime company deploy commands](docs/deploy.md#first-deploy-for-a-company)
+from the deployment checkout.
 
 ## Run it locally
 
@@ -42,7 +41,7 @@ rer setup --owner-email owner@example.test --owner-name "Local Owner" --non-inte
 rer dev
 ```
 
-Replace the example email with the owner's address. For company setup, put `OWNER_EMAIL`, `displayName`, `BUSINESS_NAME` and the optional public `UPTIME_START_URL` in a mode-0600 JSON file inside the checkout. Run `rer setup --answers answers.json --non-interactive`. The verified claim completes first run, and the first website becomes one monitor checked every minute. Dev prints `RER_READY`. Complete dev’s browser sign-in handoff and keep local access credentials private. The product name reads **Uptime Dev**. `rer demo` opens a throwaway installation with sample data as **Uptime Demo**. Public checks run for real; demo notifications return success without sending. Development and demo email completes successfully without sending. `--as member` and `--as signed-out` select other local personas. Stop with `rer dev --stop` or `rer demo --stop`. The owner lands in the console. A company can request the first-run form with `UPTIME_FIRST_RUN=review`.
+Replace the example email with the owner's address. To supply answers for a local installation, put `OWNER_EMAIL`, `displayName`, `BUSINESS_NAME` and the optional public `UPTIME_START_URL` in a mode-0600 JSON file inside the checkout. Run `rer setup --answers answers.json --non-interactive`. The verified claim completes first run, and the first website becomes one monitor checked every minute. Dev prints `RER_READY`. Complete dev’s browser sign-in handoff and keep local access credentials private. The product name reads **Uptime Dev**. `rer demo` opens a throwaway installation with sample data as **Uptime Demo**. Public checks run for real; demo notifications return success without sending. Development and demo email completes successfully without sending. `--as member` and `--as signed-out` select other local personas. Stop with `rer dev --stop` or `rer demo --stop`. The owner lands in the console. A company can request the first-run form with `UPTIME_FIRST_RUN=review`.
 
 For local setup, `rer dev` prints the private first-owner sign-in link on its own `RER_OPEN` line.
 
@@ -57,7 +56,7 @@ rer import --input exports/uptime.rer --yes
 
 Import requires an empty product-data destination whose receiving owner and private settings have already been established. On the receiving checkout, run `rer setup --owner-email EMAIL --non-interactive` before `rer import --input exports/uptime.rer --yes`; monitors stay paused and destinations disabled. An archive exported by Uptime 0.1.2 or earlier is refused (exit 4) with a plain message: re-export it from the upgraded installation first. Use the [archive readback commands](docs/data.md#check-your-backup) to check the exported monitor names.
 
-Stop dev or preview before any deployment command, including a dry run. An authorized owner-account deployment requires `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `OWNER_EMAIL` and the owner's name. On a fresh checkout run `rer deploy --owner-name "Your name"`, or omit the name flag if setup already saved it. Add `--dry-run` to check the required inputs and plan without provider requests. See the [deployment guide](docs/deploy.md) for mail inputs and saved environments. Use `rer describe` for the other commands and `rer check --profile first-party` for the structural contract.
+Stop dev or preview before any deployment command, including a dry run. An authorized owner-account deployment requires `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `OWNER_EMAIL` and the owner's name. On a fresh checkout supply the owner in `--answers`, or supply the email as `OWNER_EMAIL` and the name with `--owner-name`. Add `--dry-run` to inspect the plan without provider requests. See the [deployment guide](docs/deploy.md) for mail inputs and saved environments. Use `rer describe` for the other commands and `rer check --profile first-party` for the structural contract.
 
 ## Set up Uptime for a business
 

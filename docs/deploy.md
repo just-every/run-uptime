@@ -13,7 +13,7 @@ The account credentials and provider mail inputs below apply when deploying to y
 - Your Cloudflare account ID.
 - An API token scoped to that account.
 - Your first owner's email address.
-- Your first owner's name. Give it with `--owner-name "Your name"` on a fresh checkout unless setup already saved it.
+- Your first owner's name. Give it as `displayName` in the answers file or with `--owner-name "Your name"`. An existing checkout can reuse the name saved by setup.
 
 When mail is enabled, also provide a verified sender and the selected provider's credentials, even if you chose **Set up later** locally. Choose `MAIL_PROVIDER=none` to operate without email.
 
@@ -56,13 +56,35 @@ To build and inspect the resource plan first, run:
 rer deploy --owner-name "Your name" --dry-run
 ```
 
-The terminal summary lists the Worker, D1 database and migration count, Cron triggers, and secret binding names. Add `--json` for the full plan, including migration names and digests, public variables, and pending variables. If the dry run reports any required inputs, supply them before deploying. Current source exits 3 in that case; Uptime 0.5.23 can exit 0 while listing what is still needed. The dry run makes no provider requests and generates no deployment secrets. Cloudflare assigns `UPTIME_ORIGIN` and checks resource ownership and migration history during the real deployment.
+The terminal summary lists the Worker, D1 database and migration count, Cron triggers, and secret binding names. Add `--json` for the full plan, including migration names and digests, public variables, and pending variables. If the dry run reports any required inputs, supply them before deploying. The dry run makes no provider requests and generates no deployment secrets. Cloudflare assigns `UPTIME_ORIGIN` and checks resource ownership and migration history during the real deployment.
 
 This page covers the default Cloudflare Workers deployment. Uptime also declares the `container` platform in `deploy.json`; the shared CLI supports `--platform container` with `--host ssh://...` and optional `--image` for Docker deployment to an SSH host. That separate path has not been exercised end to end for Uptime. The hosted demo uses the declared container image; see [the demo notes](https://github.com/just-every/run-uptime/blob/main/DEMO.md) for its acceptance status.
 
 If the Uptime upload or health-check stage stops part way, inspect the reported stage and code. What deployment already created is recorded in `.rer/deploy/<environment>.json`. Keep the ownership record and private settings, then rerun the same `rer deploy` command with the same environment to resume the deployment and inspect its outcome; it reuses the recorded resources and continues automatic owner claim and setup-token retirement after the deployed source and health are confirmed.
 
 Uptime has no name or prefix input: the Worker is `uptime-monitor-<environment>` and D1 is `<worker>-db`; name a copy through `--environment` only (Run Edit Run fleet, 2026-11-16).
+
+### First deploy for a company
+
+Use the installed `rer` launcher at 0.2.227 or later from the Uptime checkout. `rer describe` shows the checkout's pinned deploy options, including `--answers` and `--env-file`. The launcher supplies grouped D1 migrations on a first deploy and the `--pair` operation for older pins.
+
+Take `OWNER_EMAIL` and `displayName` (the owner's name) from the company handover. Put them in the private JSON answers file with `BUSINESS_NAME`, the optional public `UPTIME_START_URL` and, if the owner should review setup, `UPTIME_FIRST_RUN` set to `review`. Use these Uptime fields at the top level and omit `company.brandColor`. For the RER relay, use the `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_RELAY_URL` and `MAIL_API_KEY` supplied by the Business's `mail.sender`. Put those in the separate deploy environment file with `MAIL_RECIPIENTS=owner` for owner-only email. Both files must be owned by you, regular files and mode 0600.
+
+From a fresh checkout, the company manager runs the first deploy directly using the grant and environment supplied by the handover. Use `production` in the company's own Cloudflare account.
+
+```sh
+rer business run --grant "$GRANT_ID" -- rer deploy --environment "$ENVIRONMENT" \
+  --answers "$ANSWERS_FILE" --env-file "$DEPLOY_ENV_FILE"
+```
+
+Use absolute paths for both files. The grant supplies the Cloudflare account and token. Report the deployed address under `tools` in `session.report`, then take the five `trust_env_file` lines from `app.pair` and add them to the same deploy environment file. Run the pairing command from the same checkout for the same environment.
+
+```sh
+rer business run --grant "$GRANT_ID" -- rer deploy --environment "$ENVIRONMENT" \
+  --pair --env-file "$DEPLOY_ENV_FILE"
+```
+
+Pairing copies the serving Worker code, changes the five trust bindings in one Worker version, and checks readiness. It skips the build and D1 migrations and retains the import switch. Keep the trust lines in the file for later full deploys. Follow the owner verification and signed-out checks in the [agent harness set-up skill](https://github.com/runeditrun/agent-harness/tree/main/skills/set-up).
 
 ### A separate environment
 

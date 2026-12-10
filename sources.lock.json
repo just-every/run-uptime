@@ -521,7 +521,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "717cb97f0a89da60dd7181471654c8fdd9a4a356bc70cad62704d17beacc6fac",
+      "sha256": "b9050d0310c91c18e7e980111dadaa75f6aef001f4b199ee44e26b7c5988b2bb",
       "executable": false
     },
     "base-copies.json": {
@@ -609,7 +609,7 @@
       "executable": false
     },
     "docs/deploy.md": {
-      "sha256": "2dfe4430cdd181d73488ac4918deb6fd70d2c0bf394c23f25b6eb2a57f999120",
+      "sha256": "0ed8591af87092c34c4c7541f94bb1ad9ccef95a0ed3ed24096f8ffe540c90f5",
       "executable": false
     },
     "docs/examples/uptime-ratios.mjs": {
@@ -1209,7 +1209,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "1dba322a1b4cb47bdc4cb91164f82ec72280ccd5e5f844e08f95e927de8a952f",
+      "sha256": "994475364fa65db044daa10a13e960c79682c28e7048370e07038de1a0581df8",
       "executable": false
     },
     "package.json": {
@@ -1749,7 +1749,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "23375f1fed5efe61833df763dce0e771b06284ba057d478dc6f8ffc5359f127e",
+      "sha256": "dc074e0d5c8a45ba351158ab3ae6d206cddbd90b5a4b7cebad6f1c8c87c34fa0",
       "executable": false
     },
     "RELEASE.json": {

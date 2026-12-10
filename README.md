@@ -10,7 +10,7 @@
 
 Uptime checks your site and tells you when it’s down. It does not publish a page for your customers.
 
-To set Uptime up for a company (its name, brand and data, or a deploy to its own Cloudflare account), follow [github.com/runeditrun/agent-harness](https://github.com/runeditrun/agent-harness): its `README.md`, then `skills/bring-it-up`.
+To deploy Uptime for a company, follow the [agent harness set-up skill](https://github.com/runeditrun/agent-harness/tree/main/skills/set-up) and the [Uptime company deploy commands](docs/deploy.md#first-deploy-for-a-company).
 
 <p align="center"><a href="https://run-uptime.com">run-uptime.com</a> · <a href="https://justevery.com">Part of Just Every</a> · <a href="LICENSE">MIT licensed</a></p>
 
@@ -74,7 +74,7 @@ The app origin serves its Lobby at `/` and documentation at `/docs`. The separat
 
 Use `~/.local/bin/rer describe` for commands and flags, `~/.local/bin/rer check --profile first-party` for the read-only contract check, and `~/.local/bin/rer doctor` to compare your Node and pnpm with the pinned versions (run it under Node 22.20.0) and check that local state is safe. Doctor also lists the inputs a deployment needs (Cloudflare, the selected mail provider and the like) as “Optional for local use; needed to deploy”. These deployment inputs are optional for local use. If doctor reports “Local checks need attention” and exits 3, read the named local checks and correct them before continuing. The structural check works before dependency installation. Private settings are `data/local-secrets.json` (0600); durable data is `.wrangler/state`. There is no automatic credential rotation. See [OPERATIONS.md](OPERATIONS.md) for state custody and recovery.
 
-## Supply owner setup answers
+## Supply local owner setup answers
 
 For a non-interactive setup, supply the owner explicitly. A checkout already set up preserves its existing owner.
 
