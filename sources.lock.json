@@ -7945,7 +7945,7 @@
       "executable": false
     },
     "src/ui/installation-label.js": {
-      "sha256": "de3816e255e9f76250bdc87c81f0654bdd55831802493975228723bfe72355dc",
+      "sha256": "5fd0973c3543868ba857ecdae256ad848fc9d8d2e0e4e82a261bb21a9435af70",
       "executable": false
     },
     "src/ui/monitor-editor-document.tsx": {

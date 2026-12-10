@@ -9,7 +9,7 @@
   if(document.title!==title)document.title=title;
   for(const label of document.querySelectorAll('[data-rer-name]'))if(label.textContent!==name)label.textContent=name;
  };
- document.addEventListener('uptime:brand-ready',()=>{
+ window.addEventListener('uptime:brand-ready',()=>{
   if(!observer){observer=new MutationObserver(update);observer.observe(document,{childList:true,subtree:true,characterData:true})}
   update();
  });
