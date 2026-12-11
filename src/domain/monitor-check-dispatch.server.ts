@@ -10,6 +10,15 @@ export interface MonitorWake {
  invocationId:string;
 }
 
+export function isMonitorWake(body:unknown):body is MonitorWake{
+ if(!body||typeof body!=='object')return false;
+ const wake=body as Partial<MonitorWake>;
+ return typeof wake.monitorId==='string'&&wake.monitorId.length>0&&wake.monitorId.length<=256&&
+  Number.isSafeInteger(wake.revision)&&Number.isSafeInteger(wake.dueThrough)&&Number.isSafeInteger(wake.scheduledAt)&&
+  typeof wake.invocationId==='string'&&/^[a-f0-9-]{36}$/i.test(wake.invocationId)&&
+  Object.keys(wake).every(key=>['monitorId','revision','dueThrough','scheduledAt','invocationId'].includes(key));
+}
+
 // Four consumers can make progress independently even on a cold queue. Bindings
 // are a deployment unit; never silently send only part of a tick.
 export function monitorQueues(env:Bindings){

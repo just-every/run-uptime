@@ -4,6 +4,22 @@
     {
       "kind": "d1",
       "binding": "DB"
+    },
+    {
+      "kind": "queue",
+      "binding": "MONITOR_CHECKS_0"
+    },
+    {
+      "kind": "queue",
+      "binding": "MONITOR_CHECKS_1"
+    },
+    {
+      "kind": "queue",
+      "binding": "MONITOR_CHECKS_2"
+    },
+    {
+      "kind": "queue",
+      "binding": "MONITOR_CHECKS_3"
     }
   ],
   "migrations": [
@@ -731,7 +747,32 @@
   "schedules": [
     "* * * * *"
   ],
-  "queueConsumers": [],
+  "queueConsumers": [
+    {
+      "binding": "MONITOR_CHECKS_0",
+      "maxBatchSize": 12,
+      "maxBatchTimeout": 0,
+      "maxRetries": 2
+    },
+    {
+      "binding": "MONITOR_CHECKS_1",
+      "maxBatchSize": 12,
+      "maxBatchTimeout": 0,
+      "maxRetries": 2
+    },
+    {
+      "binding": "MONITOR_CHECKS_2",
+      "maxBatchSize": 12,
+      "maxBatchTimeout": 0,
+      "maxRetries": 2
+    },
+    {
+      "binding": "MONITOR_CHECKS_3",
+      "maxBatchSize": 12,
+      "maxBatchTimeout": 0,
+      "maxRetries": 2
+    }
+  ],
   "healthPath": "/health",
   "recovery": "Preserve the private deployment receipt and D1 migration ledger. Restore archives into an empty installation with monitors paused and alerts quarantined.",
   "providerEffects": [

@@ -3,7 +3,7 @@ import {withDemo} from '@runeditrun/rer/modules/demo'
 import {scheduledRun} from './domain/worker-cron.server.ts'
 import {CronTrace} from './domain/cron-telemetry.server.ts'
 import type {MinuteWork} from './domain/minute-work.server.ts'
-import type {MonitorWake} from './domain/monitor-check-dispatch.server.ts'
+import {isMonitorWake} from './domain/monitor-check-dispatch.server.ts'
 import type {ScheduledWork as CheckWork} from './domain/minute-work.server.ts'
 export {ScheduledWork,completeWorkerCheck} from './domain/minute-work.server.ts'
 export {checkWorkerTask} from './domain/worker-probe-task.server.ts'
@@ -21,6 +21,7 @@ export default withDemo({
   // Up to 12 monitor messages, each with its own check and result invocation.
   // A failed sibling retries only its own immutable minute.
   await Promise.all(batch.messages.map(async message=>{
+   if(!isMonitorWake(message.body)){console.warn({event:'uptime_invalid_check_message'});message.ack();return}
    try{await work.queued(message.body);message.ack()}
    catch{message.retry({delaySeconds:1})}
   }));
@@ -30,6 +31,6 @@ export default withDemo({
   const work=getWork({props:{cron:true}});
   await scheduledRun(env,controller.scheduledTime,work,new CronTrace(),crypto.randomUUID());
  },
-} satisfies ExportedHandler<Bindings,MonitorWake>,{
+} satisfies ExportedHandler<Bindings>,{
  seed:async (env:Bindings,options:{ownerEmail:string;now:Date})=>(await import('./demo.ts')).seedDemo(env,options),
 })
