@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.73 — 2026-12-12
+
+A hosted website check can repeat one transient DNS query within its original timeout and request budget. It keeps the other address family's answer, validates both families, and fetches the target before recording the result.
+
+This release adds no database migrations. Before upgrading, record the serving Worker version ID and signed source commit for this environment. After deployment completes, match the serving Worker to the current receipt and compare both `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with that pre-upgrade record. For an upgrade from signed v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. When both fields match and settings are unchanged, add `--put-back VERSION_ID` to the usual authorized deploy command from the same checkout and environment. Verify the restored source and traffic on the same database and queues. If either field differs, the record is incomplete, settings changed or their history is uncertain, keep the current Worker and settings in service. Preserve receipts and any pending journal and contact the rollout owner and Uptime maintainer for supported forward recovery.
+
 ## 0.5.72 — 2026-12-12
 
 Named-environment deployments reuse the owner saved for that environment. Owner identity and installer credentials remain isolated between environments. Interrupted grouped migrations resume through the normal deployment lifecycle.

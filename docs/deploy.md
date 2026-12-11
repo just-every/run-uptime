@@ -108,6 +108,8 @@ Run this from the installed deployment checkout with `CLOUDFLARE_ACCOUNT_ID` and
 
 ## Put back the recorded Worker
 
+For v0.5.73, use the same deployment checkout and environment. If upgrading from signed v0.5.72, the expected previous source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. If you skipped that release, use the signed source that actually served this environment before the upgrade. Follow the receipt and settings checks below.
+
 For a v0.5.70 → v0.5.71 upgrade, use the installed rer launcher at 0.2.235 or later in the existing Uptime checkout. Run `rer --version` on the same command path the deployment uses. The signed v0.5.71 checkout pins 0.2.220. A put-back activates a specific Worker version with its original settings.
 
 1. Before upgrading, record the serving Worker version ID and source commit for this environment. For signed v0.5.70 the commit is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. Keep the private deployment record. After upgrading, check the current Worker against the completed receipt and inspect its predecessor locally. Substitute the deployment's environment name for `NAME`.
@@ -121,7 +123,7 @@ For a v0.5.70 → v0.5.71 upgrade, use the installed rer launcher at 0.2.235 or 
 2. Match **both** previous fields to your pre-upgrade record and the intended signed release. Check your change history for any intervening secret or settings change. With a completed deployment, a matching predecessor and unchanged settings, add `--put-back VERSION_ID` to the installation's usual authorized deploy command. Use the matched Worker version ID and the same checkout, environment, grant and private inputs.
 3. Confirm that the recorded version serves 100% of traffic, that its new deployment ID matches the completed receipt, and that health reports the intended source on the same D1. Returning to v0.5.70 detaches the four newer consumers and keeps the queues and their backlog.
 
-**Stop if the target differs, the record is incomplete, or secret history is uncertain.** A trial Worker can occupy the predecessor slot. A tag, another installation's ID or an archived receipt cannot select a different version. If a secret changed, keep the current Worker and settings in service. The v0.5.71 checkout can still accept the old version and restore its earlier settings. The v0.5.72 checkout clears the predecessor after a secret change and refuses that target with `put-back-version-not-recorded`.
+**Stop if the target differs, the record is incomplete, or secret history is uncertain.** A trial Worker can occupy the predecessor slot. A tag, another installation's ID or an archived receipt cannot select a different version. If a secret changed, keep the current Worker and settings in service. The v0.5.71 checkout can still accept the old version and restore its earlier settings. The v0.5.72 and v0.5.73 checkouts clear the predecessor after a secret change and refuse that target with `put-back-version-not-recorded`.
 
 Preserve the private receipt and any pending journal. Report the environment, current and intended Worker IDs, recorded predecessor ID and source, launcher and checkout versions, and first refusal to your rollout owner and the Uptime maintainer. Include binding names if relevant and keep secret values private. Wait for a supported recovery that preserves current settings. Uploading the older build onto a Worker with active queue consumers can fail because that build lacks a queue handler. Leave consumer attachments, receipts and journals to the deployment tool.
 

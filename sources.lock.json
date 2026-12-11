@@ -563,7 +563,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "0661df80f3ce67dd186517401d720c3cc7da860af2db4fe39272cf36fddd2183",
+      "sha256": "6ea1b0d4ca30a86a38d9a889024b0ff5df4d20557541b14424ee1c83702739e3",
       "executable": false
     },
     "CLAUDE.md": {
@@ -639,7 +639,7 @@
       "executable": false
     },
     "docs/deploy.md": {
-      "sha256": "86298c96fe3775d552c93162bf18749dbe46fce2d3e338326cf2f50fa2bf62ad",
+      "sha256": "50196fe7ca4cae0f5cbc304ba23db2767446454f93970bf307db8da2ebb6533a",
       "executable": false
     },
     "docs/examples/uptime-ratios.mjs": {
@@ -1247,7 +1247,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "0e42a9c12ce450de4b97e4a06568d0ca78fd81b43eed7b92fc4d3e0be26ef115",
+      "sha256": "665772654e467fbaad30ff0aa61af96f1fb35f41214d7f380704b83aa19e7d32",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1787,11 +1787,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "4aef3e619789747c7217cc040f6d50faaa15878262744af89b02d70d8aca1144",
+      "sha256": "04feb4cea4485bfd805fb55010746f092c5e9c616c82d0bedd2646e5924ff8a1",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "0b827f19104375a3107b74a2e9b97f5afa32fa4cd00a2574302a8aa5ebed1d4f",
+      "sha256": "345a6fb49fb2f917979a4a99eb3345563fab7a9777289d58975549b560ff5ec9",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3267,7 +3267,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "85f5df351a0facf357195fa6e3a84aff98757b691c104c728d3dd94185184149",
+      "sha256": "d15beddd7fef4bfdfdc03d35fac75789009526a03db749d5cefd98180cd13020",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -7431,7 +7431,7 @@
       "executable": false
     },
     "src/domain/worker-dns.server.ts": {
-      "sha256": "b741fcac64957cbd0c04137159cbd279fc5c5b2b64f017d9bdfdc367e866323b",
+      "sha256": "a6b55eaef508acead1352fcf7f614a5b1cfd11ad7318eb1ec6f83afdaeb05637",
       "executable": false
     },
     "src/domain/worker-heartbeat.server.ts": {
@@ -7447,7 +7447,7 @@
       "executable": false
     },
     "src/domain/worker-probe-task.server.ts": {
-      "sha256": "61bc0fb9c10370e479d4ce5d4da143cc322bda3257e61481e81dec87eea84a10",
+      "sha256": "5b51e7eaeec3961ba557faae9c4571cde27a9606963f61dab9e9bf2a3ba22585",
       "executable": false
     },
     "src/domain/worker-protocol-budget.ts": {

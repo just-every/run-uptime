@@ -52,7 +52,7 @@ export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,
 }
 
 export async function probeWorkerTask(env:Bindings,monitorId:string,task:ScheduledProbeTask,capacity:number,previous:string[]):Promise<ProbedSlot>{
- const validated=new Set(previous),dns=dnsCache(validated);
+ const validated=new Set(previous),dns=dnsCache(validated,{retryTransient:true});
  const budget=new SubrequestBudget(capacity),allowance=budget.reserve(capacity)!;
  const {definition}=task,attempts=[];
  const userAgent=['http','keyword'].includes(definition.type??'http')&&!definition.catalog?

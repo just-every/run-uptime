@@ -1,8 +1,8 @@
 {
-  "version": "0.5.72",
-  "publicReleaseNotes": "Named-environment deployments reuse the owner saved for that environment. Owner identity and installer credentials remain isolated between environments. Interrupted grouped migrations resume through the normal deployment lifecycle.\n\nThis release adds no database migrations. With rer 0.2.236, compare the completed receipt’s previous source commit and Worker version ID with this environment’s pre-upgrade v0.5.71 record. If both match and settings are unchanged, use the usual deploy command with `--put-back VERSION_ID`. A secret change clears the predecessor and put-back refuses it. On a mismatch, missing record or secret change, keep the current Worker and settings and contact the rollout owner and Uptime maintainer.\n\nProduct screenshot: .github/assets/release/uptime-0.5.71-monitors-1440.png",
+  "version": "0.5.73",
+  "publicReleaseNotes": "A hosted website check can repeat one transient DNS query within its original timeout and request budget. It keeps the other address family's answer, validates both families, and fetches the target before recording the result.\n\nThis release adds no database migrations. Before upgrading, record the serving Worker version ID and signed source commit for this environment. After deployment completes, match the serving Worker to the current receipt and compare both `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with that pre-upgrade record. For an upgrade from signed v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. When both fields match and settings are unchanged, add `--put-back VERSION_ID` to the usual authorized deploy command from the same checkout and environment. Verify the restored source and traffic on the same database and queues. If either field differs, the record is incomplete, settings changed or their history is uncertain, keep the current Worker and settings in service. Preserve receipts and any pending journal and contact the rollout owner and Uptime maintainer for supported forward recovery.\n\nProduct screenshot: .github/assets/release/uptime-0.5.71-monitors-1440.png",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.71",
+  "previousVersion": "0.5.72",
   "rer": "0.2.236",
   "migrations": []
 }
