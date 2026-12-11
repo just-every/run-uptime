@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.70 — 2026-12-11
+
+Hosted one-minute checks start as capacity becomes available. A late claim uses the current due minute and records earlier missed coverage. The scheduler summary reports the handoff's due-through time, the old and committed next due times, and claim or D1 failure codes.
+
+This release adds no migrations. Signed v0.5.69 can be restored on the same database and settings.
+
 ## 0.5.69 — 2026-12-11
 
 Overlapping hosted checks leave an in-progress handoff with the invocation that can finish it. Uptime logs one scheduler summary per cron invocation, including check timing, claim outcomes, and D1 binding time. The owner deployment enables Workers custom logs.

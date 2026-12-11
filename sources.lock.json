@@ -474,6 +474,10 @@
       "sha256": "b892ba9cb732b6cd962596de1fc1104067ae0234e660d906f904d791e5e91ca0",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.70-monitors-1440.png": {
+      "sha256": "53c9c62381267638076d4beb35d4dc15ee92836cc8962a09e5812c02cf9fde40",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -555,7 +559,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e5eb0a610e4ca591ba55739c726708926c721c7938aa17a2cd8ce07532a349b8",
+      "sha256": "051427d10e7f1c39649a718d0ed32254e194c6342768fd2ec791fea36835764a",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1239,7 +1243,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "f944e5e2e68f73749083f08ec5c228dc46d597c4696c29802e35290b01ab7f14",
+      "sha256": "5be8f06b36f1d9f2c51677c25cc8fd0ae628eb67712267ac155210919cd64da0",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1779,11 +1783,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "0fad477f355c40fac4ad9a218274aa2707c1cff58eff6a92c621be2a7ab2d9f1",
+      "sha256": "bdadf6fcb8960331c02703d52fd40a504abd449b6347df8e91dc35e720557fc4",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "24ca199a496f42aacb2c0edf1fe8234296bf751fe1f214b8f6d8181339b6c763",
+      "sha256": "5b37747c46cf68d06abeb8b26ccb724747d25d5bdd774b5b47f6946299ba5392",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3259,7 +3263,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "45d848cb452c51be67ddb42e5ef1dba3f7925c90570ef48ab17ae55e9a7dd135",
+      "sha256": "210a3d557869fccc959fece43fc9cfbe38a572247841b29f5a2ba61dd67b7afc",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {

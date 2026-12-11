@@ -1,8 +1,8 @@
-# Release Uptime 0.5.69
+# Release Uptime 0.5.70
 
-Overlapping hosted checks leave an in-progress handoff with the invocation that can finish it. Uptime logs one scheduler summary per cron invocation, including check timing, claim outcomes, and D1 binding time. The owner deployment enables Workers custom logs.
+Hosted one-minute checks start as capacity becomes available. A late claim uses the current due minute and records earlier missed coverage. The scheduler summary reports the handoff's due-through time, the old and committed next due times, and claim or D1 failure codes.
 
-This release adds no migrations. Signed v0.5.68 can be restored on the same database and settings.
+This release adds no migrations. Signed v0.5.69 can be restored on the same database and settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
