@@ -119,18 +119,19 @@ try{
   assert.equal((await call('/api/monitors/'+monitor.id,{...monitor.definition,enabled:false},cookie,'PATCH')).status,200);
  }
  const services=[];for(let index=0;index<8;index++)services.push(await json(await call('/api/monitors',{name:`Service ${index}`,url:`https://service-${index}.example.test/health`},cookie)));
- // A slot kept due through an earlier tick still has to count when Cron claims it late.
+ // A monitor left due through an earlier tick uses the current minute and retains the gap.
  const firstTick=Math.floor(Date.now()/60000)*60000,late=services[0],lateDue=firstTick-120000;
  await db.prepare("UPDATE monitors SET next_due=? WHERE json_extract(definition,'$.name') LIKE 'Service %'").bind(firstTick).run();
  await db.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(lateDue,late.id).run();
  requests=0;await tick(firstTick);
  assert.ok(requests<=50,`one Cron invocation made ${requests} outbound requests`);
- const checked=await Promise.all(services.map(async m=>(await json(await call(`/api/monitors/${m.id}/history`,undefined,cookie)))[0]));
+ const histories=await Promise.all(services.map(m=>call(`/api/monitors/${m.id}/history`,undefined,cookie).then(json)));
+ const checked=histories.map(history=>history[0]);
  const latePass=checked[0].observations[0];
- assert.equal(checked[0].due_at,lateDue);
+ assert.deepEqual(histories[0].map(slot=>slot.due_at),[firstTick],'only the current minute has an observed check');
  assert.equal(latePass.outcome,'pass');
  assert.equal(latePass.canary.outcome,'pass');
- assert.ok(checked[0].missed_count>0,'history retains the missed minute beside the completed pass');
+ assert.equal(checked[0].missed_count,(firstTick-lateDue)/60000,'history counts the skipped minutes beside the completed pass');
  const snapshot=await json(await call('/api/overview',undefined,cookie));
  const {availability}=snapshot.monitors.find(m=>m.id===late.id);
  const query=new URLSearchParams({period:'custom',from:String(snapshot.now-86400000),to:String(snapshot.now),timeZone:'UTC',bucket:'raw'});

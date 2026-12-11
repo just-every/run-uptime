@@ -9387,7 +9387,7 @@
       "executable": false
     },
     "tests/hosted-alerts.mjs": {
-      "sha256": "2d01eff92e3a01f3f021c23d6eeeb0fc36a08c967e463b6a1403a7148f699d70",
+      "sha256": "72ce7785df613a3627f212bfc62cacc18a42a94f2c99e2c04ed4dc28e1a74e69",
       "executable": false
     },
     "tests/hosted-auth-browser.mjs": {
