@@ -44,7 +44,7 @@ export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,
  let contactAt=0;
  if(result.attempts.length){
   if(trace)trace.counts.attempts=result.attempts.length;
-  const {definition:_probed,snapshotPolicy:_policy,...claim}=claimed??{} as Partial<HostedScheduleClaim>;
+  const {definition:_probed,snapshotPolicy:_policy,nextDueAt:_next,...claim}=claimed??{} as Partial<HostedScheduleClaim>;
   contactAt=await measure('resultWrite',()=>complete(claimed?claim as HostedClaimResult:null,task.id,result.attempts));
   if(trace)trace.counts.resultAccepted=1;
  }else if(trace)trace.reason='no_attempts';

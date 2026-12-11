@@ -61,7 +61,7 @@ export function checkpointStatement(env:Bindings,monitorId:string,revision:numbe
   .bind(monitorId,revision,update.dueAt,update.slotId,JSON.stringify(update.checkpoint.state),JSON.stringify(update.checkpoint.last),...(guard?[monitorId,guard.generation,guard.token]:[]))
 }
 export type AttemptClockRow=EvidenceClock&{
- due_at:number|null;slot_id:string|null;state:string|null;last_observations:string|null;hosted_checkpoint:string|null;next_due?:number;
+ due_at:number|null;slot_id:string|null;state:string|null;last_observations:string|null;hosted_checkpoint:string|null;
 };
 
 export function attemptClock(env:Bindings,monitorId:string,revision:number,claimed=false){

@@ -34,11 +34,13 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  const now=Date.now(),through=dueThrough??now,measure=cronMeasure(trace),claim=trace?.claim;
  const target=monitorId===null?'':'AND id=?3';
  const bindings=monitorId===null?[through,runnerId]:[through,runnerId,monitorId];
+ const dueStatement=env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE next_due<=?1 AND json_extract(definition,'$.enabled')=1 ${target} AND (json_extract(definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(monitors.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?2)) ORDER BY next_due`).bind(...bindings);
+ if(claim)claim.dueThrough=through;
  const [,pendingResult,queuedResult,dueResult]=await measure('nativeClaimRead',()=>env.DB.batch<any>([
   expireCheckLeases(env.DB,now),
   env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND (?5 IS NULL OR s.manual=1 OR s.due_at=?5) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId,scheduledDue??null),
   env.DB.prepare("SELECT s.*,m.definition AS current_definition,m.revision AS current_revision FROM slots s JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND (? IS NULL OR s.monitor_id=?) AND (json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?)) ORDER BY s.due_at").bind(monitorId,monitorId,runnerId),
-  env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE next_due<=?1 AND json_extract(definition,'$.enabled')=1 ${target} AND (json_extract(definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(monitors.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?2)) ORDER BY next_due`).bind(...bindings),
+  ...(scheduledDue===undefined?[]:[dueStatement]),
  ]));
  const pendingRows=pendingResult.results
  const allowed=async(row:any)=>admitted||!await env.DB.prepare('SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=? AND revision=? UNION ALL SELECT 1 FROM uptime_agent_manual WHERE slot_id=?').bind(row.monitor_id??row.id,row.current_revision??row.revision,row.id).first();
@@ -50,7 +52,8 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
   if(!slot){
    // Calendar filtering considers every due monitor: a paused first row must
    // never starve unrelated monitors, or move their configured schedule.
-   const admittedDue=[];for(const row of dueResult.results)if(await allowed(row))admittedDue.push(row);
+   const {results:due}=dueResult??await dueStatement.all<any>();
+   const admittedDue=[];for(const row of due)if(await allowed(row))admittedDue.push(row);
    const row=admittedDue.find(row=>activeMaintenance(JSON.parse(row.definition),now)?.mode!=='pause');
    if(row){
     const definition=JSON.parse(row.definition),until=now+acceptanceMs(definition);

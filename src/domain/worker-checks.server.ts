@@ -19,6 +19,11 @@ function worstCase(definition:any,probes:string[],validated:Set<string>){
   return sum+(canary?dns(canary)+1:0)+target;
  },0);
 }
+// Console kicks and mixed protocol runs keep their shared DNS request budget.
+function unresolvedHosts(definition:any,probes:string[],validated:Set<string>){
+ const urls=[...probes.map(probe=>definition.assignments?.[probe]?.canaryUrl),isProtocol(definition.type)?undefined:definition.url];
+ return urls.filter(Boolean).map(url=>new URL(url).hostname).filter(host=>!validated.has(host));
+}
 // The Worker's own contact is the latest result one of its checks had accepted.
 export function recordHostedContact(db:D1Database,contactAt:number){
  return db.prepare(`UPDATE runners SET last_contact_at=?1 WHERE runner_id=?2 AND revoked_at IS NULL
@@ -94,7 +99,9 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  let contactAt=0,failed:{error:unknown}|undefined;
  // HTTP checks open at most two connections at once, for DNS validation. Keep
  // the existing limit for console kicks and protocol-specific checks.
- const concurrency=scheduledAt!==undefined&&due.every(row=>!isProtocol(row.parsed.type))?3:2;
+ const concurrentHttp=scheduledAt!==undefined&&due.every(row=>!isProtocol(row.parsed.type));
+ const concurrency=concurrentHttp?3:2;
+ const requestedHosts=new Set<string>();
  async function check(row:typeof due[number],allowance:Allowance,known:string[]){
   const startedAt=Date.now();
   const detail:Record<string,unknown>={plannedDueAt:row.check.next_due,startedAt,
@@ -121,17 +128,23 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  try{
   while(waiting.length||running.size){
    if(!failed){
-    const ready:{row:typeof due[number];allowance:Allowance}[]=[];
+    const ready:{row:typeof due[number];allowance:Allowance;hosts:string[]}[]=[];
     for(let i=0;i<waiting.length&&running.size+ready.length<concurrency;){
-     const row=waiting[i],allowance=budget.reserve(worstCase(row.parsed,row.hosted,validated));
+     const row=waiting[i],hosts=concurrentHttp?[]:unresolvedHosts(row.parsed,row.hosted,validated);
+     if(hosts.some(host=>requestedHosts.has(host))&&running.size+ready.length){i++;continue}
+     const allowance=budget.reserve(worstCase(row.parsed,row.hosted,validated));
      if(!allowance){i++;continue}
-     ready.push({row,allowance});
+     for(const host of hosts)requestedHosts.add(host);
+     ready.push({row,allowance,hosts});
      waiting.splice(i,1);
     }
     const known=[...validated],extra=Math.floor(budget.remaining/Math.max(1,ready.length));
-    for(const {row,allowance} of ready){
+    for(const {row,allowance,hosts} of ready){
      allowance.expand(extra);
-     const active=check(row,allowance,known).finally(()=>running.delete(active));
+     const active=check(row,allowance,known).finally(()=>{
+      running.delete(active);
+      for(const host of hosts)requestedHosts.delete(host);
+     });
      running.add(active);
     }
    }

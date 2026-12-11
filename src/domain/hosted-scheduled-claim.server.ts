@@ -10,11 +10,11 @@ import {activeMaintenance,intervals} from './planned-maintenance.mjs'
 
 // `encoded` is the monitor's stored definition text: the completed slot keeps exactly that copy.
 export type HostedCandidate={id:string;revision:number;next_due:number;definition:any;encoded:string;snapshotPolicy:ReturnType<typeof settingsOf>}
-type ClaimedClock=AttemptClockRow&{delivered_at:number}
+type ClaimedClock=AttemptClockRow&{delivered_at:number;next_due:number}
 /** What the result of a claimed check needs: the immutable claim, without the probe's own copy of the definition. */
 export type HostedClaimResult={id:string;monitorId:string;revision:number;dueAt:number;probes:string[];acceptUntil:number;
- missedCount:number;cronNextDueAt:number|null;encodedDefinition:string;deliveredAt:number;clock:AttemptClockRow;nextDueAt:number}
-export type HostedScheduleClaim=HostedClaimResult&{definition:any;snapshotPolicy:ReturnType<typeof settingsOf>}
+ missedCount:number;cronNextDueAt:number|null;encodedDefinition:string;deliveredAt:number;clock:AttemptClockRow}
+export type HostedScheduleClaim=HostedClaimResult&{definition:any;snapshotPolicy:ReturnType<typeof settingsOf>;nextDueAt:number}
 
 // An ordinary newly due check is claimed on its monitor row and its probes handed to the
 // Worker in one transaction; its slot is written with the result. Queued work, delegated
@@ -78,7 +78,7 @@ export async function claimHostedSchedules(env:Bindings,rows:HostedCandidate[],c
   const claimed=results[index+1].meta.changes,row=results[index+2].results[0];
   index+=plan.statements.length;
   if(!claimed||!row)return null;
-  const {delivered_at:deliveredAt,...clock}=row;
-  return {...plan.task,deliveredAt,clock,nextDueAt:clock.next_due!};
+  const {delivered_at:deliveredAt,next_due:nextDueAt,...clock}=row;
+  return {...plan.task,deliveredAt,clock,nextDueAt};
  });
 }
