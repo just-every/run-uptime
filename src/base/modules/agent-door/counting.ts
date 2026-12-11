@@ -20,8 +20,12 @@ export async function acquireDecision(rt: Runtime, id: string): Promise<false | 
   }
   return false
 }
+const releaseLock = (rt: Runtime, id: string, admitted = false) => rt.options.db.prepare(
+  'UPDATE agent_door_state SET decision_lock=NULL,decision_until=NULL WHERE id=1 AND decision_lock=?'
+  + (admitted ? ' AND EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)' : ''),
+).bind(id, ...(admitted ? [id] : []))
 export async function releaseDecision(rt: Runtime, id: string) {
-  await rt.options.db.prepare('UPDATE agent_door_state SET decision_lock=NULL,decision_until=NULL WHERE id=1 AND decision_lock=?').bind(id).run()
+  await releaseLock(rt, id).run()
 }
 export interface Claim { key: string; digest: string }
 /** The execution's audit, usage and idempotency ownership commit together. */
@@ -32,6 +36,7 @@ export async function startExecution(rt: Runtime, row: AuditRow, principal: Prin
   row.outcome = 'running'
   const statements = [reserve, await auditInsert(rt, row, evidence, row.id)]
   if (claim) statements.push(callClaim(rt, row, principal, claim, true))
+  statements.push(releaseLock(rt, row.id, true))
   const result = await rt.options.db.batch(statements)
   return !!result[0]!.meta.changes
 }

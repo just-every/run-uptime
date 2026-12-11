@@ -19,11 +19,6 @@ function worstCase(definition:any,probes:string[],validated:Set<string>){
   return sum+(canary?dns(canary)+1:0)+target;
  },0);
 }
-// The hostnames a check would look up: its external check's and its target's, less those this run has already resolved.
-function lookups(definition:any,probes:string[],validated:Set<string>){
- const urls=[...probes.map(probe=>definition.assignments?.[probe]?.canaryUrl),isProtocol(definition.type)?undefined:definition.url];
- return urls.filter(Boolean).map(url=>new URL(url).hostname).filter(host=>!validated.has(host));
-}
 // The Worker's own contact is the latest result one of its checks had accepted.
 export function recordHostedContact(db:D1Database,contactAt:number){
  return db.prepare(`UPDATE runners SET last_contact_at=?1 WHERE runner_id=?2 AND revoked_at IS NULL
@@ -94,67 +89,66 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
   return {parsed,hosted,check:{id,revision,next_due,definition,
    snapshotPolicy:snapshot_version===null?null:{...policy,version:snapshot_version}}};
  });
- const validated=new Set<string>(),asked=new Set<string>();
- let waiting=due,deferred=0,contactAt=0;
- // Two outbound probes at a time, within Workers' connection limit even with A+AAAA lookups.
- try{while(waiting.length){
-  const group:{row:typeof due[number];allowance:Allowance}[]=[],later:typeof due=[],asking=new Set<string>();
-  for(const row of waiting){
-   // Two checks never look up the same new hostname side by side: the second waits a turn and reuses the first's answer.
-   const names=lookups(row.parsed,row.hosted,validated).filter(host=>!asked.has(host));
-   const allowance=group.length<2&&!names.some(host=>asking.has(host))?budget.reserve(worstCase(row.parsed,row.hosted,validated)):null;
-   if(!allowance){later.push(row);continue}
-   for(const host of names)asking.add(host);
-   group.push({row,allowance});
-  }
-  // A check that does not fit beside a running one is tried again once that one has returned what it did not spend.
-  // One that fits in nothing the run has left stays due, oldest first, for the next minute.
-  if(!group.length){deferred=later.length;break}
-  waiting=later;
-  for(const host of asking)asked.add(host);
-  // Each probe invocation can spend its reservation on redirects and retries.
-  const extra=Math.floor(budget.remaining/group.length);
-  for(const {allowance} of group)allowance.expand(extra);
+ const validated=new Set<string>();
+ const waiting=[...due],running=new Set<Promise<void>>();
+ let contactAt=0,failed:{error:unknown}|undefined;
+ // HTTP checks open at most two connections at once, for DNS validation. Keep
+ // the existing limit for console kicks and protocol-specific checks.
+ const concurrency=scheduledAt!==undefined&&due.every(row=>!isProtocol(row.parsed.type))?3:2;
+ async function check(row:typeof due[number],allowance:Allowance,known:string[]){
+  const startedAt=Date.now();
+  const detail:Record<string,unknown>={plannedDueAt:row.check.next_due,startedAt,
+   monitorId:/^[a-f0-9-]{36}$/i.test(row.check.id)?row.check.id:null};
   try{
-   const known=[...validated];
-   const completed=await Promise.allSettled(group.map(async ({row,allowance})=>{
-    const startedAt=Date.now();
-    const detail:Record<string,unknown>={plannedDueAt:row.check.next_due,startedAt,
-     monitorId:/^[a-f0-9-]{36}$/i.test(row.check.id)?row.check.id:null};
-    try{
-     const result=await work.check(row.check,allowance.reserved,known,cronThrough);
-     if('report' in result){
-      Object.assign(detail,result.report);
-      trace?.checkReports.push(result.report);
-      if('errorClass' in result)throw new CronStepError(result.errorClass);
-     }
-     const checked='value' in result?result.value:result;
-     allowance.spend(checked.spent);
-     for(const host of checked.validated)validated.add(host);
-     contactAt=Math.max(contactAt,checked.contactAt);
-    }catch(error){
-     detail.errorClass=cronErrorClass(error);
-     throw error;
-    }finally{
-     allowance.release();
-     if(trace)trace.checks.push({...detail,invocationElapsedMs:Date.now()-startedAt});
-    }
-   }));
-   const failed=completed.find(result=>result.status==='rejected');
-   if(failed){
-    if(trace){
-     trace.reason='check_failed';
-     trace.counts.unvisited=waiting.length;
-    }
-    throw failed.reason;
+   const result=await work.check(row.check,allowance.reserved,known,cronThrough);
+   if('report' in result){
+    Object.assign(detail,result.report);
+    trace?.checkReports.push(result.report);
+    if('errorClass' in result)throw new CronStepError(result.errorClass);
    }
-  }finally{for(const {allowance} of group)allowance.release()}
- }}finally{
+   const checked='value' in result?result.value:result;
+   allowance.spend(checked.spent);
+   for(const host of checked.validated)validated.add(host);
+   contactAt=Math.max(contactAt,checked.contactAt);
+  }catch(error){
+   detail.errorClass=cronErrorClass(error);
+   failed??={error};
+  }finally{
+   allowance.release();
+   if(trace)trace.checks.push({...detail,invocationElapsedMs:Date.now()-startedAt});
+  }
+ }
+ try{
+  while(waiting.length||running.size){
+   if(!failed){
+    const ready:{row:typeof due[number];allowance:Allowance}[]=[];
+    for(let i=0;i<waiting.length&&running.size+ready.length<concurrency;){
+     const row=waiting[i],allowance=budget.reserve(worstCase(row.parsed,row.hosted,validated));
+     if(!allowance){i++;continue}
+     ready.push({row,allowance});
+     waiting.splice(i,1);
+    }
+    const known=[...validated],extra=Math.floor(budget.remaining/Math.max(1,ready.length));
+    for(const {row,allowance} of ready){
+     allowance.expand(extra);
+     const active=check(row,allowance,known).finally(()=>running.delete(active));
+     running.add(active);
+    }
+   }
+   if(!running.size)break;
+   await Promise.race(running);
+  }
+  if(failed){
+   if(trace){trace.reason='check_failed';trace.counts.unvisited=waiting.length}
+   throw failed.error;
+  }
+ }finally{
   if(contactAt){
    if(contact)contact(contactAt);
    else await recordHostedContact(env.DB,contactAt).run();
   }
  }
+ const deferred=waiting.length;
  if(deferred&&trace){
   trace.reason='outbound_budget';
   trace.counts.deferred=deferred;

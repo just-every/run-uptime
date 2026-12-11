@@ -1,3 +1,4 @@
+import type {CronTrace} from '../domain/cron-telemetry.server.ts'
 import {disposableActivity,disposableCreatorBinding} from '../domain/disposable-activity.server.ts'
 import {drillConsent,drillScheduleView,scheduleDrills} from '../domain/alert-drill-schedules.server.ts'
 import {executeScheduledDrill,remindDrillOwner,scheduledDrillRecord} from '../domain/alert-drill-scheduler.server.ts'
@@ -88,7 +89,7 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
  const record=await current(env,ctx,id)
  return {kind:'monitor',id:record.id}
 }
-export function tools(env:Bindings):ToolDefinition[]{
+export function tools(env:Bindings,trace?:CronTrace):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
  function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard']){
   // Classifying reads the record, so a call the caller may not see is refused before policy; its run takes that read.
@@ -125,10 +126,10 @@ export function tools(env:Bindings):ToolDefinition[]{
 
  const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=authorizedDatabase(env,access),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);await db.batch([mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,a.version]),env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) VALUES(?,?,?,?,'queued',?,'unclaimed',0,0,1)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition)),env.DB.prepare('INSERT INTO uptime_agent_manual(slot_id,principal) VALUES(?,?)').bind(id,JSON.stringify(delegation(c))),...(binding?[disposableActivity(env,m.id,'manual',id,binding)]:[])]);c.emit('monitor.check.queued',`uptime://monitors/${m.id}`);return {queued:true,slotId:id,policyAdvanced:false}},async(a,c,completed)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);if(completed)return [...completed];const effects=await manualCheckEffects(env,m);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'}),...(effects?.live?[facts('live',{service:'monitor:'+m.id})]:[])]})
  manual.summary=async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);const summary=await actionSummary(env,'checks.run',manual.title,a),effects=await manualCheckEffects(env,m);return {...summary,items:[...summary.items,...(effects?manualDebtSummary(effects):[])]}}
- const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
+ const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer,scheduled_due:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
   const {monitor,access}=await dispatchMonitor(env,c,a.id,'respond');if(monitor.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through});return {task}
+  const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace});return {task}
  },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
  dispatch.target=async(a,c)=>{

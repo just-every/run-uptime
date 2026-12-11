@@ -61,13 +61,13 @@ export function checkpointStatement(env:Bindings,monitorId:string,revision:numbe
   .bind(monitorId,revision,update.dueAt,update.slotId,JSON.stringify(update.checkpoint.state),JSON.stringify(update.checkpoint.last),...(guard?[monitorId,guard.generation,guard.token]:[]))
 }
 export type AttemptClockRow=EvidenceClock&{
- due_at:number|null;slot_id:string|null;state:string|null;last_observations:string|null;hosted_checkpoint:string|null;
+ due_at:number|null;slot_id:string|null;state:string|null;last_observations:string|null;hosted_checkpoint:string|null;next_due?:number;
 };
 
 export function attemptClock(env:Bindings,monitorId:string,revision:number,claimed=false){
  return env.DB.prepare(`SELECT g.generation,m.hosted_generation AS hostedGeneration,
     native.due_at,native.slot_id,native.state,native.last_observations,
-    CASE WHEN json_extract(m.hosted_checkpoint,'$.revision')=?2 THEN m.hosted_checkpoint END AS hosted_checkpoint${claimed?",json_extract(m.hosted_claim,'$.hosted.deliveredAt') AS delivered_at":''}
+    CASE WHEN json_extract(m.hosted_checkpoint,'$.revision')=?2 THEN m.hosted_checkpoint END AS hosted_checkpoint${claimed?",json_extract(m.hosted_claim,'$.hosted.deliveredAt') AS delivered_at,m.next_due":''}
     FROM evidence_generation g JOIN monitors m ON m.id=g.monitor_id
     LEFT JOIN attempt_checkpoints native ON native.monitor_id=g.monitor_id AND native.revision=?2
     WHERE g.monitor_id=?1${claimed?' AND changes()=1':''}`).bind(monitorId,revision);

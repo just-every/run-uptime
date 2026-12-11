@@ -13,7 +13,7 @@ export type HostedCandidate={id:string;revision:number;next_due:number;definitio
 type ClaimedClock=AttemptClockRow&{delivered_at:number}
 /** What the result of a claimed check needs: the immutable claim, without the probe's own copy of the definition. */
 export type HostedClaimResult={id:string;monitorId:string;revision:number;dueAt:number;probes:string[];acceptUntil:number;
- missedCount:number;cronNextDueAt:number|null;encodedDefinition:string;deliveredAt:number;clock:AttemptClockRow}
+ missedCount:number;cronNextDueAt:number|null;encodedDefinition:string;deliveredAt:number;clock:AttemptClockRow;nextDueAt:number}
 export type HostedScheduleClaim=HostedClaimResult&{definition:any;snapshotPolicy:ReturnType<typeof settingsOf>}
 
 // An ordinary newly due check is claimed on its monitor row and its probes handed to the
@@ -77,6 +77,6 @@ export async function claimHostedSchedules(env:Bindings,rows:HostedCandidate[],c
   index+=plan.statements.length;
   if(!claimed||!row)return null;
   const {delivered_at:deliveredAt,...clock}=row;
-  return {...plan.task,deliveredAt,clock};
+  return {...plan.task,deliveredAt,clock,nextDueAt:clock.next_due!};
  });
 }

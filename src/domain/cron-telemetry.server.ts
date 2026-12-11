@@ -1,6 +1,7 @@
 import type {Bindings} from './control.server.ts'
 import {classifyStorage,type StorageClass} from './storage-error.ts'
 
+type ClaimReport={dueThrough:number|null;oldNextDue:number|null;committedNextDue:number|null;outcome:string};
 type DbClass=StorageClass|'overload'|'timeout'|'limit'|'connection'|'binding_error';
 type Timing={calls:number;elapsedMs:number;maxMs:number};
 const timing=():Timing=>({calls:0,elapsedMs:0,maxMs:0});
@@ -44,15 +45,20 @@ export class CronTrace{
  readonly counts:Record<string,number>={};
  readonly checks:Record<string,unknown>[]=[];
  readonly checkReports:StepReport[]=[];
+ claim?:ClaimReport;
+ readonly failedBindings:{operation:string;outcome:string}[]=[];
  reason:string|null=null;
  failedPhase:string|null=null;
  #lockStart:number|undefined;
+ #phase:string|undefined;
 
  async measure<T>(phase:string,operation:()=>T|Promise<T>):Promise<T>{
   const start=Date.now();
+  const parent=this.#phase;
+  this.#phase=phase;
   try{return await operation()}
   catch(error){this.failedPhase??=phase;throw error}
-  finally{add(this.phases[phase]??=timing(),Date.now()-start)}
+  finally{this.#phase=parent;add(this.phases[phase]??=timing(),Date.now()-start)}
  }
 
  mergeResultWrite(report:StepReport){
@@ -62,27 +68,31 @@ export class CronTrace{
   this.db.elapsedMs+=db.elapsedMs;
   this.db.maxMs=Math.max(this.db.maxMs,db.maxMs);
   for(const key of Object.keys(db.errors) as DbClass[])this.db.errors[key]=(this.db.errors[key]??0)+db.errors[key]!;
+  this.failedBindings.push(...report.failedBindings??[]);
   this.counts.resultWriteDbCalls=db.calls;
   this.counts.resultWriteDbMs=db.elapsedMs;
  }
 
  snapshot(){
   return {elapsedMs:Date.now()-this.startedAt,phases:this.phases,db:this.db,counts:this.counts,
+   ...(this.claim?{claim:this.claim}:{}),...(this.failedBindings.length?{failedBindings:this.failedBindings}:{}),
    ...(this.reason?{reason:this.reason}:{}),...(this.failedPhase?{failedPhase:this.failedPhase}:{})};
  }
 
  bindings(env:Bindings):Bindings{
   const raw=env.DB,statements=new WeakMap<D1PreparedStatement,D1PreparedStatement>();
   // Record binding round trips, including provider queue time. Never emit SQL or values.
-  const call=async<T>(sql:string,operation:()=>Promise<T>)=>{
+  const call=async<T>(method:string,sql:string,operation:()=>Promise<T>)=>{
    const start=Date.now();
    const lock=sql.startsWith('UPDATE agent_door_state SET decision_lock=?,');
    const policy=sql.startsWith('SELECT * FROM agent_door_state WHERE id=1');
+   const name=lock?'decisionLock':policy?'policyRead':this.#phase??'binding';
    if(lock)this.#lockStart??=start;
    try{return await operation()}
    catch(error){
     const errorClass=dbErrorClass(error);
     this.db.errors[errorClass]=(this.db.errors[errorClass]??0)+1;
+    if(this.failedBindings.length<8)this.failedBindings.push({operation:name+'.'+method,outcome:'d1_'+errorClass});
     throw error;
    }finally{
     const elapsed=Date.now()-start;
@@ -99,7 +109,7 @@ export class CronTrace{
     get(target,key,receiver){
      if(key==='bind')return (...values:unknown[])=>wrap(target.bind(...values),sql);
      if(key==='first'||key==='all'||key==='run'||key==='raw'){
-      return (...args:unknown[])=>call(sql,()=>Reflect.apply(target[key],target,args));
+      return (...args:unknown[])=>call(String(key),sql,()=>Reflect.apply(target[key],target,args));
      }
      return Reflect.get(target,key,receiver);
     },
@@ -110,8 +120,8 @@ export class CronTrace{
   const DB=new Proxy(raw,{
    get(target,key,receiver){
     if(key==='prepare')return (sql:string)=>wrap(target.prepare(sql),sql);
-    if(key==='batch')return (parts:D1PreparedStatement[])=>call('',()=>target.batch(parts.map(part=>statements.get(part)??part)));
-    if(key==='exec')return (sql:string)=>call(sql,()=>target.exec(sql));
+    if(key==='batch')return (parts:D1PreparedStatement[])=>call('batch','',()=>target.batch(parts.map(part=>statements.get(part)??part)));
+    if(key==='exec')return (sql:string)=>call('exec',sql,()=>target.exec(sql));
     return Reflect.get(target,key,receiver);
    },
   });

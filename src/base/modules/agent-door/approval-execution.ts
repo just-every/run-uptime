@@ -97,7 +97,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         if (!sameFacts(saved.classes, classes) || await digest({ ...await summary(tool, saved.args, ctx, target), ...(company ? { company_policy: company } : {}) }) !== saved.summary_sha256 || canonical(fresh.classes) !== canonical(saved.evidence.rules) || canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval') throw new Error('approval_evidence_changed')
         row.approval = { id, by }
         if (!await startExecution(rt, row, principal, classes, state, evidence)) throw new Error(principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent) ? 'consent_revoked' : 'decision_busy')
-        await releaseDecision(rt, row.id); locked = false
+        locked = false
         const run = await runTool(rt, tool, saved.args, principal, result, saved.door, approvers, row.id)
         result = run.result; effects = run.effects
       }

@@ -2,8 +2,10 @@ import type {Bindings} from '../domain/control.server.ts'
 import {cronErrorClass,type CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
+import {usesHostedMinuteGrid} from '../domain/hosted-runner.ts'
+import {CRON_MINUTE,hostedCronDue} from '../domain/schedule.ts'
 // Native helpers also run under Node; load the Worker composition only for agent work.
-const agentDoor=async(env:Bindings)=>(await import('./index.server.ts')).uptimeAgentDoor(env)
+const agentDoor=async(env:Bindings,trace?:CronTrace)=>(await import('./index.server.ts')).uptimeAgentDoor(env,trace)
 export type SavedPrincipal={drillConsentId?:string;person:{id:string};agent:Principal['agent'];scopes:string[];clientId?:string;consent?:string;operationId?:string;idempotencyKey?:string|null;attribution?:ToolContext['actor'];approvers?:{id:string;name:string}[]}
 export const delegation=(c:ToolContext):SavedPrincipal=>({person:{id:c.person.id},agent:{...c.agent},scopes:[...c.scopes],operationId:c.operationId,idempotencyKey:c.idempotencyKey,attribution:c.actor,approvers:c.approvers.map(person=>({...person})),...(c.clientId?{clientId:c.clientId}:{}),...(c.consent?{consent:c.consent}:{})})
 // Legacy queue snapshots cannot establish the originating admission. They need
@@ -18,28 +20,34 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
  const [handoffs,manual,scheduled,policyState]=await env.DB.batch<any>([
   env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId),
   env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId),
-  env.DB.prepare(`SELECT m.id,m.revision,m.next_due,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
+  env.DB.prepare(`SELECT m.id,m.revision,m.next_due,m.definition,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
    WHERE json_extract(m.definition,'$.enabled')=1 AND (m.next_due<=? OR EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=1 AND s.status='queued')) AND (? IS NULL OR m.id=?)
    AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(dueThrough??Date.now(),monitorId,monitorId,runnerId),
   env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1'),
  ])
- const skip=(reason:string)=>{if(trace)trace.reason=reason;return null};
+ const skip=(reason:string)=>{if(trace){trace.reason=reason;if(trace.claim)trace.claim.outcome=reason}return null};
+ const row=manual.results[0]??scheduled.results[0]
+ const definition=row?.definition&&JSON.parse(row.definition);
+ const scheduledDue=dueThrough!==undefined&&definition?.intervalMs===CRON_MINUTE&&usesHostedMinuteGrid(definition,runnerId)&&row.next_due<=dueThrough
+  ?hostedCronDue(row.next_due,dueThrough):undefined;
  let pending=handoffs.results[0]
+ // The previous tick can still own its handoff. Use a separate immutable
+ // handoff for this due boundary so that it can be claimed independently.
+ if(scheduledDue!==undefined&&pending&&JSON.parse(pending.args).scheduled_due!==scheduledDue)pending=undefined;
  if(!pending){
-  const row=manual.results[0]??scheduled.results[0]
   if(!row)return null
   const state=policyState.results[0]
   const policy=state?.envelope?JSON.parse(state.envelope).seq:state?.local_revision??0
   const who:SavedPrincipal=JSON.parse(row.principal)
   if(!admitted(who))return skip('missing_originating_admission')
-  const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey,...(dueThrough===undefined?{}:{due_through:dueThrough})}
+  const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${scheduledDue??row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey,...(dueThrough===undefined?{}:{due_through:dueThrough}),...(scheduledDue===undefined?{}:{scheduled_due:scheduledDue})}
   // A handoff answered without taking its check (refused for a lapsed policy or a full minute, or failed) leaves that check
   // still waiting: the monitor's next due time and queued manual slot do not move, so this same key comes back every run.
   // Hand it over again rather than never checking the monitor until its next edit. A check that was taken keeps its handoff:
   // its slot exists (or its manual slot left the queue), so no check is ever sent twice.
   const untaken=row.slot_id?"EXISTS(SELECT 1 FROM slots WHERE id=?2 AND status='queued')":'NOT EXISTS(SELECT 1 FROM slots WHERE id=?2)'
   const [,,saved]=await env.DB.batch<any>([
-   env.DB.prepare(`DELETE FROM uptime_agent_handoffs WHERE operation_key=?1 AND delivered_at IS NOT NULL AND ${untaken}`).bind(key,row.slot_id??`${row.id}:${row.revision}:${row.next_due}`),
+   env.DB.prepare(`DELETE FROM uptime_agent_handoffs WHERE operation_key=?1 AND delivered_at IS NOT NULL AND ${untaken}`).bind(key,row.slot_id??`${row.id}:${row.revision}:${scheduledDue??row.next_due}`),
    env.DB.prepare('INSERT OR IGNORE INTO uptime_agent_handoffs(id,monitor_id,revision,runner_id,operation_key,args,principal) VALUES(?,?,?,?,?,?,?)').bind(id,row.id,row.revision,runnerId,key,JSON.stringify(args),row.principal),
    env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key),
   ])
@@ -48,12 +56,14 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
  }
  const who:SavedPrincipal=JSON.parse(pending.principal)
  if(!admitted(who))return skip('missing_originating_admission')
+ const args=JSON.parse(pending.args);
+ if(trace)trace.claim={dueThrough:args.due_through??null,oldNextDue:null,committedNextDue:null,outcome:'no_claim'};
  try{
   // Re-read native admission even when the Base outcome is a completed replay.
   // Base separately checks current Pause, policy, scopes and consent at invoke.
   const invoke=async ()=>{
    await dispatchMonitor(env,who,pending.monitor_id,'respond')
-   return (await agentDoor(env)).invoke('uptime.checks.dispatch',JSON.parse(pending.args),who)
+   return (await agentDoor(env,trace)).invoke('uptime.checks.dispatch',args,who)
   };
   const outcome=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
   if(outcome.outcome==='pending')return skip('approval_pending');
@@ -63,7 +73,9 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   const mark=await env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id).all()
   if(outcome.outcome!=='done')return skip(outcome.code??'agent_refused');
   if(!mark.results.length)return skip('handoff_already_delivered');
-  return (outcome.result as any)?.task??skip('agent_no_claim');
+  const task=(outcome.result as any)?.task;
+  if(task&&trace?.claim)trace.claim.outcome='claimed';
+  return task??skip('agent_no_claim');
  }catch(error){return skip(cronErrorClass(error))}
 }
 export async function notificationAdmission(env:Bindings,id:string){

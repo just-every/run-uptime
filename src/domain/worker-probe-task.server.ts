@@ -23,7 +23,12 @@ export type CompleteCheck=(claim:HostedClaimResult|null,slotId:string,attempts:a
 // acceptance as private runners.
 export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,previous:string[],cronThrough:number|undefined,complete:CompleteCheck,trace?:CronTrace):Promise<CheckedSlot>{
  const measure=cronMeasure(trace);
+ if(trace)trace.claim={dueThrough:cronThrough??null,oldNextDue:due.next_due,committedNextDue:null,outcome:'no_claim'};
  const [claimed]=await measure('hostedClaim',()=>claimHostedSchedules(env,[{...due,definition:JSON.parse(due.definition),encoded:due.definition,snapshotPolicy:settingsOf(due.snapshotPolicy)}],cronThrough));
+ if(claimed&&trace?.claim){
+  trace.claim.committedNextDue=claimed.nextDueAt;
+  trace.claim.outcome='claimed';
+ }
  const task=claimed??await measure('runnerClaim',async ()=>(await import('./attempt-claims.server.ts')).claimAttempt(env,HOSTED_RUNNER_ID,{monitorId:due.id,dueThrough:cronThrough,trace}));
  if(!task){
   if(trace)trace.reason??='no_claim';

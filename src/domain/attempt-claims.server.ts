@@ -5,13 +5,13 @@ import {runnerIdentity} from './runner-registration.server.ts'
 import {externalCheck,liveExternalCheck} from './external-check.server.ts'
 import {claimGrants} from './effect-grants.server.ts'
 import type {Bindings} from './control.server.ts'
-import type {CronTrace} from './cron-telemetry.server.ts'
+import {cronMeasure,type CronTrace} from './cron-telemetry.server.ts'
 import {mutationGuard} from './audit.server.ts'
 import {classifyStorage} from './storage-error.ts'
 import {snapshotSettings} from './snapshot-policy.server.ts'
 import {snapshotHeartbeat} from './heartbeat.server.ts'
 import {claimDebt} from './cleanup-debt.server.ts'
-import {acceptanceMs,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
+import {acceptanceMs,CRON_MINUTE,hostedCronDue,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
 import {usesHostedMinuteGrid} from './hosted-runner.ts'
 // @ts-ignore Shared immutable maintenance calendar.
 import {activeMaintenance,intervals} from './planned-maintenance.mjs'
@@ -27,14 +27,19 @@ export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,
  return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough)
 }
 // Trusted shared-door executor only; public runner protocols never choose this.
-export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough}:{monitorId?:string|null;dueThrough?:number}={}){return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough)}
-async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number){
- const now=Date.now();
- const [,pendingResult,queuedResult]=await env.DB.batch<any>([
+export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,scheduledDue,trace}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}={}){
+ return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough,scheduledDue,trace)
+}
+async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace){
+ const now=Date.now(),through=dueThrough??now,measure=cronMeasure(trace),claim=trace?.claim;
+ const target=monitorId===null?'':'AND id=?3';
+ const bindings=monitorId===null?[through,runnerId]:[through,runnerId,monitorId];
+ const [,pendingResult,queuedResult,dueResult]=await measure('nativeClaimRead',()=>env.DB.batch<any>([
   expireCheckLeases(env.DB,now),
-  env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId),
+  env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND (?5 IS NULL OR s.manual=1 OR s.due_at=?5) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId,scheduledDue??null),
   env.DB.prepare("SELECT s.*,m.definition AS current_definition,m.revision AS current_revision FROM slots s JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND (? IS NULL OR s.monitor_id=?) AND (json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?)) ORDER BY s.due_at").bind(monitorId,monitorId,runnerId),
- ])
+  env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE next_due<=?1 AND json_extract(definition,'$.enabled')=1 ${target} AND (json_extract(definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(monitors.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?2)) ORDER BY next_due`).bind(...bindings),
+ ]));
  const pendingRows=pendingResult.results
  const allowed=async(row:any)=>admitted||!await env.DB.prepare('SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=? AND revision=? UNION ALL SELECT 1 FROM uptime_agent_manual WHERE slot_id=?').bind(row.monitor_id??row.id,row.current_revision??row.revision,row.id).first();
  const admittedPending=[];for(const row of pendingRows)if(await allowed(row))admittedPending.push(row);
@@ -43,25 +48,29 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  if(!slot){
   for(const queued of queuedResult.results){if(!await allowed(queued))continue;const definition=JSON.parse(queued.current_definition);if(!definition.enabled||queued.current_revision!==queued.revision){await env.DB.prepare("UPDATE slots SET status='interrupted' WHERE id=?").bind(queued.id).run()}else if(activeMaintenance(definition,now)?.mode!=='pause'){slot=queued;break}}
   if(!slot){
-   const through=dueThrough??now;
-   const target=monitorId===null?'':'AND id=?3';
-   const bindings=monitorId===null?[through,runnerId]:[through,runnerId,monitorId];
-   const due=(await env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE next_due<=?1 AND json_extract(definition,'$.enabled')=1 ${target} AND (json_extract(definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(monitors.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?2)) ORDER BY next_due`).bind(...bindings).all<any>()).results;
    // Calendar filtering considers every due monitor: a paused first row must
    // never starve unrelated monitors, or move their configured schedule.
-   const admittedDue=[];for(const row of due)if(await allowed(row))admittedDue.push(row);
+   const admittedDue=[];for(const row of dueResult.results)if(await allowed(row))admittedDue.push(row);
    const row=admittedDue.find(row=>activeMaintenance(JSON.parse(row.definition),now)?.mode!=='pause');
-   if(row){const definition=JSON.parse(row.definition),id=`${row.id}:${row.revision}:${row.next_due}`,until=now+acceptanceMs(definition);
+   if(row){
+    const definition=JSON.parse(row.definition),until=now+acceptanceMs(definition);
     // Worker-only minute checks share the same grid as the hosted fast path.
     // Other checks leave at least one interval after the latest vantage delivery.
     const onGrid=usesHostedMinuteGrid(definition,runnerId),clock=onGrid?through:now;
-    const nearestNext=nextDueAfter(row.next_due,clock,definition.intervalMs);
+    const dueAt=scheduledDue!==undefined&&onGrid&&definition.intervalMs===CRON_MINUTE
+     ?hostedCronDue(row.next_due,through):row.next_due;
+    if(scheduledDue!==undefined&&scheduledDue!==dueAt)return null;
+    const id=`${row.id}:${row.revision}:${dueAt}`;
+    const nearestNext=nextDueAfter(dueAt,clock,definition.intervalMs);
     const next=onGrid?hostedMinuteNextDue(nearestNext,now,definition.intervalMs,dueThrough!==undefined):Math.max(nearestNext,now+definition.intervalMs);
-    const [,,claimed]=await env.DB.batch<any>([
-     env.DB.prepare("INSERT OR IGNORE INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count) SELECT ?,id,revision,next_due,'running',definition,'',?,? FROM monitors WHERE id=? AND revision=? AND next_due=?").bind(id,until,missedSlots(row.next_due,clock,definition.intervalMs),row.id,row.revision,row.next_due),
+    const missed=dueAt===row.next_due?missedSlots(row.next_due,clock,definition.intervalMs):1+missedSlots(hostedMinuteNextDue(row.next_due+CRON_MINUTE,now,CRON_MINUTE,true),dueAt,CRON_MINUTE);
+    if(claim){claim.oldNextDue=row.next_due;claim.outcome='claim_conflict'}
+    const [,advanced,claimed]=await measure('nativeClaimCommit',()=>env.DB.batch<any>([
+     env.DB.prepare("INSERT OR IGNORE INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count) SELECT ?,id,revision,?,'running',definition,'',?,? FROM monitors WHERE id=? AND revision=? AND next_due=?").bind(id,dueAt,until,missed,row.id,row.revision,row.next_due),
      env.DB.prepare('UPDATE monitors SET next_due=? WHERE id=? AND revision=? AND next_due=? AND EXISTS(SELECT 1 FROM slots WHERE id=?)').bind(next,row.id,row.revision,row.next_due,id),
      env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(id),
-    ]);
+    ]));
+    if(claim&&advanced.meta.changes){claim.committedNextDue=next;claim.outcome='committed'}
     slot=claimed.results[0]
    }
   }
@@ -82,14 +91,14 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  const task=Object.values(assignments).some((a:any)=>a.canaryUrl)?liveExternalCheck({...definition,assignments},await externalCheck(env)):{...definition,assignments};
  const deliveryTime="MAX(?3,CAST(ROUND((julianday('now')-2440587.5)*86400000) AS INTEGER))";
  const maintenanceGuard=`EXISTS(SELECT 1 FROM monitors WHERE id=?5 AND revision=?6) AND NOT EXISTS(SELECT 1 FROM json_each(?7) w WHERE ${deliveryTime}>=json_extract(w.value,'$.startsAt') AND ${deliveryTime}<json_extract(w.value,'$.endsAt'))`;
- const changes=await env.DB.batch([...mine.map((p:string)=>env.DB.prepare(`UPDATE runner_assignments SET delivered_at=${deliveryTime},external_check_url=?8 WHERE slot_id=?1 AND probe=?4 AND runner_id=?2 AND delivered_at IS NULL AND ${newest('?1')} AND EXISTS(SELECT 1 FROM slots WHERE id=?1 AND lease_until>${deliveryTime}) AND ${maintenanceGuard}`).bind(slot.id,runnerId,now,p,current.id,current.revision,JSON.stringify(pauseRanges),task.assignments[p].canaryUrl??null)),
+ const changes=await measure('nativeClaimDelivery',()=>env.DB.batch([...mine.map((p:string)=>env.DB.prepare(`UPDATE runner_assignments SET delivered_at=${deliveryTime},external_check_url=?8 WHERE slot_id=?1 AND probe=?4 AND runner_id=?2 AND delivered_at IS NULL AND ${newest('?1')} AND EXISTS(SELECT 1 FROM slots WHERE id=?1 AND lease_until>${deliveryTime}) AND ${maintenanceGuard}`).bind(slot.id,runnerId,now,p,current.id,current.revision,JSON.stringify(pauseRanges),task.assignments[p].canaryUrl??null)),
   // New delivery resolves older undelivered classifications. Fence snapshots
   // in the same transaction so a concurrent checkpoint cannot freeze an old
   // missing classification after this runner has demonstrably advanced.
   env.DB.prepare('UPDATE evidence_generation SET generation=generation+1 WHERE monitor_id=? AND EXISTS(SELECT 1 FROM runner_assignments WHERE slot_id=? AND runner_id=? AND delivered_at>=?)').bind(slot.monitor_id,slot.id,runnerId,now),
   // Delivery advances private cadence, or an edit since this slot by the shorter interval.
   // A current Worker-only minute slot already set its next due time on the grid.
-  ...(slot.manual?[]:[env.DB.prepare("UPDATE monitors SET next_due=MAX(next_due,(SELECT MAX(delivered_at) FROM runner_assignments WHERE slot_id=?4 AND runner_id=?5)+MIN(?2,json_extract(definition,'$.intervalMs'))) WHERE id=?3 AND (?6=0 OR revision<>?7) AND EXISTS(SELECT 1 FROM runner_assignments WHERE slot_id=?4 AND runner_id=?5 AND delivered_at>=?1)").bind(now,definition.intervalMs,slot.monitor_id,slot.id,runnerId,Number(usesHostedMinuteGrid(definition,runnerId)),slot.revision)])]);
+  ...(slot.manual?[]:[env.DB.prepare("UPDATE monitors SET next_due=MAX(next_due,(SELECT MAX(delivered_at) FROM runner_assignments WHERE slot_id=?4 AND runner_id=?5)+MIN(?2,json_extract(definition,'$.intervalMs'))) WHERE id=?3 AND (?6=0 OR revision<>?7) AND EXISTS(SELECT 1 FROM runner_assignments WHERE slot_id=?4 AND runner_id=?5 AND delivered_at>=?1)").bind(now,definition.intervalMs,slot.monitor_id,slot.id,runnerId,Number(usesHostedMinuteGrid(definition,runnerId)),slot.revision)])]));
  const probes=mine.filter((_:string,i:number)=>changes[i].meta.changes);
  if(!probes.length)return null;
  return snapshotHeartbeat(env,{...await claimDebt(env,slot.monitor_id,definition),...await claimGrants(env,slot.monitor_id,Date.now()),snapshotPolicy:await snapshotSettings(env,slot.monitor_id),id:slot.id,monitorId:slot.monitor_id,revision:slot.revision,dueAt:slot.due_at,definition:task,probes,acceptUntil:until})

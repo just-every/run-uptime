@@ -256,7 +256,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       // an action may already have committed and must never be executed twice.
       if (!await startExecution(rt, row, principal, classes, state, evidence, claim)) return refuse(principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent) ? 'consent_revoked' : 'decision_busy')
       owned = key !== null
-      await releaseDecision(rt, row.id); locked = false
+      locked = false
       effected = true
       const run = await runTool(rt, tool, args, principal, result, door, approvers)
       result = run.result

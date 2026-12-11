@@ -23,3 +23,10 @@ export function hostedMinuteNextDue(nearestNext:number,now:number,intervalMs:num
  const next=!isCron&&nearestNext-now<intervalMs/2?nearestNext+intervalMs:nearestNext;
  return Math.ceil(next/CRON_MINUTE)*CRON_MINUTE;
 }
+
+// Only a one-minute hosted Cron can select the current minute after a missed
+// boundary. The first slot can be off grid, at the monitor's creation time.
+export function hostedCronDue(dueAt:number,through:number){
+ const firstGridDue=hostedMinuteNextDue(dueAt+CRON_MINUTE,through,CRON_MINUTE,true);
+ return through<firstGridDue?dueAt:Math.floor(through/CRON_MINUTE)*CRON_MINUTE;
+}
