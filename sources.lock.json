@@ -460,6 +460,10 @@
       "sha256": "dd6dc5683eeb54b0a13e661a2e77912e493183549e7e275af5127ca0d495f3ce",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.67-monitors-1440.png": {
+      "sha256": "b036fadba1642865bea4c937a47adbdbf7183c1ece0f7aaa97770b72a8329b04",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -541,7 +545,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "4ef88ff97a62e211d962a36a532a030e8b8f421c7bc5d4552327a51f1f34c611",
+      "sha256": "cd9a7cc4faa4bffe3697551aa4ea80d99876d1884764f1d538952411e0bfaa3d",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1221,7 +1225,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1ed28ee3c472e8a0c5e6a35ea637032f4ec8859c333bce1631b83bcfa44d54e4",
+      "sha256": "8c16e3b6163aa6ba35567401a28ef30004448f4b1a24abb987006bd7ad342ab2",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1761,11 +1765,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "7b591162e7149a5bd2ea8875317f5cdbbc09532f5b22b4e48910207299fbc892",
+      "sha256": "e0afacfde92cd70efda3d5aa1ebdbe998546f08cc35b38fa3220f19b84e09c50",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "b3fcbc3be3976fdc38e48013d56cc856712f3e0d76e0c7b8fa70ddea8056edc2",
+      "sha256": "649848518e82a571a50e6024125692a178922c2e3228150410f3b078a9dd68a7",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3241,11 +3245,11 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "443f83d84ea4410189e3f25f49127b7942ebdf3225e7e11e11e90ea798b086cf",
+      "sha256": "b7f582a8ba58f34f88771671b93edb996cb6a286ad9b59c28e0c771372f46c47",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
-      "sha256": "feada7d4bd9b0e82364771f71959cf26e4d72be8376df0c57ec17537fd1dca4e",
+      "sha256": "1e70eb2196bf1ce0692dcafb402a12989f1cb4c0eaa1c0545ad6c64000bfa83c",
       "executable": false
     },
     "src/agent-door/bounded-body.server.ts": {
@@ -3341,11 +3345,11 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "028208dcd2f045c99891eee8cbd04dda937d070625d914c2312a0f683bed67fe",
+      "sha256": "982efa15b45b786e906e2fb150a74498b6c67700d578e3948d3e1017d8c94659",
       "executable": false
     },
     "src/agent-door/work.server.ts": {
-      "sha256": "78f36a136f7259af980ace2ef31efe9bec73e5dd855f458b0a9c956db9d22455",
+      "sha256": "0a5c29889044f5d86c9916e18b3e87fca7bb551b03ed730c4ad217eb53bbccca",
       "executable": false
     },
     "src/base/contract-anchor.mjs": {
@@ -5985,7 +5989,7 @@
       "executable": false
     },
     "src/domain/attempt-claims.server.ts": {
-      "sha256": "8199033c4774159b8408f50cd3fb90610c23184b1a29e0a5565b34cca9d3df51",
+      "sha256": "b9042aefb835caf75be7069f3808bb20a14d4adc8e96619af105bc559c55125f",
       "executable": false
     },
     "src/domain/attempt-classification.ts": {
@@ -8297,7 +8301,7 @@
       "executable": false
     },
     "tests/company-first-run.mjs": {
-      "sha256": "a71f3360b0e3011f10d1f30ae0d4f91076e63221d09317ff9168668514dceb89",
+      "sha256": "8694277c1c91a44132aad595067642f588bb0ed50e4c774963d7728902f1d298",
       "executable": false
     },
     "tests/company-setup.mjs": {
@@ -8328,6 +8332,10 @@
       "sha256": "2d022ac48115f97a1fe0414ea2d61282fe05f1287ec6e9c5ac301764af114e20",
       "executable": false
     },
+    "tests/cron-agent-cadence.mjs": {
+      "sha256": "26652149e8a3a49a6fd96b6383edc37555b1329f8463365c59c4a39db854be5d",
+      "executable": false
+    },
     "tests/cron-d1-bucket-fixture.mjs": {
       "sha256": "d8535b0f01a7967cb3b97b1a6b217173dd6000a13b2501c58b75d861fde24853",
       "executable": false
@@ -8337,7 +8345,7 @@
       "executable": false
     },
     "tests/cron-d1-history-fixture.mjs": {
-      "sha256": "d8fa09abc5b5388d396b547eec290ec48b14564f82fbb98a12c346791d4e1bdf",
+      "sha256": "3eadb611b16b53403c50f1b4cfe34b2ab0323d5c59f3c2b845294df542f19150",
       "executable": false
     },
     "tests/cron-d1-incident-fixture.mjs": {
@@ -8345,7 +8353,7 @@
       "executable": false
     },
     "tests/cron-d1-meter-worker.mjs": {
-      "sha256": "91de336193ca69e6503b025ca99f9bcb47f5c8af839dba5e49f179bf441ee632",
+      "sha256": "b4a932ae7191466db410513d2de878c7a0ddac1a9143f4300d9226bf2cb51d61",
       "executable": false
     },
     "tests/cron-d1-notification-fixture.mjs": {

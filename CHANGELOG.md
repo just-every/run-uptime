@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.67 — 2026-12-11
+
+- Reduce database requests for agent-created checks so concurrent hosted monitors can keep their scheduled cadence under the D1 invocation limit.
+- No database migration. The signed v0.5.66 release is the put-back on the same database and settings.
+
 ## 0.5.66 — 2026-12-10
 
 - Show when a hosted website monitor is waiting for its first check. Keep New monitor as the main action on that screen.

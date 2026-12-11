@@ -1,8 +1,8 @@
-# Release Uptime 0.5.66
+# Release Uptime 0.5.67
 
-Monitors shows when a hosted website is waiting for its first check. New monitor keeps the company name and opens the form directly when website discovery is unavailable.
+Agent-created monitors use fewer database requests to dispatch each check through current policy and native permission. Missing results remain visible as gaps in coverage.
 
-This release has no migrations. The signed v0.5.65 release is the put-back on the same database and installation settings.
+This release has no migrations. The signed v0.5.66 release is the put-back on the same database and installation settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
