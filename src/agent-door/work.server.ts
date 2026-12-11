@@ -57,6 +57,9 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   };
   const outcome=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
   if(outcome.outcome==='pending')return skip('approval_pending');
+  // A competing invocation may still be committing this immutable handoff.
+  // Its caller must be able to mark delivery after the native claim succeeds.
+  if(outcome.code==='call_in_progress'||outcome.code==='decision_busy')return skip(outcome.code);
   const mark=await env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id).all()
   if(outcome.outcome!=='done')return skip(outcome.code??'agent_refused');
   if(!mark.results.length)return skip('handoff_already_delivered');
