@@ -28,14 +28,15 @@ export async function workersPaid(env, signal) {
 }
 
 // The pinned deploy kit builds its own multipart upload from the build artifact.
-// Add Wrangler's limit to that upload while retaining the kit's ownership and retry handling.
-export function workerUploadWithLimits(accountId, worker, limits, fetch = globalThis.fetch) {
+// Carry the compiled Worker settings through the kit's existing upload and retry path.
+export function workerUploadWithSettings(accountId, worker, {limits, observability}, fetch = globalThis.fetch) {
   const upload = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${worker}?bindings_inherit=strict`;
   return async (input, init) => {
     if (input === upload && init?.method === 'PUT') {
       const body = init.body;
       const metadata = JSON.parse(await body.get('metadata').text());
-      metadata.limits = { ...metadata.limits, ...limits };
+      if (limits) metadata.limits = { ...metadata.limits, ...limits };
+      if (observability) metadata.observability = observability;
       body.set('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
     }
     return fetch(input, init);

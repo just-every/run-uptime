@@ -14,7 +14,7 @@ import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
 import { ownerPairingSettings, pairingInputs } from '@runeditrun/rer/internal/modules/deploy-kit/pairing-inputs.mjs';
 import { maskedValues, migrateSecrets, savedInputs } from './secret-custody.mjs';
-import { configuredWorkerLimits, workersPaid, workerUploadWithLimits } from './worker-cpu-limit.mjs';
+import { configuredWorkerLimits, workersPaid, workerUploadWithSettings } from './worker-cpu-limit.mjs';
 import { firstWebsiteLine } from './first-website.mjs';
 function upload(lifecycle) {
  const sharedDeploy = ownerDeploy('deploy.json', lifecycle);
@@ -92,7 +92,10 @@ function upload(lifecycle) {
   if (env.MAIL_PROVIDER !== 'rer') delete env.MAIL_API_KEY;
   const selected=await saveOwnerDeclaration(root,declaration,env);
   const args = ['--declaration', selected, '--environment', environment, '--product', ownerProduct];
-  const uploadFetch = paid ? workerUploadWithLimits(env.CLOUDFLARE_ACCOUNT_ID, worker, limits) : undefined;
+  const uploadFetch = workerUploadWithSettings(env.CLOUDFLARE_ACCOUNT_ID, worker, {
+    limits: paid ? limits : undefined,
+    observability: built.observability,
+  });
   // A kit failure keeps its sanitized code and the stage it stopped in; its saved state lets the same command resume.
   const kit = async (stage, command) => {
    try { return await main([command, ...args], env, { cwd: root, fetch: command === 'deploy' ? uploadFetch : undefined }); }

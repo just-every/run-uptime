@@ -59,7 +59,10 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   const configuredLimits = parseJsonc(await readFile(join(root, 'wrangler.jsonc'), 'utf8')).limits;
   const settings = (fixture, worker) => fixture.fetch(`https://api.cloudflare.com/client/v4/accounts/${fixture.accountId}/workers/scripts/${worker}/settings`,
     { headers: { Authorization: `Bearer ${fixture.token}` } }).then(response => response.json()).then(({ result }) => result);
-  assert.deepEqual((await settings(provider, first.result.worker)).limits, configuredLimits, 'Paid deployment reads back the configured Worker limits');
+  const paidSettings = await settings(provider, first.result.worker);
+  assert.deepEqual(paidSettings.limits, configuredLimits, 'Paid deployment reads back the configured Worker limits');
+  assert.equal(paidSettings.observability?.logs?.enabled, true, 'Paid deployment retains scheduler logs');
+  assert.equal(paidSettings.observability.logs.invocation_logs, false, 'Paid deployment excludes automatic invocation logs');
   assert.ok(provider.healthRequests > 0, 'successful deployment verifies the served deployment identity');
   const writesAfterDeploy = provider.state.writes.length;
   const ready = await health();
@@ -218,7 +221,10 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   offProvider.state.workersPlanLookupFails = false;
   const off=await deploy(offRoot,offProvider,t.signal,[],{inputs:{OWNER_EMAIL:'synthetic-uptime-620@example.test'}});
   assert.equal(off.code,0,JSON.stringify(off));
-  assert.equal((await settings(offProvider, off.result.worker)).limits, undefined, 'Free deployment reads back without custom limits');
+  const freeSettings = await settings(offProvider, off.result.worker);
+  assert.equal(freeSettings.limits, undefined, 'Free deployment reads back without custom limits');
+  assert.equal(freeSettings.observability?.logs?.enabled, true, 'Free deployment retains scheduler logs');
+  assert.equal(freeSettings.observability.logs.invocation_logs, false, 'Free deployment excludes automatic invocation logs');
   const mailProvider=()=>offProvider.state.secrets.find(s=>s.name==='MAIL_PROVIDER')?.value ?? offProvider.state.settings.bindings.find(s=>s.name==='MAIL_PROVIDER')?.text;
   assert.equal(mailProvider(),'none','an omitted selector without sending inputs uses the declared mail-off default');
   assert.ok(!offProvider.state.secrets.some(s=>s.name==='MAIL_FROM'||s.name.includes('API_KEY')));

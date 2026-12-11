@@ -9,6 +9,10 @@
   ],
   // Hosted deploy includes this limit only on Workers Paid.
   "limits": { "cpu_ms": 30000 },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }
+  },
   "d1_databases": [
     {
       "binding": "DB",
