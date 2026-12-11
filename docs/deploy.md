@@ -108,11 +108,12 @@ Run this from the installed deployment checkout with `CLOUDFLARE_ACCOUNT_ID` and
 
 ## Put back the recorded Worker
 
-For v0.5.73, use the same deployment checkout and environment. If upgrading from signed v0.5.72, the expected previous source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. If you skipped that release, use the signed source that actually served this environment before the upgrade. Follow the receipt and settings checks below.
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker. For opaque secrets, the provider reports names but hides values. Matching names or a successful command cannot establish inheritance. This warning supersedes the recovery instructions bundled with v0.5.71 through v0.5.73.
 
-For a v0.5.70 → v0.5.71 upgrade, use the installed rer launcher at 0.2.235 or later in the existing Uptime checkout. Run `rer --version` on the same command path the deployment uses. The signed v0.5.71 checkout pins 0.2.220. A put-back activates a specific Worker version with its original settings.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads. Running the checkout’s pinned copy directly can bypass the check.
 
-1. Before upgrading, record the serving Worker version ID and source commit for this environment. For signed v0.5.70 the commit is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. Keep the private deployment record. After upgrading, check the current Worker against the completed receipt and inspect its predecessor locally. Substitute the deployment's environment name for `NAME`.
+1. Before the upgrade, record the serving Worker version ID and signed source for this environment. For v0.5.70 the commit is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. For v0.5.72 it is `88ee61cde5a8c2be6075f725e3753f0306576dec`. If you skipped a release, use the source that actually served.
+2. In the same checkout and environment, match the serving Worker to the completed receipt. Inspect only the identity fields locally. Replace `NAME` with the environment name.
 
    ```sh
    jq '{worker, current: .receipt.provider.versionId,
@@ -120,12 +121,11 @@ For a v0.5.70 → v0.5.71 upgrade, use the installed rer launcher at 0.2.235 or 
         previousSource: .receipt.previous.source.sha}' .rer/deploy/NAME.json
    ```
 
-2. Match **both** previous fields to your pre-upgrade record and the intended signed release. Check your change history for any intervening secret or settings change. With a completed deployment, a matching predecessor and unchanged settings, add `--put-back VERSION_ID` to the installation's usual authorized deploy command. Use the matched Worker version ID and the same checkout, environment, grant and private inputs.
-3. Confirm that the recorded version serves 100% of traffic, that its new deployment ID matches the completed receipt, and that health reports the intended source on the same D1. Returning to v0.5.70 detaches the four newer consumers and keeps the queues and their backlog.
+3. Compare both previous fields with the pre-upgrade record. A trial Worker can occupy the predecessor slot. Both matches are necessary but cannot prove that settings stayed the same. The launcher must also verify the upload’s secret inheritance for this exact pair of Worker versions.
 
-**Stop if the target differs, the record is incomplete, or secret history is uncertain.** A trial Worker can occupy the predecessor slot. A tag, another installation's ID or an archived receipt cannot select a different version. If a secret changed, keep the current Worker and settings in service. The v0.5.71 checkout can still accept the old version and restore its earlier settings. The v0.5.72 and v0.5.73 checkouts clear the predecessor after a secret change and refuse that target with `put-back-version-not-recorded`.
+**Stop on any mismatch, missing proof, changed settings or incomplete operation.** Do not resume a partial detach without proof. Keep the serving Worker and current settings. Preserve D1, queues and backlog, the receipt, any pending journal and private backups. Do not redeploy an old build, detach consumers manually, substitute an archived receipt or reconstruct deployment state.
 
-Preserve the private receipt and any pending journal. Report the environment, current and intended Worker IDs, recorded predecessor ID and source, launcher and checkout versions, and first refusal to your rollout owner and the Uptime maintainer. Include binding names if relevant and keep secret values private. Wait for a supported recovery that preserves current settings. Uploading the older build onto a Worker with active queue consumers can fail because that build lacks a queue handler. Leave consumer attachments, receipts and journals to the deployment tool.
+Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery. Report only the environment, version IDs, source commits, launcher and checkout versions and first refusal. Keep secret values, receipts and backups private.
 
 ## Hosted checks and the private runner
 
@@ -151,6 +151,8 @@ Cloudflare charges a write, read and delete for each successfully consumed messa
 The historical Uptime 0.5.39 local fixture averaged about 147 D1 rows read and 9 written per minute for four healthy one-minute HTTP monitors. Hosted Uptime 0.5.29 averaged about 258 rows read per minute for four healthy one-minute monitors with Cron alone and 782 with a Monitors list tab open. Both measurements predate queue dispatch. Use your deployment's D1 metrics for current usage, especially during failures and recovery. Workers Free includes 100,000 D1 rows written per day. [Cloudflare D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
 ## Update an existing deployment
+
+Before upgrading, [check the installed rer launcher and record the serving Worker](#put-back-the-recorded-worker). Installing a qualified launcher after the upgrade cannot establish secret inheritance.
 
 Use the checkout that owns the existing deployment. Start with a clean tracked tree and preserve `.rer/deploy/<environment>.json`, the private `.rer/deploy/<environment>.secrets.env` and backups. If the checkout still has legacy JSON settings, preserve those too until deployment migrates them. Resolve local changes before updating; do not delete deployment records or replace private settings.
 

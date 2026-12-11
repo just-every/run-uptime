@@ -2,9 +2,17 @@
 
 A hosted website check can repeat one transient DNS query within its original timeout and request budget. It keeps the other address family's answer, validates both families, and fetches the target before recording the result.
 
-This release adds no database migrations. Before upgrading, record the serving Worker version ID and signed source commit for this environment. After deployment completes, match the serving Worker to the current receipt and compare both `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with that pre-upgrade record. For an upgrade from signed v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. When both fields match and settings are unchanged, add `--put-back VERSION_ID` to the usual authorized deploy command from the same checkout and environment. Verify the restored source and traffic on the same database and queues. If either field differs, the record is incomplete, settings changed or their history is uncertain, keep the current Worker and settings in service. Preserve receipts and any pending journal and contact the rollout owner and Uptime maintainer for supported forward recovery.
+This release adds no database migrations.
 
-Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
+
+For release builds, use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.236), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 

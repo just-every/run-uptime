@@ -6,19 +6,43 @@
 
 A hosted website check can repeat one transient DNS query within its original timeout and request budget. It keeps the other address family's answer, validates both families, and fetches the target before recording the result.
 
-This release adds no database migrations. Before upgrading, record the serving Worker version ID and signed source commit for this environment. After deployment completes, match the serving Worker to the current receipt and compare both `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with that pre-upgrade record. For an upgrade from signed v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. When both fields match and settings are unchanged, add `--put-back VERSION_ID` to the usual authorized deploy command from the same checkout and environment. Verify the restored source and traffic on the same database and queues. If either field differs, the record is incomplete, settings changed or their history is uncertain, keep the current Worker and settings in service. Preserve receipts and any pending journal and contact the rollout owner and Uptime maintainer for supported forward recovery.
+This release adds no database migrations.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
 
 ## 0.5.72 — 2026-12-12
 
 Named-environment deployments reuse the owner saved for that environment. Owner identity and installer credentials remain isolated between environments. Interrupted grouped migrations resume through the normal deployment lifecycle.
 
-This release adds no database migrations. With rer 0.2.236, compare the completed receipt’s previous source commit and Worker version ID with this environment’s pre-upgrade v0.5.71 record. If both match and settings are unchanged, use the usual deploy command with `--put-back VERSION_ID`. A secret change clears the predecessor and put-back refuses it. On a mismatch, missing record or secret change, keep the current Worker and settings and contact the rollout owner and Uptime maintainer.
+This release adds no database migrations.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.71, the source is `d8df6b778e35f5a3b1458f9d85d4aa0002b6ebdf`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
 
 ## 0.5.71 — 2026-12-11
 
 Hosted one-minute checks run through installation-owned queues, with a separate request budget for each monitor. Eligible agent-created checks can start without waiting for an unrelated monitor's admission, while still applying their standing policy and usage limits.
 
-This release adds no database migrations. With the installed rer 0.2.235 launcher or later, compare the completed receipt’s previous source commit and Worker version ID with this environment’s pre-upgrade v0.5.70 record. If both match and settings are unchanged, use the usual deploy command with `--put-back VERSION_ID`. This detaches the four new consumers and keeps the queues and backlog. On a mismatch, missing record or secret change, keep the current Worker and settings and contact the rollout owner and Uptime maintainer. This checkout can still activate the old Worker after a secret change.
+This release adds no database migrations.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.70, the source is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
 
 ## 0.5.70 — 2026-12-11
 

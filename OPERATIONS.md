@@ -76,6 +76,8 @@ Start a private runner separately on an authorized host for heartbeats, website 
 
 ### Update an existing hosted installation
 
+Before upgrading, [check the installed rer launcher and record the serving Worker](#worker-recovery-after-an-upgrade). Installing a qualified launcher after the upgrade cannot establish secret inheritance.
+
 Start with the existing deployment checkout and a clean tracked tree (`git status --short`); resolve local changes before updating. Preserve `.rer/deploy/<environment>.json`, `.rer/deploy/<environment>.secrets.env` and the private backups, plus any legacy JSON settings until migration is verified. On public `main`, run `git pull --ff-only origin main`, or fetch the public repository and check out a reviewed public commit. Refresh dependencies with `rer install` if the new source requires it, then use the same `rer deploy --environment NAME` with the same account, environment and settings. Do not reset ownership records or generate a replacement installation. Compare the Worker and D1 identities with the retained record: IDs, owner, monitors, history, destinations and saved private settings must be retained while additive migrations and new code are applied.
 
 A legacy SendGrid installation that kept a key without a selector must explicitly choose SendGrid before updating. With the retained deployment checkout and its existing private inputs, run `MAIL_PROVIDER=sendgrid rer deploy --environment NAME`. The selector is public; keep the existing credential and installation keys. Without a selection, the new default is `none`, so a sending credential is refused with “Remove it or choose a mail provider.”
@@ -84,11 +86,15 @@ The next deploy automatically moves legacy `.rer/deploy/production-secrets.json`
 
 Inspect deployment readback and `node scripts/deployment/owner-cli.mjs health --environment NAME` under Node 22.20.0, including the deployed-source identity matching the reviewed public commit, then test ordinary email sign-in at `/login`. An unfinished owner must reach `/setup`; an already completed owner must reach `/app` with existing monitors and history. Confirm the separately supervised runner's contact and real results independently. The CLI does not update or supervise that host for you.
 
-### Put back after the v0.5.71 upgrade
+### Worker recovery after an upgrade
 
-Use the installed rer launcher (0.2.235 or later) from the same deployment checkout. Compare the completed receipt’s `previous.source.sha` and `previous.provider.versionId` with the signed v0.5.70 commit and the Worker ID recorded for this environment before upgrade. If both match and settings are unchanged, use the usual authorized deploy command with `--put-back VERSION_ID`. It detaches the four v0.5.71 consumers, retains their queues and backlog, and reactivates the recorded Worker on the same D1. Verify the serving version and health after activation. [Deployment guide](docs/deploy.md#put-back-the-recorded-worker)
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
-If either identity differs, the deployment is incomplete, or a secret changed or cannot be accounted for, keep the serving Worker and current settings. The v0.5.71 checkout can accept a stale predecessor after a secret change. Preserve the private receipt and pending journal and report the IDs, source commits, versions and first refusal to the rollout owner and Uptime maintainer. An older build without a queue handler cannot be uploaded while those consumers are attached.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Match the serving Worker to the completed receipt. Compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the signed source and serving Worker version ID recorded for this environment before the upgrade. Both matches are necessary but cannot prove secret inheritance. [Inspect the receipt locally](docs/deploy.md#put-back-the-recorded-worker).
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
 
 ### Remove a hosted installation
 
