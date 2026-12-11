@@ -478,6 +478,10 @@
       "sha256": "53c9c62381267638076d4beb35d4dc15ee92836cc8962a09e5812c02cf9fde40",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.71-monitors-1440.png": {
+      "sha256": "36cffb68a4b4a0ac5376aacac2e37562ac3db34c201f00a879a5ccdab7a9666e",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -559,7 +563,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "051427d10e7f1c39649a718d0ed32254e194c6342768fd2ec791fea36835764a",
+      "sha256": "baebc2ddad87f5e0bd791fc9773968cd7360dc2c16468c2fd73149bf82c41592",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1243,7 +1247,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "5be8f06b36f1d9f2c51677c25cc8fd0ae628eb67712267ac155210919cd64da0",
+      "sha256": "db332e18f1566d8a14e0a6c7f57662489233ef50ba208fe62c7088247f804eb2",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1255,7 +1259,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "e75fa01f59a4d2095ad3842b0a9b5bbd0b8d5a320c7ded928e05886baf9669a1",
+      "sha256": "f3a58afa3a8dd88863b87f86dd092b26e4840cd909606a8cce32c89b95bfaab5",
       "executable": false
     },
     "public/action-feedback.mjs": {
@@ -1783,11 +1787,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "bdadf6fcb8960331c02703d52fd40a504abd449b6347df8e91dc35e720557fc4",
+      "sha256": "22b62e8ff23cf16e399e19e547c1fca0c8f8863e8ce5feded875b7c4e0e17ab0",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "5b37747c46cf68d06abeb8b26ccb724747d25d5bdd774b5b47f6946299ba5392",
+      "sha256": "5784f31925a578a4a2764cd763a25271013bcf55d625f35fbc1da8b80f704d41",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3263,7 +3267,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "210a3d557869fccc959fece43fc9cfbe38a572247841b29f5a2ba61dd67b7afc",
+      "sha256": "f0deb83f6dbd14cd2ff83239650ac6f8164ef65aad9f5545e4f6840d5b23c8ae",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {

@@ -1,11 +1,11 @@
-# Release Uptime 0.5.70
+# Release Uptime 0.5.71
 
-Hosted one-minute checks start as capacity becomes available. A late claim uses the current due minute and records earlier missed coverage. The scheduler summary reports the handoff's due-through time, the old and committed next due times, and claim or D1 failure codes.
+Hosted one-minute checks run through installation-owned queues, with a separate request budget for each monitor. Eligible agent-created checks can start without waiting for an unrelated monitor's admission, while still applying their standing policy and usage limits.
 
-This release adds no migrations. Signed v0.5.69 can be restored on the same database and settings.
+This release adds no database migrations. With rer 0.2.234, use `rer deploy --put-back VERSION_ID` and the recorded v0.5.70 Worker version to restore the previous release on the same database and settings. Put-back detaches the new consumers and keeps their queues and backlog.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.234), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including
