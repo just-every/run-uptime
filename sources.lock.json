@@ -9639,7 +9639,7 @@
       "executable": false
     },
     "tests/owner-deploy-lifecycle.mjs": {
-      "sha256": "98d44557a2a0de25f304b164708b625c7a6488257b9b4ca02af1a1df0d4d6a4b",
+      "sha256": "0c7a7fbf7e57e9331e927b3e6f772da5edee8dc3c432afb8bb07ca6b42527aef",
       "executable": false
     },
     "tests/owner-deploy-lifecycle/auth.mjs": {
