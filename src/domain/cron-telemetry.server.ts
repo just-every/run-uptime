@@ -30,7 +30,11 @@ export function cronErrorClass(error:unknown):string{
 }
 
 export class CronStepError extends Error{
- constructor(readonly errorClass:string){super('Uptime scheduled work failed ('+errorClass+')')}
+ readonly errorClass:string;
+ constructor(errorClass:string){
+  super('Uptime scheduled work failed ('+errorClass+')');
+  this.errorClass=errorClass;
+ }
 }
 
 export class CronTrace{
