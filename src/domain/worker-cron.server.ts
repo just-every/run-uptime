@@ -10,18 +10,26 @@ import {cleanupPublicRateLimits} from './public-rate-limits.server.ts'
 import {scheduledPublicChecks,recordHostedContact} from './worker-checks.server.ts'
 import {SubrequestBudget,CHECK_SUBREQUESTS,RUN_SUBREQUESTS,WATCH_SUBREQUESTS} from './worker-budget.ts'
 import {retentionStatements} from './maintenance.server.ts'
+import {CronStepError,cronErrorClass,cronMeasure,type CronTrace,type StepReport} from './cron-telemetry.server.ts'
 
 // The scheduled run reads and writes D1 once: its housekeeping and the due monitors
 // share a batch. Every check, result and the background work runs in its own invocation.
-export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork){
- const env=await demoBindings(input);
+export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork,trace?:CronTrace,backgroundReport?:(report:StepReport)=>void){
+ const measure=cronMeasure(trace);
+ const env=await measure('workerAdmission',()=>demoBindings(trace?.bindings(input)??input));
  const unadmitted=validateWorkerBindings(env);
  const checks=new SubrequestBudget(CHECK_SUBREQUESTS);
  let contactAt=0;
  // One check and one result invocation per monitor, plus this Cron and background work.
  // Cloudflare allows 32 Worker invocations in the whole call chain.
  try{
-  await scheduledPublicChecks(env,checks,work,{scheduledAt,limit:15,contact:at=>{contactAt=at},
+  await measure('checks',()=>scheduledPublicChecks(env,checks,work,{scheduledAt,limit:15,trace,contact:at=>{contactAt=at},
+   housekeeping:results=>{
+    if(!trace)return;
+    const offset=unadmitted?1:0;
+    trace.counts.expiredSlotLeases=results[offset+1].meta.changes;
+    trace.counts.expiredHostedClaims=results[offset+2].meta.changes;
+   },
    // A Worker whose setup token is retired writes nothing and runs no check without its owner
    // admission: the guard fails the whole transaction.
    refused:error=>unadmitted&&classifyStorage(error)?.class==='guard_conflict'?Error(WORKER_NOT_ADMITTED):error,first:now=>[
@@ -31,17 +39,36 @@ export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork)
    ...expireCheckClaims(env.DB,now),
    ...cleanupPublicRateLimits(env.DB,now),
    ...retentionStatements(env.DB,now),
-  ]});
+  ]}));
  }catch(error){
   // Results accepted before a failed check still count as this Worker's contact.
-  if(contactAt)await recordHostedContact(env.DB,contactAt).run();
+  if(contactAt)await measure('recordContact',()=>recordHostedContact(env.DB,contactAt).run());
   throw error;
  }
 
  const remaining=RUN_SUBREQUESTS-WATCH_SUBREQUESTS-(CHECK_SUBREQUESTS-checks.remaining);
- try{await work.background(scheduledAt,remaining,contactAt)}catch(error){
+ try{
+  await measure('background',async ()=>{
+   const result=await work.background(scheduledAt,remaining,contactAt);
+   if(result)backgroundReport?.(result.report);
+   if(result&&'errorClass' in result)throw new CronStepError(result.errorClass);
+  });
+ }catch(error){
   // The background work writes the contact first; if it could not start, the run still records it.
-  if(contactAt)await recordHostedContact(env.DB,contactAt).run();
+  if(contactAt)await measure('recordContact',()=>recordHostedContact(env.DB,contactAt).run());
   throw error;
+ }
+}
+
+export async function scheduledRun(env:Bindings,scheduledAt:number,work:MinuteWork,trace:CronTrace,invocationId:string){
+ let errorClass:string|null=null,background:StepReport|undefined;
+ try{
+  await runCron(env,scheduledAt,work,trace,report=>{background=report});
+ }catch(error){
+  errorClass=cronErrorClass(error);
+  throw error;
+ }finally{
+  console.info({event:'uptime_scheduler_summary',scheduledAt,invocationId,startedAt:trace.startedAt,
+   ...trace.snapshot(),checks:trace.checks,background,errorClass});
  }
 }

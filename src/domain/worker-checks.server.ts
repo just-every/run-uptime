@@ -6,6 +6,7 @@ import {protocolRequests} from './worker-protocol-budget.ts'
 import {isProtocol} from './protocol/settings.mjs'
 import type {Allowance,SubrequestBudget} from './worker-budget.ts'
 import {CRON_MINUTE} from './schedule.ts'
+import {CronStepError,cronErrorClass,cronMeasure,type CronTrace} from './cron-telemetry.server.ts'
 // Worst case without redirects: per probe, A+AAAA and one canary read, then A+AAAA and every target attempt.
 // Unspent reservation (cached DNS, a first attempt that passed) returns to the run for the next monitor.
 function worstCase(definition:any,probes:string[],validated:Set<string>){
@@ -29,7 +30,8 @@ export function recordHostedContact(db:D1Database,contactAt:number){
   AND (last_contact_at IS NULL OR last_contact_at<?1)`).bind(contactAt,HOSTED_RUNNER_ID);
 }
 type Options={
- scheduledAt?:number;limit?:number;
+ scheduledAt?:number;limit?:number;trace?:CronTrace;
+ housekeeping?:(results:D1Result[])=>void;
  /** Statements the run owes before its checks; they share the one read that finds the due monitors. */
  first?:(now:number)=>D1PreparedStatement[];
  /** Names the failure of the transaction that carries `first`: none of it was applied and no check ran. */
@@ -39,16 +41,21 @@ type Options={
 };
 // Select only this Worker's assignments: it must never advance a private runner's schedule.
 // The run plans and budgets; each check claims, probes and completes in `work`.
-export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,first,refused,contact}:Options={}){
+export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,first,refused,contact,trace,housekeeping}:Options={}){
+ const measure=cronMeasure(trace);
  if(!hostedInstallation(env)){
+  if(trace)trace.reason='hosted_checks_disabled';
   const statements=first?.(Date.now())??[];
-  if(statements.length)await env.DB.batch(statements).catch(error=>{throw refused?.(error)??error});
+  if(statements.length){
+   const results=await measure('housekeeping',()=>env.DB.batch(statements).catch(error=>{throw refused?.(error)??error}));
+   housekeeping?.(results);
+  }
   return;
  }
  const earlyBy=scheduledAt===undefined?0:scheduledAt-Date.now();
  // An early tick (within half a minute) still owns this minute. Wait until its boundary so
  // real probe evidence and acceptance windows keep their usual clock rules.
- if(earlyBy>0&&earlyBy<=CRON_MINUTE/2)await new Promise(resolve=>setTimeout(resolve,earlyBy+1));
+ if(earlyBy>0&&earlyBy<=CRON_MINUTE/2)await measure('waitForBoundary',()=>new Promise(resolve=>setTimeout(resolve,earlyBy+1)));
  const now=Date.now();
  // An ordinary tick has a fixed due boundary regardless of delivery jitter.
  // If a tick arrives a minute or more late, advance past the missed windows once.
@@ -68,12 +75,18 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
   AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?3)
   AND (next_due<=?1 OR EXISTS(SELECT 1 FROM slots WHERE monitor_id=m.id AND manual=1 AND status='queued') OR
    EXISTS(SELECT 1 FROM slots s CROSS JOIN runner_assignments a ON a.slot_id=s.id WHERE +s.monitor_id=m.id AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?2 AND a.runner_id=?3 AND a.delivered_at IS NULL)) ORDER BY next_due LIMIT ?4`).bind(cronThrough??now,now,HOSTED_RUNNER_ID,limit);
- const results=await env.DB.batch<any>([...(first?.(now)??[]),ready,candidates]).catch(error=>{throw refused?.(error)??error});
+ const results=await measure('admissionAndDueSelection',()=>env.DB.batch<any>([...(first?.(now)??[]),ready,candidates]).catch(error=>{throw refused?.(error)??error}));
+ housekeeping?.(results.slice(0,-2));
  const identity=results.at(-2)!,rows=results.at(-1)!.results as {
   id:string;revision:number;next_due:number;definition:string;snapshot_version:number|null;
   retention_days:number|null;masks:string|null;safe_values:string|null;screenshot:number|null;
  }[];
- if(!identity.results.length)await (await import('./runner-registration.server.ts')).ensureFirstRunner(env);
+ if(trace){
+  trace.counts.due=rows.length;
+  if(cronThrough!==undefined)trace.counts.dueThrough=cronThrough;
+  if(!rows.length)trace.reason='no_due_checks';
+ }
+ if(!identity.results.length)await measure('runnerRegistration',async ()=>(await import('./runner-registration.server.ts')).ensureFirstRunner(env));
 
  const due=rows.map(({id,revision,next_due,definition,snapshot_version,...policy})=>{
   const parsed=JSON.parse(definition);
@@ -105,14 +118,35 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
   try{
    const known=[...validated];
    const completed=await Promise.allSettled(group.map(async ({row,allowance})=>{
+    const startedAt=Date.now();
+    const detail:Record<string,unknown>={plannedDueAt:row.check.next_due,startedAt,
+     monitorId:/^[a-f0-9-]{36}$/i.test(row.check.id)?row.check.id:null};
     try{
      const result=await work.check(row.check,allowance.reserved,known,cronThrough);
-     allowance.spend(result.spent);
-     for(const host of result.validated)validated.add(host);
-     contactAt=Math.max(contactAt,result.contactAt);
-    }finally{allowance.release()}
+     if('report' in result){
+      Object.assign(detail,result.report);
+      if('errorClass' in result)throw new CronStepError(result.errorClass);
+     }
+     const checked='value' in result?result.value:result;
+     allowance.spend(checked.spent);
+     for(const host of checked.validated)validated.add(host);
+     contactAt=Math.max(contactAt,checked.contactAt);
+    }catch(error){
+     detail.errorClass=cronErrorClass(error);
+     throw error;
+    }finally{
+     allowance.release();
+     if(trace)trace.checks.push({...detail,invocationElapsedMs:Date.now()-startedAt});
+    }
    }));
-   const failed=completed.find(result=>result.status==='rejected');if(failed)throw failed.reason;
+   const failed=completed.find(result=>result.status==='rejected');
+   if(failed){
+    if(trace){
+     trace.reason='check_failed';
+     trace.counts.unvisited=waiting.length;
+    }
+    throw failed.reason;
+   }
   }finally{for(const {allowance} of group)allowance.release()}
  }}finally{
   if(contactAt){
@@ -120,5 +154,9 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
    else await recordHostedContact(env.DB,contactAt).run();
   }
  }
- if(deferred)console.warn(`Uptime deferred ${deferred} due public check(s) to the next scheduled run: this run's outbound request budget is spent.`);
+ if(deferred&&trace){
+  trace.reason='outbound_budget';
+  trace.counts.deferred=deferred;
+ }
+ if(deferred&&!trace)console.warn(`Uptime deferred ${deferred} due public check(s) to the next scheduled run: this run's outbound request budget is spent.`);
 }

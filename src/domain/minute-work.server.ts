@@ -4,10 +4,11 @@ import type {HostedClaimResult} from './hosted-scheduled-claim.server.ts'
 import {demoBindings} from './demo.server.ts'
 import type {DueCheck,CheckedSlot} from './worker-probe-task.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
+import {CronStepError,measureCronStep,type CronStep} from './cron-telemetry.server.ts'
 
 export interface MinuteWork {
- check(due:DueCheck,capacity:number,validated:string[],cronThrough?:number):Promise<CheckedSlot>;
- background(scheduledAt:number,remaining:number,contactAt:number):Promise<void>;
+ check(due:DueCheck,capacity:number,validated:string[],cronThrough?:number):Promise<CheckedSlot|CronStep<CheckedSlot>>;
+ background(scheduledAt:number,remaining:number,contactAt:number):Promise<void|CronStep<void>>;
 }
 
 export async function completeWorkerCheck(env:Bindings,claim:HostedClaimResult|null,slotId:string,attempts:any[]){
@@ -32,20 +33,29 @@ export class ScheduledWork extends WorkerEntrypoint<Bindings,{cron?:boolean}> im
 
  async check(due:DueCheck,capacity:number,validated:string[],cronThrough?:number){
   this.#authorize();
-  const {checkWorkerTask}=await import('./worker-probe-task.server.ts');
-  const work=(this.ctx.exports as unknown as Loopback).ScheduledWork({props:{cron:true}});
-  return checkWorkerTask(await demoBindings(this.env),due,capacity,validated,cronThrough,
-   (claim,slotId,attempts)=>work.complete(claim,slotId,attempts));
+  return measureCronStep(this.env,async (env,trace)=>{
+   const {checkWorkerTask}=await import('./worker-probe-task.server.ts');
+   const work=(this.ctx.exports as unknown as Loopback).ScheduledWork({props:{cron:true}});
+   return checkWorkerTask(await demoBindings(env),due,capacity,validated,cronThrough,async (claim,slotId,attempts)=>{
+     const result=await work.complete(claim,slotId,attempts);
+     trace.mergeResultWrite(result.report);
+     if('errorClass' in result)throw new CronStepError(result.errorClass);
+     return result.value;
+    },trace);
+  });
  }
 
  async complete(claim:HostedClaimResult|null,slotId:string,attempts:any[]){
   this.#authorize();
-  return completeWorkerCheck(await demoBindings(this.env),claim,slotId,attempts);
+  return measureCronStep(this.env,async (env,trace)=>
+   trace.measure('write',async ()=>completeWorkerCheck(await demoBindings(env),claim,slotId,attempts)));
  }
 
  async background(scheduledAt:number,remaining:number,contactAt:number){
   this.#authorize();
-  const {runWorkerBackground}=await import('./worker-background.server.ts');
-  await runWorkerBackground(await demoBindings(this.env),scheduledAt,remaining,contactAt);
+  return measureCronStep(this.env,async (env,trace)=>{
+   const {runWorkerBackground}=await import('./worker-background.server.ts');
+   await trace.measure('background',async ()=>runWorkerBackground(await demoBindings(env),scheduledAt,remaining,contactAt));
+  });
  }
 }

@@ -1,6 +1,7 @@
 // Load the demo boundary first so it can wrap effects before either handler loads.
 import {withDemo} from '@runeditrun/rer/modules/demo'
-import {runCron} from './domain/worker-cron.server.ts'
+import {scheduledRun} from './domain/worker-cron.server.ts'
+import {CronTrace} from './domain/cron-telemetry.server.ts'
 import type {MinuteWork} from './domain/minute-work.server.ts'
 export {ScheduledWork,completeWorkerCheck} from './domain/minute-work.server.ts'
 export {checkWorkerTask} from './domain/worker-probe-task.server.ts'
@@ -15,7 +16,7 @@ export default withDemo({
  async scheduled(controller,env,ctx){
   const getWork=(ctx.exports as unknown as {ScheduledWork:(options:{props:{cron:true}})=>MinuteWork}).ScheduledWork;
   const work=getWork({props:{cron:true}});
-  await runCron(env,controller.scheduledTime,work);
+  await scheduledRun(env,controller.scheduledTime,work,new CronTrace(),crypto.randomUUID());
  },
 } satisfies ExportedHandler<Bindings>,{
  seed:async (env:Bindings,options:{ownerEmail:string;now:Date})=>(await import('./demo.ts')).seedDemo(env,options),

@@ -5,6 +5,7 @@ import {runnerIdentity} from './runner-registration.server.ts'
 import {externalCheck,liveExternalCheck} from './external-check.server.ts'
 import {claimGrants} from './effect-grants.server.ts'
 import type {Bindings} from './control.server.ts'
+import type {CronTrace} from './cron-telemetry.server.ts'
 import {mutationGuard} from './audit.server.ts'
 import {classifyStorage} from './storage-error.ts'
 import {snapshotSettings} from './snapshot-policy.server.ts'
@@ -21,8 +22,8 @@ import {activeMaintenance,intervals} from './planned-maintenance.mjs'
 // at least one interval after each vantage's previous delivery (see the delivery below), so a vantage's own consecutive checks stay
 // one interval apart however late it polls. `slot` is the slot about to be delivered and ?2 its runner.
 const newest=(slot:string)=>`NOT EXISTS(SELECT 1 FROM slots c JOIN slots n ON n.monitor_id=c.monitor_id AND n.manual=0 AND n.due_at>c.due_at WHERE c.id=${slot} AND c.manual=0 AND (json_extract(n.hosted,'$.runnerId')=?2 OR EXISTS(SELECT 1 FROM runner_assignments na WHERE na.slot_id=n.id AND na.runner_id=?2)))`
-export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough}:{monitorId?:string|null;dueThrough?:number}={}){
- const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough);if(delegated)return delegated;
+export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace}={}){
+ const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough,trace);if(delegated)return delegated;
  return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough)
 }
 // Trusted shared-door executor only; public runner protocols never choose this.

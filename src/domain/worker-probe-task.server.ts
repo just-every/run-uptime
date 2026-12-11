@@ -6,6 +6,7 @@ import {hostedProbeUserAgent} from './probe-identification.ts'
 import {dnsCache} from './worker-dns.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
 import {workerHeartbeat} from './worker-heartbeat.server.ts'
+import {cronMeasure,type CronTrace} from './cron-telemetry.server.ts'
 import {claimHostedSchedules,type HostedClaimResult,type HostedScheduleClaim} from './hosted-scheduled-claim.server.ts'
 // @ts-ignore Shared protocol settings.
 import {isProtocol} from './protocol/settings.mjs'
@@ -20,16 +21,27 @@ export type CompleteCheck=(claim:HostedClaimResult|null,slotId:string,attempts:a
 // Claim, probe and hand the result on, away from the scheduled run: it keeps only what was
 // spent and learned. Cron uses the same immutable claims, retries, canaries and evidence
 // acceptance as private runners.
-export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,previous:string[],cronThrough:number|undefined,complete:CompleteCheck):Promise<CheckedSlot>{
- const [claimed]=await claimHostedSchedules(env,[{...due,definition:JSON.parse(due.definition),encoded:due.definition,snapshotPolicy:settingsOf(due.snapshotPolicy)}],cronThrough);
- const task=claimed??await (await import('./attempt-claims.server.ts')).claimAttempt(env,HOSTED_RUNNER_ID,{monitorId:due.id,dueThrough:cronThrough});
- if(!task)return {spent:0,validated:previous,contactAt:0};
- const result=await probeWorkerTask(env,due.id,task,capacity,previous);
+export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,previous:string[],cronThrough:number|undefined,complete:CompleteCheck,trace?:CronTrace):Promise<CheckedSlot>{
+ const measure=cronMeasure(trace);
+ const [claimed]=await measure('hostedClaim',()=>claimHostedSchedules(env,[{...due,definition:JSON.parse(due.definition),encoded:due.definition,snapshotPolicy:settingsOf(due.snapshotPolicy)}],cronThrough));
+ const task=claimed??await measure('runnerClaim',async ()=>(await import('./attempt-claims.server.ts')).claimAttempt(env,HOSTED_RUNNER_ID,{monitorId:due.id,dueThrough:cronThrough,trace}));
+ if(!task){
+  if(trace)trace.reason??='no_claim';
+  return {spent:0,validated:previous,contactAt:0};
+ }
+ if(trace){
+  trace.counts.claimed=1;
+  trace.counts.actualDueAt=task.dueAt;
+  trace.counts.leaseUntil=task.acceptUntil;
+ }
+ const result=await measure('probe',()=>probeWorkerTask(env,due.id,task,capacity,previous));
  let contactAt=0;
  if(result.attempts.length){
+  if(trace)trace.counts.attempts=result.attempts.length;
   const {definition:_probed,snapshotPolicy:_policy,...claim}=claimed??{} as Partial<HostedScheduleClaim>;
-  contactAt=await complete(claimed?claim as HostedClaimResult:null,task.id,result.attempts);
- }
+  contactAt=await measure('resultWrite',()=>complete(claimed?claim as HostedClaimResult:null,task.id,result.attempts));
+  if(trace)trace.counts.resultAccepted=1;
+ }else if(trace)trace.reason='no_attempts';
  return {spent:result.spent,validated:result.validated,contactAt};
 }
 

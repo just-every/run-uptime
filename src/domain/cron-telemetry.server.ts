@@ -1,0 +1,122 @@
+import type {Bindings} from './control.server.ts'
+import {classifyStorage,type StorageClass} from './storage-error.ts'
+
+type DbClass=StorageClass|'binding_error';
+type Timing={calls:number;elapsedMs:number;maxMs:number};
+const timing=():Timing=>({calls:0,elapsedMs:0,maxMs:0});
+const add=(entry:Timing,elapsedMs:number)=>{
+ entry.calls++;
+ entry.elapsedMs+=elapsedMs;
+ entry.maxMs=Math.max(entry.maxMs,elapsedMs);
+};
+
+export function cronErrorClass(error:unknown):string{
+ const storage=classifyStorage(error);
+ if(storage)return 'd1_'+storage.class;
+ if(error instanceof CronStepError)return error.errorClass;
+ if(!(error instanceof Error))return 'unknown';
+ if(/acceptance window|acceptance authority expired/i.test(error.message))return 'acceptance_expired';
+ if(error.name==='TimeoutError'||error.name==='AbortError')return 'timeout';
+ if(/not admitted/i.test(error.message))return 'worker_not_admitted';
+ return 'execution_error';
+}
+
+export class CronStepError extends Error{
+ constructor(readonly errorClass:string){super('Uptime scheduled work failed ('+errorClass+')')}
+}
+
+export class CronTrace{
+ readonly startedAt=Date.now();
+ readonly phases:Record<string,Timing>={};
+ readonly db={...timing(),errors:{} as Partial<Record<DbClass,number>>,policyReads:timing(),decisionLock:timing(),decisionLockWaitMs:0};
+ readonly counts:Record<string,number>={};
+ readonly checks:Record<string,unknown>[]=[];
+ reason:string|null=null;
+ failedPhase:string|null=null;
+ #lockStart:number|undefined;
+
+ async measure<T>(phase:string,operation:()=>T|Promise<T>):Promise<T>{
+  const start=Date.now();
+  try{return await operation()}
+  catch(error){this.failedPhase??=phase;throw error}
+  finally{add(this.phases[phase]??=timing(),Date.now()-start)}
+ }
+
+ mergeResultWrite(report:StepReport){
+  const {db}=report;
+  this.phases.resultWriteWorker=report.phases.write;
+  this.db.calls+=db.calls;
+  this.db.elapsedMs+=db.elapsedMs;
+  this.db.maxMs=Math.max(this.db.maxMs,db.maxMs);
+  for(const key of Object.keys(db.errors) as DbClass[])this.db.errors[key]=(this.db.errors[key]??0)+db.errors[key]!;
+  this.counts.resultWriteDbCalls=db.calls;
+  this.counts.resultWriteDbMs=db.elapsedMs;
+ }
+
+ snapshot(){
+  return {elapsedMs:Date.now()-this.startedAt,phases:this.phases,db:this.db,counts:this.counts,
+   ...(this.reason?{reason:this.reason}:{}),...(this.failedPhase?{failedPhase:this.failedPhase}:{})};
+ }
+
+ bindings(env:Bindings):Bindings{
+  const raw=env.DB,statements=new WeakMap<D1PreparedStatement,D1PreparedStatement>();
+  // Record binding round trips, including provider queue time. Never emit SQL or values.
+  const call=async<T>(sql:string,operation:()=>Promise<T>)=>{
+   const start=Date.now();
+   const lock=sql.startsWith('UPDATE agent_door_state SET decision_lock=?,');
+   const policy=sql.startsWith('SELECT * FROM agent_door_state WHERE id=1');
+   if(lock)this.#lockStart??=start;
+   try{return await operation()}
+   catch(error){
+    const errorClass=classifyStorage(error)?.class??'binding_error';
+    this.db.errors[errorClass]=(this.db.errors[errorClass]??0)+1;
+    throw error;
+   }finally{
+    const elapsed=Date.now()-start;
+    add(this.db,elapsed);
+    if(policy)add(this.db.policyReads,elapsed);
+    if(lock){
+     add(this.db.decisionLock,elapsed);
+     this.db.decisionLockWaitMs=Date.now()-this.#lockStart!;
+    }
+   }
+  };
+  const wrap=(statement:D1PreparedStatement,sql:string)=>{
+   const wrapped=new Proxy(statement,{
+    get(target,key,receiver){
+     if(key==='bind')return (...values:unknown[])=>wrap(target.bind(...values),sql);
+     if(key==='first'||key==='all'||key==='run'||key==='raw'){
+      return (...args:unknown[])=>call(sql,()=>Reflect.apply(target[key],target,args));
+     }
+     return Reflect.get(target,key,receiver);
+    },
+   });
+   statements.set(wrapped,statement);
+   return wrapped;
+  };
+  const DB=new Proxy(raw,{
+   get(target,key,receiver){
+    if(key==='prepare')return (sql:string)=>wrap(target.prepare(sql),sql);
+    if(key==='batch')return (parts:D1PreparedStatement[])=>call('',()=>target.batch(parts.map(part=>statements.get(part)??part)));
+    if(key==='exec')return (sql:string)=>call(sql,()=>target.exec(sql));
+    return Reflect.get(target,key,receiver);
+   },
+  });
+  return {...env,DB};
+ }
+}
+
+export function cronMeasure(trace?:CronTrace):CronTrace['measure']{
+ return trace?trace.measure.bind(trace):async (_phase,operation)=>operation();
+}
+
+export type StepReport=ReturnType<CronTrace['snapshot']>;
+export type CronStep<T>={value:T;report:StepReport}|{errorClass:string;report:StepReport};
+
+export async function measureCronStep<T>(input:Bindings,operation:(env:Bindings,trace:CronTrace)=>Promise<T>):Promise<CronStep<T>>{
+ const trace=new CronTrace();
+ try{
+  const value=await operation(trace.bindings(input),trace);
+  return {value,report:trace.snapshot()};
+ }catch(error){return {errorClass:cronErrorClass(error),report:trace.snapshot()}}
+}

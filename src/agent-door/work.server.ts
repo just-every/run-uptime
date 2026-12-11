@@ -1,4 +1,5 @@
 import type {Bindings} from '../domain/control.server.ts'
+import {cronErrorClass,type CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
 // Native helpers also run under Node; load the Worker composition only for agent work.
@@ -11,7 +12,7 @@ const admitted=(who:SavedPrincipal)=>typeof who.operationId==='string'&&who.oper
 // A claimed task is handed to its authenticated runner once, just like native
 // runner_assignments.delivered_at. A lost response remains missing evidence;
 // it cannot become permission to send the same network request twice.
-export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null,dueThrough?:number){
+export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null,dueThrough?:number,trace?:CronTrace){
  // The pending delivery, both sources of new work and the policy version
  // describe the same instant. Manual work keeps precedence over scheduled work.
  const [handoffs,manual,scheduled,policyState]=await env.DB.batch<any>([
@@ -22,6 +23,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(dueThrough??Date.now(),monitorId,monitorId,runnerId),
   env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1'),
  ])
+ const skip=(reason:string)=>{if(trace)trace.reason=reason;return null};
  let pending=handoffs.results[0]
  if(!pending){
   const row=manual.results[0]??scheduled.results[0]
@@ -29,7 +31,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   const state=policyState.results[0]
   const policy=state?.envelope?JSON.parse(state.envelope).seq:state?.local_revision??0
   const who:SavedPrincipal=JSON.parse(row.principal)
-  if(!admitted(who))return null
+  if(!admitted(who))return skip('missing_originating_admission')
   const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey,...(dueThrough===undefined?{}:{due_through:dueThrough})}
   // A handoff answered without taking its check (refused for a lapsed policy or a full minute, or failed) leaves that check
   // still waiting: the monitor's next due time and queued manual slot do not move, so this same key comes back every run.
@@ -42,20 +44,24 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key),
   ])
   pending=saved.results[0]
-  if(!pending)return null
+  if(!pending)return skip('handoff_unavailable')
  }
  const who:SavedPrincipal=JSON.parse(pending.principal)
- if(!admitted(who))return null
+ if(!admitted(who))return skip('missing_originating_admission')
  try{
   // Re-read native admission even when the Base outcome is a completed replay.
   // Base separately checks current Pause, policy, scopes and consent at invoke.
-  await dispatchMonitor(env,who,pending.monitor_id,'respond')
-  const outcome=await (await agentDoor(env)).invoke('uptime.checks.dispatch',JSON.parse(pending.args),who)
-  if(outcome.outcome==='pending')return null
+  const invoke=async ()=>{
+   await dispatchMonitor(env,who,pending.monitor_id,'respond')
+   return (await agentDoor(env)).invoke('uptime.checks.dispatch',JSON.parse(pending.args),who)
+  };
+  const outcome=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
+  if(outcome.outcome==='pending')return skip('approval_pending');
   const mark=await env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id).all()
-  if(!mark.results.length||outcome.outcome!=='done')return null
-  return (outcome.result as any)?.task??null
- }catch{return null}
+  if(outcome.outcome!=='done')return skip(outcome.code??'agent_refused');
+  if(!mark.results.length)return skip('handoff_already_delivered');
+  return (outcome.result as any)?.task??skip('agent_no_claim');
+ }catch(error){return skip(cronErrorClass(error))}
 }
 export async function notificationAdmission(env:Bindings,id:string){
  if(!await (await import('../domain/alert-drill-scheduler.server.ts')).scheduledDrillAdmission(env,id))return {allowed:false as const}
