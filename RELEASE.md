@@ -1,8 +1,8 @@
-# Release Uptime 0.5.68
+# Release Uptime 0.5.69
 
-A Business can retire one Uptime access grant with app.revoke_access. Once Uptime confirms retirement, the grant can no longer read monitors. Other valid grants keep their access.
+Overlapping hosted checks leave an in-progress handoff with the invocation that can finish it. Uptime logs one scheduler summary per cron invocation, including check timing, claim outcomes, and D1 binding time. The owner deployment enables Workers custom logs.
 
-Apply 0113_agent_access_revocations.sql on the existing D1 before serving this version. Keep D1 and its migration ledger across upgrades. For put-back to signed v0.5.67, close Business bearer access before switching Workers and keep it closed until every outstanding denial expires or a supporting Worker is serving with those denials. Follow the restore procedure in OPERATIONS.md.
+This release adds no migrations. Signed v0.5.68 can be restored on the same database and settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

@@ -1,10 +1,8 @@
 {
-  "version": "0.5.68",
-  "publicReleaseNotes": "A Business can retire one Uptime access grant with app.revoke_access. Once Uptime confirms retirement, the grant can no longer read monitors. Other valid grants keep their access.\n\nApply 0113_agent_access_revocations.sql on the existing D1 before serving this version. Keep D1 and its migration ledger across upgrades. For put-back to signed v0.5.67, close Business bearer access before switching Workers and keep it closed until every outstanding denial expires or a supporting Worker is serving with those denials. Follow the restore procedure in OPERATIONS.md.\n\nProduct screenshot: .github/assets/release/uptime-0.5.68-monitors-1440.png",
+  "version": "0.5.69",
+  "publicReleaseNotes": "Overlapping hosted checks leave an in-progress handoff with the invocation that can finish it. Uptime logs one scheduler summary per cron invocation, including check timing, claim outcomes, and D1 binding time. The owner deployment enables Workers custom logs.\n\nThis release adds no migrations. Signed v0.5.68 can be restored on the same database and settings.\n\nProduct screenshot: .github/assets/release/uptime-0.5.69-monitors-1440.png",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.67",
+  "previousVersion": "0.5.68",
   "rer": "0.2.220",
-  "migrations": [
-    "0113_agent_access_revocations.sql"
-  ]
+  "migrations": []
 }

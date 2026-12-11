@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.69 — 2026-12-11
+
+Overlapping hosted checks leave an in-progress handoff with the invocation that can finish it. Uptime logs one scheduler summary per cron invocation, including check timing, claim outcomes, and D1 binding time. The owner deployment enables Workers custom logs.
+
+This release adds no migrations. Signed v0.5.68 can be restored on the same database and settings.
+
 ## 0.5.68 — 2026-12-11
 
 A Business can retire one Uptime access grant with app.revoke_access. Once Uptime confirms retirement, the grant can no longer read monitors. Other valid grants keep their access.
