@@ -20,15 +20,17 @@ export const clientHeaders = {'cf-connecting-ip':'192.0.2.10'};
 const target = 'https://target.cron-budget.test';
 const migrations = fileURLToPath(new URL('../migrations/', import.meta.url));
 
-export async function runtime(build, directory, {onProbe, cronStart, cronLags, bindings: overrides, queryLimit} = {}) {
+export async function runtime(build, directory, {onProbe, cronStart, cronLags, bindings: overrides, queryLimit, queueTime} = {}) {
  const emitted = resolve(build, 'server');
  const config = JSON.parse(await readFile(join(emitted, 'wrangler.json'), 'utf8'));
  const entry = join(emitted, config.main);
  const wrapper = join(directory, 'meter.mjs');
  const meter = fileURLToPath(new URL('./cron-d1-meter-worker.mjs', import.meta.url));
- await writeFile(wrapper, `import app, {checkWorkerTask, completeWorkerCheck, runWorkerBackground} from ${JSON.stringify(relative(dirname(wrapper), entry))};
+ const appPath=JSON.stringify(relative(dirname(wrapper),entry));
+ await writeFile(wrapper,queueTime===undefined?`import app, {checkWorkerTask, completeWorkerCheck, runWorkerBackground} from ${JSON.stringify(relative(dirname(wrapper), entry))};
 import {meteredWorker} from ${JSON.stringify(relative(dirname(wrapper), meter))};
-export default meteredWorker(app, {checkWorkerTask, completeWorkerCheck, runWorkerBackground});`);
+export default meteredWorker(app, {checkWorkerTask, completeWorkerCheck, runWorkerBackground});`:
+  `import app from ${appPath}; export {ScheduledWork} from ${appPath}; Date.now=()=>${Number(queueTime)}; export default app;`);
  const assets = join(emitted, 'assets');
  const modules = [wrapper, meter, entry, ...(await readdir(assets)).filter(name => name.endsWith('.js')).map(name => join(assets, name))];
  const bindings = {
@@ -44,6 +46,10 @@ export default meteredWorker(app, {checkWorkerTask, completeWorkerCheck, runWork
   modules:modules.map(path => ({type:'ESModule', path})), bindings,
   compatibilityDate:config.compatibility_date, compatibilityFlags:config.compatibility_flags,
   assets:{directory:resolve(emitted, config.assets.directory), binding:'ASSETS', routerConfig:{has_user_worker:true}, run_worker_first:true},
+  ...(queueTime===undefined?{}:{
+   queueProducers:Object.fromEntries(config.queues.producers.map(({binding,queue})=>[binding,queue])),
+   queueConsumers:Object.fromEntries(config.queues.consumers.map(c=>[c.queue,{maxBatchSize:c.max_batch_size,maxBatchTimeout:c.max_batch_timeout,maxRetries:c.max_retries}])),
+  }),
   d1Databases:{DB:'cron-d1-budget'}, resourcePersistencePath:join(directory, 'state'),
   unsafeLocalExplorer:false, unsafeObservability:false,
   outboundService(request) {

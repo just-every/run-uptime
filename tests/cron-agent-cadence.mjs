@@ -19,14 +19,12 @@ export async function proveAgentCadence(){
  });
  let worker;
  try{
-  worker=await runtime('dist',directory,{
-   // Cloudflare D1 counts each binding batch once on Workers Free.
-   queryLimit:50,cronStart:first,cronLags:[7000,7000,7000,7000],
-   bindings:{MAIL_PROVIDER:'none',UPTIME_START_URL:cadenceTarget,BUSINESS_NAME:'Alder Instruments',
+  const bindings={MAIL_PROVIDER:'none',UPTIME_START_URL:cadenceTarget,BUSINESS_NAME:'Alder Instruments',
     RER_OWNER_CLAIM_ISSUER:signer.issuer,RER_OWNER_CLAIM_INSTALLATION_ID:signer.installationId,
     RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),
-    RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:signer.issuer,audience:origin,subject:signer.installationId,keys})},
-  });
+    RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:signer.issuer,audience:origin,subject:signer.installationId,keys})};
+  // Cloudflare D1 counts each binding batch once on Workers Free.
+  worker=await runtime('dist',directory,{queryLimit:50,cronStart:first,cronLags:[7000,7000,7000,7000],bindings});
   const db=await worker.getD1Database('DB');
   const {initial,buckets,compact}=await migrationPlan();
   await migrate(db,[...initial,...buckets,...compact]);
@@ -68,6 +66,30 @@ export async function proveAgentCadence(){
     [first+3*minute,first+2*minute,first+minute,now].map(due=>[due,'complete','pass']),
     'setup and concurrently dispatched agent monitors persist each scheduled pass within the provider query budget');
   }
+  // Upgrade this populated installation to the declared queue topology.
+  // Deliver the minute twice and count real target requests and accepted slots.
+  for(let index=ids.length;index<25;index++){
+   const {result}=await seedTool(request,access,'uptime.monitors.create',{idempotency_key:randomUUID(),definition:{name:'Service '+index,url:cadenceTarget}});
+   assert.equal(result?.isError,false);
+   ids.push(result.structuredContent.id);
+  }
+  await worker.dispose();
+  const boundary=first+4*minute;
+  let probes=0;
+  worker=await runtime('dist',directory,{bindings,queueTime:boundary+2000,onProbe:()=>{probes++;return new Response('Ready')}});
+  const queued=await worker.getWorker(),database=await worker.getD1Database('DB');
+  const dispatch=()=>queued.scheduled({scheduledTime:new Date(boundary),cron:'* * * * *'});
+  const ticks=await Promise.all([dispatch(),dispatch()]);
+  assert.ok(ticks.every(tick=>tick.outcome==='ok'));
+  const deadline=Date.now()+30_000;
+  let completed=[];
+  while(Date.now()<deadline){
+   completed=(await database.prepare("SELECT DISTINCT monitor_id FROM slots WHERE status='complete' AND manual=0 AND due_at=?").bind(boundary).all()).results;
+   if(completed.length===ids.length-1)break;
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.deepEqual(completed.map(row=>row.monitor_id).sort(),ids.slice(1).sort(),'each manager monitor has an accepted slot at the boundary');
+  assert.equal(probes,ids.length,'duplicate ticks send one real target probe per monitor including the setup monitor');
   console.log('AGENT-CADENCE passed: setup and three manager-created monitors complete concurrent minute checks.');
  }finally{await worker?.dispose();await cleanupDirectory(directory)}
 }

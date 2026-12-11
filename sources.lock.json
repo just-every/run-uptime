@@ -2431,7 +2431,7 @@
       "executable": false
     },
     "scripts/deployment/diagnostics.mjs": {
-      "sha256": "ff5cba81665152f67b8a4e95033949768d10ed9d856ab9f556856ad79a385341",
+      "sha256": "f3440f3c554539107959464222d7e9b66c9df024b89738891ed42d932ee37278",
       "executable": false
     },
     "scripts/deployment/first-website.mjs": {
@@ -8379,7 +8379,7 @@
       "executable": false
     },
     "tests/cron-agent-cadence.mjs": {
-      "sha256": "26652149e8a3a49a6fd96b6383edc37555b1329f8463365c59c4a39db854be5d",
+      "sha256": "75c163a5d8f588f30e97a0811af88cadf8ef2f597b698a898767a1191af18848",
       "executable": false
     },
     "tests/cron-d1-bucket-fixture.mjs": {
@@ -8391,7 +8391,7 @@
       "executable": false
     },
     "tests/cron-d1-history-fixture.mjs": {
-      "sha256": "3eadb611b16b53403c50f1b4cfe34b2ab0323d5c59f3c2b845294df542f19150",
+      "sha256": "fd816c5bb4b244022e3bbfef217f0ec36c182afc6b29d474424cff7aaf33cb98",
       "executable": false
     },
     "tests/cron-d1-incident-fixture.mjs": {
