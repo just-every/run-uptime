@@ -1,5 +1,6 @@
 import {installerSettings} from './installer/settings.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
+import {monitorColumns,monitorRow} from '../domain/monitor-row.server.ts'
 import {accessFence,inScope,type AgentAccess,type Scope} from '../domain/access.server.ts'
 import {ToolRefusal,type Person,type Principal,type ResourceContext,type ToolContext} from '../base/modules/agent-door/index.ts'
 import {credentialFence,credentialMonitorFilter,incidentNoteScope,noteResponderTarget,type CredentialAuthority} from '../domain/api-keys/model.server.ts'
@@ -14,11 +15,36 @@ export function agentCredentialScopes(access:CredentialAuthority){
  if(access.requiredScope===incidentNoteScope)return noteResponderTarget(access.resources)?['uptime:read','uptime:operate']:[]
  return access.requiredScope==='monitoring:read'?['uptime:read','events:read']:['definitions:preview']
 }
+const nativeIdentity=`SELECT o.id,o.email,o.display_name,o.role,o.status,o.version,r.role product_role,r.base_role,r.base_version,r.revision
+ FROM oa_operators o LEFT JOIN uptime_member_roles r ON r.operator_id=o.id WHERE o.id=?`
+const activeNative=(row:any)=>row&&row.status==='active'&&row.role===row.base_role&&row.version===row.base_version&&baseRole(row.product_role)===row.role
 export async function nativePerson(env:Bindings,id:string):Promise<Person|null>{
- const row=await env.DB.prepare(`SELECT o.id,o.email,o.display_name,o.role,o.status,o.version,r.role product_role,r.base_role,r.base_version
- FROM oa_operators o LEFT JOIN uptime_member_roles r ON r.operator_id=o.id WHERE o.id=?`).bind(id).first<any>()
- if(!row||row.status!=='active'||row.role!==row.base_role||row.version!==row.base_version||baseRole(row.product_role)!==row.role)return null
- return {id:row.id,email:row.email,name:row.display_name,role:row.product_role,active:true}
+ const row=await env.DB.prepare(nativeIdentity).bind(id).first<any>()
+ return activeNative(row)?{id:row.id,email:row.email,name:row.display_name,role:row.product_role,active:true}:null
+}
+
+// Dispatch crosses this boundary several times while checking current policy,
+// attribution and final native admission. Read each fresh snapshot in one D1
+// round trip, and keep the same native write fence at the actual claim.
+export async function dispatchMonitor(env:Bindings,ctx:{person:{id:string};clientId?:string},id:string,action:'read'|'respond'){
+ if(isLocalCredentialClient(ctx.clientId))throw new ToolRefusal('insufficient_scope')
+ const person=ctx.person.id
+ const [identity,grants,monitors]=await env.DB.batch([
+  env.DB.prepare(nativeIdentity).bind(person),
+  env.DB.prepare('SELECT kind,value FROM uptime_member_scopes WHERE operator_id=? ORDER BY kind,value').bind(person),
+  env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE id=?`).bind(id),
+ ])
+ const row=identity.results[0] as any
+ if(!activeNative(row))throw new ToolRefusal('sponsor_unavailable')
+ if(!permitted(row.product_role,action))throw new ToolRefusal('native_permission_required')
+ const scopes=grants.results as Scope[]
+ const saved=monitors.results[0]
+ if(!saved)throw unavailable()
+ const monitor=monitorRow(saved)
+ if(!inScope(monitor.definition,scopes))throw unavailable()
+ const access:AgentAccess={kind:'agent',operatorId:person,operatorVersion:row.version,nativeRole:row.role,
+  role:row.product_role,revision:row.revision,scopes,action,monitorIds:[id]}
+ return {monitor,access}
 }
 export async function localAuthority(env:Bindings,clientId:string|undefined,personId:string):Promise<CredentialAuthority|null>{
  if(!clientId?.startsWith(credentialPrefix))return null

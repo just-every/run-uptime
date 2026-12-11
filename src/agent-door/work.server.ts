@@ -1,6 +1,6 @@
 import type {Bindings} from '../domain/control.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
-import {authority} from './authority.server.ts'
+import {authority,dispatchMonitor} from './authority.server.ts'
 // Native helpers also run under Node; load the Worker composition only for agent work.
 const agentDoor=async(env:Bindings)=>(await import('./index.server.ts')).uptimeAgentDoor(env)
 export type SavedPrincipal={drillConsentId?:string;person:{id:string};agent:Principal['agent'];scopes:string[];clientId?:string;consent?:string;operationId?:string;idempotencyKey?:string|null;attribution?:ToolContext['actor'];approvers?:{id:string;name:string}[]}
@@ -36,12 +36,12 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   pending=await env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key).first<any>()
   if(!pending)return null
  }
- const who:SavedPrincipal=JSON.parse(pending.principal),person=await (await import('./authority.server.ts')).nativePerson(env,who.person.id)
- if(!person||!admitted(who))return null
+ const who:SavedPrincipal=JSON.parse(pending.principal)
+ if(!admitted(who))return null
  try{
   // Re-read native admission even when the Base outcome is a completed replay.
   // Base separately checks current Pause, policy, scopes and consent at invoke.
-  await authority(env,{...who,person},'respond',[pending.monitor_id])
+  await dispatchMonitor(env,who,pending.monitor_id,'respond')
   const outcome=await (await agentDoor(env)).invoke('uptime.checks.dispatch',JSON.parse(pending.args),who)
   if(outcome.outcome==='pending')return null
   const mark=await env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id).all()

@@ -32,7 +32,7 @@ import {findIncident} from '../domain/incident-work/common.server.ts'
 import {applyMaintenance,previewMaintenance} from '../domain/planned-maintenance.server.ts'
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
-import {authority,isLocalCredentialClient,unavailable} from './authority.server.ts'
+import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
 import * as reads from './reads.server.ts'
 import {preparedRead} from './prepared-read.ts'
 import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
@@ -127,12 +127,18 @@ export function tools(env:Bindings):ToolDefinition[]{
  manual.summary=async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);const summary=await actionSummary(env,'checks.run',manual.title,a),effects=await manualCheckEffects(env,m);return {...summary,items:[...summary.items,...(effects?manualDebtSummary(effects):[])]}}
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
-  const m=await current(env,c,a.id);if(m.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const access=await authority(env,c,'respond',[a.id]);const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through});return {task}
- },async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'})]})
+  const {monitor,access}=await dispatchMonitor(env,c,a.id,'respond');if(monitor.revision!==a.version)throw new ToolRefusal('revision_conflict')
+  const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through});return {task}
+ },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
+ dispatch.target=async(a,c)=>{
+  const id=String(a.id)
+  await dispatchMonitor(env,c,id,'read')
+  return {kind:'monitor',id}
+ }
  dispatch.continuationItem=async(a,c)=>{
-  await current(env,c,String(a.id))
+  // Base checks the native target and class before admitting this item, and
+  // the actual claim rechecks write authority under the monitor revision.
   const row=await env.DB.prepare('SELECT id,principal FROM uptime_agent_handoffs WHERE id=? AND monitor_id=? AND revision=? AND runner_id=?').bind(a.handoff_id,a.id,a.version,a.runner_id).first<{id:string;principal:string}>()
   const saved=row?JSON.parse(row.principal):null
   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
