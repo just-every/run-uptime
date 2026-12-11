@@ -87,7 +87,7 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   // Recreate a 0.3.0 checkout after a successful hosted deploy. The only
   // retained inputs are the two legacy JSON files, never fresh shell answers.
   const production = await readDeployEnvFile(root, '.rer/deploy/production.secrets.env');
-  const named = { SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: randomBytes(32).toString('hex'), UPTIME_RUNNER_KEY: randomBytes(32).toString('hex'), CUSTOM_ENV_SETTING: '"literal # and = content"' };
+  const named = { OWNER_EMAIL: 'staging-owner@example.test', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: randomBytes(32).toString('hex'), UPTIME_RUNNER_KEY: randomBytes(32).toString('hex'), CUSTOM_ENV_SETTING: '"literal # and = content"' };
   const legacyProduction = join(root, '.rer/deploy/production-secrets.json');
   const legacyNamed = join(root, '.rer/deploy/environments/staging/secrets.json');
   await mkdir(join(root, '.rer/deploy/environments/staging'), { recursive: true, mode: 0o700 });
@@ -131,26 +131,43 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   assert.equal(provider.state.writes.length, writes, 'rer-only repeat performs zero provider writes');
   for (const path of [legacyProduction, legacyNamed]) await assert.rejects(stat(path), { code: 'ENOENT' });
   assert.deepEqual(migrationRows(provider), migrations);
+  const emptyProvider = await providerBridge(t, 'preview');
+  const jobs = join(root, '.rer/preview-jobs');
+  const missingOwner = await deploy(root, emptyProvider, t.signal, ['--environment', 'preview'], { inputs: { RER_JOBS_DIR: jobs } });
+  assert.equal(missingOwner.code, 3);
+  assert.deepEqual(missingOwner.errorCodes, ['missing_input']);
+  assert.ok(missingOwner.messages.some(message => message.includes('OWNER_EMAIL')));
+  await assert.rejects(stat(join(jobs, 'state.json')), { code: 'ENOENT' });
+  assert.equal(emptyProvider.state.calls.length, 0, 'another environment’s saved owner cannot admit this deploy');
+
   const namedProvider = await providerBridge(t, 'staging');
   const namedDeploy = await deploy(root, namedProvider, t.signal, ['--environment', 'staging'], { inputs: false });
   assert.equal(namedDeploy.code, 0, JSON.stringify({code:namedDeploy.code,errorCodes:namedDeploy.errorCodes}));
   assert.ok(Object.entries(named).filter(([name]) => name !== 'CUSTOM_ENV_SETTING' && name !== 'SETUP_TOKEN').every(([name, value]) => namedProvider.state.secrets.find(item => item.name === name)?.value === value), 'named deploy uses its original environment authority');
+  const namedOwner = namedProvider.state.databases[0].db.prepare("SELECT email FROM oa_operators WHERE role='owner'").all();
+  assert.deepEqual(namedOwner.map(row => row.email), [named.OWNER_EMAIL], 'staging admits its own migrated owner');
   assert.ok(!namedProvider.state.secrets.some(item => item.name === 'UPTIME_INSTALLER_MONITOR_ID'));
   assert.ok((await readDeployEnvFile(root, '.rer/deploy/staging.secrets.env')).CUSTOM_ENV_SETTING === named.CUSTOM_ENV_SETTING, 'undeclared per-environment inputs survive the real command');
 
   const interruptedRoot = await checkout(t), partialProvider = await providerBridge(t);
-  partialProvider.interruptBeforeSecondMigration();
+  partialProvider.interruptBeforeGroupedMigrationImport();
   const interrupted = await deploy(interruptedRoot, partialProvider, t.signal);
   assert.equal(interrupted.code, 1);
-  assert.equal(partialProvider.interruptedMigration, true);
+  assert.equal(partialProvider.interruptedGroupedImport, true);
   const partial = await state(interruptedRoot);
   assert.equal(partial.owned.d1['uptime-monitor-production-db'].status, 'created');
   assert.equal(partial.owned.worker.status, 'pending');
   assert.equal(partial.receipt, null);
   assert.equal(partialProvider.uploads.length, 0);
-  const firstMigration = migrationRows(partialProvider);
-  assert.equal(firstMigration.length, 1);
-  assert.equal(firstMigration[0].state, 'applied');
+  const appliedPrefix = migrationRows(partialProvider);
+  const interruptedGroup = partialProvider.interruptedGroup;
+  assert.ok(interruptedGroup.length > 1, 'interruption hits an actual grouped import after its earlier group committed');
+  assert.ok(appliedPrefix.length > 0 && appliedPrefix.every(row => row.state === 'applied'));
+  assert.ok(appliedPrefix.every(row => row.sha256 === migrations.find(item => item.name === row.name)?.sha256), 'the committed prefix has the declared migration bytes');
+  assert.ok(interruptedGroup.every(name => !appliedPrefix.some(row => row.name === name)), 'failed grouped import made no partial ledger rows');
+  const partialDatabaseOwnership = structuredClone(partial.owned.d1['uptime-monitor-production-db']);
+  const partialDb = partialProvider.state.databases[0].db;
+  partialDb.exec('CREATE TABLE resume_sentinel(value TEXT NOT NULL); INSERT INTO resume_sentinel VALUES (\'retained across grouped migration resume\')');
   const partialSecrets = await readFile(join(interruptedRoot, '.rer/deploy/production.secrets.env'));
   const resumed = await deploy(interruptedRoot, partialProvider, t.signal);
   assert.equal(resumed.code, 0, JSON.stringify(resumed));
@@ -158,11 +175,14 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   assert.equal(resumed.result.deployed, true);
   assert.equal(partialProvider.state.databases.length, 1);
   assert.equal(partialProvider.state.writes.filter(row => row.path === '/d1/database').length, 1);
+  assert.deepEqual(migrationRows(partialProvider).filter(row => appliedPrefix.some(prefix => prefix.name === row.name)), appliedPrefix, 'resume retains each committed prefix name and sha');
+  assert.deepEqual((await state(interruptedRoot)).owned.d1['uptime-monitor-production-db'], partialDatabaseOwnership, 'resume retains the same owned D1 identity');
+  assert.deepEqual(partialDb.prepare('SELECT value FROM resume_sentinel').all().map(row => row.value), ['retained across grouped migration resume'], 'resume retains existing D1 application data');
   const finalMigrations = migrationRows(partialProvider);
   assert.deepEqual(finalMigrations, migrations);
-  assert.deepEqual(finalMigrations[0], firstMigration[0]);
   for (const migration of finalMigrations) {
-    assert.equal(partialProvider.state.writes.filter(row => row.body?.sql?.startsWith('INSERT INTO d1_migrations') && row.body.sql.includes(migration.name)).length, 1, 'each migration is claimed once');
+    const insert = `INSERT INTO d1_migrations(name,sha256,state) VALUES ('${migration.name}',`;
+    assert.equal(partialProvider.state.writes.filter(row => row.body?.sql?.includes(insert)).length, 1, 'each migration is claimed once across standalone or grouped imports');
   }
   assert.equal(partialProvider.uploads.length, 1);
   assert.equal(partialProvider.state.secrets.find(item => item.name === 'SENDGRID_API_KEY')?.value, 'test-only-sendgrid-key', 'explicit SendGrid maps the shared MAIL_API_KEY to its native Worker secret');

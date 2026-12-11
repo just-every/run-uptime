@@ -13,7 +13,7 @@ import { ownerDeploy as deployController } from '@runeditrun/rer/internal/cli/de
 import { switchableDefaults } from '@runeditrun/rer/internal/cli/deploy-settings.mjs';
 import { deployCommand } from '@runeditrun/rer/internal/cli/deploy-command.mjs';
 import { ownerPairingSettings, pairingInputs } from '@runeditrun/rer/internal/modules/deploy-kit/pairing-inputs.mjs';
-import { maskedValues, migrateSecrets, savedInputs } from './secret-custody.mjs';
+import { maskedValues, migrateSecrets, readSecrets, savedInputs } from './secret-custody.mjs';
 import { configuredWorkerLimits, workersPaid, workerUploadWithSettings } from './worker-cpu-limit.mjs';
 import { firstWebsiteLine } from './first-website.mjs';
 function upload(lifecycle) {
@@ -138,5 +138,8 @@ export function deployment(lifecycle) {
    for (const name of Object.keys(process.env)) if (!Object.hasOwn(previous, name)) delete process.env[name];
    Object.assign(process.env, previous);
   }
- }, { managesHostedOwner: true, declaration: 'deploy.json', usesOwnerDeployKit: true, acceptsDeployAnswers: true });
+ }, {
+  managesHostedOwner: true, declaration: 'deploy.json', usesOwnerDeployKit: true, acceptsDeployAnswers: true,
+  readSavedOwnerEmail: async (root, environment) => (await readSecrets(root, environment)).OWNER_EMAIL,
+ });
 }

@@ -9,7 +9,7 @@ import { ownerPairingSettings } from '@runeditrun/rer/internal/modules/deploy-ki
 export const secretsFile = environment => `.rer/deploy/${environment}.secrets.env`;
 const generated = new Set(['SESSION_SECRET', 'SETUP_TOKEN', 'UPTIME_RUNNER_KEY']);
 const installerMonitor = 'UPTIME_INSTALLER_MONITOR_ID';
-const environmentBindings = new Set([...generated, ...ownerPairingSettings, installerMonitor]);
+const environmentBindings = new Set([...generated, ...ownerPairingSettings, installerMonitor, 'OWNER_EMAIL']);
 const validName = name => /^[A-Z][A-Z0-9_]*$/.test(name);
 const validValue = value => typeof value === 'string' && !/[\r\n\0]/.test(value);
 const same = (left, right) => Object.keys(left).length === Object.keys(right).length && Object.entries(left).every(([name, value]) => right[name] === value);
@@ -113,7 +113,7 @@ export async function migrateSecrets(root, { store, dryRun = false } = {}) {
 }
 export async function savedInputs(root, environment, targets = new Map()) {
  const production = targets.get('production') ?? await readSecrets(root, 'production');
- // Pairing, generated secrets and the installer monitor belong to one environment's Worker.
+ // The admitted owner, pairing, generated secrets and the installer monitor belong to one environment's Worker.
  const shared = Object.fromEntries(Object.entries(production).filter(([name]) => !environmentBindings.has(name)));
  return { ...shared, ...(targets.get(environment) ?? await readSecrets(root, environment)) };
 }

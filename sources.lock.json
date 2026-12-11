@@ -563,7 +563,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "7697b9e0300cbc4b8d7c3504d04a338cf1c3e99746eac48ed5f30072d5159535",
+      "sha256": "7917a582c715dee1a5fd817434cd01340951d13ec64814b2ebd360cd989b9847",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1247,7 +1247,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "0dc5efd03795418ceeff7ad95c36fc3793ba16b3d9679b58dd183311513de3a5",
+      "sha256": "0e42a9c12ce450de4b97e4a06568d0ca78fd81b43eed7b92fc4d3e0be26ef115",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1259,7 +1259,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "e75fa01f59a4d2095ad3842b0a9b5bbd0b8d5a320c7ded928e05886baf9669a1",
+      "sha256": "84cde7265163d3259f58dfe1e89d1cd7aa362a8ace332e41fa1c90f4ba5b2875",
       "executable": false
     },
     "public/action-feedback.mjs": {
@@ -1787,11 +1787,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "dbc248fefc848d334aca5ebad1358b7dcf4f95cab5684e89151659175e6a9bb5",
+      "sha256": "af1cc21974ca1da5b38f9beaf5a4caee294675af4997bcfeb56bb11f3b509cad",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "8792007ea903d54c01e504e50f4a9832aeadd35572b95214f63f762bd24a0969",
+      "sha256": "35aeccb7c629b9d2a13d097b14df942cc0f0f038a2cddc816f56c8fae78bfe4b",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -2427,7 +2427,7 @@
       "executable": false
     },
     "scripts/deployment/command.mjs": {
-      "sha256": "af95c2772498ca59e998035f7d92368d2162516d265046f5575486c77aeaa10e",
+      "sha256": "3f11ab11d2f22d259c07e5aac31c1ef6c773eab4900f55d34340c51d415bbc1e",
       "executable": false
     },
     "scripts/deployment/deploy.mjs": {
@@ -2475,7 +2475,7 @@
       "executable": false
     },
     "scripts/deployment/secret-custody.mjs": {
-      "sha256": "c90d51feea59b5ae4820ce5bc1f6bab9ce8a719e1d87757148895417afd72ee0",
+      "sha256": "3b9228ec661cd3c58f38ebaaa91aaaab1932569897237d7d7ceb8e46234b00b8",
       "executable": false
     },
     "scripts/deployment/worker-cpu-limit.mjs": {
@@ -3267,7 +3267,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "f0deb83f6dbd14cd2ff83239650ac6f8164ef65aad9f5545e4f6840d5b23c8ae",
+      "sha256": "85f5df351a0facf357195fa6e3a84aff98757b691c104c728d3dd94185184149",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -9643,7 +9643,7 @@
       "executable": false
     },
     "tests/owner-deploy-lifecycle.mjs": {
-      "sha256": "0c7a7fbf7e57e9331e927b3e6f772da5edee8dc3c432afb8bb07ca6b42527aef",
+      "sha256": "f8e3e2017702a8aed97953bad43ce4a334af577b4a9707f3832cf36c1a82735a",
       "executable": false
     },
     "tests/owner-deploy-lifecycle/auth.mjs": {
@@ -9651,7 +9651,7 @@
       "executable": false
     },
     "tests/owner-deploy-lifecycle/bridge.mjs": {
-      "sha256": "0aaf062d8719231cc8e1ff9ba1cf8231e0bce137112d594d74370c029a670e6d",
+      "sha256": "181133cf982746565e2000c6c463c4890158f1c4ae699c3dbc38c000fbc5fb34",
       "executable": false
     },
     "tests/owner-deploy-lifecycle/commands.mjs": {

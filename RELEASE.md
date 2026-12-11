@@ -1,11 +1,11 @@
-# Release Uptime 0.5.71
+# Release Uptime 0.5.72
 
-Hosted one-minute checks run through installation-owned queues, with a separate request budget for each monitor. Eligible agent-created checks can start without waiting for an unrelated monitor's admission, while still applying their standing policy and usage limits.
+Named-environment deployments reuse the owner saved for that environment. Owner identity and installer credentials remain isolated between environments. Interrupted grouped migrations resume through the normal deployment lifecycle.
 
-This release adds no database migrations. With the rer 0.2.235 launcher, use `rer deploy --put-back VERSION_ID` and the recorded v0.5.70 Worker version to restore the previous release on the same database and settings. Put-back detaches the new consumers and keeps their queues and backlog.
+This release adds no database migrations. With rer 0.2.236, use `rer deploy --put-back VERSION_ID` and the recorded v0.5.71 Worker version to restore the previous release on the same database and settings.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+0.2.236), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including
