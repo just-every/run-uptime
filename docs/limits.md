@@ -24,15 +24,15 @@ Notifications go to email, a signed JSON webhook or a Slack incoming webhook, fo
 
 If you need those, you can send Uptime's signed JSON to a receiver of your own. See [Notifications](/docs/notifications).
 
-## A check's cadence is slightly slower than its interval
+## Private runner cadence
 
-A scheduled check never starts sooner than one interval after the previous one started, at each vantage, by the Worker's clock. To guarantee that, each next due time is the previous check's latest start at any vantage plus one interval, so the delay between a check becoming due and starting (the runner polls every second) is added to every check. Measured on loopback with the production runner, a 60 second interval runs about 60.4 seconds apart and the 5 second minimum about 5.26 seconds apart, about 5 % slower than configured. A slower or busier runner adds more. A vantage that falls more than an interval behind skips the checks it missed instead of running them back to back; each skipped check keeps that vantage's part as missing evidence, and confirmation and recovery count only the checks it took, so a steadily lagging vantage still confirms an incident.
+For private runner checks, the next due time is the latest start at any vantage plus one interval. Runner polling adds to that interval. In a loopback measurement, the production runner started checks about 60.4 seconds apart at a 60-second interval and 5.26 seconds apart at a 5-second interval. A vantage that falls more than an interval behind skips missed checks. Those checks keep missing evidence for that vantage, and incident confirmation and recovery count the checks it took.
 
-## Hosted checks share a per-minute request budget
+## Hosted dispatch limits
 
-On Cloudflare's Workers Free plan, one scheduled run of the Worker may make 50 outbound requests. Each run, Uptime spends at most 35 of them on public checks and keeps the rest for notifications and its own watch. Before it starts a check, the Worker sets aside the most that check can need without redirects: two DNS lookups for each hostname, plus one request for the external check and one for each attempt. Two checks run side by side, and each returns what it did not spend before the next is weighed; two checks that need the same new hostname take turns, so the name is looked up once. A check that still does not fit is not started: it stays due, and the next minute's run takes it first. A check that runs out partway through, for example on a long redirect chain, is recorded as Unknown with the reason "Not checked: this scheduled run reached its outbound request budget", never as a target failure.
+Cron can dispatch up to 500 due hosted monitors per tick across four queues. A message can carry up to eight checks, and each check runs in its own Worker invocation with a budget of 44 outbound requests, including DNS, external checks, retries, and redirects. Queue messages that arrive after their minute expire, and missed observations leave Unknown coverage. The dispatch limit describes how much work a tick can hand off. Throughput depends on queue delivery, check work, and plan allowances. See [Queue pricing](/docs/deploy#pick-the-cron-schedule).
 
-With the defaults (one retry and the external check), one run fits eight healthy checks on eight different hostnames, and more when monitors share a hostname. With more monitors than fit at a one-minute interval, a check that waits for the next run is taken a minute late, so that monitor can be checked as seldom as every two minutes; at a five-minute interval about 40 monitors fit. Paid Workers plans allow more requests, but Uptime keeps this bound. For more checks, add a [private runner](/docs/runner) and assign monitors to it.
+On legacy deployments without the queue bindings, a tick selects at most 15 due monitors and shares 44 outbound requests among those checks. Checks that cannot fit the legacy budget remain due. A check that runs out of requests during execution records Unknown coverage.
 
 ## One runner is one vantage
 

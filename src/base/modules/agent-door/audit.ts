@@ -68,22 +68,38 @@ export async function recoverAudit(rt: Runtime, id: string, result: import('./ty
   await audit(rt, row, record.evidence ? JSON.parse(record.evidence) : undefined)
 }
 /** A call can change a capped rule's daily total even when another rule wins. */
-export function dailyLimits(rt: Runtime, document: PolicyDocument, principal: Principal, classes: ClassAndFacts[]) {
+export function countsTowardDailyLimit(rt: Runtime, document: PolicyDocument, principal: Principal, classes: ClassAndFacts[]) {
   const call = { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id }
-  return document.rules.flatMap(rule => rule.max_per_day === undefined ? [] : classes
-    .filter(item => (rule.class === '*' || rule.class === item.class) && scopeMatches(rule, call, item.facts)
-      && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency))
-    .map(item => ({ rule, cls: item.class })))
+  return document.rules.some(rule => rule.max_per_day !== undefined && classes.some(item =>
+    (rule.class === '*' || rule.class === item.class) && scopeMatches(rule, call, item.facts)
+    && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency)))
 }
-export async function usage(rt: Runtime, limits: ReturnType<typeof dailyLimits>) {
-  const sums: Record<string, number> = {}
-  if (!limits.length) return sums
+
+/** Audit records the day's usage for every rule and declared class, even when the
+ * current decision needs no daily cap. Return sums from D1, independent of the
+ * number of reservations made today. Scope is matched against each counted call. */
+export async function usage(rt: Runtime, document: PolicyDocument, _principal: Principal) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
-  const rows = (await rt.options.db.prepare('SELECT seed,specialist,agent,classes FROM agent_door_usage WHERE at>=? AND at<?').bind(day, day + 86400000).all<{ seed: string; specialist: string | null; agent: string; classes: string }>()).results
-  for (const {rule, cls} of limits) {
-    sums[`${rule.id}:${cls}`] = rows.reduce((sum, row) => sum + (JSON.parse(row.classes) as ClassAndFacts[]).filter(item => item.class === cls && scopeMatches(rule, row, item.facts)
-      && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency)).reduce((total, item) => total + item.facts.measure, 0), 0)
-  }
+  const classes = new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])
+  const sums: Record<string, number> = {}
+  for (const rule of document.rules) for (const cls of classes) sums[`${rule.id}:${cls}`] = 0
+  if (!classes.size || !document.rules.length) return sums
+  const totals = await rt.options.db.prepare(`WITH rules AS MATERIALIZED (
+      SELECT json_extract(value,'$.id') AS id, json_extract(value,'$.seed') AS seed,
+        json_extract(value,'$.specialist') AS specialist, json_extract(value,'$.agent') AS agent,
+        json_extract(value,'$.counterparty') AS counterparty, json_extract(value,'$.direction') AS direction,
+        json_extract(value,'$.max_per_day.currency') AS currency FROM json_each(?)
+    )
+    SELECT r.id, json_extract(item.value,'$.class') AS cls, total(json_extract(item.value,'$.facts.measure')) AS amount
+    FROM agent_door_usage u CROSS JOIN json_each(u.classes) item JOIN rules r
+    ON (r.seed IS NULL OR r.seed=u.seed) AND (r.specialist IS NULL OR r.specialist=u.specialist)
+      AND (r.agent IS NULL OR r.agent=u.agent)
+      AND (r.counterparty IS NULL OR r.counterparty=json_extract(item.value,'$.facts.counterparty'))
+      AND (r.direction IS NULL OR r.direction=json_extract(item.value,'$.facts.direction'))
+      AND (r.currency IS NULL OR r.currency=json_extract(item.value,'$.facts.currency'))
+    WHERE u.at>=? AND u.at<? GROUP BY r.id,cls`)
+    .bind(JSON.stringify(document.rules), day, day + 86400000).all<{ id: string; cls: ClassId; amount: number }>()
+  for (const {id, cls, amount} of totals.results) if (classes.has(cls)) sums[`${id}:${cls}`] = amount
   return sums
 }
 export const usageToday = (sums: Record<string, number>) => (rule: Rule, cls: ClassId) => sums[`${rule.id}:${cls}`] ?? 0

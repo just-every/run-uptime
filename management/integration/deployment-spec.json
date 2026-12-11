@@ -750,25 +750,25 @@
   "queueConsumers": [
     {
       "binding": "MONITOR_CHECKS_0",
-      "maxBatchSize": 12,
+      "maxBatchSize": 1,
       "maxBatchTimeout": 0,
       "maxRetries": 2
     },
     {
       "binding": "MONITOR_CHECKS_1",
-      "maxBatchSize": 12,
+      "maxBatchSize": 1,
       "maxBatchTimeout": 0,
       "maxRetries": 2
     },
     {
       "binding": "MONITOR_CHECKS_2",
-      "maxBatchSize": 12,
+      "maxBatchSize": 1,
       "maxBatchTimeout": 0,
       "maxRetries": 2
     },
     {
       "binding": "MONITOR_CHECKS_3",
-      "maxBatchSize": 12,
+      "maxBatchSize": 1,
       "maxBatchTimeout": 0,
       "maxRetries": 2
     }

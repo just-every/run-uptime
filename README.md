@@ -193,7 +193,7 @@ Stop dev with `~/.local/bin/rer dev --stop` or preview with `~/.local/bin/rer pr
 
 The next deploy automatically migrates legacy `.rer/deploy/production-secrets.json` and `.rer/deploy/environments/<environment>/secrets.json` settings, preserving saved owner and mail inputs and every environment's keys without regenerating production keys. The installation's own `SESSION_SECRET`, `SETUP_TOKEN` and `UPTIME_RUNNER_KEY` from the legacy files replace any unused copies rer generated beside them, because those are the keys the installation was deployed with; the deploy names the keys it kept, never their values. Any other differing value already kept by rer stops deployment with the key name and file paths, never values. Legacy files remain until the move is verified, then are removed and never read or recreated; fresh installs use only the environment settings files. No manual conversion or rotation is needed. See [the upgrade guidance](docs/deploy.md#update-an-existing-deployment).
 
-Run `~/.local/bin/rer deploy --owner-name "Your name"` to build and provision the Worker, D1 database, migrations, and Cron in your account. With rer's custom-deployment lifecycle, `~/.local/bin/rer deploy` wraps Uptime's deployment hook, claims the owner automatically, and retires the one-use hosted `SETUP_TOKEN` after admission. Inspect the command's `claimed` or `kept` owner outcome and token-retirement result, then open the reported hosted origin at `/login` for ordinary email-link sign-in and finish `/setup`; the owner then works in `/app`. The pinned CLI includes automatic owner claim, token retirement and hosted owner sign-in recovery.
+Run `~/.local/bin/rer deploy --owner-name "Your name"` to build and provision the Worker, D1 database, migrations, monitor check queues, and Cron in your account. With rer's custom-deployment lifecycle, `~/.local/bin/rer deploy` wraps Uptime's deployment hook, claims the owner automatically, and retires the one-use hosted `SETUP_TOKEN` after admission. Inspect the command's `claimed` or `kept` owner outcome and token-retirement result, then open the reported hosted origin at `/login` for ordinary email-link sign-in and finish `/setup`; the owner then works in `/app`. The pinned CLI includes automatic owner claim, token retirement and hosted owner sign-in recovery.
 
 If automatic claim or retirement is incomplete, keep the ownership record, rerun the same `~/.local/bin/rer deploy` command with the same environment, and inspect the reported outcome. Never use a retired token at `/claim`. See the [deployment guide](docs/deploy.md#owner-claim-and-sign-in) for the lifecycle boundary and recovery steps. The Cloudflare account deployment path was exercised end to end once on version 0.1.1; that historical run does not prove the newer lifecycle. `--environment NAME` selects a separate installation, checked with `node scripts/deployment/owner-cli.mjs health --environment NAME` from this checkout under Node 22.20.0. The deploy command does not run the private probe runner for you. `~/.local/bin/rer deploy --owner-name "Your name" --dry-run` builds and prints its resource plan without provider requests. Supply any inputs it reports as missing before deploying. Cloudflare assigns the hosted origin during a real deploy.
 
@@ -211,27 +211,9 @@ Keep a private runner under a supervisor. A healthy Worker does not establish th
 
 ### Pick the Cron schedule
 
-`rer deploy` creates one Cron trigger, `* * * * *` (every minute), and Uptime has no setting for another schedule: a different one is set on the Worker's Cron trigger in Cloudflare after deployment, and read back there. The schedule is the company manager's choice. This is what a run costs, so the choice can be made on numbers.
+`rer deploy` creates a one-minute Cron trigger. Keep that trigger for one-minute checks and set **Check every (minutes)** on each monitor. The company manager can change the trigger in Cloudflare. A slower trigger delays hosted checks, alerts, and recovery.
 
-Each run takes at most one scheduled check per due monitor. For four healthy public HTTP monitors at one minute, the current Worker's populated local D1 fixture measured about 147 rows read and 9 written per minute, with all four checks running every minute. Individual runs in the ten-minute cadence test read up to 138 rows. About one run in thirty also stores its monitors' pending checks and reads more: 531 rows when all four monitors do so in the same run.
-
-In the 0.5.30 local Worker test with four healthy one-minute monitors and one Chromium tab on **Monitors**, D1 reads averaged about 348 rows per minute including Cron. See the [changelog](CHANGELOG.md) for the earlier hosted measurements.
-
-The rows below are from the current Worker on a new local D1 database. All figures assume one Cron invocation per minute, without retries or an external check.
-
-| Monitors and interval | Rows read per run | Rows written per run | Rows read per day | Rows written per day |
-| --- | --- | --- | --- | --- |
-| 4 every 1 minute | 143 | 9.2 | 206,000 | 13,200 |
-| 8 every 1 minute | 263 | 17 | 378,000 | 24,900 |
-| 10 every 1 minute | 323 | 21 | 464,000 | 30,800 |
-| 4 every 5 minutes | 66 | 1.9 | 95,000 | 2,700 |
-| 10 every 5 minutes | 131 | 4.3 | 188,000 | 6,200 |
-| 20 every 5 minutes | 239 | 8.7 | 344,000 | 12,500 |
-| 40 every 5 minutes | 460 | 17 | 663,000 | 24,600 |
-
-The table is for healthy checks: a check that passes with nothing to report is kept with its monitor's availability record and writes 2 rows. Failing checks, incidents and notifications add work. A check that fails, retries, changes its monitor's state or raises a notice keeps its own history row, 4 more rows written, and a failing check stores the failure snapshots of all its attempts together, another 4: a monitor that fails every minute adds about 11,500 a day, and about 1,400 more once those snapshots start to expire. The tighter limit on Workers Free is its published allowance of 100,000 D1 rows written per day. Prometheus scraping every 15 seconds adds about 11,500 rows written per day. Ten healthy one-minute monitors take about 31,000 of the free daily write allowance.
-
-Recommendation: keep the one-minute Cron and set the monitors' own **Check every (minutes)**. A day then takes about 2 rows written for each healthy check and about 10 for each failing one. Eight monitors every minute, or forty every five minutes, take about 25,000 rows written a day while healthy, which leaves room for failures, the console and scraping. A slower Cron saves nothing a longer interval does not: each run still takes one check per due monitor, so a five-minute Cron checks a one-minute monitor every five minutes, delays alerts and recovery by up to five minutes, and has only the 35 outbound requests of its run (about seven healthy checks at the defaults, see [Limits](docs/limits.md)) for every monitor due at once.
+Cron dispatches due hosted checks through Cloudflare Queues, and each check gets its own request budget. Legacy deployments without the queue bindings process up to 15 due monitors per tick within a shared budget. See the [dispatch limits](docs/limits.md#hosted-dispatch-limits) and the [deployment guide’s queue pricing and historical D1 measurements](docs/deploy.md#pick-the-cron-schedule).
 
 ### Update or remove a hosted installation
 

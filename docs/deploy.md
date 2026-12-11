@@ -44,7 +44,7 @@ rer dev --stop
 rer deploy --owner-name "Your name"
 ```
 
-The command builds Uptime without your Cloudflare credentials in the build environment, then creates the Worker `uptime-monitor-production`, the D1 database `uptime-monitor-production-db`, the database migrations and a one-minute Cron trigger in your account. Cloudflare assigns the hosted address.
+The command builds Uptime without your Cloudflare credentials in the build environment. It provisions the Worker `uptime-monitor-production`, the D1 database `uptime-monitor-production-db`, four monitor check queues and a one-minute Cron trigger in your account, and applies the database migrations. Cloudflare assigns the hosted address.
 
 Before provisioning, `rer deploy` reads your Cloudflare Workers account settings. Workers Paid uploads include the `limits.cpu_ms` of `30000` from `wrangler.jsonc`. Workers Free uses Cloudflare’s default. If Cloudflare cannot confirm the plan, deployment stops. The dry run checks the compiled limit offline. Read the [Worker’s settings](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/methods/get/) after deploying to confirm `result.limits.cpu_ms`.
 
@@ -56,7 +56,7 @@ To build and inspect the resource plan first, run:
 rer deploy --owner-name "Your name" --dry-run
 ```
 
-The terminal summary lists the Worker, D1 database and migration count, Cron triggers, and secret binding names. Add `--json` for the full plan, including migration names and digests, public variables, and pending variables. If the dry run reports any required inputs, supply them before deploying. The dry run makes no provider requests and generates no deployment secrets. Cloudflare assigns `UPTIME_ORIGIN` and checks resource ownership and migration history during the real deployment.
+The terminal summary lists the Worker, D1 database and migration count, queues, Cron triggers, and secret binding names. Add `--json` for the full plan, including migration names and digests, public variables, and pending variables. If the dry run reports any required inputs, supply them before deploying. The dry run makes no provider requests and generates no deployment secrets. Cloudflare assigns `UPTIME_ORIGIN` and checks resource ownership and migration history during the real deployment.
 
 This page covers the default Cloudflare Workers deployment. Uptime also declares the `container` platform in `deploy.json`; the shared CLI supports `--platform container` with `--host ssh://...` and optional `--image` for Docker deployment to an SSH host. That separate path has not been exercised end to end for Uptime. The hosted demo uses the declared container image; see [the demo notes](https://github.com/just-every/run-uptime/blob/main/DEMO.md) for its acceptance status.
 
@@ -123,27 +123,11 @@ For a named environment, replace `production` with its name and use its own host
 
 ## Pick the Cron schedule
 
-`rer deploy` creates one Cron trigger, `* * * * *` (every minute), and Uptime has no setting for another schedule: a different one is set on the Worker's Cron trigger in Cloudflare after deployment, and read back there. The schedule is the company manager's choice. This is what a run costs, so the choice can be made on numbers.
+`rer deploy` creates the one-minute trigger `* * * * *`. Keep it for one-minute checks and set **Check every (minutes)** on each monitor. The company manager can change the trigger in Cloudflare. A slower trigger delays checks, alerts, and recovery. See [Hosted dispatch limits](/docs/limits#hosted-dispatch-limits).
 
-Each run takes at most one scheduled check per due monitor. For four healthy public HTTP monitors at one minute, the current Worker's populated local D1 fixture measured about 147 rows read and 9 written per minute, with all four checks running every minute. Individual runs in the ten-minute cadence test read up to 138 rows. About one run in thirty also stores its monitors' pending checks and reads more: 531 rows when all four monitors do so in the same run.
+Cloudflare charges a write, read and delete for each successfully consumed message up to 64 KB. Uptime groups up to eight checks per message. Twelve monitors due every minute use about 8,640 queue operations per day, and forty use about 21,600, assuming successful delivery without retries. Workers Free includes 10,000 queue operations per day. Workers Paid includes one million operations per month and charges $0.40 per additional million. These allowances apply across the account, and retries add operations. [Cloudflare Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/)
 
-Cloudflare's 0.5.29 measurements for four healthy one-minute monitors were about 258 rows read per minute with Cron alone and 782 with one Monitors list tab open, including Cron. A window with an outage and recovery averaged 1,076 with the list tab open. The 586 figure in the 0.5.29 release notes was for one **monitor detail** tab including Cron. These hosted measurements predate the cadence fix.
-
-The rows below are from the current Worker on a new local D1 database. All figures assume one Cron invocation per minute, without retries or an external check.
-
-| Monitors and interval | Rows read per run | Rows written per run | Rows read per day | Rows written per day |
-| --- | --- | --- | --- | --- |
-| 4 every 1 minute | 143 | 9.2 | 206,000 | 13,200 |
-| 8 every 1 minute | 263 | 17 | 378,000 | 24,900 |
-| 10 every 1 minute | 323 | 21 | 464,000 | 30,800 |
-| 4 every 5 minutes | 66 | 1.9 | 95,000 | 2,700 |
-| 10 every 5 minutes | 131 | 4.3 | 188,000 | 6,200 |
-| 20 every 5 minutes | 239 | 8.7 | 344,000 | 12,500 |
-| 40 every 5 minutes | 460 | 17 | 663,000 | 24,600 |
-
-The table is for healthy checks: a check that passes with nothing to report is kept with its monitor's availability record and writes 2 rows. Failing checks, incidents and notifications add work. A check that fails, retries, changes its monitor's state or raises a notice keeps its own history row, 4 more rows written, and a failing check stores the failure snapshots of all its attempts together, another 4: a monitor that fails every minute adds about 11,500 a day, and about 1,400 more once those snapshots start to expire. The tighter limit on Workers Free is its published allowance of 100,000 D1 rows written per day. Prometheus scraping every 15 seconds adds about 11,500 rows written per day. Ten healthy one-minute monitors take about 31,000 of the free daily write allowance.
-
-Recommendation: keep the one-minute Cron and set the monitors' own **Check every (minutes)**. A day then takes about 2 rows written for each healthy check and about 10 for each failing one. Eight monitors every minute, or forty every five minutes, take about 25,000 rows written a day while healthy, which leaves room for failures, the console and scraping. A slower Cron saves nothing a longer interval does not: each run still takes one check per due monitor, so a five-minute Cron checks a one-minute monitor every five minutes, delays alerts and recovery by up to five minutes, and has only the 35 outbound requests of its run (about seven healthy checks at the defaults, see [Limits](/docs/limits)) for every monitor due at once.
+The historical Uptime 0.5.39 local fixture averaged about 147 D1 rows read and 9 written per minute for four healthy one-minute HTTP monitors. Hosted Uptime 0.5.29 averaged about 258 rows read per minute for four healthy one-minute monitors with Cron alone and 782 with a Monitors list tab open. Both measurements predate queue dispatch. Use your deployment's D1 metrics for current usage, especially during failures and recovery. Workers Free includes 100,000 D1 rows written per day. [Cloudflare D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
 ## Update an existing deployment
 
@@ -193,7 +177,7 @@ Export a hosted product archive from **Settings › Backup and files** and back 
 rer deploy --environment NAME --remove --yes
 ```
 
-The command validates the selected environment's recorded ownership before deleting its Worker and D1 database, then reads back their absence. Its Cron trigger belongs to the Worker; Uptime creates no R2 buckets, queues, KV namespaces or Workflows. Inspect the command's outcome rather than assuming a successful request means everything is gone. After successful removal, rer deletes that environment's `.rer/deploy/<environment>.secrets.env`. A later deployment creates a new installation with fresh generated keys. Keep the private backup if you need the saved owner and mail inputs, and supply those inputs again when recreating the environment.
+The command validates the selected environment's recorded ownership before deleting its Worker, D1 database, and monitor check queues, then reads back their absence. Its Cron trigger belongs to the Worker. Inspect the command's removal report. After successful removal, rer deletes that environment's `.rer/deploy/<environment>.secrets.env`. A later deployment creates a new installation with fresh generated keys. Keep the private backup if you need the saved owner and mail inputs, and supply those inputs again when recreating the environment.
 
 A resource with a familiar name but mismatched identity must not be adopted or deleted. If ownership cannot be established or removal is incomplete, keep the ownership record and settings; incomplete removal retains the record for recovery. Use manual provider inspection to reconcile that specific outcome. Keep other environments' records and settings. Manual deletion is not the routine removal procedure.
 

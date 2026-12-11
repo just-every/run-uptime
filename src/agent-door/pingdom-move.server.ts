@@ -1,7 +1,7 @@
 import {fenceCaptureWrites} from '../domain/disposable-transfer-write.server.ts'
 import {authenticate} from '../base/modules/agent-door/credentials.ts'
 import {admit} from '../base/modules/agent-door/admission.ts'
-import {dailyLimits, usage, usageToday} from '../base/modules/agent-door/audit.ts'
+import {usage, usageToday} from '../base/modules/agent-door/audit.ts'
 import {policyRefusal, policyState} from '../base/modules/agent-door/policy-store.ts'
 import {decide} from '../base/modules/agent-door/policy/decide.ts'
 import {revoked} from '../base/modules/agent-door/execution.ts'
@@ -58,10 +58,9 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  }
  const refusal = policyRefusal(rt, state, ['standard'])
  if (refusal) return respond({error: refusal.code}, 403)
- const classes = [{class: 'standard' as const, facts: {measure: 1}}]
- const sums = await usage(rt, dailyLimits(rt, state.document!, principal, classes))
+ const sums = await usage(rt, state.document!, principal)
  const decision = decide({document: state.document!, revision: state.revision,
-  call: {seed: options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes}, usageToday: usageToday(sums)})
+  call: {seed: options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes: [{class: 'standard', facts: {measure: 1}}]}, usageToday: usageToday(sums)})
  if (decision.result !== 'autonomous' && decision.result !== 'review') return respond({error: decision.result === 'approval' ? 'approval_required' : 'policy_blocked'}, 403)
  const access = await authority(env, principal, 'import', [], undefined, true).catch(() => null)
  if (!access || access.kind !== 'agent') return respond({error: 'native_permission_required'}, 403)

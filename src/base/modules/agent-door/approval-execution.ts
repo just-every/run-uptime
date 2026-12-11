@@ -2,7 +2,7 @@ import { retire } from './retired-refs.ts'
 import { REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
 import type { Runtime } from './types.ts'
-import { audit, dailyLimits, newAudit, recordDecision, outcomeRow, usage, usageToday } from './audit.ts'
+import { audit, newAudit, recordDecision, outcomeRow, usage, usageToday } from './audit.ts'
 import { classify, context, livePrincipal, runTool, sameFacts, digest, selfEscalation, summary, revoked, type Effect } from './execution.ts'
 import { appendEvents } from './events.ts'
 import { matchingRefs, preparedBy } from './people.ts'
@@ -87,7 +87,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           classes = await classify(tool, saved.args, ctx)
           row.classes = classes
         }
-        const sums = await usage(rt, dailyLimits(rt, state.document!, principal, classes))
+        const sums = await usage(rt, state.document!, principal)
         let fresh = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
         const company = fresh.result === 'blocked' || fresh.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args, classes, target, fresh, ctx)
         fresh = restrictDecision(fresh, company)
