@@ -29,10 +29,10 @@
       { "binding": "MONITOR_CHECKS_3", "queue": "uptime-local-monitor-checks-3" }
     ],
     "consumers": [
-      { "queue": "uptime-local-monitor-checks-0", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 },
-      { "queue": "uptime-local-monitor-checks-1", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 },
-      { "queue": "uptime-local-monitor-checks-2", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 },
-      { "queue": "uptime-local-monitor-checks-3", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 }
+      { "queue": "uptime-local-monitor-checks-0", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 2 },
+      { "queue": "uptime-local-monitor-checks-1", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 2 },
+      { "queue": "uptime-local-monitor-checks-2", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 2 },
+      { "queue": "uptime-local-monitor-checks-3", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 2 }
     ]
   },
   "triggers": {

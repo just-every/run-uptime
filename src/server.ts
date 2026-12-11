@@ -3,7 +3,7 @@ import {withDemo} from '@runeditrun/rer/modules/demo'
 import {scheduledRun} from './domain/worker-cron.server.ts'
 import {CronTrace} from './domain/cron-telemetry.server.ts'
 import type {MinuteWork} from './domain/minute-work.server.ts'
-import {isMonitorWake} from './domain/monitor-check-dispatch.server.ts'
+import {CHECKS_PER_MESSAGE,isMonitorWake} from './domain/monitor-check-dispatch.server.ts'
 import type {ScheduledWork as CheckWork} from './domain/minute-work.server.ts'
 export {ScheduledWork,completeWorkerCheck} from './domain/minute-work.server.ts'
 export {checkWorkerTask} from './domain/worker-probe-task.server.ts'
@@ -18,13 +18,19 @@ export default withDemo({
  async queue(batch,env,ctx){
   const local=ctx.exports as unknown as {ScheduledWork:(options:{props:{cron:true}})=>CheckWork};
   const work=local.ScheduledWork({props:{cron:true}});
-  // Up to 12 monitor messages, each with its own check and result invocation.
-  // A failed sibling retries only its own immutable minute.
-  await Promise.all(batch.messages.map(async message=>{
-   if(!isMonitorWake(message.body)){console.warn({event:'uptime_invalid_check_message'});message.ack();return}
-   try{await work.queued(message.body);message.ack()}
-   catch{message.retry({delaySeconds:1})}
-  }));
+  for(const message of batch.messages){
+   const checks=(message.body as {checks?:unknown}|null)?.checks;
+   if(!Array.isArray(checks)||!checks.length||checks.length>CHECKS_PER_MESSAGE||!checks.every(isMonitorWake)){
+    console.warn({event:'uptime_invalid_check_message'});
+    message.ack();
+    continue;
+   }
+   // Each due monitor gets a private invocation and nested result writer.
+   // A redelivered envelope repeats discovery; only untaken slots can probe.
+   const outcomes=await Promise.allSettled(checks.map(wake=>work.queued(wake)));
+   if(outcomes.some(outcome=>outcome.status==='rejected'))message.retry({delaySeconds:1});
+   else message.ack();
+  }
  },
  async scheduled(controller,env,ctx){
   const getWork=(ctx.exports as unknown as {ScheduledWork:(options:{props:{cron:true}})=>MinuteWork}).ScheduledWork;
