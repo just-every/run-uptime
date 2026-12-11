@@ -99,7 +99,7 @@ function upload(lifecycle) {
   });
   // A kit failure keeps its sanitized code and the stage it stopped in; its saved state lets the same command resume.
   const kit = async (stage, command) => {
-   try { return await main([command, ...args], env, { cwd: root, fetch: command === 'deploy' ? uploadFetch : undefined }); }
+   try { return await (context.ownerDeployKit ?? main)([command, ...args], env, { cwd: root, fetch: command === 'deploy' ? uploadFetch : undefined }); }
    catch (error) { const failure = report(error); throw new RerError('owner_deploy_failed', `Owner deployment stopped during ${stage}: ${failure.code}${failure.resource ? ` (${failure.resource})` : ''}. Its saved state in .rer/deploy/${environment}.json is kept; run the same command again to resume.`, 1); }
   };
   const result = await kit('provisioning, migrations and upload', 'deploy');
@@ -138,5 +138,5 @@ export function deployment(lifecycle) {
    for (const name of Object.keys(process.env)) if (!Object.hasOwn(previous, name)) delete process.env[name];
    Object.assign(process.env, previous);
   }
- }, { managesHostedOwner: true, declaration: 'deploy.json', acceptsDeployAnswers: true });
+ }, { managesHostedOwner: true, declaration: 'deploy.json', usesOwnerDeployKit: true, acceptsDeployAnswers: true });
 }

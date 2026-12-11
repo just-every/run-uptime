@@ -2423,7 +2423,7 @@
       "executable": false
     },
     "scripts/deployment/command.mjs": {
-      "sha256": "d81e005d63405e59cb78bafe0f3761c6c193a3e5902aec1d72fd421ebf69a940",
+      "sha256": "af95c2772498ca59e998035f7d92368d2162516d265046f5575486c77aeaa10e",
       "executable": false
     },
     "scripts/deployment/deploy.mjs": {
