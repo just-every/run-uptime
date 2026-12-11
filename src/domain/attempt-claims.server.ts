@@ -29,15 +29,18 @@ export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,
 export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough}:{monitorId?:string|null;dueThrough?:number}={}){return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough)}
 async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number){
  const now=Date.now();
- await expireCheckLeases(env.DB,now).run();
- const pendingRows=(await env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId).all<any>()).results;
+ const [,pendingResult,queuedResult]=await env.DB.batch<any>([
+  expireCheckLeases(env.DB,now),
+  env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId),
+  env.DB.prepare("SELECT s.*,m.definition AS current_definition,m.revision AS current_revision FROM slots s JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND (? IS NULL OR s.monitor_id=?) AND (json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?)) ORDER BY s.due_at").bind(monitorId,monitorId,runnerId),
+ ])
+ const pendingRows=pendingResult.results
  const allowed=async(row:any)=>admitted||!await env.DB.prepare('SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=? AND revision=? UNION ALL SELECT 1 FROM uptime_agent_manual WHERE slot_id=?').bind(row.monitor_id??row.id,row.current_revision??row.revision,row.id).first();
  const admittedPending=[];for(const row of pendingRows)if(await allowed(row))admittedPending.push(row);
  const pending=admittedPending.find(row=>activeMaintenance(JSON.parse(row.current_definition),now)?.mode!=='pause');
  let slot=pending;
  if(!slot){
-  const queuedRows=(await env.DB.prepare("SELECT s.*,m.definition AS current_definition,m.revision AS current_revision FROM slots s JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND (? IS NULL OR s.monitor_id=?) AND (json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?)) ORDER BY s.due_at").bind(monitorId,monitorId,runnerId).all<any>()).results;
-  for(const queued of queuedRows){if(!await allowed(queued))continue;const definition=JSON.parse(queued.current_definition);if(!definition.enabled||queued.current_revision!==queued.revision){await env.DB.prepare("UPDATE slots SET status='interrupted' WHERE id=?").bind(queued.id).run()}else if(activeMaintenance(definition,now)?.mode!=='pause'){slot=queued;break}}
+  for(const queued of queuedResult.results){if(!await allowed(queued))continue;const definition=JSON.parse(queued.current_definition);if(!definition.enabled||queued.current_revision!==queued.revision){await env.DB.prepare("UPDATE slots SET status='interrupted' WHERE id=?").bind(queued.id).run()}else if(activeMaintenance(definition,now)?.mode!=='pause'){slot=queued;break}}
   if(!slot){
    const through=dueThrough??now;
    const target=monitorId===null?'':'AND id=?3';
@@ -53,11 +56,12 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
     const onGrid=usesHostedMinuteGrid(definition,runnerId),clock=onGrid?through:now;
     const nearestNext=nextDueAfter(row.next_due,clock,definition.intervalMs);
     const next=onGrid?hostedMinuteNextDue(nearestNext,now,definition.intervalMs,dueThrough!==undefined):Math.max(nearestNext,now+definition.intervalMs);
-    await env.DB.batch([
+    const [,,claimed]=await env.DB.batch<any>([
      env.DB.prepare("INSERT OR IGNORE INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count) SELECT ?,id,revision,next_due,'running',definition,'',?,? FROM monitors WHERE id=? AND revision=? AND next_due=?").bind(id,until,missedSlots(row.next_due,clock,definition.intervalMs),row.id,row.revision,row.next_due),
      env.DB.prepare('UPDATE monitors SET next_due=? WHERE id=? AND revision=? AND next_due=? AND EXISTS(SELECT 1 FROM slots WHERE id=?)').bind(next,row.id,row.revision,row.next_due,id),
+     env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(id),
     ]);
-    slot=await env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(id).first<any>()
+    slot=claimed.results[0]
    }
   }
  }

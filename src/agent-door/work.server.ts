@@ -12,15 +12,22 @@ const admitted=(who:SavedPrincipal)=>typeof who.operationId==='string'&&who.oper
 // runner_assignments.delivered_at. A lost response remains missing evidence;
 // it cannot become permission to send the same network request twice.
 export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null,dueThrough?:number){
- let pending=await env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId).first<any>()
- if(!pending){
-  const manual=await env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId).first<any>()
-  const row=manual??await env.DB.prepare(`SELECT m.id,m.revision,m.next_due,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
+ // The pending delivery, both sources of new work and the policy version
+ // describe the same instant. Manual work keeps precedence over scheduled work.
+ const [handoffs,manual,scheduled,policyState]=await env.DB.batch<any>([
+  env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId),
+  env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId),
+  env.DB.prepare(`SELECT m.id,m.revision,m.next_due,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
    WHERE json_extract(m.definition,'$.enabled')=1 AND (m.next_due<=? OR EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=1 AND s.status='queued')) AND (? IS NULL OR m.id=?)
-   AND EXISTS(SELECT 1 FROM json_each(json_extract(m.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(dueThrough??Date.now(),monitorId,monitorId,runnerId).first<any>()
+   AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(dueThrough??Date.now(),monitorId,monitorId,runnerId),
+  env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1'),
+ ])
+ let pending=handoffs.results[0]
+ if(!pending){
+  const row=manual.results[0]??scheduled.results[0]
   if(!row)return null
-  const state=await env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1').first<any>();
-  const policy=state?.envelope?JSON.parse(state.envelope).seq:state?.local_revision??0;
+  const state=policyState.results[0]
+  const policy=state?.envelope?JSON.parse(state.envelope).seq:state?.local_revision??0
   const who:SavedPrincipal=JSON.parse(row.principal)
   if(!admitted(who))return null
   const id=crypto.randomUUID(),key=`runner:${runnerId}:${row.slot_id??row.id}:${row.revision}:${row.next_due}:${policy}:${state?.local_paused??0}`,args={id:row.id,version:row.revision,runner_id:runnerId,handoff_id:id,idempotency_key:who.idempotencyKey,...(dueThrough===undefined?{}:{due_through:dueThrough})}
@@ -29,11 +36,12 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   // Hand it over again rather than never checking the monitor until its next edit. A check that was taken keeps its handoff:
   // its slot exists (or its manual slot left the queue), so no check is ever sent twice.
   const untaken=row.slot_id?"EXISTS(SELECT 1 FROM slots WHERE id=?2 AND status='queued')":'NOT EXISTS(SELECT 1 FROM slots WHERE id=?2)'
-  await env.DB.batch([
+  const [,,saved]=await env.DB.batch<any>([
    env.DB.prepare(`DELETE FROM uptime_agent_handoffs WHERE operation_key=?1 AND delivered_at IS NOT NULL AND ${untaken}`).bind(key,row.slot_id??`${row.id}:${row.revision}:${row.next_due}`),
    env.DB.prepare('INSERT OR IGNORE INTO uptime_agent_handoffs(id,monitor_id,revision,runner_id,operation_key,args,principal) VALUES(?,?,?,?,?,?,?)').bind(id,row.id,row.revision,runnerId,key,JSON.stringify(args),row.principal),
+   env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key),
   ])
-  pending=await env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key).first<any>()
+  pending=saved.results[0]
   if(!pending)return null
  }
  const who:SavedPrincipal=JSON.parse(pending.principal)
