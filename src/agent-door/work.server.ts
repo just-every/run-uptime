@@ -3,7 +3,7 @@ import {cronErrorClass,type CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
 import {usesHostedMinuteGrid} from '../domain/hosted-runner.ts'
-import {CRON_MINUTE,hostedCronDue} from '../domain/schedule.ts'
+import {CRON_MINUTE,hostedMinuteClaim} from '../domain/schedule.ts'
 // Native helpers also run under Node; load the Worker composition only for agent work.
 const agentDoor=async(env:Bindings,trace?:CronTrace)=>(await import('./index.server.ts')).uptimeAgentDoor(env,trace)
 export type SavedPrincipal={drillConsentId?:string;person:{id:string};agent:Principal['agent'];scopes:string[];clientId?:string;consent?:string;operationId?:string;idempotencyKey?:string|null;attribution?:ToolContext['actor'];approvers?:{id:string;name:string}[]}
@@ -29,7 +29,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
  const row=manual.results[0]??scheduled.results[0]
  const definition=row?.definition&&JSON.parse(row.definition);
  const scheduledDue=dueThrough!==undefined&&definition?.intervalMs===CRON_MINUTE&&usesHostedMinuteGrid(definition,runnerId)&&row.next_due<=dueThrough
-  ?hostedCronDue(row.next_due,dueThrough):undefined;
+  ?hostedMinuteClaim(row.next_due,dueThrough).dueAt:undefined;
  let pending=handoffs.results[0]
  // The previous tick can still own its handoff. Use a separate immutable
  // handoff for this due boundary so that it can be claimed independently.

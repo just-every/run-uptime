@@ -1,6 +1,6 @@
 import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
-import {acceptanceMs,CRON_MINUTE,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
+import {acceptanceMs,CRON_MINUTE,hostedMinuteClaim,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
 import {externalCheck,liveExternalCheck} from './external-check.server.ts'
 import {attemptClock,type AttemptClockRow} from './attempt-checkpoint.server.ts'
 import {interruptedClaimSlots} from './hosted-lease.server.ts'
@@ -25,12 +25,14 @@ async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,ex
  // A heartbeat's claim snapshots its receipts against a written slot (snapshotHeartbeat): the runner dispatcher claims it.
  if(definition.type==='heartbeat'||row.next_due>dueThrough||activeMaintenance(definition,now)?.mode==='pause'||
     !definition.probes.every((p:string)=>definition.assignments?.[p]?.runnerId===HOSTED_RUNNER_ID))return null;
+ const minute=cronThrough!==undefined&&definition.intervalMs===CRON_MINUTE?hostedMinuteClaim(row.next_due,cronThrough):null;
+ const dueAt=minute?.dueAt??row.next_due;
  const nearestNext=nextDueAfter(row.next_due,dueThrough,definition.intervalMs);
  // A console kick can win the same slot as Cron. Whole-minute checks stay on the same grid.
- const cronNextDueAt=definition.intervalMs%CRON_MINUTE===0?
-  hostedMinuteNextDue(nearestNext,now,definition.intervalMs,cronThrough!==undefined):cronThrough===undefined?null:nearestNext;
- const until=now+acceptanceMs(definition),id=`${row.id}:${row.revision}:${row.next_due}`;
- const missedCount=missedSlots(row.next_due,dueThrough,definition.intervalMs);
+ const cronNextDueAt=minute?.nextDue??(definition.intervalMs%CRON_MINUTE===0?
+  hostedMinuteNextDue(nearestNext,now,definition.intervalMs,cronThrough!==undefined):cronThrough===undefined?null:nearestNext);
+ const until=now+acceptanceMs(definition),id=`${row.id}:${row.revision}:${dueAt}`;
+ const missedCount=minute?.missedCount??missedSlots(row.next_due,dueThrough,definition.intervalMs);
  const pause=intervals({...definition,maintenanceUntil:0,maintenanceWindows:(definition.maintenanceWindows??[]).filter((w:any)=>w.mode==='pause')},now,until);
  const task=definition.probes.some((p:string)=>definition.assignments[p].canaryUrl)?liveExternalCheck(definition,await external()):definition;
  const deliveryAssignments=Object.fromEntries(definition.probes.map((p:string)=>[p,task.assignments[p]]));
@@ -41,7 +43,7 @@ async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,ex
   // A claim whose check never returned becomes that check's interrupted slot before the next claim replaces it.
   interruptedClaimSlots(env.DB,now,row.id),
   env.DB.prepare(`UPDATE monitors SET next_due=COALESCE(?11,MAX(?12,${delivered}+?13)),hosted_slot=?1,hosted_generation=hosted_generation+1,
-    hosted_claim=json_object('id',?1,'revision',revision,'dueAt',next_due,'leaseUntil',?4,'missedCount',?5,
+    hosted_claim=json_object('id',?1,'revision',revision,'dueAt',?14,'leaseUntil',?4,'missedCount',?5,
      'hosted',json_object('runnerId',?8,'deliveredAt',${delivered},'assignments',json(?9),'cronNextDueAt',?11))
    WHERE id=?2 AND revision=?6 AND next_due=?7
    AND NOT EXISTS(SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=?2 AND revision=?6)
@@ -56,10 +58,10 @@ async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,ex
    AND NOT EXISTS(SELECT 1 FROM slots n WHERE n.monitor_id=?2 AND n.manual=0 AND n.due_at>?7
     AND (json_extract(n.hosted,'$.runnerId')=?8 OR EXISTS(SELECT 1 FROM runner_assignments a WHERE a.slot_id=n.id AND a.runner_id=?8)))`)
    .bind(id,row.id,now,until,missedCount,row.revision,row.next_due,
-    HOSTED_RUNNER_ID,JSON.stringify(deliveryAssignments),JSON.stringify(pause),cronNextDueAt,nearestNext,definition.intervalMs),
+    HOSTED_RUNNER_ID,JSON.stringify(deliveryAssignments),JSON.stringify(pause),cronNextDueAt,nearestNext,definition.intervalMs,dueAt),
   attemptClock(env,row.id,row.revision,true),
  ];
- return {statements,task:{id,monitorId:row.id,revision:row.revision,dueAt:row.next_due,definition:task,
+ return {statements,task:{id,monitorId:row.id,revision:row.revision,dueAt,definition:task,
   probes:definition.probes,acceptUntil:until,missedCount,cronNextDueAt,encodedDefinition:row.encoded,snapshotPolicy:row.snapshotPolicy}};
 }
 

@@ -11,7 +11,7 @@ import {classifyStorage} from './storage-error.ts'
 import {snapshotSettings} from './snapshot-policy.server.ts'
 import {snapshotHeartbeat} from './heartbeat.server.ts'
 import {claimDebt} from './cleanup-debt.server.ts'
-import {acceptanceMs,CRON_MINUTE,hostedCronDue,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
+import {acceptanceMs,CRON_MINUTE,hostedMinuteClaim,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
 import {usesHostedMinuteGrid} from './hosted-runner.ts'
 // @ts-ignore Shared immutable maintenance calendar.
 import {activeMaintenance,intervals} from './planned-maintenance.mjs'
@@ -57,13 +57,13 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
     // Worker-only minute checks share the same grid as the hosted fast path.
     // Other checks leave at least one interval after the latest vantage delivery.
     const onGrid=usesHostedMinuteGrid(definition,runnerId),clock=onGrid?through:now;
-    const dueAt=scheduledDue!==undefined&&onGrid&&definition.intervalMs===CRON_MINUTE
-     ?hostedCronDue(row.next_due,through):row.next_due;
+    const minute=scheduledDue!==undefined&&onGrid&&definition.intervalMs===CRON_MINUTE?hostedMinuteClaim(row.next_due,through):null;
+    const dueAt=minute?.dueAt??row.next_due;
     if(scheduledDue!==undefined&&scheduledDue!==dueAt)return null;
     const id=`${row.id}:${row.revision}:${dueAt}`;
     const nearestNext=nextDueAfter(dueAt,clock,definition.intervalMs);
-    const next=onGrid?hostedMinuteNextDue(nearestNext,now,definition.intervalMs,dueThrough!==undefined):Math.max(nearestNext,now+definition.intervalMs);
-    const missed=dueAt===row.next_due?missedSlots(row.next_due,clock,definition.intervalMs):1+missedSlots(hostedMinuteNextDue(row.next_due+CRON_MINUTE,now,CRON_MINUTE,true),dueAt,CRON_MINUTE);
+    const next=minute?.nextDue??(onGrid?hostedMinuteNextDue(nearestNext,now,definition.intervalMs,dueThrough!==undefined):Math.max(nearestNext,now+definition.intervalMs));
+    const missed=minute?.missedCount??missedSlots(row.next_due,clock,definition.intervalMs);
     if(claim){claim.oldNextDue=row.next_due;claim.outcome='claim_conflict'}
     const [,advanced,claimed]=await measure('nativeClaimCommit',()=>env.DB.batch<any>([
      env.DB.prepare("INSERT OR IGNORE INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count) SELECT ?,id,revision,?,'running',definition,'',?,? FROM monitors WHERE id=? AND revision=? AND next_due=?").bind(id,dueAt,until,missed,row.id,row.revision,row.next_due),
