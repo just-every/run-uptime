@@ -20,7 +20,7 @@ export const clientHeaders = {'cf-connecting-ip':'192.0.2.10'};
 const target = 'https://target.cron-budget.test';
 const migrations = fileURLToPath(new URL('../migrations/', import.meta.url));
 
-export async function runtime(build, directory, {onProbe, cronStart, cronLags} = {}) {
+export async function runtime(build, directory, {onProbe, cronStart, cronLags, bindings: overrides, queryLimit} = {}) {
  const emitted = resolve(build, 'server');
  const config = JSON.parse(await readFile(join(emitted, 'wrangler.json'), 'utf8'));
  const entry = join(emitted, config.main);
@@ -35,6 +35,8 @@ export default meteredWorker(app, {checkWorkerTask, completeWorkerCheck, runWork
   ...config.vars, UPTIME_ORIGIN:origin, OWNER_EMAIL:testAuthBindings.OWNER_EMAIL,
   SESSION_SECRET:testAuthBindings.SESSION_SECRET, SETUP_TOKEN:testAuthBindings.SETUP_TOKEN,
   UPTIME_RUNNER_KEY:testAuthBindings.UPTIME_RUNNER_KEY,
+  ...overrides,
+  ...(queryLimit ? {D1_METER_QUERY_LIMIT:String(queryLimit)} : {}),
   ...(cronLags ? {D1_METER_CRON_LAGS:JSON.stringify({start:cronStart, lags:cronLags})} : {}),
  };
  return new Miniflare(convertV4MiniflareOptions({
@@ -46,16 +48,20 @@ export default meteredWorker(app, {checkWorkerTask, completeWorkerCheck, runWork
   unsafeLocalExplorer:false, unsafeObservability:false,
   outboundService(request) {
    const url = new URL(request.url);
-   if (url.origin === 'https://cloudflare-dns.com' && url.pathname === '/dns-query' && url.searchParams.get('name') === new URL(target).hostname) {
+   const names=[new URL(target).hostname,...(bindings.UPTIME_START_URL?['example.org']:[])];
+   if (url.origin === 'https://cloudflare-dns.com' && url.pathname === '/dns-query' && names.includes(url.searchParams.get('name'))) {
     const type = url.searchParams.get('type');
     assert.ok(['A', 'AAAA'].includes(type));
     return Response.json({Status:0, Answer:type === 'A' ? [{type:1, data:'93.184.215.14'}] : []});
    }
+   if (bindings.UPTIME_START_URL&&url.href==='https://example.org/')return new Response('Independent canary');
    assert.equal(url.origin, target, 'all outbound traffic stays at the controlled DNS and target edges');
    return onProbe?.(url.pathname) ?? new Response('Ready');
   },
  }));
 }
+
+export const cadenceTarget=target+'/health';
 
 export async function dispatchCron(service, time) {
  const outcome = await service.scheduled({scheduledTime:new Date(time), cron:'* * * * *'});

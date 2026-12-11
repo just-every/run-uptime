@@ -5,11 +5,14 @@ export function meteredWorker(app,{checkWorkerTask,completeWorkerCheck,runWorker
   let clock, realStart, current, latest;
   Date.now = () => clock === undefined ? wallNow() : clock + (realStart === undefined ? 0 : wallNow() - realStart);
 
- function meterBinding(db) {
+ function meterBinding(db, queryLimit = Infinity) {
+  let calls=0;
   const statements = new WeakMap();
 
   function observe(statements, operation) {
    const sample = current;
+   // A batch is one binding query, irrespective of the number of statements.
+   if (++calls > queryLimit) throw Error('D1 provider query limit for one invocation');
    const pending = operation().then(result => {
     const results = Array.isArray(result) ? result : [result];
     for (const [index, {sql}] of statements.entries()) {
@@ -70,11 +73,13 @@ export function meteredWorker(app,{checkWorkerTask,completeWorkerCheck,runWorker
   current = sample;
   try {
    const metered={...env,DB:bindings.get(env.DB)};
+   const queryLimit=env.D1_METER_QUERY_LIMIT;
+   const withBudget=queryLimit?()=>({...env,DB:meterBinding(env.DB,Number(queryLimit))}):()=>metered;
    return await run(metered, {
     // Keep D1 metering across the loopback transport boundary.
     exports:{ScheduledWork:()=>({
-     check:(due,capacity,validated,cronThrough)=>checkWorkerTask(metered,due,capacity,validated,cronThrough,
-      (...result)=>completeWorkerCheck(metered,...result)),
+     check:(due,capacity,validated,cronThrough)=>checkWorkerTask(withBudget(),due,capacity,validated,cronThrough,
+      (...result)=>completeWorkerCheck(withBudget(),...result)),
      background:(...args)=>runWorkerBackground(metered,...args),
     })},
     waitUntil(pending) {

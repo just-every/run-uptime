@@ -7,6 +7,7 @@ import {splitSql} from './migration-support.mjs';
 import {availablePorts,runtimeDirectory,migratedWorker,cleanupDirectory} from './notify-acceptance-runtime.mjs';
 import {testAuthBindings,authRequest,sessionCookie,emailSignIn,deliveredLink} from './auth-test-support.mjs';
 import {seedTool} from './business-monitor-mcp.mjs';
+import {proveAgentCadence} from './cron-agent-cadence.mjs';
 import {accessToken,autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {createProtocol,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
@@ -149,3 +150,5 @@ try{
  assert.equal((await request('/api/installation-name',prior)).status,403);
  console.log('COMPANY-FIRST-RUN passed: verified claim, active first monitor, fresh owner sign-in, signed profile, policy refusal and exact MCP replay on a previously claimed installation.');
 }finally{await worker?.dispose();await cleanupDirectory(directory)}
+
+await proveAgentCadence();
