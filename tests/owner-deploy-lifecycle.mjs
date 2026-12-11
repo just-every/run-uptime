@@ -184,15 +184,17 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   assert.equal(git(root, 'status', '--porcelain', '--untracked-files=all'), '');
   await writeFile(join(root, '.rer/deploy/production.json'), receiptBytes, { mode: 0o600 });
   const uploadsBeforeRemoval = provider.uploads.length;
+  const ownedQueues = provider.state.queues.map(queue => 'queues:' + queue.queue_name).sort();
+  assert.ok(ownedQueues.length > 0, 'monitor check queues were provisioned');
   const removed = await deploy(root, provider, t.signal, ['--remove', '--yes']);
   assert.deepEqual({
     code: removed.code, ok: removed.result?.ok, deployed: removed.result?.deployed,
     removed: removed.result?.removed?.toSorted(), worker: provider.state.settings,
-    databases: provider.state.databases.length, uploads: provider.uploads.length,
+    databases: provider.state.databases.length, queues: provider.state.queues.length, uploads: provider.uploads.length,
   }, {
     code: 0, ok: true, deployed: false,
-    removed: ['d1:uptime-monitor-production-db', 'worker:uptime-monitor-production'],
-    worker: null, databases: 0, uploads: uploadsBeforeRemoval,
+    removed: ['d1:uptime-monitor-production-db', ...ownedQueues, 'worker:uptime-monitor-production'],
+    worker: null, databases: 0, queues: 0, uploads: uploadsBeforeRemoval,
   }, 'remove uses shared removal without uploading a deployment');
   // A fresh mail-off deployment uses its ordinary owner bootstrap, then the
   // actual rer signin command against that exact recorded account and Worker.
