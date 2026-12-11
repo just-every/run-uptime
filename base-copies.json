@@ -1875,19 +1875,20 @@
         "src/base/modules/agent-door/credentials.ts": "ef203004d67210d83b7772585179c3db606a2ca6",
         "src/base/modules/agent-door/index.ts": "ef203004d67210d83b7772585179c3db606a2ca6",
         "src/base/modules/agent-door/admission.ts": "8a060ab26d0ff0e6eb173dc6cd66cdb134fa90b8",
-        "src/base/modules/agent-door/counting.ts": "8a060ab26d0ff0e6eb173dc6cd66cdb134fa90b8"
+        "src/base/modules/agent-door/counting.ts": "8a060ab26d0ff0e6eb173dc6cd66cdb134fa90b8",
+        "src/base/modules/agent-door/continuation-audit.ts": "8a060ab26d0ff0e6eb173dc6cd66cdb134fa90b8"
       },
       "acknowledged": {
         "src/base/modules/agent-door/approval-execution.ts": {
-          "sha256": "82dc9f7a5bb09246c9f5074533e925d6bb2cc77b3fdcb380d45ba25c16be502c",
+          "sha256": "fa3b9c993abc24da57da49616c55457a32ca812a80df40cb2fa8c6cad814ac1a",
           "mode": "100644"
         },
         "src/base/modules/agent-door/audit.ts": {
-          "sha256": "d25a54891d749abd83e42cac5078b3b9831ba2bd6a68a0b8faed2f1447483d8c",
+          "sha256": "81de43dcece1a34679e46594deaeb4898ca02dae0b120d53a4334fe933febf18",
           "mode": "100644"
         },
         "src/base/modules/agent-door/pipeline.ts": {
-          "sha256": "aa370cd091d663d1eba6f2a2fa14ec66312bc119b978938f178bb0177993a217",
+          "sha256": "f11418deafcde1a040fa35ec039c8b9eb8175134b346115e4447031854dc2ac8",
           "mode": "100644"
         },
         "src/base/modules/agent-door/reviews.ts": {
@@ -1915,7 +1916,11 @@
           "mode": "100644"
         },
         "src/base/modules/agent-door/counting.ts": {
-          "sha256": "4c8633ffcaf1bfff28307841d659ec0c2840bd65ed8f9493885b1f8735ee5d3b",
+          "sha256": "cfb115906848a354083065f1fe5f16a27769b49272a968a71b2ecdf7a94d01a3",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/continuation-audit.ts": {
+          "sha256": "3f89518631c8e2a769cb8f684a5ee6fc74603b3b9dcd2c81ceb4e5963a350d1e",
           "mode": "100644"
         }
       }

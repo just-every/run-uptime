@@ -80,6 +80,7 @@ function upload(lifecycle) {
     `  Worker: ${plan.worker}`,
     `  Workers Paid CPU limit: ${limits.cpu_ms} ms (account plan checked at deployment)`,
     ...plan.d1.map(database => `  D1: ${database.name} (${database.migrations.length} migrations)`),
+    ...plan.queues.map(queue => `  Queue: ${queue.name} (${queue.binding})`),
     `  Cron: ${plan.crons.join(', ')}`,
     `  Secret bindings: ${plan.secrets.map(secret => secret.binding).join(', ')}`,
     ...(originVar ? [`  Set by Cloudflare during deployment: ${originVar}`] : []),

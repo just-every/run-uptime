@@ -1,4 +1,6 @@
-import { auditInsert, type AuditRow, type Evidence } from './audit.ts'
+import { auditInsert, type AuditRow, type Evidence, type SqlGuard } from './audit.ts'
+import { ToolRefusal } from './errors.ts'
+import { policyRefusal, policyState } from './policy-store.ts'
 import type { ClassAndFacts, Principal, Runtime, PolicyState } from './types.ts'
 
 // Serialize only policy admission, never a native action or external request.
@@ -28,26 +30,65 @@ export async function releaseDecision(rt: Runtime, id: string) {
   await releaseLock(rt, id).run()
 }
 export interface Claim { key: string; digest: string }
+/** The evaluated policy and identity must still be current in the reservation transaction. */
+function admissionGuard(rt: Runtime, row: AuditRow, principal: Principal, state: PolicyState, leased: boolean, claim?: Claim): SqlGuard {
+  const now = rt.now()
+  const paired = `json_extract(envelope,'$.business')=? AND json_extract(envelope,'$.seq')=?
+    AND json_extract(envelope,'$.revision') IS ? AND json_extract(envelope,'$.paused')=0
+    AND json_extract(envelope,'$.exp')*1000>?
+    AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.consents') WHERE value=?)
+    AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.agents') WHERE value=?)`
+  return {
+    sql: `EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0
+      AND ${rt.options.trust ? paired : 'local_revision IS ?'}${leased ? ' AND decision_lock=? AND decision_until>?' : ''})
+      AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)
+      ${claim ? 'AND NOT EXISTS(SELECT 1 FROM agent_door_calls WHERE agent=? AND key=?)' : ''}`,
+    bindings: [...(rt.options.trust ? [state.business, state.seq, state.revision, now, principal.consent ?? null, principal.agent.id] : [state.revision]),
+      ...(leased ? [row.id, now] : []), principal.agent.id, principal.person.id, ...(claim ? [principal.agent.id, claim.key] : [])],
+  }
+}
+async function admissionFailure(rt: Runtime, row: AuditRow, principal: Principal, claim?: Claim): Promise<never> {
+  const db = rt.options.db
+  const state = await policyState(rt)
+  if (principal.consent && state.revoked.consents.includes(principal.consent)) throw new ToolRefusal('consent_revoked')
+  const agent = await db.prepare('SELECT sponsor,revoked FROM agent_door_agents WHERE id=?').bind(principal.agent.id).first<{ sponsor: string; revoked: number }>()
+  if (!agent || agent.revoked || agent.sponsor !== principal.person.id || state.revoked.agents.includes(principal.agent.id)) throw new ToolRefusal('unauthenticated')
+  const refusal = policyRefusal(rt, state, row.classes.map(item => item.class))
+  if (refusal) throw new ToolRefusal(refusal.code, undefined, refusal.fields)
+  const erased = await db.prepare("SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL").bind(row.operation_id, row.decision_id).first()
+  if (erased) throw new ToolRefusal('subject_erased')
+  if (claim) {
+    const winner = await db.prepare('SELECT digest FROM agent_door_calls WHERE agent=? AND key=?')
+      .bind(principal.agent.id, claim.key).first<{ digest: string }>()
+    if (winner) throw new ToolRefusal(winner.digest === claim.digest ? 'call_in_progress' : 'idempotency_conflict')
+  }
+  throw new ToolRefusal('decision_busy')
+}
 /** The execution's audit, usage and idempotency ownership commit together. */
-export async function startExecution(rt: Runtime, row: AuditRow, principal: Principal, classes: ClassAndFacts[], state: PolicyState, evidence: Evidence, claim?: Claim): Promise<boolean> {
+export async function startExecution(rt: Runtime, row: AuditRow, principal: Principal, classes: ClassAndFacts[], state: PolicyState, evidence: Evidence, leased: boolean, claim?: Claim) {
+  row.outcome = 'running'
+  const audit = await auditInsert(rt, row, evidence, { sql: 'EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)', bindings: [row.id] })
+  const guard = admissionGuard(rt, row, principal, state, leased, claim)
   const reserve = rt.options.db.prepare(`INSERT INTO agent_door_usage(decision_id,at,seed,specialist,agent,classes)
-    SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND decision_lock=? AND decision_until>? AND local_paused=0 AND ${rt.options.trust ? "json_extract(envelope,'$.revision') IS ? AND json_extract(envelope,'$.paused')=0 AND json_extract(envelope,'$.exp')*1000>? AND NOT EXISTS (SELECT 1 FROM json_each(envelope,'$.revoked.consents') WHERE value=?)" : 'local_revision IS ?'}) AND NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)`)
-    .bind(row.id, rt.now(), rt.options.seed, principal.agent.specialist ?? null, principal.agent.id, JSON.stringify(classes), row.id, rt.now(), state.revision, ...(rt.options.trust ? [rt.now(), principal.consent ?? null] : []), row.operation_id, row.decision_id)
-  row.outcome = 'running'
-  const statements = [reserve, await auditInsert(rt, row, evidence, row.id)]
-  if (claim) statements.push(callClaim(rt, row, principal, claim, true))
-  statements.push(releaseLock(rt, row.id, true))
+    SELECT ?,?,?,?,?,? WHERE ${guard.sql} AND NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)`)
+    .bind(row.id, rt.now(), rt.options.seed, principal.agent.specialist ?? null, principal.agent.id, JSON.stringify(classes),
+      ...guard.bindings, row.operation_id, row.decision_id)
+  const statements = [reserve, audit]
+  if (claim) statements.push(callClaim(rt, row, principal, claim))
+  if (leased) statements.push(releaseLock(rt, row.id, true))
   const result = await rt.options.db.batch(statements)
-  return !!result[0]!.meta.changes
+  if (!result[0]!.meta.changes) await admissionFailure(rt, row, principal, claim)
 }
-function callClaim(rt: Runtime, row: AuditRow, principal: Principal, claim: Claim, guarded = false) {
-  return rt.options.db.prepare(`INSERT INTO agent_door_calls(agent,key,digest,decision_id,created_at,state) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${guarded ? ' AND EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)' : ''}`)
-    .bind(principal.agent.id, claim.key, claim.digest, row.id, rt.now(), 'running', row.operation_id, row.decision_id, ...(guarded ? [row.id] : []))
+function callClaim(rt: Runtime, row: AuditRow, principal: Principal, claim: Claim) {
+  return rt.options.db.prepare(`INSERT INTO agent_door_calls(agent,key,digest,decision_id,created_at,state)
+    SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.outcome')='running')`)
+    .bind(principal.agent.id, claim.key, claim.digest, row.id, rt.now(), 'running', row.id)
 }
-export async function startPending(rt: Runtime, row: AuditRow, principal: Principal, evidence: Evidence, claim?: Claim) {
+export async function startPending(rt: Runtime, row: AuditRow, principal: Principal, state: PolicyState, evidence: Evidence, claim?: Claim) {
   row.outcome = 'running'
-  const result = await rt.options.db.batch([await auditInsert(rt, row, evidence), ...(claim ? [callClaim(rt, row, principal, claim)] : [])])
-  return !!result[0]!.meta.changes
+  const guard = admissionGuard(rt, row, principal, state, true, claim)
+  const result = await rt.options.db.batch([await auditInsert(rt, row, evidence, guard), ...(claim ? [callClaim(rt, row, principal, claim)] : [])])
+  if (!result[0]!.meta.changes) await admissionFailure(rt, row, principal, claim)
 }
 export async function removeUsage(rt: Runtime, id: string) {
   await rt.options.db.prepare('DELETE FROM agent_door_usage WHERE decision_id=?').bind(id).run()

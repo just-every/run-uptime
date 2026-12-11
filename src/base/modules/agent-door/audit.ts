@@ -36,10 +36,11 @@ export function recordDecision(row: AuditRow, decision: DecisionMeta) {
   row.classes = decision.classes.map(item => ({ class: item.class as ClassId, facts: item.facts as ClassAndFacts['facts'] }))
   row.rules = decision.classes.map(({ class: cls, rule, do: action }) => ({ class: cls, rule, do: action }))
 }
-export async function auditInsert(rt: Runtime, row: AuditRow, evidence?: Evidence, guard?: string) {
+export interface SqlGuard { sql: string; bindings: Array<string | number | null> }
+export async function auditInsert(rt: Runtime, row: AuditRow, evidence?: Evidence, guard?: SqlGuard) {
   const [storedRow, storedEvidence] = await Promise.all([retire(rt.options.db, row), evidence ? retire(rt.options.db, evidence) : { sql: '?', value: null }])
-  return rt.options.db.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) SELECT ?,?,?,?,${storedRow.sql},${storedEvidence.sql} WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${guard ? ' AND EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)' : ''}`)
-    .bind(row.id, row.at, row.agent.id, JSON.stringify(row.classes.map(item => item.class)), storedRow.value, storedEvidence.value, row.operation_id, row.decision_id, ...(guard ? [guard] : []))
+  return rt.options.db.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) SELECT ?,?,?,?,${storedRow.sql},${storedEvidence.sql} WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${guard ? ' AND ' + guard.sql : ''}`)
+    .bind(row.id, row.at, row.agent.id, JSON.stringify(row.classes.map(item => item.class)), storedRow.value, storedEvidence.value, row.operation_id, row.decision_id, ...guard?.bindings ?? [])
 }
 export async function audit(rt: Runtime, row: AuditRow, evidence?: Evidence) {
   const [storedRow, storedEvidence] = await Promise.all([retire(rt.options.db, row), evidence ? retire(rt.options.db, evidence) : { sql: '?', value: null }])
@@ -66,18 +67,23 @@ export async function recoverAudit(rt: Runtime, id: string, result: import('./ty
   outcomeRow(row, result)
   await audit(rt, row, record.evidence ? JSON.parse(record.evidence) : undefined)
 }
-export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal) {
+/** A call can change a capped rule's daily total even when another rule wins. */
+export function dailyLimits(rt: Runtime, document: PolicyDocument, principal: Principal, classes: ClassAndFacts[]) {
+  const call = { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id }
+  return document.rules.flatMap(rule => rule.max_per_day === undefined ? [] : classes
+    .filter(item => (rule.class === '*' || rule.class === item.class) && scopeMatches(rule, call, item.facts)
+      && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency))
+    .map(item => ({ rule, cls: item.class })))
+}
+export async function usage(rt: Runtime, limits: ReturnType<typeof dailyLimits>) {
+  const sums: Record<string, number> = {}
+  if (!limits.length) return sums
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const rows = (await rt.options.db.prepare('SELECT seed,specialist,agent,classes FROM agent_door_usage WHERE at>=? AND at<?').bind(day, day + 86400000).all<{ seed: string; specialist: string | null; agent: string; classes: string }>()).results
-  const sums: Record<string, number> = {}
-  for (const rule of document.rules) for (const cls of [...new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])]) {
-    const key = `${rule.id}:${cls}`
-    if (key in sums) continue
-    sums[key] = rows.reduce((sum, row) => sum + (JSON.parse(row.classes) as ClassAndFacts[]).filter(item => item.class === cls && scopeMatches(rule, row, item.facts)
+  for (const {rule, cls} of limits) {
+    sums[`${rule.id}:${cls}`] = rows.reduce((sum, row) => sum + (JSON.parse(row.classes) as ClassAndFacts[]).filter(item => item.class === cls && scopeMatches(rule, row, item.facts)
       && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency)).reduce((total, item) => total + item.facts.measure, 0), 0)
   }
-  // Principal is explicitly part of the decision context; the scope test above uses each counted call.
-  void principal
   return sums
 }
 export const usageToday = (sums: Record<string, number>) => (rule: Rule, cls: ClassId) => sums[`${rule.id}:${cls}`] ?? 0

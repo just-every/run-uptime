@@ -1,4 +1,6 @@
 import {validatePlan,resourceName} from '@runeditrun/rer/internal/modules/deploy-kit/validation.mjs';
+import {ownerResourceName} from '@runeditrun/rer/modules/deploy-kit/owner';
+import declaration from '../../deploy.json' with {type:'json'};
 import {mailBindings} from './mail-config.mjs';
 export function deploymentPlan(artifact,env){
  const worker=env.UPTIME_WORKER_NAME;
@@ -11,5 +13,6 @@ export function deploymentPlan(artifact,env){
  const secrets = ['SESSION_SECRET', 'SETUP_TOKEN', 'OWNER_EMAIL', 'UPTIME_RUNNER_KEY', ...mailBindings(env), ...configured]
   .map(binding => ({binding, environment: binding}));
  secrets.push({binding:'UPTIME_INSTALLER_MONITOR_ID', environment:'UPTIME_INSTALLER_MONITOR_ID', optional:true});
- return validatePlan({version:1,worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1:[{binding:'DB',name:`${worker}-db`,migrations:artifact.migrations.map(({binding,...m})=>m)}],r2:[],queues:[],durableObjects:[],crons:['* * * * *'],vars:{UPTIME_ORIGIN:origin.origin},secrets});
+ const queues=declaration.queues.map(queue=>({...queue,name:ownerResourceName(worker,queue.binding)}));
+ return validatePlan({version:1,worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1:[{binding:'DB',name:`${worker}-db`,migrations:artifact.migrations.map(({binding,...m})=>m)}],r2:[],queues,durableObjects:[],crons:['* * * * *'],vars:{UPTIME_ORIGIN:origin.origin},secrets});
 }

@@ -1,6 +1,7 @@
+import {dueHostedChecks,publicCheck,type DueMonitor,type DueRow} from './due-hosted-checks.server.ts'
 import type {Bindings} from './control.server.ts'
 import type {MinuteWork} from './minute-work.server.ts'
-import {HOSTED_RUNNER_ID,HOSTED_TYPES,hostedInstallation} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
 import {protocolRequests} from './worker-protocol-budget.ts'
 // @ts-ignore Shared protocol settings.
 import {isProtocol} from './protocol/settings.mjs'
@@ -30,6 +31,7 @@ export function recordHostedContact(db:D1Database,contactAt:number){
   AND (last_contact_at IS NULL OR last_contact_at<?1)`).bind(contactAt,HOSTED_RUNNER_ID);
 }
 type Options={
+ dispatch?:(rows:DueMonitor[],dueThrough:number)=>Promise<void>;
  scheduledAt?:number;limit?:number;trace?:CronTrace;
  housekeeping?:(results:D1Result[])=>void;
  /** Statements the run owes before its checks; they share the one read that finds the due monitors. */
@@ -41,7 +43,7 @@ type Options={
 };
 // Select only this Worker's assignments: it must never advance a private runner's schedule.
 // The run plans and budgets; each check claims, probes and completes in `work`.
-export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,first,refused,contact,trace,housekeeping}:Options={}){
+export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,first,refused,contact,trace,housekeeping,dispatch}:Options={}){
  const measure=cronMeasure(trace);
  if(!hostedInstallation(env)){
   if(trace)trace.reason='hosted_checks_disabled';
@@ -64,23 +66,10 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  // observe a restored database or a newly selected binding immediately.
  const ready=env.DB.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM runners WHERE runner_id=?)
   AND EXISTS(SELECT 1 FROM runners WHERE legacy_key=1)`).bind(HOSTED_RUNNER_ID);
- // Start the pending-assignment lookup at live leases. Unary + excludes the
- // retained monitor-history index; CROSS JOIN keeps the assignment lookup second.
- const candidates=env.DB.prepare(`SELECT m.id,m.revision,m.next_due,m.definition,p.version AS snapshot_version,p.retention_days,p.masks,p.safe_values,p.screenshot
-  FROM monitors m LEFT JOIN failure_snapshot_settings p ON p.monitor_id=m.id
-  WHERE json_extract(definition,'$.enabled')=1 AND json_extract(definition,'$.network')='public'
-  AND COALESCE(json_extract(definition,'$.type'),'http') IN (${HOSTED_TYPES.map(type=>`'${type}'`).join(',')})
-  AND COALESCE(json_type(definition,'$.request'),'null')='null'
-  AND COALESCE(json_type(definition,'$.tlsTrust'),'null')='null'
-  AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?3)
-  AND (next_due<=?1 OR EXISTS(SELECT 1 FROM slots WHERE monitor_id=m.id AND manual=1 AND status='queued') OR
-   EXISTS(SELECT 1 FROM slots s CROSS JOIN runner_assignments a ON a.slot_id=s.id WHERE +s.monitor_id=m.id AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?2 AND a.runner_id=?3 AND a.delivered_at IS NULL)) ORDER BY next_due LIMIT ?4`).bind(cronThrough??now,now,HOSTED_RUNNER_ID,limit);
+ const candidates=dueHostedChecks(env,cronThrough??now,now,limit,Boolean(dispatch));
  const results=await measure('admissionAndDueSelection',()=>env.DB.batch<any>([...(first?.(now)??[]),ready,candidates]).catch(error=>{throw refused?.(error)??error}));
  housekeeping?.(results.slice(0,-2));
- const identity=results.at(-2)!,rows=results.at(-1)!.results as {
-  id:string;revision:number;next_due:number;definition:string;snapshot_version:number|null;
-  retention_days:number|null;masks:string|null;safe_values:string|null;screenshot:number|null;
- }[];
+ const identity=results.at(-2)!,rows=results.at(-1)!.results;
  if(trace){
   trace.counts.due=rows.length;
   if(cronThrough!==undefined)trace.counts.dueThrough=cronThrough;
@@ -88,11 +77,14 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  }
  if(!identity.results.length)await measure('runnerRegistration',async ()=>(await import('./runner-registration.server.ts')).ensureFirstRunner(env));
 
- const due=rows.map(({id,revision,next_due,definition,snapshot_version,...policy})=>{
-  const parsed=JSON.parse(definition);
+ if(dispatch&&cronThrough!==undefined){
+  await measure('enqueueChecks',()=>dispatch(rows,cronThrough));
+  return;
+ }
+ const due=(rows as DueRow[]).map(row=>{
+  const parsed=JSON.parse(row.definition);
   const hosted=parsed.probes.filter((probe:string)=>parsed.assignments[probe]?.runnerId===HOSTED_RUNNER_ID);
-  return {parsed,hosted,check:{id,revision,next_due,definition,
-   snapshotPolicy:snapshot_version===null?null:{...policy,version:snapshot_version}}};
+  return {parsed,hosted,check:publicCheck(row)};
  });
  const validated=new Set<string>();
  const waiting=[...due],running=new Set<Promise<void>>();

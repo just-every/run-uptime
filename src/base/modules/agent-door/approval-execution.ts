@@ -2,7 +2,7 @@ import { retire } from './retired-refs.ts'
 import { REPLAY_WINDOW_MS } from './erasure.ts'
 import type { SavedApproval, ApprovalMark } from './approvals.ts'
 import type { Runtime } from './types.ts'
-import { audit, newAudit, recordDecision, outcomeRow, usage, usageToday } from './audit.ts'
+import { audit, dailyLimits, newAudit, recordDecision, outcomeRow, usage, usageToday } from './audit.ts'
 import { classify, context, livePrincipal, runTool, sameFacts, digest, selfEscalation, summary, revoked, type Effect } from './execution.ts'
 import { appendEvents } from './events.ts'
 import { matchingRefs, preparedBy } from './people.ts'
@@ -87,7 +87,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
           classes = await classify(tool, saved.args, ctx)
           row.classes = classes
         }
-        const sums = await usage(rt, state.document!, principal)
+        const sums = await usage(rt, dailyLimits(rt, state.document!, principal, classes))
         let fresh = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
         const company = fresh.result === 'blocked' || fresh.result === 'unset' ? undefined : await companyDecision(rt, saved.tool, saved.args, classes, target, fresh, ctx)
         fresh = restrictDecision(fresh, company)
@@ -96,7 +96,8 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         recordDecision(row, result.decision)
         if (!sameFacts(saved.classes, classes) || await digest({ ...await summary(tool, saved.args, ctx, target), ...(company ? { company_policy: company } : {}) }) !== saved.summary_sha256 || canonical(fresh.classes) !== canonical(saved.evidence.rules) || canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval') throw new Error('approval_evidence_changed')
         row.approval = { id, by }
-        if (!await startExecution(rt, row, principal, classes, state, evidence)) throw new Error(principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent) ? 'consent_revoked' : 'decision_busy')
+        if (rt.now() >= Date.parse(saved.expires_at)) throw new ToolRefusal('approval_expired')
+        await startExecution(rt, row, principal, classes, state, evidence, true)
         locked = false
         const run = await runTool(rt, tool, saved.args, principal, result, saved.door, approvers, row.id)
         result = run.result; effects = run.effects

@@ -24,6 +24,10 @@ export async function startLocalWorker({root=resolve(fileURLToPath(new URL('../'
     compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,
     host,port:candidate,...(outboundService?{outboundService}:{}),...(cf!==undefined?{cf}:{}),unsafeTriggerHandlers:false,unsafeLocalExplorer:false,unsafeObservability:false,resourcePersistencePath:join(resolve(persist),'v3'),
     d1Databases:Object.fromEntries(config.d1_databases.map(db=>[db.binding,db.database_id])),
+    queueProducers:Object.fromEntries((config.queues?.producers ?? []).map(({binding,queue})=>[binding,queue])),
+    queueConsumers:Object.fromEntries((config.queues?.consumers ?? []).map(consumer=>[consumer.queue,{
+      maxBatchSize:consumer.max_batch_size,maxBatchTimeout:consumer.max_batch_timeout,maxRetries:consumer.max_retries,
+    }])),
     ...(assets?{assets:{directory:resolve(emitted,config.assets.directory),binding:'ASSETS',routerConfig:{has_user_worker:true},run_worker_first:true}}:{}),bindings:runtimeBindings,
   }));
   try{await worker.ready;return worker}catch(error){

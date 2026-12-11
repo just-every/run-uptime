@@ -1,5 +1,5 @@
 import type { AuditRow, Evidence } from './audit.ts'
-import { recordDecision, usage, usageToday } from './audit.ts'
+import { dailyLimits, recordDecision, usage, usageToday } from './audit.ts'
 import type { Principal, Runtime, ToolContext, ToolDefinition } from './types.ts'
 import { classify, context, revoked } from './execution.ts'
 import { continuationItem } from './operation.ts'
@@ -21,7 +21,7 @@ export async function auditUnfinishedContinuation(rt: Runtime, row: AuditRow, to
   const ctx = context(rt, { ...current, operationId: row.operation_id, idempotencyKey: row.idempotency_key }, door, [])
   try {
     const item = await continuationItem(tool, args, ctx, row.operation_id)
-    const classes = await classify(tool, args, ctx), sums = await usage(rt, state.document!, current)
+    const classes = await classify(tool, args, ctx), sums = await usage(rt, dailyLimits(rt, state.document!, current, classes))
     const decision = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: current.agent.specialist ?? null, agent: current.agent.id, classes }, usageToday: usageToday(sums) })
     recordDecision(row, { id: row.id, disposition: decision.result, revision: state.revision,
       classes: decision.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) })

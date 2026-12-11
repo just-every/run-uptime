@@ -1,10 +1,12 @@
+import type {MonitorWake} from './monitor-check-dispatch.server.ts'
+import {queuedMonitorCheck} from './queued-check.server.ts'
 import {WorkerEntrypoint} from 'cloudflare:workers'
 import type {Bindings} from './control.server.ts'
 import type {HostedClaimResult} from './hosted-scheduled-claim.server.ts'
 import {demoBindings} from './demo.server.ts'
-import type {DueCheck,CheckedSlot} from './worker-probe-task.server.ts'
+import type {DueCheck,CheckedSlot,CompleteCheck} from './worker-probe-task.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
-import {CronStepError,measureCronStep,type CronStep} from './cron-telemetry.server.ts'
+import {CronStepError,measureCronStep,type CronStep,type CronTrace} from './cron-telemetry.server.ts'
 
 export interface MinuteWork {
  check(due:DueCheck,capacity:number,validated:string[],cronThrough?:number):Promise<CheckedSlot|CronStep<CheckedSlot>>;
@@ -35,14 +37,28 @@ export class ScheduledWork extends WorkerEntrypoint<Bindings,{cron?:boolean}> im
   this.#authorize();
   return measureCronStep(this.env,async (env,trace)=>{
    const {checkWorkerTask}=await import('./worker-probe-task.server.ts');
-   const work=(this.ctx.exports as unknown as Loopback).ScheduledWork({props:{cron:true}});
-   return checkWorkerTask(await demoBindings(env),due,capacity,validated,cronThrough,async (claim,slotId,attempts)=>{
-     const result=await work.complete(claim,slotId,attempts);
-     trace.mergeResultWrite(result.report);
-     if('errorClass' in result)throw new CronStepError(result.errorClass);
-     return result.value;
-    },trace);
+   return checkWorkerTask(await demoBindings(env),due,capacity,validated,cronThrough,this.#resultWriter(trace),trace);
   });
+ }
+
+ #resultWriter(trace:CronTrace):CompleteCheck {
+  const work=(this.ctx.exports as unknown as Loopback).ScheduledWork({props:{cron:true}});
+  return async(claim,slotId,attempts)=>{
+   const result=await work.complete(claim,slotId,attempts);
+   trace.mergeResultWrite(result.report);
+   if('errorClass' in result)throw new CronStepError(result.errorClass);
+   return result.value;
+  };
+ }
+
+ async queued(wake:MonitorWake){
+  this.#authorize();
+  const startedAt=Date.now();
+  const result=await measureCronStep(this.env,async(env,trace)=>
+   queuedMonitorCheck(await demoBindings(env),wake,this.#resultWriter(trace),trace));
+  console.info({event:'uptime_monitor_check',...wake,startedAt,...result.report,
+   errorClass:'errorClass' in result?result.errorClass:null});
+  if('errorClass' in result)throw new CronStepError(result.errorClass);
  }
 
  async complete(claim:HostedClaimResult|null,slotId:string,attempts:any[]){

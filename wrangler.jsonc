@@ -21,6 +21,20 @@
       "migrations_dir": "migrations"
     }
   ],
+  "queues": {
+    "producers": [
+      { "binding": "MONITOR_CHECKS_0", "queue": "uptime-local-monitor-checks-0" },
+      { "binding": "MONITOR_CHECKS_1", "queue": "uptime-local-monitor-checks-1" },
+      { "binding": "MONITOR_CHECKS_2", "queue": "uptime-local-monitor-checks-2" },
+      { "binding": "MONITOR_CHECKS_3", "queue": "uptime-local-monitor-checks-3" }
+    ],
+    "consumers": [
+      { "queue": "uptime-local-monitor-checks-0", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 },
+      { "queue": "uptime-local-monitor-checks-1", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 },
+      { "queue": "uptime-local-monitor-checks-2", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 },
+      { "queue": "uptime-local-monitor-checks-3", "max_batch_size": 12, "max_batch_timeout": 0, "max_retries": 2 }
+    ]
+  },
   "triggers": {
     "crons": [
       "* * * * *"

@@ -2,7 +2,7 @@ import {committedResult} from '../../../agent-door/committed-result.server.ts'
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
 import type { CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
-import { audit, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
+import { audit, dailyLimits, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
 import { decide } from './policy/decide.ts'
@@ -154,9 +154,16 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     const currentClasses = await classify(tool, args, ctx, original?.classes)
     let classes = original?.classes ?? currentClasses
-    const admission = await acquireDecision(rt, row.id)
-    locked = !!admission
-    if (!locked) return refuse('decision_busy')
+    let limits = dailyLimits(rt, state.document!, principal, classes)
+    const policyDecision = (sums: Record<string, number>) => decide({ document: state.document, revision: state.revision,
+      call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
+    // A native item identity and the operation-scoped key protect this one effect.
+    // Any daily total it could contribute to, or a held/replayed call, still takes the lease.
+    const itemDecision = door === 'embedded' && item !== undefined && claimKey !== null && !previous && !limits.length && !rt.options.companyPolicy
+      ? policyDecision({}) : undefined
+    const admission = itemDecision?.result === 'autonomous' ? 'independent' : await acquireDecision(rt, row.id)
+    if (!admission) return refuse('decision_busy')
+    locked = admission !== 'independent'
     if (admission === 'waited') {
       // Keep the early refusal/target order above. Waiting has acquired nothing
       // until now: refresh admission evidence, without replaying native targets,
@@ -187,13 +194,14 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (selfEscalation(authority, principal)) return refuse('self_escalation')
       const currentClasses = await classify(tool, args, ctx, original?.classes)
       classes = original?.classes ?? currentClasses
+      limits = dailyLimits(rt, state.document!, principal, classes)
       if (key !== null && !previous) {
         const claimed = await rt.options.db.prepare('SELECT digest FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string }>()
         if (claimed) return refuse(claimed.digest === requestDigest ? 'call_in_progress' : 'idempotency_conflict')
       }
     }
-    const sums = await usage(rt, state.document!, principal)
-    let decision = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
+    const sums = await usage(rt, limits)
+    let decision = admission === 'independent' ? itemDecision! : policyDecision(sums)
     const meta: DecisionMeta = { id: row.id, disposition: decision.result, revision: state.revision,
       classes: decision.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
     result.decision = meta
@@ -242,7 +250,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     const claim = claimKey === null ? undefined : { key: claimKey, digest: requestDigest }
     if (principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent)) return refuse('consent_revoked')
     if (decision.result === 'approval') {
-      if (!await startPending(rt, row, principal, evidence, claim)) return refuse('subject_erased')
+      await startPending(rt, row, principal, state, evidence, claim)
       owned = key !== null
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,
         classes, principal, summary: savedSummary, summary_sha256, approvers: decision.approvers!, expires_at: new Date(rt.now() + durationSeconds(decision.wait)! * 1000).toISOString(), door, evidence,
@@ -254,7 +262,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     } else {
       // Once execution begins, retain the claim even on an unexpected failure:
       // an action may already have committed and must never be executed twice.
-      if (!await startExecution(rt, row, principal, classes, state, evidence, claim)) return refuse(principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent) ? 'consent_revoked' : 'decision_busy')
+      await startExecution(rt, row, principal, classes, state, evidence, locked, claim)
       owned = key !== null
       locked = false
       effected = true

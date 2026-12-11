@@ -1,3 +1,5 @@
+import {dispatchMonitorChecks,monitorQueues} from './monitor-check-dispatch.server.ts'
+import {MONITOR_LIMIT} from './monitor-cap.ts'
 import type {MinuteWork} from './minute-work.server.ts'
 import type {Bindings} from './control.server.ts'
 import {validateWorkerBindings,WORKER_ADMITTED,WORKER_NOT_ADMITTED} from './startup-config.mjs'
@@ -14,16 +16,18 @@ import {CronStepError,cronDbTotals,cronErrorClass,cronMeasure,type CronTrace,typ
 
 // The scheduled run reads and writes D1 once: its housekeeping and the due monitors
 // share a batch. Every check, result and the background work runs in its own invocation.
-export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork,trace?:CronTrace,backgroundReport?:(report:StepReport)=>void){
+export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork,trace?:CronTrace,backgroundReport?:(report:StepReport)=>void,invocationId:string=crypto.randomUUID()){
  const measure=cronMeasure(trace);
  const env=await measure('workerAdmission',()=>demoBindings(trace?.bindings(input)??input));
  const unadmitted=validateWorkerBindings(env);
  const checks=new SubrequestBudget(CHECK_SUBREQUESTS);
  let contactAt=0;
- // One check and one result invocation per monitor, plus this Cron and background work.
- // Cloudflare allows 32 Worker invocations in the whole call chain.
+ // An existing installation may still have the original loopback deployment.
+ // Its 32-invocation chain fits Cron, background and 15 check/result pairs.
+ const queues=monitorQueues(env);
  try{
-  await measure('checks',()=>scheduledPublicChecks(env,checks,work,{scheduledAt,limit:15,trace,contact:at=>{contactAt=at},
+  await measure('checks',()=>scheduledPublicChecks(env,checks,work,{scheduledAt,limit:queues?MONITOR_LIMIT:15,trace,
+   dispatch:queues?(rows,through)=>dispatchMonitorChecks(queues,rows,through,scheduledAt,invocationId,trace):undefined,contact:at=>{contactAt=at},
    housekeeping:results=>{
     if(!trace)return;
     const offset=unadmitted?1:0;
@@ -63,7 +67,7 @@ export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork,
 export async function scheduledRun(env:Bindings,scheduledAt:number,work:MinuteWork,trace:CronTrace,invocationId:string){
  let errorClass:string|null=null,background:StepReport|undefined;
  try{
-  await runCron(env,scheduledAt,work,trace,report=>{background=report});
+  await runCron(env,scheduledAt,work,trace,report=>{background=report},invocationId);
  }catch(error){
   errorClass=cronErrorClass(error);
   throw error;

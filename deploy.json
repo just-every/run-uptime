@@ -12,6 +12,12 @@
       "binding": "DB"
     }
   ],
+  "queues": [
+    { "binding": "MONITOR_CHECKS_0", "consumer": { "batch_size": 12, "max_wait_time_ms": 0, "max_retries": 2 } },
+    { "binding": "MONITOR_CHECKS_1", "consumer": { "batch_size": 12, "max_wait_time_ms": 0, "max_retries": 2 } },
+    { "binding": "MONITOR_CHECKS_2", "consumer": { "batch_size": 12, "max_wait_time_ms": 0, "max_retries": 2 } },
+    { "binding": "MONITOR_CHECKS_3", "consumer": { "batch_size": 12, "max_wait_time_ms": 0, "max_retries": 2 } }
+  ],
   "secrets": [
     {
       "binding": "SESSION_SECRET",

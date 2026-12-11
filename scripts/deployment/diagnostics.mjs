@@ -37,6 +37,8 @@ const codes = Object.freeze([
  'provider-http-520', 'provider-http-521', 'provider-http-522', 'provider-http-523',
  'provider-http-524', 'provider-http-525', 'provider-http-526', 'provider-http-530',
  'ambiguous-resource-name', 'missing-d1', 'invalid-d1-identity', 'incompatible-d1',
+ 'missing-queue', 'invalid-queue-identity', 'queue-consumer-conflict',
+ 'queue-consumer-drift', 'invalid-consumer-id', 'invalid-consumer-setting',
  'invalid-cron-list', 'cron-drift', 'invalid-worker-settings', 'invalid-deployments',
  'mixed-or-invalid-deployment', 'invalid-active-version', 'missing-deployed-worker',
  'invalid-secret-list', 'missing-deployed-secret', 'invalid-asset-session',

@@ -1,3 +1,4 @@
+import type {MonitorWake} from './monitor-check-dispatch.server.ts'
 import {ordinaryMonitor} from './due-watch.server.ts'
 import {get,monitorColumns,monitorRow} from './monitor-row.server.ts'
 export {get} from './monitor-row.server.ts'
@@ -36,7 +37,9 @@ import {definitionChange,definitionChangeNote} from './flow-changes.server.ts'
 import {projectRecentAttempts} from './attempt-projection.ts'
 import {acceptanceMs} from './schedule.ts'
 import {classifyStorage} from './storage-error.ts'
-export interface Bindings extends AuthBindings {readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
+export interface Bindings extends AuthBindings {
+ MONITOR_CHECKS_0?:Queue<MonitorWake>;MONITOR_CHECKS_1?:Queue<MonitorWake>;MONITOR_CHECKS_2?:Queue<MonitorWake>;MONITOR_CHECKS_3?:Queue<MonitorWake>;
+ readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
 export function grants(env:Bindings){if(!env.UPTIME_SYNTHETIC_PORT)return [];const port=Number(env.UPTIME_SYNTHETIC_PORT),origin=new URL(env.UPTIME_ORIGIN??'http://localhost'),controlPort=Number(origin.port||(origin.protocol==='https:'?443:80));if(!Number.isInteger(port)||port<1||port>65535||port===controlPort)throw Error('Invalid local endpoint grant');return [port]}
 export async function session(env:Bindings,request:Request){return Boolean(await operatorSession(env,request))}
 async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>,now:number,readOnly=false,clock?:OverviewClock){
