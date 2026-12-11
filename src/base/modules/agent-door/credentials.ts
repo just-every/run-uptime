@@ -1,3 +1,4 @@
+import { tokenRevoked } from '../agent-access-revocation/index.ts'
 import { businessRunning } from './business-state.ts'
 import type { AgentDoorOptions, Principal } from './types.ts'
 import { IAT_SKEW_SECONDS, SHORT_BEARER_SECONDS, issuedBeforeCurrentPolicy } from './bearer-revision.ts'
@@ -98,6 +99,7 @@ export async function authenticate(
       const person = await options.people.sponsor({ sub: claims.sub })
       // A token outlives no change of address: its email must still be the subject's current native email.
       if (!person?.active || person.email.trim().toLowerCase() !== claims.email) return null
+      if (await tokenRevoked(options, claims.business, claims.jti, claims.exp)) return null
       return {
         person, source: 'business',
         agent: { id: claims.act.sub, name: claims.act.name, specialist: claims.act.specialist as string | null | undefined },

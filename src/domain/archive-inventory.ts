@@ -90,6 +90,7 @@ export const installationLocalTables:Record<string,string>={
 };
 /** Base-owned tables that travel through the installation archive itself, so they must never join installationLocalTables or any portability exclusion. */
 export const installationArchiveTables:Record<string,string>={
+ agent_door_access_revocations:'Signed grant denials travel in the installation archive and apply only to their original binding.',
  agent_door_retired_refs:'Value-free suppression digests and erasure markers keep an erased person reference retired across restore; they travel in the installation archive.',
 };
 /** SQLite's own sqlite_% tables and Cloudflare's _cf_% tables (real D1 adds _cf_KV and others) belong to the platform: never exported, never restored into, never refused. GLOB keeps the underscore literal. */

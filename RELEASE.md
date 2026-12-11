@@ -1,8 +1,8 @@
-# Release Uptime 0.5.67
+# Release Uptime 0.5.68
 
-Agent-created monitors use fewer database requests to dispatch each check through current policy and native permission. Missing results remain visible as gaps in coverage.
+A Business can retire one Uptime access grant with app.revoke_access. Once Uptime confirms retirement, the grant can no longer read monitors. Other valid grants keep their access.
 
-This release has no migrations. The signed v0.5.66 release is the put-back on the same database and installation settings.
+Apply 0113_agent_access_revocations.sql on the existing D1 before serving this version. Keep D1 and its migration ledger across upgrades. For put-back to signed v0.5.67, close Business bearer access before switching Workers and keep it closed until every outstanding denial expires or a supporting Worker is serving with those denials. Follow the restore procedure in OPERATIONS.md.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.220), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

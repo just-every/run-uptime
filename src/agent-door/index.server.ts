@@ -1,4 +1,5 @@
 import {issueResponder,installerAuthority} from './installer/receiver.server.ts'
+import {ACCESS_REVOCATION_PATH} from '../base/modules/agent-access-revocation/index.ts'
 import {INSTALLER_GRANT_PATH} from './installer/installer-grants.ts'
 import {finishProvisionedFirstRun} from '../domain/provisioned-first-run.server.ts'
 import {initializeImportDoor} from '../domain/business-import/claim-door.server.ts'
@@ -75,7 +76,7 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
  // Reject URL credentials before policy or native identity reads. Even a
  // valid header cannot authorize a request carrying a credential in its URL.
  if(path==='/mcp'&&new URL(request.url).searchParams.has('access_token'))return rpcError(null,-32001,'Unauthorized',401,undefined,{'www-authenticate':`Bearer resource_metadata="${env.UPTIME_ORIGIN}/.well-known/oauth-protected-resource/mcp"`})
- if(![INSTALLER_GRANT_PATH,'/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/business-settings','/rer-business-logo','/rer-business.css','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/'))return null
+ if(![ACCESS_REVOCATION_PATH,INSTALLER_GRANT_PATH,'/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/business-settings','/rer-business-logo','/rer-business.css','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/'))return null
  try{
   if(path===INSTALLER_GRANT_PATH)return await issueResponder(env,request,agentOptions(env))
   const proof=await nativeProofResponse(env,request);if(proof)return proof

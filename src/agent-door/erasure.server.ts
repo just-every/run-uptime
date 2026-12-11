@@ -37,6 +37,7 @@ const calls=mentions('agent_door_calls',['key','outcome']),approvals=mentions('a
 const decisions=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE ${approvals} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE ${reviews} UNION SELECT id FROM agent_door_audit WHERE ${audits}`
 const match=(sql:string)=>({sql,params:['values']})
 export const uptimeAgentArtifacts:AgentArtifactMap={artifacts:[
+ {table:'agent_door_access_revocations',columns:['issuer','origin','business','installation_id','token_id','token_exp'],unrelated:'Token denial metadata has no person or monitor reference. Keep it through erasure until the grant expires.'},
  {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated:'Value-free decision ids and installation Business id only; current projections come from the erasure-aware audit.'},
  {table:'agent_door_installer_grants',columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated:'Native operator erasure deletes installer grants together with their credential rows in the same edition transaction.'},
  {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],retire:{refs:'policyRefs'}},

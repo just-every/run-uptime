@@ -48,6 +48,8 @@
           "src/base/modules/import-kit/src",
           "src/base/modules/d1-transport",
           "src/base/modules/agent-door",
+          "src/base/modules/agent-access-revocation",
+          "migrations/0113_agent_access_revocations.sql",
           "src/base/modules/business-settings",
           "src/base/foundation/runtime",
           "migrations/0079_agent_door.sql",

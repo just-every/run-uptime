@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.68 — 2026-12-11
+
+A Business can retire one Uptime access grant with app.revoke_access. Once Uptime confirms retirement, the grant can no longer read monitors. Other valid grants keep their access.
+
+Apply 0113_agent_access_revocations.sql on the existing D1 before serving this version. Keep D1 and its migration ledger across upgrades. For put-back to signed v0.5.67, close Business bearer access before switching Workers and keep it closed until every outstanding denial expires or a supporting Worker is serving with those denials. Follow the restore procedure in OPERATIONS.md.
+
 ## 0.5.67 — 2026-12-11
 
 - Reduce database requests for agent-created checks so concurrent hosted monitors can keep their scheduled cadence under the D1 invocation limit.

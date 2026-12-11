@@ -1,3 +1,4 @@
+import {proveAccessRetirement} from './agent-access-retirement.mjs';
 import {proveAgentRevocationAudit} from './agent-revocation-audit-support.mjs';
 import {proveDestinationNameEffects} from './agent-destination-name-support.mjs';
 import {proveLampJoin} from './agent-lamp-join-support.mjs';
@@ -75,11 +76,12 @@ try{
  const second=await native('/api/monitors',{...monitor.definition,name:'Foreign service',service:'foreign'});
  await proveOversizeNoEffect({c,native,db,origin,providerRequests});
  await checkAgentArtifacts(db,uptimeAgentArtifacts);
- console.log('PASS BASE-AGENT-009.uptime.complete-artifact-map (10 tables, every column)');
+ console.log('PASS BASE-AGENT-009.uptime.complete-artifact-map (every table and column)');
  await proveHeldClassClaims({c,native,db,origin,sponsorId:sponsor.id,providerRequests});
  await proveRecordClassClaims({c,native,db,origin,sponsorId:sponsor.id,providerRequests});
  await proveSelfEscalationState({c,native,call,db,origin,cookie,providerRequests});
  await proveAgentSurfaceDiscovery({c,db,origin,monitorId:monitor.id});
+ await proveAccessRetirement(c,monitor.id);
  await proveAgentRevocationAudit({c,db,native,monitorId:monitor.id,sponsorId:sponsor.id,providerRequests});
  const target={kind:'monitor',id:monitor.id};
  const targetAudit=async(key,code)=>{
