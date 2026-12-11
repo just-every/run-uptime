@@ -2,7 +2,7 @@
 
 Named-environment deployments reuse the owner saved for that environment. Owner identity and installer credentials remain isolated between environments. Interrupted grouped migrations resume through the normal deployment lifecycle.
 
-This release adds no database migrations. With rer 0.2.236, use `rer deploy --put-back VERSION_ID` and the recorded v0.5.71 Worker version to restore the previous release on the same database and settings.
+This release adds no database migrations. With rer 0.2.236, compare the completed receipt’s previous source commit and Worker version ID with this environment’s pre-upgrade v0.5.71 record. If both match and settings are unchanged, use the usual deploy command with `--put-back VERSION_ID`. A secret change clears the predecessor and put-back refuses it. On a mismatch, missing record or secret change, keep the current Worker and settings and contact the rollout owner and Uptime maintainer.
 
 Use the exact `@runeditrun/rer` version pinned in `package.json` (currently
 0.2.236), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the

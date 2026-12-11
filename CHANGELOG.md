@@ -6,13 +6,13 @@
 
 Named-environment deployments reuse the owner saved for that environment. Owner identity and installer credentials remain isolated between environments. Interrupted grouped migrations resume through the normal deployment lifecycle.
 
-This release adds no database migrations. With rer 0.2.236, use `rer deploy --put-back VERSION_ID` and the recorded v0.5.71 Worker version to restore the previous release on the same database and settings.
+This release adds no database migrations. With rer 0.2.236, compare the completed receipt’s previous source commit and Worker version ID with this environment’s pre-upgrade v0.5.71 record. If both match and settings are unchanged, use the usual deploy command with `--put-back VERSION_ID`. A secret change clears the predecessor and put-back refuses it. On a mismatch, missing record or secret change, keep the current Worker and settings and contact the rollout owner and Uptime maintainer.
 
 ## 0.5.71 — 2026-12-11
 
 Hosted one-minute checks run through installation-owned queues, with a separate request budget for each monitor. Eligible agent-created checks can start without waiting for an unrelated monitor's admission, while still applying their standing policy and usage limits.
 
-This release adds no database migrations. With the rer 0.2.235 launcher, use `rer deploy --put-back VERSION_ID` and the recorded v0.5.70 Worker version to restore the previous release on the same database and settings. Put-back detaches the new consumers and keeps their queues and backlog.
+This release adds no database migrations. With the installed rer 0.2.235 launcher or later, compare the completed receipt’s previous source commit and Worker version ID with this environment’s pre-upgrade v0.5.70 record. If both match and settings are unchanged, use the usual deploy command with `--put-back VERSION_ID`. This detaches the four new consumers and keeps the queues and backlog. On a mismatch, missing record or secret change, keep the current Worker and settings and contact the rollout owner and Uptime maintainer. This checkout can still activate the old Worker after a secret change.
 
 ## 0.5.70 — 2026-12-11
 

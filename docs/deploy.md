@@ -106,6 +106,25 @@ rer run --script scripts/deployment/owner-cli.mjs health
 
 Run this from the installed deployment checkout with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` available. For another environment, pass its name: `rer run --script scripts/deployment/owner-cli.mjs health --environment staging`. The installer supplies the Node runtime for these commands. Health checks your deployment through Cloudflare without changing hosted resources. Wait for `rer deploy` to exit successfully before checking health. If the health command reports a locked deployment, repeat it after deploy finishes. A passing result tells you the database is ready and the deployment is the one you expect. It does not tell you the runner is working, that your targets are healthy, or that an email reached a person.
 
+## Put back the recorded Worker
+
+For a v0.5.70 → v0.5.71 upgrade, use the installed rer launcher at 0.2.235 or later in the existing Uptime checkout. Run `rer --version` on the same command path the deployment uses. The signed v0.5.71 checkout pins 0.2.220. A put-back activates a specific Worker version with its original settings.
+
+1. Before upgrading, record the serving Worker version ID and source commit for this environment. For signed v0.5.70 the commit is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. Keep the private deployment record. After upgrading, check the current Worker against the completed receipt and inspect its predecessor locally. Substitute the deployment's environment name for `NAME`.
+
+   ```sh
+   jq '{worker, current: .receipt.provider.versionId,
+        previousVersion: .receipt.previous.provider.versionId,
+        previousSource: .receipt.previous.source.sha}' .rer/deploy/NAME.json
+   ```
+
+2. Match **both** previous fields to your pre-upgrade record and the intended signed release. Check your change history for any intervening secret or settings change. With a completed deployment, a matching predecessor and unchanged settings, add `--put-back VERSION_ID` to the installation's usual authorized deploy command. Use the matched Worker version ID and the same checkout, environment, grant and private inputs.
+3. Confirm that the recorded version serves 100% of traffic, that its new deployment ID matches the completed receipt, and that health reports the intended source on the same D1. Returning to v0.5.70 detaches the four newer consumers and keeps the queues and their backlog.
+
+**Stop if the target differs, the record is incomplete, or secret history is uncertain.** A trial Worker can occupy the predecessor slot. A tag, another installation's ID or an archived receipt cannot select a different version. If a secret changed, keep the current Worker and settings in service. The v0.5.71 checkout can still accept the old version and restore its earlier settings. The v0.5.72 checkout clears the predecessor after a secret change and refuses that target with `put-back-version-not-recorded`.
+
+Preserve the private receipt and any pending journal. Report the environment, current and intended Worker IDs, recorded predecessor ID and source, launcher and checkout versions, and first refusal to your rollout owner and the Uptime maintainer. Include binding names if relevant and keep secret values private. Wait for a supported recovery that preserves current settings. Uploading the older build onto a Worker with active queue consumers can fail because that build lacks a queue handler. Leave consumer attachments, receipts and journals to the deployment tool.
+
 ## Hosted checks and the private runner
 
 Public website checks and notifications (email, signed JSON and Slack) run automatically in the deployed Cloudflare Worker. In the monitor form, choose at least **1** for **Check every (minutes)** whenever the Worker is selected under **Check from**. For the local walkthrough's six-second interval, select only private runners. The owner console prompts due checks and sends while Cron is activating. Once active, Cron runs every minute even when the console is closed. Cloudflare can take up to about two hours to activate the trigger after deployment.
