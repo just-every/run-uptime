@@ -30,6 +30,7 @@ export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,
   return {spent:0,validated:previous,contactAt:0};
  }
  if(trace){
+  trace.reason=null;
   trace.counts.claimed=1;
   trace.counts.actualDueAt=task.dueAt;
   trace.counts.leaseUntil=task.acceptUntil;

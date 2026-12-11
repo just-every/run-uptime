@@ -125,6 +125,7 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
      const result=await work.check(row.check,allowance.reserved,known,cronThrough);
      if('report' in result){
       Object.assign(detail,result.report);
+      trace?.checkReports.push(result.report);
       if('errorClass' in result)throw new CronStepError(result.errorClass);
      }
      const checked='value' in result?result.value:result;

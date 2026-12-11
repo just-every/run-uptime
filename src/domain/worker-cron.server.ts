@@ -10,7 +10,7 @@ import {cleanupPublicRateLimits} from './public-rate-limits.server.ts'
 import {scheduledPublicChecks,recordHostedContact} from './worker-checks.server.ts'
 import {SubrequestBudget,CHECK_SUBREQUESTS,RUN_SUBREQUESTS,WATCH_SUBREQUESTS} from './worker-budget.ts'
 import {retentionStatements} from './maintenance.server.ts'
-import {CronStepError,cronErrorClass,cronMeasure,type CronTrace,type StepReport} from './cron-telemetry.server.ts'
+import {CronStepError,cronDbTotals,cronErrorClass,cronMeasure,type CronTrace,type StepReport} from './cron-telemetry.server.ts'
 
 // The scheduled run reads and writes D1 once: its housekeeping and the due monitors
 // share a batch. Every check, result and the background work runs in its own invocation.
@@ -68,7 +68,9 @@ export async function scheduledRun(env:Bindings,scheduledAt:number,work:MinuteWo
   errorClass=cronErrorClass(error);
   throw error;
  }finally{
+  const summary=trace.snapshot();
+  const dbAcrossInvocations=cronDbTotals([summary,...trace.checkReports,...(background?[background]:[])]);
   console.info({event:'uptime_scheduler_summary',scheduledAt,invocationId,startedAt:trace.startedAt,
-   ...trace.snapshot(),checks:trace.checks,background,errorClass});
+   ...summary,dbAcrossInvocations,checks:trace.checks,background,errorClass});
  }
 }

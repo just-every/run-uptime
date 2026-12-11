@@ -1,7 +1,7 @@
 import type {Bindings} from './control.server.ts'
 import {classifyStorage,type StorageClass} from './storage-error.ts'
 
-type DbClass=StorageClass|'binding_error';
+type DbClass=StorageClass|'overload'|'timeout'|'limit'|'connection'|'binding_error';
 type Timing={calls:number;elapsedMs:number;maxMs:number};
 const timing=():Timing=>({calls:0,elapsedMs:0,maxMs:0});
 const add=(entry:Timing,elapsedMs:number)=>{
@@ -10,9 +10,17 @@ const add=(entry:Timing,elapsedMs:number)=>{
  entry.maxMs=Math.max(entry.maxMs,elapsedMs);
 };
 
+function dbErrorClass(error:unknown):DbClass{
+ const message=error instanceof Error?error.message:'';
+ if(/overloaded|queued for too long/i.test(message))return 'overload';
+ if(/exceeded timeout|timed out/i.test(message))return 'timeout';
+ if(/too many (?:api requests|d1|subrequests)|query limit/i.test(message))return 'limit';
+ if(/connection lost|connection reset/i.test(message))return 'connection';
+ return classifyStorage(error)?.class??'binding_error';
+}
+
 export function cronErrorClass(error:unknown):string{
- const storage=classifyStorage(error);
- if(storage)return 'd1_'+storage.class;
+ if(classifyStorage(error))return 'd1_'+dbErrorClass(error);
  if(error instanceof CronStepError)return error.errorClass;
  if(!(error instanceof Error))return 'unknown';
  if(/acceptance window|acceptance authority expired/i.test(error.message))return 'acceptance_expired';
@@ -31,6 +39,7 @@ export class CronTrace{
  readonly db={...timing(),errors:{} as Partial<Record<DbClass,number>>,policyReads:timing(),decisionLock:timing(),decisionLockWaitMs:0};
  readonly counts:Record<string,number>={};
  readonly checks:Record<string,unknown>[]=[];
+ readonly checkReports:StepReport[]=[];
  reason:string|null=null;
  failedPhase:string|null=null;
  #lockStart:number|undefined;
@@ -68,7 +77,7 @@ export class CronTrace{
    if(lock)this.#lockStart??=start;
    try{return await operation()}
    catch(error){
-    const errorClass=classifyStorage(error)?.class??'binding_error';
+    const errorClass=dbErrorClass(error);
     this.db.errors[errorClass]=(this.db.errors[errorClass]??0)+1;
     throw error;
    }finally{
@@ -119,4 +128,15 @@ export async function measureCronStep<T>(input:Bindings,operation:(env:Bindings,
   const value=await operation(trace.bindings(input),trace);
   return {value,report:trace.snapshot()};
  }catch(error){return {errorClass:cronErrorClass(error),report:trace.snapshot()}}
+}
+
+export function cronDbTotals(reports:StepReport[]){
+ const total={...timing(),errors:{} as Partial<Record<DbClass,number>>};
+ for(const {db} of reports){
+  total.calls+=db.calls;
+  total.elapsedMs+=db.elapsedMs;
+  total.maxMs=Math.max(total.maxMs,db.maxMs);
+  for(const [key,count] of Object.entries(db.errors) as [DbClass,number][])total.errors[key]=(total.errors[key]??0)+count;
+ }
+ return total;
 }
