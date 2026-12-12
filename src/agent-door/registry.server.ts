@@ -39,7 +39,7 @@ import {preparedRead} from './prepared-read.ts'
 import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
 import {monitorUpdateEffects} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
-import {committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
+import {retainedDrill,committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 import {connectLamp,connectLampClasses,connectLampInput,connectLampSummary} from './lamp-join.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
@@ -74,6 +74,10 @@ async function actionSummary(env:Bindings,verb:string,title:string,a:any){
 }
 // Resolve audit identity through the same native visibility checks as execution.
 async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>,ctx:ToolContext){
+ if(name==='drills.inspect'&&typeof args.receipt_id==='string'){
+  await retainedDrill(env,ctx,args.receipt_id)
+  return {kind:'erasure',id:args.receipt_id}
+ }
  if(typeof args.id!=='string')return null
  const id=args.id
  if(name.startsWith('incidents.')){await reads.incidentRead(env,ctx,id);return {kind:'incident',id}}
@@ -108,7 +112,9 @@ export function tools(env:Bindings,trace?:CronTrace):ToolDefinition[]{
  read('destinations.read','Read destination metadata without endpoint secrets',idSchema,['DELIVERY-001'],(a,c)=>reads.destinationRead(env,c,a.id))
  read('grants.read','Read native effect and evidence grants',idSchema,['API-004'],(a,c)=>reads.grantsRead(env,c,a.id))
  read('discovery.read','Read a native discovery outcome',idSchema,['DISCOVERY-001'],(a,c)=>reads.discoveryRead(env,c,a.id))
- read('drills.inspect','Read the isolated Oncall route and its acknowledgments',idSchema,['ONCALL-001'],(a,c)=>inspectDrill(env,c,a.id))
+ read('drills.inspect','Read an isolated Oncall drill by monitor ID or your retained notes by disposal receipt ID',
+  {...schema({id:string,receipt_id:string},[]),oneOf:[{required:['id']},{required:['receipt_id']}]},['ONCALL-001'],
+  (a,c)=>a.receipt_id?retainedDrill(env,c,a.receipt_id):inspectDrill(env,c,a.id))
  read('evidence.witness','Read native monitoring change witness',schema({}),['MONITOR-001','FOLLOWUP-001'],(_,c)=>reads.witnessRead(env,c))
  function mutation(name:string,title:string,input:JsonSchemaObject,classes:ClassId[],clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classify:ToolDefinition['classify'],revision?:ToolDefinition['revision']){
   if(!name.startsWith('drills.'))input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}

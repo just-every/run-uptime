@@ -100,6 +100,9 @@ async function exercise({c,native,worker,db,target,edge}){
  assert.equal(incidents.length,1);
  const incident=await ok('incidents.read',{id:incidents[0].id});
  const first=await ok('incidents.acknowledge',{id:incident.id,version:incident.version});
+ const text='Checkout rehearsal completed without contacting the on-call team.';
+ const note=await ok('incidents.note',{id:incident.id,text});
+ assert.equal((await ok('incidents.read',{id:incident.id})).version,first.version);
  await ok('incidents.acknowledge',{id:incident.id,version:first.version});
  assert.deepEqual((await target.pollNotifications()).jobs,[],'a private runner cannot claim the isolated handoff');
  assert.deepEqual(edge.calls,[],'runner intake queues the isolated event without sending it');
@@ -157,7 +160,13 @@ async function exercise({c,native,worker,db,target,edge}){
  const removed=await ok('monitors.dispose',cleanup);
  assert.equal(removed.removed,true);
  assert.equal(removed.receipt.counts.incident_work,1);
- assert.equal(removed.receipt.counts.incident_timeline,2);
+ assert.equal(removed.receipt.counts.incident_timeline,3);
+ assert.equal(removed.receipt.counts.incident_comments,1);
+ const record={receipt_id:removed.receiptId};
+ assert.equal(errorCode(await invoke('drills.inspect',record,outside)),'not_found');
+ const retained=await ok('drills.inspect',record);
+ assert.deepEqual(retained.comments.map(c=>[c.id,c.text]),[[note.id,text]]);
+ assert.ok(!JSON.stringify(removed).includes(text));
  assert.deepEqual(await ok('monitors.dispose',cleanup),removed);
  assert.equal(errorCode(await invoke('incidents.read',{id:incident.id})),'not_found');
  assert.equal(errorCode(await invoke('drills.inspect',{id})),'not_found');

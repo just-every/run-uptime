@@ -1,3 +1,4 @@
+import {drillRecord,incidentSnapshotGuard,type Note,type History} from './disposable-record.server.ts'
 import {disposableTransferFence} from './disposable-transfer.server.ts'
 import {DisposableInUse,disposableGuard,disposableIncidentGuard,checkDisposableRows,type DisposableCleanup} from './disposable-cleanup.server.ts'
 import {incidentMonitorErasureTables,incidentOperatorErasureStatements} from './incident-work/portability.server.ts'
@@ -120,9 +121,15 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  // Snapshot every selected record and guard it in the same transaction. New
  // dependent rows or edits invalidate the plan instead of leaving unfenced data.
  for(const [index,{name}] of allNames.entries())statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM "${name}")=?`,[(initialCounts[index].results[0] as {n:number}).n]));
+ const notes:Note[]=[],edits:History[]=[];
  for(const plan of plans){
   const rows=(await env.DB.prepare(`SELECT rowid AS _rowid_,* FROM ${plan.table} WHERE ${plan.where}`).bind(...plan.args).all<any>()).results;
-  if(disposable)checkDisposableRows(plan.table,rows,id);
+  if(disposable){
+   checkDisposableRows(plan.table,rows,id)
+   if(plan.table==='incident_comments')notes.push(...rows)
+   if(plan.table==='incident_comment_history')edits.push(...rows)
+   if(plan.table.startsWith('incident_'))for(const row of rows)statements.push(incidentSnapshotGuard(env,plan.table,row))
+  }
   const info=(await env.DB.prepare(`PRAGMA table_info(${plan.table})`).all<any>()).results.filter(r=>r.pk).sort((a,b)=>a.pk-b.pk);
   statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM ${plan.table} WHERE ${plan.where})=?`,[...plan.args,rows.length]));
   // A stored failure snapshot row can hold one snapshot for each attempt of a check; the receipt counts snapshots.
@@ -195,8 +202,8 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
   // aborts the erasure, including tombstones, native audit and the receipt.
   const clause='agent=? AND key=? AND decision_id=?',args=[disposable.agentId,disposable.callKey,disposable.decisionId]
   statements.push(mutationGuard(env,`EXISTS(SELECT 1 FROM agent_door_calls WHERE ${clause})`,args),
-   env.DB.prepare(`INSERT INTO uptime_agent_disposable_receipts(receipt_id,operator_id,replay_binding,decision_id,argument_digest)
-    SELECT ?,?,?,decision_id,digest FROM agent_door_calls WHERE ${clause}`).bind(receipt.id,disposable.operatorId,disposable.replayBinding,...args))
+   env.DB.prepare(`INSERT INTO uptime_agent_disposable_receipts(receipt_id,operator_id,replay_binding,drill_record,decision_id,argument_digest)
+    SELECT ?,?,?,?,decision_id,digest FROM agent_door_calls WHERE ${clause}`).bind(receipt.id,disposable.operatorId,disposable.replayBinding,await drillRecord(disposable.binding,notes,edits),...args))
  }
  try{
   if(businessNamespaces.length)await eraseBusinessCustody(env,id,sponsor!,actingOwner.version,businessNamespaces,statements,await service.redactionStatements());

@@ -1,10 +1,10 @@
-# Release Uptime 0.5.74
+# Release Uptime 0.5.75
 
-The creator of an isolated Oncall drill can now remove the paused monitor after recovery when its only incident work was the creator’s own acknowledgments. Uptime checks each acknowledgment against the original agent, sponsor, client and consent. Shared or uncertain history stays protected.
+The creator can remove a paused, recovered Oncall drill after acknowledging the incident and adding notes. Uptime verifies ownership of the incident work and each comment independently. Shared work stays protected. This also covers existing drills from v0.5.73 while the original decisions and call results are available.
 
-After a previous `disposable_in_use` refusal, check `uptime.drills.inspect` for `recovered` and confirm the monitor is paused. Use its current revision as `version` with the same monitor `id` and original `idempotency_key` in `uptime.monitors.dispose`. Keep that key to retrieve the receipt. Leave a retired route closed.
+After a direct `disposable_in_use` refusal, confirm `uptime.drills.inspect` shows `recovered` and both jobs show `accepted`. Check the paused revision with `uptime.monitors.read`. Retry `uptime.monitors.dispose` with that revision as `version`, the same monitor `id` and the original `idempotency_key`. Leave any retired route closed.
 
-This release adds no database migrations.
+Keep the returned `receiptId`. Call `uptime.drills.inspect` with just `receipt_id` set to that value to read your retained comments and edits under current authorization. Migration `0114_drill_record.sql` adds private note storage to the local disposal receipt. Notes stay out of the portable receipt and audit.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 

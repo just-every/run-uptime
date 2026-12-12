@@ -97,17 +97,31 @@ claimed for dispatch, `accepted` records a validated suppressed receipt, and
 `failed` is terminal. After inspection, pause and dispose of the monitor in
 Uptime and retire its route in Oncall.
 
-If you acknowledged the incident in Uptime, wait for `recovered` and both
-jobs to show `accepted`. Check `uptime.monitors.read` for the paused monitor’s
-current revision. Call `uptime.monitors.dispose` with its `id`, that revision
-as `version` and the same `idempotency_key` after a `disposable_in_use` refusal. Retry
-the identical successful request to read the same erasure receipt. An
-already retired Oncall route can stay closed.
+### Remove a recovered drill and read its notes
 
-This works for existing drills while Uptime can verify every acknowledgment
-against its retained call result and decision for the same creator, sponsor,
-client and consent. If those records have expired, or anyone assigned the
-incident, added notes or did other incident work, cleanup stays blocked.
+The creating agent can remove the drill after its own incident work, including
+acknowledgments and comments. Recovery resolves the incident. A manual
+resolution by a console operator is separate work and remains protected.
+
+1. Wait for `recovered` and both jobs to show `accepted`. Leave an already
+   retired route closed. There is no need to run the drill again.
+2. Confirm `uptime.monitors.read` shows the paused monitor. Pass its `id` and
+   current revision as `version` to `uptime.monitors.dispose`. After a direct
+   `disposable_in_use` refusal, reuse the original `idempotency_key`.
+3. Keep the returned `receiptId`. The identical request retrieves the same
+   receipt under current authorization during the 30-day replay window.
+4. To read retained notes, call `uptime.drills.inspect` with only
+   `{"receipt_id":"<receiptId>"}`. The `comments` array includes edit
+   history. Deleted text stays deleted. The monitor and live incident are gone.
+
+The private record stays on the original installation with the local receipt,
+outside product backups. It survives call expiry. Erasing the sponsoring
+operator removes it. Reads require the same agent, owner sponsor, client
+and consent under current policy.
+
+Cleanup also works for existing drills while Uptime can verify the original
+decisions and call results. Missing evidence, another participant’s work,
+shared assignments or attached deliveries still block disposal.
 
 ## The native event and the three facts
 

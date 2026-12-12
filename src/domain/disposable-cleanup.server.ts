@@ -9,6 +9,7 @@ export type DisposableCleanup={version:number;binding:string;operatorId:string;a
 // import records, etc.), leave it to the ordinary owner erasure operation.
 const ownedTables=new Set(['monitors','revisions','slots','observations','runner_assignments',
  'attempt_checkpoints','failure_snapshots','evidence_generation','outbox','incident_timeline','incident_work',
+ 'incident_comments','incident_comment_history',
  'alert_routes','alert_route_changes','uptime_agent_disposable_activity','agent_door_events','uptime_monitor_drill_jobs','uptime_monitor_drills',
  'uptime_agent_handoffs','uptime_agent_revisions','uptime_agent_manual','uptime_agent_disposable_monitors'])
 

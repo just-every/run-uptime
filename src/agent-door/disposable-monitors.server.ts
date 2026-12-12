@@ -1,3 +1,4 @@
+import {drillReadFence} from './drill-authority.server.ts'
 import {disposableCreatorBinding} from '../domain/disposable-activity.server.ts'
 import {ToolRefusal,type ToolContext} from '../base/modules/agent-door/index.ts'
 import {accessFence} from '../domain/access.server.ts'
@@ -98,4 +99,18 @@ export async function dispose(env:Bindings,ctx:ToolContext,id:string,version:num
   if(error instanceof DisposableInUse)throw new ToolRefusal('disposable_in_use',error.message)
   throw error
  }
+}
+
+// Notes stay with the local witness even when the call replay window closes.
+// A receipt ID locates the record. Only the currently authorized creator can read it.
+export async function retainedDrill(env:Bindings,ctx:ToolContext,receiptId:string){
+ const access=await authority(env,ctx,'owner',[],undefined,true)
+ const binding=await creatorBinding(env,ctx),owner=accessFence(access),business=drillReadFence(env,ctx)
+ const row=await env.DB.prepare(`SELECT json_extract(w.drill_record,'$.comments') AS comments
+  FROM uptime_agent_disposable_receipts w JOIN agent_door_relay relay ON relay.decision_id=w.decision_id
+  JOIN bs_settings b ON b.singleton=1 AND relay.business=json_extract(b.document,'$.business')
+  WHERE w.receipt_id=? AND w.operator_id=? AND json_extract(w.drill_record,'$.binding')=?
+  AND (${owner.sql}) AND (${business.sql})`).bind(receiptId,ctx.person.id,binding,...owner.params,...business.params).first<{comments:string}>()
+ if(!row)throw unavailable()
+ return {receiptId,state:'removed',comments:JSON.parse(row.comments)}
 }

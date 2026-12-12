@@ -712,6 +712,12 @@
       "name": "0113_agent_access_revocations.sql",
       "sha256": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe",
       "sql": "CREATE TABLE IF NOT EXISTS agent_door_access_revocations (\n  issuer TEXT NOT NULL,\n  origin TEXT NOT NULL,\n  business TEXT NOT NULL,\n  installation_id TEXT NOT NULL,\n  token_id TEXT NOT NULL,\n  token_exp INTEGER NOT NULL,\n  PRIMARY KEY (issuer, origin, business, installation_id, token_id)\n);\nCREATE INDEX IF NOT EXISTS agent_door_access_revocations_expiry ON agent_door_access_revocations(token_exp);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0114_drill_record.sql",
+      "sha256": "aee66c6d49613a7dabae662dfdbddf137d0d2b7449da45535613900f1608309f",
+      "sql": "-- Private, creator-bound history. The portable erasure receipt stays count-only.\n-- Removing the sponsor cascades to the local receipt and this record.\nALTER TABLE uptime_agent_disposable_receipts ADD COLUMN drill_record TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
