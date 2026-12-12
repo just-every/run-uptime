@@ -10,11 +10,11 @@ This release adds no database migrations.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
-Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
 Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.72, the source is `88ee61cde5a8c2be6075f725e3753f0306576dec`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
-Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
 ## 0.5.72 — 2026-12-12
 
@@ -24,11 +24,11 @@ This release adds no database migrations.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
-Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
 Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.71, the source is `d8df6b778e35f5a3b1458f9d85d4aa0002b6ebdf`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
-Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
 ## 0.5.71 — 2026-12-11
 
@@ -38,11 +38,11 @@ This release adds no database migrations.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
-Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
 Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.70, the source is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
-Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
 ## 0.5.70 — 2026-12-11
 

@@ -110,7 +110,7 @@ Run this from the installed deployment checkout with `CLOUDFLARE_ACCOUNT_ID` and
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker. For opaque secrets, the provider reports names but hides values. Matching names or a successful command cannot establish inheritance. This warning supersedes the recovery instructions bundled with v0.5.71 through v0.5.73.
 
-Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads. Running the checkout’s pinned copy directly can bypass the check.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads. Running the checkout’s pinned copy directly can bypass the check.
 
 1. Before the upgrade, record the serving Worker version ID and signed source for this environment. For v0.5.70 the commit is `6d585148247b0e0b1697ab93c91d107d4aa30a37`. For v0.5.72 it is `88ee61cde5a8c2be6075f725e3753f0306576dec`. If you skipped a release, use the source that actually served.
 2. In the same checkout and environment, match the serving Worker to the completed receipt. Inspect only the identity fields locally. Replace `NAME` with the environment name.
@@ -125,7 +125,7 @@ Before upgrading and for every subsequent mutation, retry or restore, use an ins
 
 **Stop on any mismatch, missing proof, changed settings or incomplete operation.** Do not resume a partial detach without proof. Keep the serving Worker and current settings. Preserve D1, queues and backlog, the receipt, any pending journal and private backups. Do not redeploy an old build, detach consumers manually, substitute an archived receipt or reconstruct deployment state.
 
-Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery. Report only the environment, version IDs, source commits, launcher and checkout versions and first refusal. Keep secret values, receipts and backups private.
+Keep secret values, receipts and backups private.
 
 ## Hosted checks and the private runner
 
@@ -152,7 +152,7 @@ The historical Uptime 0.5.39 local fixture averaged about 147 D1 rows read and 9
 
 ## Update an existing deployment
 
-Before upgrading, [check the installed rer launcher and record the serving Worker](#put-back-the-recorded-worker). Installing a qualified launcher after the upgrade cannot establish secret inheritance.
+Before upgrading, [check the installed rer launcher and record the serving Worker](#put-back-the-recorded-worker). Installing a launcher after the upgrade cannot establish secret inheritance.
 
 Use the checkout that owns the existing deployment. Start with a clean tracked tree and preserve `.rer/deploy/<environment>.json`, the private `.rer/deploy/<environment>.secrets.env` and backups. If the checkout still has legacy JSON settings, preserve those too until deployment migrates them. Resolve local changes before updating; do not delete deployment records or replace private settings.
 

@@ -76,7 +76,7 @@ Start a private runner separately on an authorized host for heartbeats, website 
 
 ### Update an existing hosted installation
 
-Before upgrading, [check the installed rer launcher and record the serving Worker](#worker-recovery-after-an-upgrade). Installing a qualified launcher after the upgrade cannot establish secret inheritance.
+Before upgrading, [check the installed rer launcher and record the serving Worker](#worker-recovery-after-an-upgrade). Installing a launcher after the upgrade cannot establish secret inheritance.
 
 Start with the existing deployment checkout and a clean tracked tree (`git status --short`); resolve local changes before updating. Preserve `.rer/deploy/<environment>.json`, `.rer/deploy/<environment>.secrets.env` and the private backups, plus any legacy JSON settings until migration is verified. On public `main`, run `git pull --ff-only origin main`, or fetch the public repository and check out a reviewed public commit. Refresh dependencies with `rer install` if the new source requires it, then use the same `rer deploy --environment NAME` with the same account, environment and settings. Do not reset ownership records or generate a replacement installation. Compare the Worker and D1 identities with the retained record: IDs, owner, monitors, history, destinations and saved private settings must be retained while additive migrations and new code are applied.
 
@@ -90,11 +90,11 @@ Inspect deployment readback and `node scripts/deployment/owner-cli.mjs health --
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
-Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released and independently verified for this check. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
 Match the serving Worker to the completed receipt. Compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the signed source and serving Worker version ID recorded for this environment before the upgrade. Both matches are necessary but cannot prove secret inheritance. [Inspect the receipt locally](docs/deploy.md#put-back-the-recorded-worker).
 
-Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt. Contact the rollout owner (BZ) and Uptime maintainer (SD) for supported recovery.
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
 ### Remove a hosted installation
 

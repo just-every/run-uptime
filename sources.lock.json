@@ -563,7 +563,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e563fa4d6824da27f652976ef4ee87078de0f4dcdced55e253088ddb4b590890",
+      "sha256": "0b3c46f1266cf509f9bf36114c141080089f5adb0af2aacd096cd17a8bb5bc12",
       "executable": false
     },
     "CLAUDE.md": {
@@ -639,7 +639,7 @@
       "executable": false
     },
     "docs/deploy.md": {
-      "sha256": "fb21b0270cb4b703177d9c38cd6654e286cc48186c14ee0311ac837f0b327598",
+      "sha256": "db254cbaabbe3d889cfc8f6669ab477304ede62f2a7b52066fad588d3bdd00a4",
       "executable": false
     },
     "docs/examples/uptime-ratios.mjs": {
@@ -1243,7 +1243,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "184a650aacab661ab41dacbffc9444772d344a2731b6af56b2464d4e9b354a78",
+      "sha256": "d2f1c13cf794a76b4910de3606ef4fcb49a1d077dd5572eee3357ddf4ce793dc",
       "executable": false
     },
     "package.json": {
@@ -1787,11 +1787,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "0d0efbf44b722352a2d7a988f688c5256b45773e8c077716a0993588cb928249",
+      "sha256": "ba82b153824acdc8d339eeba278b4486d45a7cf37c5bf02011c785e67f589bbb",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "d0cce7ca1686781be1c00635eb0a6c891fb58a7271700da09db0fe61f9ba5c54",
+      "sha256": "49694b0adf246449876add8d591c3177954dca8c307d16a73aaac8a55ce7adc1",
       "executable": false
     },
     "rer-local-setup.json": {
