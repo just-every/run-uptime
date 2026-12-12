@@ -1,3 +1,4 @@
+import {disposableIncidentFence} from './disposable-incident.server.ts'
 import type {Bindings} from './control.server.ts'
 import {mutationGuard} from './audit.server.ts'
 
@@ -7,7 +8,7 @@ export type DisposableCleanup={version:number;binding:string;operatorId:string;a
 // If native erasure discovers wider custody (deliveries, shared reports, grants,
 // import records, etc.), leave it to the ordinary owner erasure operation.
 const ownedTables=new Set(['monitors','revisions','slots','observations','runner_assignments',
- 'attempt_checkpoints','failure_snapshots','evidence_generation','outbox','incident_timeline',
+ 'attempt_checkpoints','failure_snapshots','evidence_generation','outbox','incident_timeline','incident_work',
  'alert_routes','alert_route_changes','uptime_agent_disposable_activity','agent_door_events','uptime_monitor_drill_jobs','uptime_monitor_drills',
  'uptime_agent_handoffs','uptime_agent_revisions','uptime_agent_manual','uptime_agent_disposable_monitors'])
 
@@ -19,6 +20,14 @@ export function checkDisposableRows(table:string,rows:Record<string,unknown>[],i
  if(rows.length&&(!ownedTables.has(table)||rows.some(row=>'monitor_id' in row&&row.monitor_id!==id))){
   throw new DisposableInUse()
  }
+}
+
+export async function disposableIncidentGuard(env:Bindings,id:string,cleanup:DisposableCleanup){
+ const {sql,params}=disposableIncidentFence(id,cleanup)
+ if(!await env.DB.prepare('SELECT 1 WHERE '+sql).bind(...params).first())throw new DisposableInUse()
+ // Repeat the proof in the erasure batch. Counts and primary keys alone
+ // cannot detect a changed incident owner, attribution or decision.
+ return mutationGuard(env,sql,params)
 }
 
 export function disposableGuard(env:Bindings,id:string,cleanup:DisposableCleanup){
@@ -39,9 +48,8 @@ export function disposableGuard(env:Bindings,id:string,cleanup:DisposableCleanup
    AND NOT EXISTS(SELECT 1 FROM uptime_agent_disposable_activity a WHERE a.monitor_id=c.scope_value AND a.kind='route' AND a.activity_id=c.id))
   AND NOT EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=? AND s.manual=1
    AND NOT EXISTS(SELECT 1 FROM uptime_agent_disposable_activity a WHERE a.monitor_id=s.monitor_id AND a.kind='manual' AND a.activity_id=s.id))
-  AND NOT EXISTS(SELECT 1 FROM incident_timeline WHERE monitor_id=? AND actor_id IS NOT NULL)
   AND NOT EXISTS(SELECT 1 FROM monitors m,json_each(m.definition,'$.dependencies') dep WHERE dep.value=?)
   AND NOT EXISTS(SELECT 1 FROM uptime_business_import_targets WHERE monitor_id=?)
   AND NOT EXISTS(SELECT 1 FROM uptime_business_import_writes WHERE monitor_id=?)`,
- [id,cleanup.operatorId,cleanup.binding,cleanup.version,id,...subject,id,id,id,id,id,id])
+ [id,cleanup.operatorId,cleanup.binding,cleanup.version,id,...subject,id,id,id,id,id])
 }

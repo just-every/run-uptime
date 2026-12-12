@@ -97,6 +97,18 @@ claimed for dispatch, `accepted` records a validated suppressed receipt, and
 `failed` is terminal. After inspection, pause and dispose of the monitor in
 Uptime and retire its route in Oncall.
 
+If you acknowledged the incident in Uptime, wait for `recovered` and both
+jobs to show `accepted`. Check `uptime.monitors.read` for the paused monitor’s
+current revision. Call `uptime.monitors.dispose` with its `id`, that revision
+as `version` and the same `idempotency_key` after a `disposable_in_use` refusal. Retry
+the identical successful request to read the same erasure receipt. An
+already retired Oncall route can stay closed.
+
+This works for existing drills while Uptime can verify every acknowledgment
+against its retained call result and decision for the same creator, sponsor,
+client and consent. If those records have expired, or anyone assigned the
+incident, added notes or did other incident work, cleanup stays blocked.
+
 ## The native event and the three facts
 
 Only Oncall's native event fields are sent: `source`, `eventId`, `service`,

@@ -1,5 +1,5 @@
 import {disposableTransferFence} from './disposable-transfer.server.ts'
-import {DisposableInUse,disposableGuard,checkDisposableRows,type DisposableCleanup} from './disposable-cleanup.server.ts'
+import {DisposableInUse,disposableGuard,disposableIncidentGuard,checkDisposableRows,type DisposableCleanup} from './disposable-cleanup.server.ts'
 import {incidentMonitorErasureTables,incidentOperatorErasureStatements} from './incident-work/portability.server.ts'
 import {dependencyMonitorErasureTables} from './dependency-archive.ts'
 import {discoveryMonitorErasureTables,discoveryOperatorErasure} from './discovery-sources-archive.ts'
@@ -115,7 +115,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  plans.push(selection(table,'id=?',id));
  const service=await createPortability({db:env.DB,policy:{product:'just-every/uptime-monitor',excludeTables:[...TABLES,...Object.keys(installationLocalTables)]}});
  const statements:D1PreparedStatement[]=actor.kind==='operator'?[mutationGuard(env,"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active' AND version=?)",[actor.ref,actingOwner.version])]:[],counts:Record<string,number>={};
- if(disposable)statements.push(await disposableTransferFence(env,id,confirmation!,service),disposableGuard(env,id,disposable));
+ if(disposable)statements.push(await disposableIncidentGuard(env,id,disposable),await disposableTransferFence(env,id,confirmation!,service),disposableGuard(env,id,disposable));
  statements.push(...discoveryGuards);
  // Snapshot every selected record and guard it in the same transaction. New
  // dependent rows or edits invalidate the plan instead of leaving unfenced data.

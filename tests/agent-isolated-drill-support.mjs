@@ -96,7 +96,11 @@ async function exercise({c,native,worker,db,target,edge}){
  }
  await target.check(id,503);
  assert.equal((await ok('monitors.read',{id})).current.state,'Failing');
- assert.equal((await ok('reports.read',{id,period:'24h'})).incidents.length,1);
+ const {incidents}=await ok('reports.read',{id,period:'24h'});
+ assert.equal(incidents.length,1);
+ const incident=await ok('incidents.read',{id:incidents[0].id});
+ const first=await ok('incidents.acknowledge',{id:incident.id,version:incident.version});
+ await ok('incidents.acknowledge',{id:incident.id,version:first.version});
  assert.deepEqual((await target.pollNotifications()).jobs,[],'a private runner cannot claim the isolated handoff');
  assert.deepEqual(edge.calls,[],'runner intake queues the isolated event without sending it');
  const recurrence=await native(reportsPath,{...reportInput,dueAt:Date.now()+3000,recurrence:{frequency:'daily',timeZone:'UTC'}});
@@ -148,7 +152,14 @@ async function exercise({c,native,worker,db,target,edge}){
  for(const authority of [edge.routeId,prepared.credential_sha256])assert.ok(!archive.includes(authority),'isolated sending authority stays local');
  const count=edge.calls.length;
  const paused=await ok('monitors.pause',{id,version:running.revision});
- assert.equal((await ok('monitors.dispose',{id,version:paused.revision})).removed,true);
+ const cleanup={id,version:paused.revision,idempotency_key:randomUUID()};
+ assert.equal(errorCode(await invoke('monitors.dispose',{...cleanup,idempotency_key:randomUUID()},outside)),'not_found');
+ const removed=await ok('monitors.dispose',cleanup);
+ assert.equal(removed.removed,true);
+ assert.equal(removed.receipt.counts.incident_work,1);
+ assert.equal(removed.receipt.counts.incident_timeline,2);
+ assert.deepEqual(await ok('monitors.dispose',cleanup),removed);
+ assert.equal(errorCode(await invoke('incidents.read',{id:incident.id})),'not_found');
  assert.equal(errorCode(await invoke('drills.inspect',{id})),'not_found');
  assert.equal(await job('trigger'),null);
  assert.equal(await job('recovery'),null);
@@ -188,7 +199,7 @@ export async function proveDrillAcknowledgement({c,native,origin,cookie,director
   const staged={id:disposable.id,version:disposable.revision};
   await ok('drills.prepare',staged);
   await ok('drills.bind',{...staged,route_id:edge.routeId});
-  await ok('monitors.resume',staged);
+  const running=await ok('monitors.resume',staged);
   await target.check(disposable.id,503);
   const incident=async monitor=>ok('incidents.read',{id:(await db.prepare("SELECT id FROM outbox WHERE monitor_id=? AND kind='trigger'").bind(monitor).first()).id});
   const [drill,control]=[await incident(disposable.id),await incident(ordinary.id)];
@@ -200,6 +211,11 @@ export async function proveDrillAcknowledgement({c,native,origin,cookie,director
   assert.equal((await incident(ordinary.id)).status,'acknowledged');
   const after=await incident(disposable.id);
   assert.equal(after.timeline.filter(row=>row.kind==='acknowledged').length,1,'an ordinary acknowledgment never reaches the drill');
+  const paused=await ok('monitors.pause',{id:disposable.id,version:running.revision});
+  const refused=await c.tool('uptime.monitors.dispose',{id:disposable.id,version:paused.revision});
+  assert.equal(errorCode(refused),'disposable_in_use','a paused, acknowledged drill still awaiting recovery stays intact');
+  assert.equal((await incident(disposable.id)).status,'acknowledged');
+  assert.equal((await incident(ordinary.id)).status,'acknowledged');
   console.log('PASS drill acknowledgment stays isolated from same-service ordinary incidents');
  }finally{await target.close()}
 }

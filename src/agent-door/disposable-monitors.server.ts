@@ -33,12 +33,12 @@ function lifecycleDatabase(env:Bindings,ctx:ToolContext,access:Parameters<typeof
   AND json_extract(a.row,'$.tool')=?
   AND json_extract(a.row,'$.revision')=json_extract(s.envelope,'$.revision')
   AND r.business=json_extract(s.envelope,'$.business') AND r.business=json_extract(b.document,'$.business')
-  AND json_extract(s.envelope,'$.sub')=? AND json_extract(s.envelope,'$.aud')=?
+  AND json_extract(s.envelope,'$.iss')=? AND json_extract(s.envelope,'$.sub')=? AND json_extract(s.envelope,'$.aud')=?
   AND b.stopped=0 AND s.local_paused=0 AND json_extract(s.envelope,'$.paused')=0
   AND json_extract(s.envelope,'$.exp')>unixepoch()
   AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=?)
   AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=?))`,
- [ctx.person.id,ctx.operationId,ctx.agent.id,ctx.consent,ctx.clientId,tool,env.RER_OWNER_CLAIM_INSTALLATION_ID,ctx.origin,ctx.consent,ctx.agent.id])])
+ [ctx.person.id,ctx.operationId,ctx.agent.id,ctx.consent,ctx.clientId,tool,env.RER_OWNER_CLAIM_ISSUER,env.RER_OWNER_CLAIM_INSTALLATION_ID,ctx.origin,ctx.consent,ctx.agent.id])])
 }
 
 export async function createDisposable(env:Bindings,ctx:ToolContext,definition:Record<string,unknown>){
@@ -74,11 +74,11 @@ export async function committedDisposal(env:Bindings,ctx:ToolContext,id:string,v
   JOIN agent_door_relay relay ON relay.decision_id=c.decision_id
   WHERE b.stopped=0 AND s.local_paused=0 AND json_extract(s.envelope,'$.paused')=0
    AND relay.business=json_extract(s.envelope,'$.business') AND relay.business=json_extract(b.document,'$.business')
-   AND json_extract(s.envelope,'$.sub')=? AND json_extract(s.envelope,'$.aud')=? AND json_extract(s.envelope,'$.exp')>unixepoch()
+   AND json_extract(s.envelope,'$.iss')=? AND json_extract(s.envelope,'$.sub')=? AND json_extract(s.envelope,'$.aud')=? AND json_extract(s.envelope,'$.exp')>unixepoch()
    AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=?)
    AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=a.id)
    AND w.replay_binding=? AND w.operator_id=? AND c.agent=? AND c.key=? AND (${owner.sql})`)
-  .bind(env.RER_OWNER_CLAIM_INSTALLATION_ID,ctx.origin,ctx.consent, replay,ctx.person.id,ctx.agent.id,ctx.idempotencyKey,...owner.params).first<{id:string;counts:string;completed_at:number}>()
+  .bind(env.RER_OWNER_CLAIM_ISSUER,env.RER_OWNER_CLAIM_INSTALLATION_ID,ctx.origin,ctx.consent, replay,ctx.person.id,ctx.agent.id,ctx.idempotencyKey,...owner.params).first<{id:string;counts:string;completed_at:number}>()
  if(!row)return null
  return {id,removed:true,receiptId:row.id,receipt:{id:row.id,entityKind:'monitor',counts:JSON.parse(row.counts),completedAt:row.completed_at}}
 }

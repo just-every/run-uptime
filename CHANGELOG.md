@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.5.74 — 2026-12-12
+
+The creator of an isolated Oncall drill can now remove the paused monitor after recovery when its only incident work was the creator’s own acknowledgments. Uptime checks each acknowledgment against the original agent, sponsor, client and consent. Shared or uncertain history stays protected.
+
+After a previous `disposable_in_use` refusal, check `uptime.drills.inspect` for `recovered` and confirm the monitor is paused. Use its current revision as `version` with the same monitor `id` and original `idempotency_key` in `uptime.monitors.dispose`. Keep that key to retrieve the receipt. Leave a retired route closed.
+
+This release adds no database migrations.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.73, the source is `ed6d2cac098707621e55c3807ac0f8049a7c6daf`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker and current settings. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
+
 ## 0.5.73 — 2026-12-12
 
 A hosted website check can repeat one transient DNS query within its original timeout and request budget. It keeps the other address family's answer, validates both families, and fetches the target before recording the result.

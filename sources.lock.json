@@ -482,6 +482,10 @@
       "sha256": "36cffb68a4b4a0ac5376aacac2e37562ac3db34c201f00a879a5ccdab7a9666e",
       "executable": false
     },
+    ".github/assets/release/uptime-0.5.74-monitors-1440.png": {
+      "sha256": "daaf046b5d9326eea8d92a0e1c1fd3386dd39a6b79606c2cc74c0c0cddc75aa4",
+      "executable": false
+    },
     ".github/scripts/install-browsers.sh": {
       "sha256": "e78b53474abd7dc47d5a198a0103f19558c89408182b786a22edd0bc0b824b7b",
       "executable": false
@@ -563,7 +567,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "0b3c46f1266cf509f9bf36114c141080089f5adb0af2aacd096cd17a8bb5bc12",
+      "sha256": "873160f847f1e26cd2b3f2f2a5059c9f2b75e4d9ebdd7931eb54357846d6da28",
       "executable": false
     },
     "CLAUDE.md": {
@@ -707,7 +711,7 @@
       "executable": false
     },
     "docs/oncall-handoff.md": {
-      "sha256": "1baf7e3051ddc14485d7255547a8eabbc29994ef713c6849814028e9ca989241",
+      "sha256": "95e22e5362883fd3e34857fcb4b95b7dbbc3b767969b2742625811f1e18c936a",
       "executable": false
     },
     "docs/overview.md": {
@@ -1247,7 +1251,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "665772654e467fbaad30ff0aa61af96f1fb35f41214d7f380704b83aa19e7d32",
+      "sha256": "954fd9a103da3ff7dda276204bcb4d3f9baf26326b7ad6be2109ab8f137bc050",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1787,11 +1791,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "ba82b153824acdc8d339eeba278b4486d45a7cf37c5bf02011c785e67f589bbb",
+      "sha256": "cd48468856025b88e9afba86245c9c11e899a5ce46201884aa6db4b99b2e5175",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "49694b0adf246449876add8d591c3177954dca8c307d16a73aaac8a55ce7adc1",
+      "sha256": "ee3d5e5b564b7184e741c9cfa0a8477fadaadf362349a391521f212fbdd0faaa",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3267,7 +3271,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "d15beddd7fef4bfdfdc03d35fac75789009526a03db749d5cefd98180cd13020",
+      "sha256": "b649235c843b5943f232ef03be3973cffa611786e26e19e2811f2069028d85b4",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -3287,7 +3291,7 @@
       "executable": false
     },
     "src/agent-door/disposable-monitors.server.ts": {
-      "sha256": "f88d7020e48516e619dd89c92c826a867d1c594fa57019dc978889b8444b878c",
+      "sha256": "5b510904ec60703649ecb7d49e29c9a867081e033c22b9024506114323d1c785",
       "executable": false
     },
     "src/agent-door/drill-authority.server.ts": {
@@ -6375,7 +6379,11 @@
       "executable": false
     },
     "src/domain/disposable-cleanup.server.ts": {
-      "sha256": "59948d7789be8f28245b380dead883f78aa5f79ca01f1d0e23a1db6d25f2b1ed",
+      "sha256": "1ea4447540671cbc508b44049460c4cb723114cfc24d8371029099c2743c5f15",
+      "executable": false
+    },
+    "src/domain/disposable-incident.server.ts": {
+      "sha256": "22e31032753f151b5d73e421348f76f6e7a66b58c7703f7e9203bc68026dc66e",
       "executable": false
     },
     "src/domain/disposable-transfer-write.server.ts": {
@@ -6419,7 +6427,7 @@
       "executable": false
     },
     "src/domain/erasure.server.ts": {
-      "sha256": "9d7a9f87f6dc814b16ebba7b5bb467b9b257fa434194f587c90eeb5bb0da2759",
+      "sha256": "d5db04ba52db9513ff6c0e3e19b8a2b1fff8d4170d1279fc65274c8221b24272",
       "executable": false
     },
     "src/domain/evidence-clock.ts": {
@@ -8175,7 +8183,7 @@
       "executable": false
     },
     "tests/agent-isolated-drill-support.mjs": {
-      "sha256": "4f448601eb739132c83d5f3ca8c9b2c3192f463eca86c9e89a9a3272debdcea0",
+      "sha256": "274f96a0863a7982ad01f68f5e501d2b1993ef3d291f082be4c340753f3c321c",
       "executable": false
     },
     "tests/agent-lamp-join-support.mjs": {
