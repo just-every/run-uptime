@@ -1259,7 +1259,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "a0ea598ef71263b15b8ad7af330410c99ce753fc0b0a0a9a1faeab33321d0d93",
+      "sha256": "1015999f228e005e5643f7bd4a5e3f4d036d86e6263bd18506d9f9993adc5877",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1271,7 +1271,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "84cde7265163d3259f58dfe1e89d1cd7aa362a8ace332e41fa1c90f4ba5b2875",
+      "sha256": "9098d4f133e3c9c64ec63c71c80e3b88db103ff2b9f1d54b1f3a9194445b45a4",
       "executable": false
     },
     "public/action-feedback.mjs": {
