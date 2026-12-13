@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.5.76 — 2026-12-13
+
+Paired agents with `uptime:read` can now find incidents that overlap a time range for one visible monitor. Call `uptime.incidents.list` with the visible `monitorId` and two epoch millisecond bounds, `from` and `to`. Pass `nextCursor` as `cursor` with the same caller, monitor and bounds. Keep restored history separate from local observations.
+
+Pass a listed `triggerId` as `id` to `uptime.incidents.read`. Its `transport` section shows up to 100 trigger and recovery jobs. Check `truncated` and use `acceptance.at` for local acceptance. Match `destinationRef` within the incident to the first retained Oncall acknowledgment for that credential version. The return can belong to a reminder. Missing evidence stays unknown. Neither acceptance nor a return proves delivery or a human response.
+
+When an owner erases a monitor or destination, Uptime now redacts directly linked agent approvals and saved results in the same transaction. A stale approval cannot apply the erased change. This protection applies to future erasures only. Creator disposal still keeps surviving comments and edits on the private receipt under the original authorization rules.
+
+There are no new migrations since v0.5.75. A return to that version would remove these reads and the new erasure protection. It cannot restore erased data. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.75, the source is `cb880e91a959d9d2618ce3350efa18533d0578b8`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
+
 ## 0.5.75 — 2026-12-12
 
 The creator can remove a paused, recovered Oncall drill after acknowledging the incident and adding notes. Uptime verifies ownership of the incident work and each comment independently. Shared work stays protected. This also covers existing drills from v0.5.73 while the original decisions and call results are available.
