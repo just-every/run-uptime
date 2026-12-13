@@ -4,12 +4,100 @@ import {mkdir,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {chromium} from 'playwright';
-import {autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
-import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
+import {accessToken,autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {VERSION,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
+import {auditRows} from '../src/base/modules/agent-door/conformance/audit-rows.mjs';
+import {redactedAudit} from '../src/base/modules/agent-door/conformance/erasure.mjs';
+import {seedTool} from './business-monitor-mcp.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {migratedWorker,ownerAPI} from './notify-acceptance-runtime.mjs';
 import {authRequest,deliveredLink,sessionCookie,emailSignIn} from './auth-test-support.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
+
+async function orderedAudit(c){
+ const {rows,differs}=await auditRows(c,{agents:[null],includeFixtures:true});
+ assert.equal(differs,0);
+ assert.equal(new Set(rows.map(row=>row.id)).size,rows.length);
+ assert.ok(rows.every(({sequence},i)=>Number.isSafeInteger(sequence)&&sequence>(rows[i-1]?.sequence??0)));
+ return rows;
+}
+
+async function drillEffects(db){
+ const rows=async sql=>(await db.prepare(sql).all()).results;
+ return {
+  consents:await rows('SELECT id,destination_id,revoked_at FROM alert_drill_consents ORDER BY id'),
+  schedules:await rows('SELECT id,consent_id,state,next_due,drills FROM alert_drill_schedules ORDER BY id'),
+  runs:await rows('SELECT * FROM alert_drill_runs ORDER BY id'),
+  reminders:await rows('SELECT * FROM alert_drill_reminders ORDER BY run_id,number'),
+  drills:await rows('SELECT id,destination_id,delivery_id,confirmed_at FROM alert_drills ORDER BY id'),
+  jobs:await rows('SELECT id,destination_id,state,attempts FROM notification_jobs ORDER BY id'),
+  deliveries:await rows('SELECT namespace,id,state,attempts FROM integration_deliveries ORDER BY namespace,id'),
+  attempts:await rows('SELECT namespace,id,delivery_id,number,outcome FROM integration_attempts ORDER BY namespace,id'),
+  receipts:await rows('SELECT id FROM uptime_erasure_receipts ORDER BY id'),
+  messages:allDeliveredMessages().length,
+ };
+}
+
+async function proveCancelledReplay({c,native,db,sponsorId,read,path,tick},destination,consent){
+ const name='uptime.destinations.schedule_drills';
+ const args={id:destination.id,consent_id:consent.id,idempotency_key:randomUUID()};
+ const answer=await c.tool(name,args);
+ assert.equal(answer.result?.isError,false,errorCode(answer));
+ const {decision}=answer,schedule=answer.result.structuredContent;
+ assert.ok(schedule.id);assert.equal(schedule.consentId,consent.id);
+ await native(path(destination),undefined,'DELETE');await tick();
+ const cancelled=await read(destination);
+ assert.equal(cancelled.consent.id,consent.id);assert.ok(cancelled.consent.revokedAt);
+ assert.equal(cancelled.schedule.id,schedule.id);assert.equal(cancelled.schedule.state,'cancelled');
+ assert.equal(cancelled.runs.length,0);
+
+ const before=await orderedAudit(c),index=before.findIndex(row=>row.id===decision.id);
+ assert.ok(index>=0);
+ const original=before[index],client='rer-agent-conformance';
+ assert.deepEqual(original.agent,{id:c.agentId,name:'Agent door conformance',specialist:c.surface.specialist});
+ assert.equal(original.sponsor.id,sponsorId);assert.equal(original.consent,c.consent);
+ assert.equal(original.client_id,client);assert.equal(original.door,'mcp');assert.equal(original.tool,name);
+ assert.equal(original.idempotency_key,args.idempotency_key);
+ assert.deepEqual(original.resource,{kind:'destination',id:destination.id});
+ assert.equal(decision.disposition,'autonomous');assert.equal(decision.revision,c.revision);
+ assert.equal(original.decision,decision.disposition);assert.equal(original.revision,decision.revision);
+ assert.deepEqual(original.classes,[{class:'external',facts:{measure:1,counterparty:'known'}}]);
+ assert.deepEqual(decision.classes.map(({class:cls,facts})=>({class:cls,facts})),original.classes);
+ assert.deepEqual(original.rules,decision.classes.map(({class:cls,rule,do:action})=>({class:cls,rule,do:action})));
+ assert.equal(original.outcome,'done');assert.equal(original.code,null);assert.equal(original.replay_of,null);
+
+ const prior=await drillEffects(db);
+ const {receipt}=await native('/api/notifications/destinations/'+destination.id,undefined,'DELETE');
+ assert.equal(receipt.entityKind,'destination');
+ const tombstone={erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()};
+ const after=await orderedAudit(c),redacted=after[index];
+ assert.ok(redactedAudit(redacted,original));
+ assert.deepEqual(redacted.tombstone,tombstone);
+ assert.equal(redacted.outcome,'executed');assert.equal(redacted.code,null);
+ assert.deepEqual(after,before.with(index,redacted),'only the executed schedule decision is redacted in place');
+ const effects=await drillEffects(db);
+ assert.deepEqual(effects,{...prior,
+  consents:prior.consents.filter(row=>row.id!==consent.id),
+  schedules:prior.schedules.filter(row=>row.id!==schedule.id),
+  receipts:[...prior.receipts,{id:receipt.id}].sort((a,b)=>a.id.localeCompare(b.id)),
+ });
+
+ // The native DELETE already erased this decision. Repeating it admits no new call.
+ const request=(url,init)=>c.request(url,{...init,headers:{...init.headers,Origin:c.origin}});
+ const erased=await seedTool(request,{resource:c.origin+'/mcp',access_token:await accessToken(c)},name,args,{
+  'io.modelcontextprotocol/clientInfo':{name:client,version:'1'},
+  'io.modelcontextprotocol/clientCapabilities':{elicitation:{url:{}}},
+ },VERSION);
+ const error={code:'subject_erased',tombstone};
+ assert.equal(erased.status,200);
+ assert.deepEqual(erased.message,{jsonrpc:'2.0',id:1,result:{
+  resultType:'complete',isError:true,content:[{type:'text',text:JSON.stringify(error)}],
+  _meta:{'com.runeditrun/decision':null,'com.runeditrun/error':error},
+ }});
+ assert.deepEqual(await orderedAudit(c),after);
+ assert.deepEqual(await drillEffects(db),effects);
+ await tick();assert.deepEqual(await drillEffects(db),effects);
+}
 
 // One company-consent-to-decline journey. Real signed MCP, owner API, Cron,
 // delivery and browser doors; the existing fixture substitutes only mail's network edge.
@@ -89,8 +177,8 @@ export async function proveScheduledDrills({c,native,worker,db,origin,cookie,spo
  }finally{await context.close();await browser.close()}
  // Revocation and erasure close both delayed execution and captured replay.
  const revoked=await create('Revoked route consent',73),revokedConsent=await native(path(revoked),policy({windowStart:Date.now()+60000}));
- const revokedArgs={id:revoked.id,consent_id:revokedConsent.id,idempotency_key:randomUUID()};await tool('schedule_drills',revokedArgs);await native(path(revoked),undefined,'DELETE');await tick();assert.equal((await read(revoked)).schedule.state,'cancelled');assert.equal((await read(revoked)).runs.length,0);
- await native('/api/notifications/destinations/'+revoked.id,undefined,'DELETE');const erased=await c.tool('uptime.destinations.schedule_drills',revokedArgs);assert.equal(erased.result?.isError,true);await tick();assert.equal(mailFor(73).length,0);
+ await proveCancelledReplay({c,native,db,sponsorId,read,path,tick},revoked,revokedConsent);
+ assert.equal(mailFor(73).length,0);
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM alert_drill_consents WHERE destination_id=?').bind(revoked.id).first()).n,0);
  const archiveResponse=await fetch(origin+'/api/archive',{headers:{cookie,origin}});if(!archiveResponse.ok){const error=await archiveResponse.json();assert.fail('Completed drill archive: '+error.error)}const archive=await archiveResponse.json();for(const table of ['alert_drill_consents','alert_drill_schedules','alert_drill_runs','alert_drill_reminders'])assert.equal(Object.hasOwn(archive.payload.productTables,table),false,'local drill execution authority never travels');
  const restored=await migratedWorker({persist:join(directory,'drill-restore')});
