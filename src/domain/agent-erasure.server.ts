@@ -1,6 +1,7 @@
 import type {Bindings} from './control.server.ts'
 import {mutationGuard} from './audit.server.ts'
 import {agentErasureStatements,operatorPolicyRefs} from '../base/modules/agent-door/index.ts'
+import {resourceArtifacts} from '../agent-door/resource-erasure.server.ts'
 import {uptimeAgentArtifacts} from '../agent-door/erasure.server.ts'
 import {LEGACY_AGENT_REF} from './agent-actor.ts'
 
@@ -77,5 +78,19 @@ export async function agentCustodyErasure(env:Bindings,operator:{id:string;email
  const subject={values:JSON.stringify([operator.id,operator.email]),policyRefs:JSON.stringify(await operatorPolicyRefs(env.DB,operator.id))}
  for(const item of uptimeAgentArtifacts.artifacts)if(item.match)counts[item.table]=Number((await env.DB.prepare(`SELECT COUNT(*) n FROM "${item.table}" WHERE ${item.match.sql}`).bind(subject.values).first<{n:number}>())?.n??0)
  statements.push(...await agentErasureStatements({db:env.DB,map:uptimeAgentArtifacts,subject,secret:env.SESSION_SECRET!,tombstone:{erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()},checkpoint:noArchiveCheckpoint}))
+ return {counts,statements}
+}
+
+// Do not redact the active owner erasure's own admission and receipt.
+// The creator-only disposal path has a separate, narrower custody contract.
+export async function resourceCustodyErasure(env:Bindings,kind:'monitor'|'destination',id:string,receipt:{id:string;completedAt:number},erasingOperation?:string){
+ const map=resourceArtifacts(kind),subject={id,erasingOperation:erasingOperation??null}
+ const counts:Record<string,number>={},statements:D1PreparedStatement[]=[]
+ for(const {table,match} of map.artifacts)if(match){
+  const count=`(SELECT COUNT(*) FROM "${table}" WHERE ${match.sql})`
+  counts[table]=(await env.DB.prepare('SELECT '+count+' n').bind(id,subject.erasingOperation).first<{n:number}>())!.n
+  statements.push(mutationGuard(env,count+'=?',[id,subject.erasingOperation,counts[table]]))
+ }
+ statements.push(...await agentErasureStatements({db:env.DB,map,subject,secret:env.SESSION_SECRET!,tombstone:{erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()},checkpoint:noArchiveCheckpoint}))
  return {counts,statements}
 }

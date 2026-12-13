@@ -1,3 +1,4 @@
+import {incidentTransport} from './transport.server.ts'
 import {handoffFacts} from './handoff.server.ts'
 import type {Access} from '../access.server.ts'
 import {nextFallbackDue} from '../notification-fallback.server.ts'
@@ -10,7 +11,7 @@ import {findIncident,defaultOwner} from './common.server.ts'
 import {projectedCommentOrigin} from './comment-origin.server.ts'
 import {dependencyContext} from './dependencies.server.ts'
 import {agentRefPattern} from '../agent-actor.ts'
-export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,'role'|'scopes'>,{agentNoteOrigin=false}={}){
+export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,'role'|'scopes'>,{agentProjection=false}={}){
  const incident=await findIncident(env,id)
  const [work,comments,histories,entries,operators,jobs,attempts,resolutions,fallbackOwner]=await Promise.all([
   env.DB.prepare('SELECT * FROM incident_work WHERE incident_id=?').bind(id).first<any>(),
@@ -19,7 +20,10 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   env.DB.prepare('SELECT * FROM incident_timeline WHERE incident_id=? ORDER BY occurred_at,id').bind(id).all<any>(),
   env.DB.prepare('SELECT id,display_name FROM oa_operators').all<{id:string;display_name:string}>(),
   env.DB.prepare(`SELECT j.id,j.kind,j.destination_id,j.destination_name,j.created_at,j.finished_at,j.state,j.code,j.attempts,j.event,
+   j.event_id,j.credential_id,json_extract(j.webhook_template,'$.mode') AS mode,o.kind AS event_kind,
    d.state AS delivery_state FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
+   LEFT JOIN outbox o ON o.id=j.event_id AND o.status<>'imported-inactive' AND o.monitor_id=json_extract(j.event,'$.monitorId')
+    AND o.kind=json_extract(j.event,'$.kind') AND o.id=json_extract(j.event,'$.id') AND json_extract(o.event,'$.incidentKey')=json_extract(j.event,'$.incidentKey')
    WHERE json_extract(j.event,'$.monitorId')=? AND json_extract(j.event,'$.incidentKey')=? ORDER BY j.created_at,j.id`).bind(incident.monitor_id,incident.trigger.incidentKey).all<any>(),
   env.DB.prepare(`SELECT a.*,json_extract(j.event,'$.fallbackContext.step') AS fallback_step FROM integration_attempts a JOIN notification_jobs j ON j.id=a.delivery_id WHERE a.namespace='uptime-notifications'
    AND json_extract(j.event,'$.monitorId')=? AND json_extract(j.event,'$.incidentKey')=? ORDER BY a.started_at,a.id`).bind(incident.monitor_id,incident.trigger.incidentKey).all<any>(),
@@ -44,7 +48,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  }
  for(const attempt of attempts.results){timeline.push({id:`attempt:${attempt.id}`,at:attempt.started_at,actor:feature('Router'),kind:attempt.fallback_step?'escalation_attempt':'notification_attempt',data:{deliveryId:attempt.delivery_id,number:attempt.number}});if(attempt.finished_at!==null)timeline.push({id:`outcome:${attempt.id}`,at:attempt.finished_at,actor:feature('Router'),kind:attempt.fallback_step?'escalation_outcome':'notification_outcome',data:{deliveryId:attempt.delivery_id,number:attempt.number,outcome:attempt.outcome?JSON.parse(attempt.outcome):null}})}
  for(const resolution of resolutions.results)timeline.push({id:`delivery-resolution:${resolution.id}`,at:resolution.at,actor:feature('Router'),kind:'delivery_resolution',data:{deliveryId:resolution.delivery_id,outcome:JSON.parse(resolution.outcome)}})
- const handoffs=await handoffFacts(env,jobs.results.map(job=>job.id)),acknowledged=new Set<string>()
+ const handoffs=agentProjection?new Map():await handoffFacts(env,jobs.results.map(job=>job.id)),acknowledged=new Set<string>()
  for(const job of jobs.results){
   const facts=handoffs.get(job.id);if(!facts)continue;
   const fact=facts.acknowledged,identity=JSON.stringify([job.destination_id,fact.attemptId])
@@ -53,13 +57,14 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
  return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,startedAt:incident.trigger.observedAt,endedAt:incident.recovery?.observedAt??null,
   machineState:incident.recovery?'recovered':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
+  ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results)}:{}),
   version:work?.version??0,owner:work?work.owner_id?person(work.owner_id):null:fallbackOwner,
   status:incident.recovery?'resolved':work?.status??'open',stopReason:incident.recovery?'recovery':work?.stop_reason??null,
   acknowledgedAt:work?.acknowledged_at??null,resolvedAt:incident.recovery?.observedAt??work?.resolved_at??null,nextDue,nextDueKind:followup?.kind??null,
   nextDueReason:followup?followup.kind==='reminder'?'Next scheduled reminder':followup.kind==='escalation'?'Next fallback escalation':'Next scheduled contact notification':'No automatic follow-up scheduled',
   rootCause:{version:work?.root_version??0,categoryId:work?.root_category_id??null,categoryLabel:work?.root_category_label??null,text:work?.root_text??'',updatedAt:work?.root_updated_at??null,editor:work?.root_updated_at?person(work.root_editor_id):null},
   comments:comments.results.map(row=>({id:row.id,text:row.text,version:row.version,author:person(row.author_id),createdAt:row.created_at,updatedAt:row.updated_at,deletedAt:row.deleted_at,
-   ...(agentNoteOrigin&&row.agent_origin?{attribution:projectedCommentOrigin(row.agent_origin)}:{}),
+   ...(agentProjection&&row.agent_origin?{attribution:projectedCommentOrigin(row.agent_origin)}:{}),
    mentions:mentions.filter(mention=>mention.comment_id===row.id).map(mention=>({id:mention.id,version:mention.comment_version,recipient:person(mention.recipient_id),createdAt:mention.created_at,submittedAt:mention.submitted_at,finishedAt:mention.finished_at,outcome:mention.outcome==='submitting'?'uncertain':mention.outcome})),
    history:histories.results.filter(history=>history.comment_id===row.id).map(history=>({version:history.version,text:history.text,editor:person(history.editor_id),editedAt:history.edited_at}))})),
   rootCauseCategories:(await readSettings(env)).categories,

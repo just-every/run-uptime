@@ -159,6 +159,33 @@ and describes declared coordination incidents. Its documented machine
 acknowledgment is explicitly not proof that a person responded. Uptime does not
 borrow a human session or promote that machine action into responder evidence.
 
+## Read transport evidence through a paired agent
+
+Call `uptime.incidents.read` with `{"id":"<trigger.id>"}` from the native
+monitor report. The existing `uptime:read` and monitor permissions apply.
+Match `transport.jobs` by `eventId`, `kind` (trigger or recovery) and
+`destinationRef`. This reference groups one destination and credential
+version within this incident. Use `jobRef` to distinguish jobs. The first
+100 jobs in creation and ID order are shown. Check `transport.truncated`.
+
+Each job gives its channel, recorded state and nullable `acceptance`.
+Use only `acceptance.at` for Uptime's local time in Unix milliseconds.
+Its source is an accepted `integration_attempt` with an `attemptRef`, or an
+accepted email `notification_job`. A state alone, a development email,
+a resolution or an attempt start supplies no acceptance time.
+
+`transport.oncallAcknowledgments` gives the first retained validated return
+per represented destination version. Its `eventId`, `kind`, `jobRef` and
+`attemptRef` identify the actual origin, which can be a reminder. Its source
+is `oncall_native_intake`. Compare local `at` in Unix milliseconds with
+`receiverAcceptedAt` on Oncall's ISO clock. `receiptRef` and the other
+references are opaque and incident-specific. The send classifier checks
+the request echoes. The read checks the recorded outcome and the retained
+receipt pair. Missing evidence stays unknown, including when the receipt
+was scrubbed. Neither clock proves downstream delivery, a coordination
+action or a human response. Top-level `acknowledgedAt` remains local
+incident coordination.
+
 ## Loss and uncertainty
 
 Connection loss, timeout, 5xx, 429 and a 2xx missing a valid matching receipt

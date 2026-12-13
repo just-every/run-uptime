@@ -1240,6 +1240,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.grants.update` | Change a native private-evidence viewer grant | EVIDENCE-001 | access, security | declared; unjudged |
 | `uptime.incidents.acknowledge` | Acknowledge an incident without asserting recovery | FOLLOWUP-001 | standard | declared; unjudged |
 | `uptime.incidents.assign` | Assign an eligible native responder | FOLLOWUP-001 | standard | declared; unjudged |
+| `uptime.incidents.list` | List overlapping Uptime incidents by visible monitor and time range | READAPI-003 | standard | declared; unjudged |
 | `uptime.incidents.note` | Add or delete an internal incident note | FOLLOWUP-001 | standard, destructive | declared; unjudged |
 | `uptime.incidents.read` | Read incident coordination | FOLLOWUP-001 | standard | declared; unjudged |
 | `uptime.maintenance.preview` | Preview an exact native maintenance selection | MAINT-001 | standard | declared; unjudged |
@@ -1290,7 +1291,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.destinations.read`, `uptime.destinations.update` | Create, rotate, disable or remove a notification destination, including webhook templates and chat, phone and push destinations | NOTIFY-001, WEBHOOK-001, CHAT-001, PHONE-001, PHONE-002, MANAGE-001 | standard (+ security) (+ destructive) (+ external) (+ gated) (+ live) |
 | `uptime.destinations.test`, `uptime.destinations.drill` | Send a test or run an alert drill on one destination | NOTIFY-001, DELIVERY-001, DRILL-001, AGENT-004 | external (+ money) |
 | Pending native operation | Send a one-time verification code to a recipient's phone number | PHONE-002 | external · money (+ gated) |
-| `uptime.incidents.read`, `uptime.evidence.read` | Read incidents, timelines, next-due follow-up, snapshots, artifacts and diagnostics | FOLLOWUP-001, EVIDENCE-002, DIAG-001, FLOW-003, READAPI-003, AGENT-002 | standard |
+| `uptime.incidents.list`, `uptime.incidents.read`, `uptime.evidence.read` | Read incidents, timelines, next-due follow-up, snapshots, artifacts and diagnostics | FOLLOWUP-001, EVIDENCE-002, DIAG-001, FLOW-003, READAPI-003, AGENT-002 | standard |
 | `uptime.incidents.assign`, `uptime.incidents.acknowledge` | Take or reassign ownership, acknowledge, stop reminders or resolve an incident | FOLLOWUP-001 | standard or destructive (+ live) |
 | `uptime.incidents.note` | Add, edit or delete a comment, mention a member or set a root cause | INCIDENT-001, INCIDENT-002, INCIDENT-003, INCIDENT-005 | standard (+ destructive) |
 | Pending native operation | Publish a comment or correction to the mapped Lamp or Statuspage incident | INCIDENT-004, LAMP-001, AGENT-005 | external |

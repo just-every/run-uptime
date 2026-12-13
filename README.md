@@ -259,6 +259,20 @@ Before browser verification, install the browser matching the checkout’s pinne
 
 See [CONTRACT.md](CONTRACT.md) for guarantees, [BASELINE.md](BASELINE.md) for shared baseline evidence, [ACCEPTANCE.md](ACCEPTANCE.md) for validation requirements, [OPERATIONS.md](OPERATIONS.md) for setup and delivery operations. `~/.local/bin/rer verify` runs local build, type, and runtime checks; those checks alone do not establish hosted operation or recipient acceptance.
 
+## Find historical incidents through a paired agent
+
+With `uptime:read`, take one visible monitor ID from `uptime.monitors.list` and call `uptime.incidents.list`. For example, to look at January 2026 UTC, replace the monitor ID in this input.
+
+```json
+{"monitorId":"<monitor ID>","from":1767225600000,"to":1769904000000,"limit":50}
+```
+
+Both bounds are required in epoch milliseconds, with `0 <= from < to <= now`. An incident overlaps the window if its trigger was observed before `to` and its first recovery on that monitor and incident key was observed after `from` or is absent. The times are the actual observations, even outside the window.
+
+Read `items` in reverse confirmation order. Pass `nextCursor` as `cursor` with the same caller, monitor and bounds until it is null. The page size is 1–100, default 50. Each page checks current policy, sponsor, monitor access and any credential selection. Pages read retained records as they stand. Restart after a refusal or a change to the history.
+
+Each item gives `monitorId`, `triggerId`, `key`, `startedAt`, `recoveryId`, `endedAt` and `restored`. Both recovery fields are null without a retained recovery. Use `triggerId` as the `id` for `uptime.incidents.read` to inspect coordination. Keep archive triggers (`restored: true`) separate from local observations. Imported provider intervals stay in the report’s `sourceHistory`. An empty page establishes neither monitoring coverage nor health.
+
 ## Upgrading
 
 On the same checkout, `~/.local/bin/rer setup` applies additive migrations without rewriting earlier tables and preserves the owner and existing private values; 0.2.0 adds one additive migration, `0037_owner_signin`, and no new required settings; an upgrade from v0.1.3 keeps monitors, history, incidents, destinations and private settings. A hosted deploy now also takes `MAIL_PROVIDER` and `MAIL_API_KEY` (see [Deploy](docs/deploy.md#set-the-inputs)). If setup is rerun after an interruption, it continues past migrations whose tracked ledger state and hash confirm completion. Changed or uncertain tracked history stops setup for inspection and is never replayed automatically. Setup starts a temporary ordinary runner that can process active work, so pause or disable monitors before upgrading if quiet operation is needed. Local browser sessions from 0.1.2 sign in again once after the upgrade, because local session cookies are now named per port. Archives from 0.1.2 or earlier must be re-exported from the upgraded installation first: `~/.local/bin/rer import` refuses them with a plain message and exit code 4, and writes nothing.

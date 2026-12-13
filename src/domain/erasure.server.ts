@@ -14,7 +14,7 @@ import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
 import type {Bindings} from './control.server.ts'
 import {businessErasureScope,eraseBusinessCustody} from './business-import/erasure.server.ts'
 import {businessIdentityErasure} from './business-import/identity-erasure.server.ts'
-import {agentCustodyErasure} from './agent-erasure.server.ts'
+import {agentCustodyErasure,resourceCustodyErasure} from './agent-erasure.server.ts'
 type Selection={table:string;where:string;args:unknown[]};
 // A fallback contact's alert names the earlier contacts it followed (DELIVERY-002): it is dependent history of each.
 const serviceReportJobs="EXISTS(SELECT 1 FROM scheduled_reports sr JOIN json_each(json_extract(sr.report,'$.service.monitors')) member WHERE sr.delivery_id=notification_jobs.id AND json_extract(member.value,'$.id')=?)";
@@ -93,7 +93,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
   const selected=`SELECT s.id FROM alert_drill_schedules s JOIN alert_drill_consents c ON c.id=s.consent_id WHERE ${kind==='destination'?'c.destination_id=?':'c.issuer_id=? OR c.owner_id=?'}`;
   plans.push(selection('alert_drill_reminders',`run_id IN(SELECT id FROM alert_drill_runs WHERE schedule_id IN(${selected}))`,...args),selection('alert_drill_runs',`schedule_id IN(${selected})`,...args),selection('alert_drill_schedules',`id IN(${selected})`,...args),selection('alert_drill_consents',condition,...args));
  }
- if(kind==='destination')plans.push(selection('scheduled_reports','destination_id=?',id),selection('alert_recipient_consents','destination_id=?',id),selection('alert_drills','destination_id=?',id),selection('notification_credentials','destination_id=?',id));
+ if(kind==='destination')plans.push(selection('agent_door_events','uri=?','uptime://destinations/'+id),selection('scheduled_reports','destination_id=?',id),selection('alert_recipient_consents','destination_id=?',id),selection('alert_drills','destination_id=?',id),selection('notification_credentials','destination_id=?',id));
  if(kind==='operator'){
   plans.push(selection('agent_door_installer_grants','sponsor=? OR revoked_person=?',id,id));
   for(const table of ['integration_token_usage','integration_token_events','integration_tokens'])plans.push(selection(table,'namespace IN(SELECT namespace FROM uptime_credential_grants WHERE issuer_id=?)',id));
@@ -184,7 +184,11 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  if(bootstrap)statements.push(env.DB.prepare('UPDATE oa_bootstrap SET claim_id=? WHERE singleton=? AND claim_id=?').bind(crypto.randomUUID(),bootstrap.singleton,id));
  // The receipt id is the tombstone Base's door redaction records, so it exists before any statement is queued.
  const receipt={id:crypto.randomUUID(),entityKind:kind,counts,completedAt:Date.now()};
- if(kind==='operator'){const agent=await agentCustodyErasure(env,entity,receipt,jobIds);for(const [name,n] of Object.entries(agent.counts))counts[name]=(counts[name]??0)+n;statements.push(...agent.statements)}
+ if(!disposable){
+  const agent=kind==='operator'?await agentCustodyErasure(env,entity,receipt,jobIds):await resourceCustodyErasure(env,kind,id,receipt,actor.delegation?.operationId)
+  for(const [name,n] of Object.entries(agent.counts))counts[name]=(counts[name]??0)+n
+  statements.push(...agent.statements)
+ }
  for(const plan of plans)statements.push(env.DB.prepare(`DELETE FROM ${plan.table} WHERE ${plan.where}`).bind(...plan.args));
  if(kind==='operator'||kind==='destination'){
   const custody=await businessIdentityErasure(env)

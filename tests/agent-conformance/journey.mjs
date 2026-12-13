@@ -70,6 +70,12 @@ export async function afterStep(context) {
  if (step.tool === 'uptime.discovery.start') rememberDiscovery(origin, output.id);
  if (!step.tool.startsWith('uptime.incidents.')) return;
  const state = phaseState.get(origin);
+ if(step.id==='incident-list'){
+  const detail=await nativeHttp(context).json('/api/v1/incidents/'+encodeURIComponent(state.incident.id));
+  assert.deepEqual(output.items,[{monitorId:state.observedMonitor.id,triggerId:detail.id,key:detail.key,
+   startedAt:detail.startedAt,recoveryId:null,endedAt:null,restored:false}]);
+  assert.equal(output.nextCursor,null);
+ }
  if(step.id==='delete-incident-comment'){
   const before=deletionSnapshots.get(origin+phase),comment=state.commentDelete;
   const view=await nativeHttp(context).json('/api/v1/incidents/'+encodeURIComponent(state.incident.id));

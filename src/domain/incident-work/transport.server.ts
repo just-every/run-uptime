@@ -1,0 +1,73 @@
+import {sha} from '../runner-crypto.ts'
+// @ts-ignore Shared bounded native receipt parser.
+import {oncallReceipt} from '../webhook-template.mjs'
+import type {findIncident} from './common.server.ts'
+
+type Job={
+ id:string;event_id:string;event_kind:string|null;kind:string;destination_id:string;credential_id:string
+ state:string;delivery_state:string|null;code:string;finished_at:number|null;mode:string|null
+}
+type Attempt={id:string;delivery_id:string;finished_at:number|null;outcome:string|null}
+const limit=100
+const timestamp=(at:number|null):at is number=>at!==null&&Number.isSafeInteger(at)&&at>=0
+
+// Only job-local outcomes establish acceptance. In particular, a resolution
+// can set the delivery state to accepted without an accepted attempt.
+function accepted(job:Job,attempts:Attempt[]){
+ if(job.kind==='email')return job.state==='accepted'&&job.code==='mail_accepted'&&timestamp(job.finished_at)
+  ?{at:job.finished_at,source:'notification_job' as const}:null
+ const code=job.kind==='slack'?'slack_webhook_accepted':job.mode==='oncall'?'oncall_receipt_accepted':'webhook_accepted'
+ for(const a of attempts){
+  if(!timestamp(a.finished_at)||!a.outcome)continue
+  const o=JSON.parse(a.outcome)
+  if(o?.kind!=='accepted'||o.code!==code||!Number.isInteger(o.status)||o.status<200||o.status>=300)continue
+  // The classifier checked request echoes at send time. Only the scrubbed
+  // receipt pair survives, and it can be missing even on an accepted attempt.
+  const parsed=code==='oncall_receipt_accepted'&&typeof o.responseExcerpt==='string'?oncallReceipt(o.responseExcerpt):null
+  const receipt=parsed&&typeof parsed.id==='string'&&JSON.stringify(parsed)===o.responseExcerpt?parsed:null
+  return {at:a.finished_at,source:'integration_attempt' as const,attempt:a.id,receipt}
+ }
+ return null
+}
+
+// Inputs are the same monitor + incident generation rows as the native read.
+// Never copy a destination-wide handoff onto every leg of an incident.
+export async function incidentTransport(incident:Awaited<ReturnType<typeof findIncident>>,jobs:Job[],attempts:Attempt[]){
+ const byJob=new Map<string,Attempt[]>()
+ for(const a of attempts){
+  const list=byJob.get(a.delivery_id)??[]
+  list.push(a);byJob.set(a.delivery_id,list)
+ }
+ const first=new Map<string,{job:Job;at:number;attempt:string;receiptId:string;receiverAcceptedAt:string}>()
+ const version=(j:Job)=>JSON.stringify([j.destination_id,j.credential_id])
+ const legs=[]
+ for(const job of jobs){
+  if(incident.status==='imported-inactive'||job.state==='imported-inactive'||!['email','webhook','slack'].includes(job.kind))continue
+  const kind=job.event_kind
+  if(!job.credential_id||!job.destination_id||!job.event_id||job.event_id.length>512)continue
+  const leg=kind==='trigger'&&job.event_id===incident.id||kind==='recovery'&&job.event_id===incident.recovery?.id
+  if(!leg&&kind!=='reminder')continue
+  const fact=accepted(job,byJob.get(job.id)??[])
+  if(fact?.source==='integration_attempt'&&fact.receipt){
+   const previous=first.get(version(job))
+   if(!previous||fact.at<previous.at||fact.at===previous.at&&fact.attempt<previous.attempt)
+    first.set(version(job),{job,at:fact.at,attempt:fact.attempt,receiptId:fact.receipt.id,receiverAcceptedAt:fact.receipt.acceptedAt})
+  }
+  if(leg)legs.push({job,fact})
+ }
+ const ref=(kind:string,id:string)=>sha(JSON.stringify([incident.monitor_id,incident.id,kind,id]))
+ const origin=async(job:Job)=>({eventId:job.event_id,kind:job.event_kind,jobRef:await ref('job',job.id),destinationRef:await ref('destination',version(job))})
+ const selected=legs.slice(0,limit)
+ const items=await Promise.all(selected.map(async({job,fact})=>{
+  const state=job.state==='queued'?job.delivery_state??job.state:job.state
+  return {...await origin(job),channel:job.kind,state:['queued','sending','accepted','rejected','uncertain'].includes(state)?state:'unknown',
+   acceptance:fact?{at:fact.at,source:fact.source,...(fact.source==='integration_attempt'?{attemptRef:await ref('attempt',fact.attempt)}:{})}:null}
+ }))
+ const versions=new Set(selected.map(({job})=>version(job)))
+ const oncallAcknowledgments=await Promise.all([...versions].flatMap(key=>{
+  const ack=first.get(key)
+  return ack?[ack]:[]
+ }).map(async ack=>({...await origin(ack.job),source:'oncall_native_intake',at:ack.at,attemptRef:await ref('attempt',ack.attempt),
+  receiverAcceptedAt:ack.receiverAcceptedAt,receiptRef:await ref('receipt',ack.receiptId)})))
+ return {jobs:items,oncallAcknowledgments,truncated:legs.length>limit}
+}

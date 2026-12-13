@@ -34,6 +34,7 @@ import {applyMaintenance,previewMaintenance} from '../domain/planned-maintenance
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
+import {listIncidents} from './incident-list.server.ts'
 import * as reads from './reads.server.ts'
 import {preparedRead} from './prepared-read.ts'
 import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
@@ -78,6 +79,10 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
   await retainedDrill(env,ctx,args.receipt_id)
   return {kind:'erasure',id:args.receipt_id}
  }
+ if(name==='incidents.list'&&typeof args.monitorId==='string'){
+  await authority(env,ctx,'read',[args.monitorId])
+  return {kind:'monitor',id:args.monitorId}
+ }
  if(typeof args.id!=='string')return null
  const id=args.id
  if(name.startsWith('incidents.')){await reads.incidentRead(env,ctx,id);return {kind:'incident',id}}
@@ -104,6 +109,9 @@ export function tools(env:Bindings,trace?:CronTrace):ToolDefinition[]{
  read('monitors.read','Read one monitor',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
  read('monitors.history','Read immutable check observations',idSchema,['READAPI-001'],(a,c)=>reads.historyRead(env,c,a.id))
  read('monitors.revisions','Read immutable monitor revisions',idSchema,['MONITOR-001'],(a,c)=>reads.revisionRead(env,c,a.id))
+ read('incidents.list','List Uptime incidents overlapping [from, to) in epoch milliseconds, including restored history',
+  schema({monitorId:string,from:integer,to:integer,limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',minLength:1,maxLength:1024}},['monitorId','from','to']),
+  ['READAPI-003'],(a,c)=>listIncidents(env,c,a))
  read('incidents.read','Read incident coordination',idSchema,['FOLLOWUP-001'],(a,c)=>reads.incidentRead(env,c,a.id))
  read('reports.read','Read monitor availability report',schema({id:string,period:{type:'string',enum:['24h','7d','30d']}},['id']),['READAPI-001'],(a,c)=>reads.reportRead(env,c,a.id,a.period?{period:a.period}:{}))
  read('evidence.read','Read authorized private failure snapshots',idSchema,['EVIDENCE-001'],(a,c)=>reads.evidenceRead(env,c,a.id),['sensitive'])
