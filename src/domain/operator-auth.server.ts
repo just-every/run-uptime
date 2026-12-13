@@ -1,5 +1,5 @@
 import {checkSecondFactor,MfaError} from './mfa/policy.server.ts'
-import {ownerOwesEnrolledFactor} from './mfa/signin-document.server.ts'
+import {ownerOwesEnrolledFactor,secondFactorDocument} from './mfa/signin-document.server.ts'
 import {auditSql} from './audit.server.ts'
 import {permission,accessResponse} from './access.server.ts'
 import {authorizedDatabase} from './access-database.server.ts'
@@ -35,8 +35,12 @@ export function operatorAuth(env:AuthBindings){
 export async function authenticatedSession(env:AuthBindings,request:Request){return operatorAuth(env).getSession(request)}
 export async function operatorSession(env:AuthBindings,request:Request){const session=await authenticatedSession(env,request);return session?.operator.role==='owner'?session:null}
 const authPaths=new Set(['/auth/owner-signin','/auth/one-click','/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/session','/auth/operators','/auth/sessions','/auth/signout','/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/setup-complete']);
+const localOwnerVerification='/login?verify=local-owner';
+function localOwnerHandoff(env:AuthBindings,url:URL){
+ return env.UPTIME_LOCAL_REVIEW==='true'&&env.RER_DEV_IDENTITY===undefined&&env.RER_DEMO!=='1'&&isLoopbackHost(url.hostname);
+}
 export async function authRoute(env:AuthBindings,request:Request){try{
- const path=new URL(request.url).pathname;
+ const url=new URL(request.url),path=url.pathname;
  if(path==='/auth/rer-mail-proof'){
   // Base reserves its signed, single-use proof in oa_limits. Sign-in mail
   // keeps the separate token and step-up authority in operatorMailSender.
@@ -66,6 +70,12 @@ export async function authRoute(env:AuthBindings,request:Request){try{
   return Response.json({error:'mail_unavailable'},{status:503,headers:{'cache-control':'no-store'}});
  }
  const response=await createAuthHandler(operatorAuth(configured))(request)
+ if(path==='/auth/owner-signin'&&request.method==='POST'&&response?.status===303&&
+    response.headers.get('location')==='/app'&&localOwnerHandoff(env,url)){
+  const headers=new Headers(response.headers);
+  headers.set('location',localOwnerVerification);
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+ }
  if(path==='/auth/invite'&&request.method==='POST'&&response?.status===202&&developmentMail(env)){
   return Response.json(invitationResult(env,await response.json() as {status:'accepted'}),{status:202,headers:response.headers})
  }
@@ -74,18 +84,20 @@ export async function authRoute(env:AuthBindings,request:Request){try{
 export function authFailure(error:unknown){return Response.json({error:error instanceof AuthError?error.code:'auth_unavailable'},{status:error instanceof AuthError?error.status:503,headers:{'cache-control':'no-store'}})}
 export async function signOut(env:AuthBindings,request:Request){return operatorAuth(env).signOut(request)}
 
-// A Base session may still owe its installation's second factor. Reuse the
-// console's proof gate before forwarding either sign-in document: an owner who
-// owes a factor the account enrolled goes on to the console's verification step
-// (mfa/signin-document.server.ts); one with nothing to verify keeps the form.
+// The local owner handoff verifies on the sign-in surface. Reloading that
+// destination after proof continues to /app through the ordinary console gate.
 export async function signedInOwnerRedirect(env:AuthBindings,request:Request){
  if(!['GET','HEAD'].includes(request.method))return null;
  try{
   const session=await authenticatedSession(env,request);
   if(session?.operator.role!=='owner')return null;
+  const url=new URL(request.url);
+  const verifyHere=session.kind==='native'&&url.pathname+url.search===localOwnerVerification&&localOwnerHandoff(env,url);
   try{await checkSecondFactor(env,session)}catch(error){
    if(!(error instanceof MfaError)||error.code!=='second_factor_required')throw error;
-   if(!await ownerOwesEnrolledFactor(env,session,error))return null;
+   const owesFactor=await ownerOwesEnrolledFactor(env,session,error);
+   if(verifyHere&&owesFactor)return secondFactorDocument(session.operator.displayName,request.method==='HEAD',200);
+   if(!owesFactor&&!verifyHere)return null;
   }
   return new Response(null,{status:303,headers:{location:'/app','cache-control':'no-store, private'}});
  }catch(error){return authFailure(error)}
