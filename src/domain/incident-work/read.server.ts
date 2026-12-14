@@ -1,3 +1,4 @@
+import {incidentTiming} from '../incidents.server.ts'
 import {incidentTransport} from './transport.server.ts'
 import {handoffFacts} from './handoff.server.ts'
 import type {Access} from '../access.server.ts'
@@ -31,7 +32,8 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
    AND json_extract(j.event,'$.monitorId')=? AND json_extract(j.event,'$.incidentKey')=? ORDER BY a.at,a.id`).bind(incident.monitor_id,incident.trigger.incidentKey).all<any>(),
   defaultOwner(env)
  ])
- const dependencies=await dependencyContext(env,incident,Date.now(),access?.scopes??[])
+ const now=Date.now()
+ const dependencies=await dependencyContext(env,incident,now,access?.scopes??[])
  const mentions=(await env.DB.prepare('SELECT * FROM incident_mentions WHERE incident_id=? ORDER BY created_at,id').bind(id).all<any>()).results
  const contact=incident.recovery?null:await nextContactFollowupDetail(env,id),escalation=incident.recovery?null:await nextFallbackDue(env,id)
  const followup=escalation&&(!contact||escalation.due<contact.due!)?escalation:contact
@@ -55,7 +57,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   if(fact.state==='acknowledged'&&!acknowledged.has(identity)){acknowledged.add(identity);timeline.push({id:'handoff:'+fact.attemptId,at:fact.at,actor:feature('Oncall intake'),kind:'sibling_handoff',data:{deliveryId:fact.deliveryId,...facts}})}
  }
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
- return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,startedAt:incident.trigger.observedAt,endedAt:incident.recovery?.observedAt??null,
+ return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.recovery,now),
   machineState:incident.recovery?'recovered':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
   ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results)}:{}),
   version:work?.version??0,owner:work?work.owner_id?person(work.owner_id):null:fallbackOwner,

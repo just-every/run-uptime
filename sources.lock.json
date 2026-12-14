@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a8fce466800a88389c83e28c1780c92a3c21d5cd16bc95588d3e11ba4635333d",
+      "sha256": "f9dcaa22ecf5e583ccd34e9e3a150971257ba2cb32db0fb4b1ac3f8a830c04b8",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1259,7 +1259,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1015999f228e005e5643f7bd4a5e3f4d036d86e6263bd18506d9f9993adc5877",
+      "sha256": "b263e745853f1811c3dab0a4c315e27be64c815c577d45d3470e8814150a2048",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1799,11 +1799,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "6c49ff1fae7d370def482e60df53279d481c52cde8a6cb881966c24ea70432e6",
+      "sha256": "406eff57bdc979268be2e1ee8151ba6039f26db11a2e7e2b2965398dc204f16a",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "095e75e92bbce026a28ab034a4dab6b078df9aef58ab2134376207960fec6ba7",
+      "sha256": "2747f36c402f4a4f95d48ff270dd53c666fce441466d95ba7d1241448fae4cbf",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3279,7 +3279,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "1bb4e869302afa54842d030dc021edb5ae705f218704fd68cd6a98cf85b8ab10",
+      "sha256": "2ace5dc60e02a91efa50b57a4acb09ea550e0bde66e11177165c154698674462",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -6631,7 +6631,7 @@
       "executable": false
     },
     "src/domain/incident-list.server.ts": {
-      "sha256": "a39e3f6736380298bd922d0c3fafb1562d3e5a853f56be096caf78d602bbf42a",
+      "sha256": "d977bf6f60986747f1446977ae5677fbbd34da4aebda8d205967dd8fe35b0acd",
       "executable": false
     },
     "src/domain/incident-work/actions.server.ts": {
@@ -6687,7 +6687,7 @@
       "executable": false
     },
     "src/domain/incident-work/read.server.ts": {
-      "sha256": "ad438b3c4e84cddaf06ff8bd0c15163c89f88d5c5afb93f80281d6acb47eba99",
+      "sha256": "88ef457df5e7a88c27eb808b87a8d56d1793b61a4ab8f6118f60c7825e5ce0ab",
       "executable": false
     },
     "src/domain/incident-work/settings.server.ts": {
@@ -6699,7 +6699,7 @@
       "executable": false
     },
     "src/domain/incidents.server.ts": {
-      "sha256": "61321786a4fe22bf29e29967e5ad225be998438495d33982cfb9ba3e3537893d",
+      "sha256": "00fef987184a7dc830890b164d088fba6cb438580c2c041b625f4b09746e7905",
       "executable": false
     },
     "src/domain/installation-document.server.ts": {
@@ -9483,7 +9483,7 @@
       "executable": false
     },
     "tests/incident-work.mjs": {
-      "sha256": "b69f8958edb7a5262d11ff061e7d8bb9d90465d868b9d4b1c679fcf6f616a543",
+      "sha256": "b34d01f4b994c291c2b82543f4abd40be6dd5469c77095b9260dc9117d8a22c6",
       "executable": false
     },
     "tests/incumbent-fixtures-support.mjs": {

@@ -1,3 +1,4 @@
+import {incidentTiming} from './incidents.server.ts'
 import {readSource} from './source-history/read-selection.ts'
 import {sourceIncidentList} from './source-history/incidents.server.ts'
 import {accessFence,type AgentAccess} from './access.server.ts'
@@ -11,8 +12,8 @@ export async function incidentList(env:Bindings,params:URLSearchParams,now=Date.
  const selection=readSource(params,'incidents');if(selection==='UptimeRobot'||selection==='Pingdom')return sourceIncidentList(env,params,now)
  const {page,more,limit,from,to}=await nativeIncidentPage(env,params,now)
  return {items:page.map(row=>{const trigger=JSON.parse(row.event),recovery=row.recovery?JSON.parse(row.recovery):null;return {
-  id:row.id,key:trigger.incidentKey,monitorId:row.monitor_id,monitorName:trigger.monitorName,startedAt:trigger.observedAt,endedAt:recovery?.observedAt??null,
-  durationSeconds:Math.max(0,((recovery?.observedAt??now)-trigger.observedAt)/1000),cause:trigger.explanation,failedLocations:trigger.incidentContext?.failedLocations??trigger.probes.filter((p:any)=>p.outcome!=='pass'),
+  id:row.id,key:trigger.incidentKey,monitorId:row.monitor_id,monitorName:trigger.monitorName,...incidentTiming(trigger,recovery,now),
+  cause:trigger.explanation,failedLocations:trigger.incidentContext?.failedLocations??trigger.probes.filter((p:any)=>p.outcome!=='pass'),
   state:recovery?'resolved':row.response_state??'open',ownerId:row.owner_id??null,rootCause:{categoryId:row.root_category_id??null,categoryLabel:row.root_category_label??null,text:row.root_text??''},
   source:row.status==='imported-inactive'?'restored Uptime history':'Uptime',detailUrl:`/api/v1/incidents/${encodeURIComponent(row.id)}`}}),
   nextCursor:more?String(page.at(-1).position):null,limit,from,to};

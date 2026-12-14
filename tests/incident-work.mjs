@@ -62,8 +62,15 @@ try{
  const appliedEntries=(await ok(path)).timeline.filter(row=>['maintenance_applied','pause_applied'].includes(row.kind));
  assert.deepEqual(appliedEntries.map(row=>row.kind),['maintenance_applied','pause_applied']);assert.ok(appliedEntries.every(row=>row.actor.id&&row.at&&row.data.outcome==='applied'));
  const filtered=await ok(`/api/v1/incidents?monitor=${encodeURIComponent(monitor.id)}&rootCause=disk-storage`);assert.ok(filtered.items.some(incident=>incident.id===id));
- const beforeRestart=await ok(path);await f.worker.dispose();resumed=await startLocalWorker({port:Number(new URL(f.origin).port),persist:f.directory,bindings:f.bindings,outboundService:mail.fetch});f.DB=await resumed.getD1Database('DB');
- detail=await ok('/api/v1/incidents/'+encodeURIComponent(id));assert.deepEqual(detail,beforeRestart,'restarted Worker retains complete incident account');
+ // The machine is still failing. Elapsed time advances across a restart, while the saved account stays intact.
+ const openAccount=async url=>{
+  const before=Date.now(),{durationSeconds,...account}=await ok(url),after=Date.now();
+  assert.equal(account.endedAt,null);
+  assert.ok(durationSeconds>=Math.max(0,before-account.startedAt)/1000&&durationSeconds<=Math.max(0,after-account.startedAt)/1000);
+  return account;
+ };
+ const beforeRestart=await openAccount(path);await f.worker.dispose();resumed=await startLocalWorker({port:Number(new URL(f.origin).port),persist:f.directory,bindings:f.bindings,outboundService:mail.fetch});f.DB=await resumed.getD1Database('DB');
+ assert.deepEqual(await openAccount('/api/v1/incidents/'+encodeURIComponent(id)),beforeRestart,'restarted Worker retains complete incident account');
  f.modes.target=200;await f.DB.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now(),monitor.id).run();await f.run(f.first);await f.run(f.second);
  detail=await ok(path);assert.equal(detail.machineState,'recovered');assert.equal(detail.stopReason,'recovery');assert.ok(detail.timeline.some(entry=>entry.kind==='manual_resolution'));assert.ok(detail.timeline.some(entry=>entry.kind==='recovery'));
  const recoveredComment=await ok(path+'/comments',{body:{text:'Recovered incident remains editable'}});

@@ -1,6 +1,12 @@
 import type {Bindings} from './control.server.ts'
 import type {NotificationEvent} from './notification-content.ts'
 
+// A response can be resolved while the monitor is still failing.
+export function incidentTiming(trigger:NotificationEvent,recovery:NotificationEvent|null,now:number){
+ const startedAt=trigger.observedAt,endedAt=recovery?.observedAt??null
+ return {startedAt,endedAt,durationSeconds:Math.max(0,(endedAt??now)-startedAt)/1000}
+}
+
 // Incident transitions are committed with their scheduled evidence, even when no
 // destination exists. Read that durable record rather than inferring incidents
 // from today's state or the bounded recent-check list.

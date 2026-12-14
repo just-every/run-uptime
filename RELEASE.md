@@ -1,23 +1,21 @@
-# Release Uptime 0.5.76
+# Release Uptime 0.5.77
 
-Paired agents with `uptime:read` can now find incidents that overlap a time range for one visible monitor. Call `uptime.incidents.list` with the visible `monitorId` and two epoch millisecond bounds, `from` and `to`. Pass `nextCursor` as `cursor` with the same caller, monitor and bounds. Keep restored history separate from local observations.
+Incident detail (`GET /api/v1/incidents/{id}`) now returns `durationSeconds` using the same timestamps as the incident list. The clock starts at confirmation and stops at machine recovery. Until then, elapsed time continues to grow even if a responder acknowledges or resolves the incident. Fractional seconds are preserved.
 
-Pass a listed `triggerId` as `id` to `uptime.incidents.read`. Its `transport` section shows up to 100 trigger and recovery jobs. Check `truncated` and use `acceptance.at` for local acceptance. Match `destinationRef` within the incident to the first retained Oncall acknowledgment for that credential version. The return can belong to a reminder. Missing evidence stays unknown. Neither acceptance nor a return proves delivery or a human response.
+In v0.5.76, `RELEASE.md` and `RELEASE.json` listed an older version of rer. The build used the version pinned in `package.json` and `pnpm-lock.yaml`. This correction leaves that dependency unchanged.
 
-When an owner erases a monitor or destination, Uptime now redacts directly linked agent approvals and saved results in the same transaction. A stale approval cannot apply the erased change. This protection applies to future erasures only. Creator disposal still keeps surviving comments and edits on the private receipt under the original authorization rules.
-
-There are no new migrations since v0.5.75. A return to that version would remove these reads and the new erasure protection. It cannot restore erased data. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
+There are no new migrations since v0.5.76. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.75, the source is `cb880e91a959d9d2618ce3350efa18533d0578b8`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.76, the source is `8df8f492e1d99fbab6553a80d80f27974b15f35d`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
-For release builds, use the exact `@runeditrun/rer` version pinned in `package.json` (currently
-0.2.236), Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
+For release builds, use the exact `@runeditrun/rer` version pinned in `package.json`,
+Node 22.20.0, pnpm 10.12.4, Git, Python 3, Gitleaks 8.30.1 and the
 Playwright Chromium browser required by the lockfile.
 
 1. Review the changes since the previous release independently, including

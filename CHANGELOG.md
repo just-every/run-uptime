@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.5.77 — 2026-12-14
+
+Incident detail (`GET /api/v1/incidents/{id}`) now returns `durationSeconds` using the same timestamps as the incident list. The clock starts at confirmation and stops at machine recovery. Until then, elapsed time continues to grow even if a responder acknowledges or resolves the incident. Fractional seconds are preserved.
+
+In v0.5.76, `RELEASE.md` and `RELEASE.json` listed an older version of rer. The build used the version pinned in `package.json` and `pnpm-lock.yaml`. This correction leaves that dependency unchanged.
+
+There are no new migrations since v0.5.76. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.76, the source is `8df8f492e1d99fbab6553a80d80f27974b15f35d`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
+
 ## 0.5.76 — 2026-12-13
 
 Paired agents with `uptime:read` can now find incidents that overlap a time range for one visible monitor. Call `uptime.incidents.list` with the visible `monitorId` and two epoch millisecond bounds, `from` and `to`. Pass `nextCursor` as `cursor` with the same caller, monitor and bounds. Keep restored history separate from local observations.
