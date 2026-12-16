@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 0.5.79 — 2026-12-16
+
+When you erase a primary alert destination, Uptime now removes queued recovery notices for the backup if erasure removes all their opening alerts and delivery has yet to start. Incident, dependency and slow-response recoveries all require a matching opening alert that the same contact accepted. Acceptance does not prove delivery.
+
+Erasing the primary can also remove a backup’s queued recovery even if the backup accepted the fallback alert. Erasure leaves a delivery already on hold in place. If its reservation is released before sending and its opening alert is gone, the recovery can stay queued. Unmatched recoveries left by earlier erasures can also stay queued and keep waking the dispatcher. Uptime blocks those recoveries from sending.
+
+During maintenance, a failed lookup still uses an attempt and a long window can exhaust retries. A fast runner clock near a window boundary can leave delivery uncertain. A notice already starting within about a tenth of a second of the acknowledgement may still send. Suspension can extend that interval.
+
+Update the Worker and runners together. Older runners cannot start new incident deliveries through the updated Worker. Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
+
+There are no new migrations since v0.5.78. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
+
+**Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
+
+Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
+
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.78, the source is `04c4ec24dab24062fa554a8a2d81ac1d34f14ca9`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+
+Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
+
 ## 0.5.78 — 2026-12-16
 
 Uptime now rechecks queued incident alerts when a maintenance window starts. Both triggers and recoveries wait during maintenance. After the window ends, an opening alert needs fresh failure evidence for the same incident. A recovery needs a matching record of acceptance for the opening alert. Acceptance does not prove delivery.
