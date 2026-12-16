@@ -1,9 +1,13 @@
+import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
+import {sendReady} from './incident-contacts.server.ts'
+import {startClaim} from './notification-grant.server.ts'
+import {exhaustRetries} from './notification-expiry.server.ts'
 import {notificationWorkDue} from './due-notifications.server.ts'
-import {deduplicatedNotification,notificationRetryTime} from './notification-retry.ts'
-import {contactReady,advanceContactSchedules} from './contact-scheduler.server.ts'
-import {advanceFallbackChains,attemptPhase} from './notification-fallback.server.ts'
+import {deduplicatedNotification,lookupUnavailable,notificationRetryTime} from './notification-retry.ts'
+import {contactReady} from './contact-scheduler.server.ts'
+import {attemptPhase} from './notification-fallback.server.ts'
 import {ensureNotificationCustody,readCredential,retireObsoleteCredentials,notificationDestinationHash,notificationKeyPresent} from './notification-credentials.server.ts'
-import {claimNotification,releaseUnstartedClaim,startClaim,registerClaim,releaseQuietClaims,claimHeldBy} from './notification-claims.server.ts'
+import {claimNotification,releaseUnstartedClaim,releaseQuietClaims,releaseHeldClaims,claimHeldBy} from './notification-claims.server.ts'
 import {D1SqlDatabase} from '../base/modules/integrations/core/database.ts'
 import {pickEnvelope,IntegrationsRepository} from '../base/modules/integrations/core/repository.ts'
 import type {Delivery} from '../base/modules/integrations/core/types.ts'
@@ -18,7 +22,7 @@ import {withDrillBody,retireDrillTokens} from './alert-drills.server.ts'
 import {storageOperation,classifyStorage} from './storage-error.ts'
 import type {Bindings} from './control.server.ts'
 import type {SubrequestBudget} from './worker-budget.ts'
-import {recoveryAccepted,settleUnmatchedRecoveries} from './alert-route-delivery.server.ts'
+import {settleUnmatchedRecoveries} from './alert-route-delivery.server.ts'
 import {notificationEnvelopeBody,checkedNotificationEndpoint,webhookConfigText,notificationResponseExcerpt} from './notification-webhook.ts'
 export function notificationRepository(env:Bindings){return new NotificationRepository(env)}
 
@@ -49,7 +53,7 @@ export class NotificationRepository extends IntegrationsRepository {
   ]);
   const current=await this.get(delivery.id);if(!current||current.fingerprint!==delivery.fingerprint)throw Error('Notification erased or changed');return current;
  }
- async finish(id:string,claim:string,outcome:any,now:number,nextAt:number|null){
+ async finish(id:string,claim:string,outcome:any,now:number,nextAt:number|null,runner:string|null=null,legacy=false){
   const excerpt=outcome.responseExcerpt??this.excerpts.get(id);this.excerpts.delete(id);
   if(excerpt!==undefined){
    const row=await this.env.DB.prepare(`SELECT c.*,d.envelope FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id JOIN integration_deliveries d ON d.id=j.id AND d.namespace='uptime-notifications' WHERE j.id=?`).bind(id).first<any>();
@@ -66,35 +70,43 @@ export class NotificationRepository extends IntegrationsRepository {
   const row=await this.env.DB.prepare(`SELECT d.*,p.window_ms FROM integration_deliveries d JOIN notification_retry_policy p ON p.delivery_id=d.id WHERE d.namespace=? AND d.id=?`).bind(NOTIFICATION_NAMESPACE,id).first<any>();
   // The policy was snapshotted when the immutable delivery was first prepared.
   // Both runner and hosted sends use this authoritative Worker decision.
-  if(row){
+  if(row&&!(legacy&&outcome.code==='response_unknown')){
    const decision=notificationRetryTime(row,outcome,now,this.random);nextAt=decision.nextAt;
    if(decision.exhausted)outcome={...outcome,kind:'rejected',code:'retry_window_exhausted'};
    else if(nextAt!==null)outcome={...outcome,kind:'retryable'};
    else if(outcome.kind==='retryable'||outcome.kind==='uncertain')outcome={...outcome,kind:'rejected',code:'retry_attempts_exhausted'};
   }
+  const preflight=Number(outcome.kind==='rejected'&&outcome.code==='preflight_failed'||outcome.kind===lookupUnavailable.kind&&outcome.code===lookupUnavailable.code);
   const state=outcome.kind==='retryable'?(nextAt===null?'rejected':'queued'):outcome.kind;
   const result=await this.env.DB.batch([
-   this.env.DB.prepare(`UPDATE integration_attempts SET finished_at=?,outcome=? WHERE namespace=? AND id=? AND finished_at IS NULL AND EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=? AND d.state='sending' AND d.claim=? AND d.claim_until>?)`).bind(now,JSON.stringify(outcome),NOTIFICATION_NAMESPACE,claim,NOTIFICATION_NAMESPACE,id,claim,now),
+   this.env.DB.prepare(`UPDATE integration_attempts SET finished_at=?,outcome=? WHERE namespace=? AND id=? AND finished_at IS NULL AND EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=? AND d.state='sending' AND d.claim=? AND d.claim_until>MAX(?,${sqlNow})
+     AND EXISTS(SELECT 1 FROM notification_claim_custody c JOIN notification_jobs j ON j.id=c.delivery_id
+      WHERE c.claim=d.claim AND c.delivery_id=d.id AND c.runner_id IS ? AND c.released_at IS NULL
+       AND (NOT (${incidentKind()}) OR ((c.reservation_hash LIKE 'incident:%')=?
+        AND ((c.started_at IS NOT NULL AND ?=0) OR (c.started_at IS NULL AND ?=1))))))`).bind(now,JSON.stringify(outcome),NOTIFICATION_NAMESPACE,claim,NOTIFICATION_NAMESPACE,id,claim,now,runner,Number(!legacy),preflight,preflight),
    this.env.DB.prepare(`INSERT OR IGNORE INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,key_reference)
     SELECT j.id,j.destination_id,d.attempts+1,${attemptPhase()},?,j.event_id FROM notification_jobs j JOIN integration_deliveries d ON d.id=j.id AND d.namespace=?
     WHERE j.id=? AND d.state='sending' AND d.claim=? AND d.claim_until>? AND ? IS NOT NULL AND EXISTS(SELECT 1 FROM integration_attempts a WHERE a.namespace=d.namespace AND a.id=d.claim AND a.finished_at=?)`).bind(nextAt,NOTIFICATION_NAMESPACE,id,claim,now,nextAt,now),
-   this.env.DB.prepare(`UPDATE integration_deliveries SET state=?,claim=NULL,claim_until=NULL,next_at=? WHERE namespace=? AND id=? AND state='sending' AND claim=? AND claim_until>?`).bind(state,nextAt??now,NOTIFICATION_NAMESPACE,id,claim,now),
+   this.env.DB.prepare(`UPDATE integration_deliveries SET state=?,claim=NULL,claim_until=NULL,next_at=? WHERE namespace=? AND id=? AND state='sending' AND claim=? AND claim_until>? AND EXISTS(SELECT 1 FROM integration_attempts a WHERE a.namespace=integration_deliveries.namespace AND a.id=integration_deliveries.claim AND a.finished_at=?)`).bind(state,nextAt??now,NOTIFICATION_NAMESPACE,id,claim,now,now),
   ]);
   return Boolean(result[2].meta.changes);
  }
- async claim(id:string,now:number,leaseMs:number){return claimNotification(this.env,id,now,leaseMs)}
+ // A dispatcher must supply custody in the reservation transaction.
+ async claim(_id:string,_now:number,_leaseMs:number):ReturnType<IntegrationsRepository['claim']>{throw Error('Notification reservation required')}
  async recoverExpired(now:number){await releaseQuietClaims(this.env,now);const recovered=await super.recoverExpired(now);await this.env.DB.batch(expireMailClaims(this.env,now));await retireObsoleteCredentials(this.env);return recovered}
 }
 /** Sends queued email, then prepares queued webhook and Slack jobs for whichever dispatcher claims them first: the
  * hosted Worker's cron or a private runner's poll. Both use one Base delivery row, so a job is sent at most once. */
-export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget,{checkerOnly=false,due=false}={}){
+export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget,{checkerOnly=false,due=false,incidents=true}={}){
  const repository=notificationRepository(env),now=Date.now(),op=storageOperation;
  // Work can originate in a contact, fallback or report schedule even when the queue is empty.
  if(!due&&!await notificationWorkDue(env,now))return [];
- await advanceContactSchedules(env);await op('notifications.poll.fallbacks',()=>advanceFallbackChains(env));
+ await releaseHeldClaims(env,now);
+ await exhaustRetries(env);
  await op('notifications.poll.recoverExpired',()=>repository.recoverExpired(now));await op('notifications.poll.custody',()=>ensureNotificationCustody(env));await op('notifications.poll.recoveryMatches',()=>settleUnmatchedRecoveries(env));await dispatchNotificationMail(env,budget);
+ const proof=await incidentProof(env);
  const rows=await op('notifications.poll.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id
-  WHERE j.kind IN ('webhook','slack') ${checkerOnly?"AND json_extract(j.event,'$.kind')='checker_stopped'":''} AND j.state='queued' AND ${recoveryAccepted()} AND ${contactReady()} AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=j.id AND d.state<>'queued') ORDER BY j.created_at LIMIT 20`).bind(NOTIFICATION_NAMESPACE).all<any>());
+  WHERE j.kind IN ('webhook','slack') ${checkerOnly?"AND json_extract(j.event,'$.kind')='checker_stopped'":''} AND j.state='queued' AND ${sendReady()} AND ${contactReady()} ${incidents?'':`AND NOT (${incidentKind()})`} AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=j.id AND (d.state<>'queued' OR d.next_at>MIN(?,${sqlNow}) OR d.attempts>=d.max_attempts)) ORDER BY j.created_at,j.id LIMIT 20`).bind(proof.json,NOTIFICATION_NAMESPACE,proof.now).all<any>());
  const jobs=[];
  // A job is rejected only for its own fault (an unreadable credential, an envelope that cannot be prepared). A storage fault is
  // never recorded as a rejection: it surfaces typed and the next poll finds the job still queued.
@@ -117,12 +129,12 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
 export async function notificationRpc(env:Bindings,input:any,runnerId:string){
  const repository=notificationRepository(env),now=Date.now(),op=storageOperation;
  if(input?.operation==='poll'){
-  const jobs=await pollNotificationJobs(env);
-  await op('notifications.poll.recordContact',()=>recordContact(env.DB));return {jobs,serverNow:Date.now()};
+  const jobs=await pollNotificationJobs(env,undefined,{incidents:input.incidentProtocol===1});
+  await op('notifications.poll.recordContact',()=>recordContact(env.DB));return {jobs,incidentProtocol:1,serverNow:Date.now()};
  }
  if(input?.operation==='recoverExpired')return op('notifications.recoverExpired',()=>repository.recoverExpired(now));
  if(typeof input?.id!=='string'||input.id.length>512)throw Error('Invalid notification identity');
- const job=await op('notifications.findJob',()=>env.DB.prepare("SELECT id FROM notification_jobs WHERE id=? AND kind IN ('webhook','slack')").bind(input.id).first<{id:string}>());if(!job)throw Error('Notification not found');
+ const job=await op('notifications.findJob',()=>env.DB.prepare(`SELECT id,(${incidentKind()}) incident FROM notification_jobs j WHERE id=? AND kind IN ('webhook','slack')`).bind(input.id).first<{id:string;incident:number}>());if(!job)throw Error('Notification not found');
  switch(input.operation){
   case 'get':
    // Worker time remains authoritative even when a runner clock is behind.
@@ -133,19 +145,26 @@ export async function notificationRpc(env:Bindings,input:any,runnerId:string){
    const held=delivery?.state==='sending'&&await claimHeldBy(env,input.id,delivery.claim,runnerId);
    // An unfinished attempt's id is the live claim.
    return attempts.map(attempt=>attempt.finishedAt===null&&!held?{...attempt,id:null}:attempt)});
+  case 'claimIncident':
   case 'claim':{
-   if(input.runnerNow!==undefined&&(!Number.isFinite(input.runnerNow)||input.runnerNow-now>=60000))return null;
+   if(Boolean(job.incident)!==(input.operation==='claimIncident'))return null;
+   if(input.runnerNow!==undefined&&(!Number.isFinite(input.runnerNow)||(job.incident?Math.abs(input.runnerNow-now):input.runnerNow-now)>=60000))return null;
    // Custody needs the runner's reservation: a claim no runner can prove it holds is never taken.
    if(typeof input.reservation!=='string'||!/^[a-f0-9-]{36}$/.test(input.reservation))return null;
-   return op('notifications.claim',async()=>{const claim=await repository.claim(input.id,now,60000);
-   if(claim)await registerClaim(env,input.id,claim,input.reservation,now,runnerId);return claim});
+   return op('notifications.claim',()=>claimNotification(env,input.id,now,60000,input.reservation,runnerId,Boolean(job.incident)));
   }
-  case 'releaseUnstarted':return op('notifications.releaseUnstarted',()=>releaseUnstartedClaim(env,input.id,input.claim,input.reservation,now));
-  case 'start':return op('notifications.start',()=>startClaim(env,input.id,input.claim,input.reservation,now));
+  case 'releaseUnstarted':return op('notifications.releaseUnstarted',()=>releaseUnstartedClaim(env,input.id,input.claim,input.reservation,now,runnerId,Boolean(job.incident)));
+  case 'startIncident':
+  case 'start':
+   if(Boolean(job.incident)!==(input.operation==='startIncident'))return false;
+   return op('notifications.start',()=>startClaim(env,input.id,input.claim,input.reservation,runnerId,Boolean(job.incident)));
+  case 'finishIncident':
   case 'finish':{
+   if(!job.incident&&input.operation==='finishIncident')return false;
    const o=input.outcome;
    if(typeof input.claim!=='string'||!o||!['accepted','rejected','retryable','uncertain'].includes(o.kind)||typeof o.code!=='string'||!/^[a-z][a-z0-9_]{0,79}$/.test(o.code)||Object.keys(o).some(k=>!['kind','code','status','retryAfterMs','responseExcerpt'].includes(k))||(o.status!==undefined&&(!Number.isInteger(o.status)||o.status<100||o.status>599))||(o.retryAfterMs!==undefined&&(!Number.isFinite(o.retryAfterMs)||o.retryAfterMs<0))||(o.responseExcerpt!==undefined&&(typeof o.responseExcerpt!=='string'||o.responseExcerpt.length>512)))throw Error('Invalid notification outcome');
-   return op('notifications.finish',async()=>{if(!await claimHeldBy(env,input.id,input.claim,runnerId))return false;const finished=await repository.finish(input.id,input.claim,o,now,null);await retireObsoleteCredentials(env);await retireDrillTokens(env);return finished});
+   return op('notifications.finish',async()=>{if(!await claimHeldBy(env,input.id,input.claim,runnerId))return false;const legacy=job.incident&&input.operation==='finish';
+    const finished=await repository.finish(input.id,input.claim,o,now,null,runnerId,Boolean(legacy));await retireObsoleteCredentials(env);await retireDrillTokens(env);return finished});
   }
   default:throw Error('Unknown notification operation');
  }

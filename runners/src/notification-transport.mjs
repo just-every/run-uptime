@@ -3,6 +3,8 @@ import {lookup} from 'node:dns/promises';
 import {isIP} from 'node:net';
 import {checkServerIdentity} from 'node:tls';
 import {isPublicAddress,validateDestination} from '../../src/base/modules/integrations/core/destination.ts';
+/** The name could not be resolved now; nothing was sent. A non-public answer is not this. */
+export class LookupUnavailable extends Error {constructor(){super('Webhook DNS unavailable')}}
 /** Edition webhook methods over the same strict boundary as Base delivery:
  * validate every DNS answer, pin a numeric socket, verify the original TLS
  * identity, bypass proxies, never follow redirects and bound the entire send. */
@@ -16,8 +18,8 @@ export class NotificationTransport {
     const addresses=isIP(host)?[{address:host,family:isIP(host)}]:await Promise.race([
       lookup(host,{all:true,verbatim:true}),
       new Promise((_,reject)=>{stop=()=>reject(Error('Webhook DNS unavailable'));signal.addEventListener('abort',stop,{once:true});}),
-    ]).finally(()=>{if(stop)signal.removeEventListener('abort',stop)});
-    signal.throwIfAborted();
+    ]).catch(()=>{throw new LookupUnavailable()}).finally(()=>{if(stop)signal.removeEventListener('abort',stop)});
+    if(signal.aborted)throw new LookupUnavailable();
     if(!addresses.length||addresses.some(value=>!isPublicAddress(value.address)||isIP(value.address)!==value.family))throw Error('Webhook DNS is not public');
     const pin=addresses[0];
     // DNS can yield across a quiet boundary; obtain fresh sending custody only

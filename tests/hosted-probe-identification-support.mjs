@@ -59,6 +59,9 @@ export async function proveHostedProbeIdentification(){
   }
   assert.equal(received.length,0,'paused monitors never contact their targets');
   for(const monitor of monitors)monitor.definition=(await json(await call('/api/monitors/'+monitor.id,{...monitor.definition,enabled:true},cookie,'PATCH'))).definition;
+  // The frozen setup clock falls behind D1's real time by however long setup took; the hosted
+  // lease guard reads both. Restart at the current time so the first Cron run's lease starts now.
+  await worker.dispose();worker=null;await start(Date.now());
   await scheduled();
   const failing=await Promise.all(monitors.map(monitor=>history(monitor.id)));
   for(const [index,slots] of failing.entries()){

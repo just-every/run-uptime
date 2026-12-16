@@ -40,12 +40,12 @@ export async function proveQuietFallback({ok,rpc,edge,mail,confirm,restart,desti
  const crossing=[];
  for(let i=0;i<2;i++){
   const monitor=await confirm({destinationIds:[hook.id],contactSettings:{[hook.id]:{quietHours:{timeZone,start:time(endAt),end:time(endAt+60000)}}}});
-  const id=(await rpc('',{operation:'poll'})).jobs.find(j=>j.event.monitorId===monitor.id).id,reservation=randomUUID();
-  const claim=await rpc('',{operation:'claim',id,reservation,runnerNow:Date.now()});assert.ok(claim);crossing.push({id,claim,reservation});
+  const id=(await rpc('',{operation:'poll',incidentProtocol:1})).jobs.find(j=>j.event.monitorId===monitor.id).id,reservation=randomUUID();
+  const claim=await rpc('',{operation:'claimIncident',id,reservation,runnerNow:Date.now()});assert.ok(claim);crossing.push({id,claim,reservation});
  }
  assert.ok(Date.now()<endAt,'reservations were taken before the quiet boundary');
  await sleep(endAt-Date.now()+50);
- assert.equal(await rpc('',{operation:'start',...crossing[0]}),false,'a quiet boundary refuses the prepared send');
+ assert.equal(await rpc('',{operation:'startIncident',...crossing[0]}),false,'a quiet boundary refuses the prepared send');
  await restart();
  for(const row of crossing){const current=await rpc('',{operation:'get',id:row.id});assert.equal(current.state,'queued');assert.equal(current.attempts,0);assert.equal(current.claim,null)}
  await dispatchNotifications(rpc,edge);await dispatchNotifications(rpc,edge);

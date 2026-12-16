@@ -57,3 +57,59 @@ test('contact schedules survive restart, stop on recovery/ack, and never replay 
   assert.ok(!received.some(r=>r.event.monitorId===fast.id&&r.url.endsWith('/1')),'early recovery suppresses delayed trigger and recovery');
  }finally{await restarted?.dispose();await f.close()}
 });
+
+test('maintenance holds existing contacts before runner reservation and resumes only the original incident',async()=>{
+ const f=await fixture()
+ try{
+  const api=async(path,body,runner)=>{
+   const r=await f.request(path,{body,runner})
+   assert.ok(r.status>=200&&r.status<300,path+' '+r.status)
+   return r.data
+  }
+  const rpc=(path,body)=>api(path,body,f.first)
+  const calls=[]
+  const dispatch=()=>dispatchNotifications(rpc,{async send(wire,start){
+   await start()
+   calls.push(JSON.parse(wire.body).kind)
+   return {status:200,headers:{},body:''}
+  }})
+  const contact=await api('/api/notifications/destinations',{name:'Duty',kind:'webhook',url:'https://alerts.example.com/incident'})
+  const monitor=await f.monitor({runners:[f.first],canary:true})
+  const check=async()=>{
+   const task=await f.claim(f.first)
+   assert.equal(task.monitorId,monitor.id)
+   assert.equal((await f.submit(f.first,task,[await f.evidence(task)])).status,200)
+  }
+  const monitorIds=[monitor.id]
+  for(const kind of ['trigger','recovery']){
+   await check()
+   const job=async()=>(await api('/api/notifications')).deliveries.find(j=>j.event.kind===kind)
+   const before=await job()
+   const input={monitorIds,window:{id:'work',name:'Upgrade',mode:kind==='trigger'?'pause':'suppress',
+    timeZone:'UTC',startsAt:Date.now()-1000,endsAt:Date.now()+60000}}
+   const {digest}=await api('/api/maintenance/preview',input)
+   await api('/api/maintenance/apply',{...input,digest})
+   await api('/api/notifications/destinations/'+contact.id+'/test',{})
+   await dispatch()
+   assert.equal((await job()).attempts,0)
+   assert.equal(calls.at(-1),'test')
+   await api('/api/maintenance/cancel',{monitorIds,windowId:'work'})
+   if(kind==='trigger'){
+    await dispatch()
+    assert.deepEqual(calls,['test'])
+    await new Promise(resolve=>setTimeout(resolve,5100))
+    await check()
+   }
+   await dispatch()
+   const after=await job()
+   assert.equal(after.id,before.id)
+   assert.equal(after.state,'accepted')
+   assert.equal(after.attempts,1)
+   if(kind==='trigger'){
+    f.modes.target=200
+    await new Promise(resolve=>setTimeout(resolve,5100))
+   }
+  }
+  assert.deepEqual(calls,['test','trigger','test','recovery'])
+ }finally{await f.close()}
+})

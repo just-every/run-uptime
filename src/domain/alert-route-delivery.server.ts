@@ -4,10 +4,14 @@ import {selectedRouteSql} from './alert-routes-policy.ts'
 import type {NotificationEvent} from './notification-content.ts'
 import type {Bindings} from './control.server.ts'
 /** All references are fixed SQL aliases supplied by this module's callers. */
-export const recoveryAccepted=(job='j')=>`(NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=${job}.id) OR EXISTS(
+export const recoveryAccepted=(job='j')=>`((json_extract(${job}.event,'$.kind')<>'recovery' AND NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=${job}.id)) OR EXISTS(
  SELECT 1 FROM alert_recovery_matches rm JOIN notification_jobs t ON t.id=rm.trigger_job_id
  LEFT JOIN integration_deliveries td ON td.namespace='uptime-notifications' AND td.id=t.id
  WHERE rm.recovery_job_id=${job}.id AND t.credential_id=${job}.credential_id AND t.destination_id=${job}.destination_id
+ AND (json_extract(${job}.event,'$.kind')<>'recovery' OR (
+  json_extract(t.event,'$.kind')='trigger' AND json_extract(t.event,'$.monitorId')=json_extract(${job}.event,'$.monitorId')
+  AND json_extract(t.event,'$.incidentKey')=json_extract(${job}.event,'$.incidentKey')
+  AND EXISTS(SELECT 1 FROM alert_contact_schedules rc WHERE rc.trigger_job_id=t.id AND rc.recovery=1)))
  AND (CASE WHEN t.kind='email' THEN t.state ELSE COALESCE(td.state,t.state) END)='accepted'))`;
 export function incidentDeliveryStatements(env:Bindings,event:NotificationEvent,guard:string,values:unknown[],slowRoute?:any){
  const eventJson=JSON.stringify(event),openingKind=event.kind==='slow_recovery'?'slow':event.kind==='dependency_recovery'?'dependency':'trigger';

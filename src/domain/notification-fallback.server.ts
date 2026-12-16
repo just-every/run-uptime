@@ -1,3 +1,5 @@
+import {incidentProof,incidentReady,sqlNow} from './incident-admission.server.ts'
+import {parentAccepted,stopped} from './incident-contacts.server.ts'
 import type {Bindings} from './control.server.ts'
 import type {NotificationEvent,FallbackContext} from './notification-content.ts'
 import {defaultContactSettings,type ContactSettings} from './contact-schedule.ts'
@@ -8,7 +10,7 @@ const namespace='uptime-notifications';
 export const attemptPhase=(job='j')=>`CASE WHEN json_extract(${job}.event,'$.fallbackContext') IS NULL THEN 'retry' ELSE 'fallback' END`;
 const jobState=`CASE WHEN j.state<>'queued' THEN j.state ELSE COALESCE(d.state,j.state) END`;
 const jobRows=`SELECT j.id,j.destination_id,j.destination_name,j.kind,j.event,j.finished_at,${jobState} state,
- COALESCE((SELECT a.code FROM notification_delivery_attempts a WHERE a.delivery_id=j.id AND a.finished_at IS NOT NULL ORDER BY a.number DESC LIMIT 1),j.code) code,
+ CASE WHEN j.state='rejected' THEN j.code ELSE COALESCE((SELECT a.code FROM notification_delivery_attempts a WHERE a.delivery_id=j.id AND a.finished_at IS NOT NULL ORDER BY a.number DESC LIMIT 1),j.code) END code,
  (SELECT MIN(a.started_at) FROM notification_delivery_attempts a WHERE a.delivery_id=j.id) started_at
  FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='${namespace}' AND d.id=j.id`;
 // Codes that end a send without it failing to reach its contact: nothing to escalate.
@@ -23,9 +25,35 @@ function escalation(job:Job,deadlineMs:number,now:number):'failed'|'uncertain'|n
 }
 // A dependency notice's chain closes on its own recovery notice (DEPENDENCY-002); incident and dependency keys never collide.
 const closedSql=`EXISTS(SELECT 1 FROM outbox r WHERE r.monitor_id=? AND r.kind IN ('recovery','dependency_recovery') AND json_extract(r.event,'$.incidentKey')=?)`;
+// Filter before LIMIT. Waiting parents, including reservations with no
+// authorization time, must not occupy all the slots ahead of a due sibling.
+const stepJobs=`FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='${namespace}' AND d.id=j.id
+ WHERE j.event_id=c.event_id AND COALESCE(json_extract(j.event,'$.fallbackContext.step'),0)=c.step`
+const readyStep=`EXISTS(SELECT 1 FROM outbox o WHERE o.id=c.event_id AND ${incidentReady('o')}
+ AND NOT EXISTS(SELECT 1 FROM outbox r WHERE r.monitor_id=c.monitor_id AND r.kind IN ('recovery','dependency_recovery')
+   AND json_extract(r.event,'$.incidentKey')=+c.incident_key)
+ AND (o.kind<>'trigger' OR (
+  NOT ${stopped('c.event_id',`COALESCE(json_extract(c.contact_settings,'$."'||json_extract(c.destination_ids,'$['||c.step||']')||'".stopOnAck'),0)`)}
+  AND NOT EXISTS(SELECT 1 FROM notification_jobs currentJob
+    WHERE currentJob.event_id=c.event_id AND json_extract(currentJob.event,'$.fallbackContext.step')=c.step
+     AND ${parentAccepted('currentJob')}))))
+ AND ((c.step>0 AND NOT EXISTS(SELECT 1 ${stepJobs})) OR EXISTS(SELECT 1 ${stepJobs} AND (
+  (${jobState}='rejected' AND j.code NOT IN ('contact_schedule_stopped','trigger_not_accepted','imported_inactive')
+   AND NOT (d.attempts IS 0 AND EXISTS(SELECT 1 FROM notification_delivery_attempts e
+    WHERE e.delivery_id=j.id AND e.code='retry_window_exhausted')))
+  OR (${jobState} IN ('uncertain','sending','queued') AND
+    (SELECT MIN(a.started_at) FROM notification_delivery_attempts a WHERE a.delivery_id=j.id)+c.deadline_ms<=${sqlNow}))))`
 export async function advanceFallbackChains(env:Bindings){
- const now=Date.now();
- const chains=(await env.DB.prepare('SELECT * FROM alert_fallback_chains WHERE ended_at IS NULL ORDER BY created_at LIMIT 100').all<any>()).results;
+ const proof=await incidentProof(env),now=proof.now
+ await env.DB.batch([
+  env.DB.prepare(`UPDATE alert_fallback_chains AS c SET ended_at=?,end_reason='closed' WHERE ended_at IS NULL AND
+   (EXISTS(SELECT 1 FROM outbox r WHERE r.monitor_id=c.monitor_id AND r.kind IN ('recovery','dependency_recovery')
+    AND json_extract(r.event,'$.incidentKey')=+c.incident_key) OR ${stopped('c.event_id','0')})`).bind(now),
+  env.DB.prepare(`UPDATE alert_fallback_chains AS c SET ended_at=?,end_reason='accepted' WHERE ended_at IS NULL AND
+   EXISTS(SELECT 1 ${stepJobs}) AND NOT EXISTS(SELECT 1 ${stepJobs} AND ${jobState}<>'accepted')`).bind(now)
+ ])
+ const chains=(await env.DB.prepare(`SELECT c.* FROM alert_fallback_chains c WHERE c.ended_at IS NULL
+  AND ${readyStep} ORDER BY c.created_at LIMIT 100`).bind(proof.json).all<any>()).results;
  for(const chain of chains){
   const ids:string[]=JSON.parse(chain.destination_ids),settings:Record<string,ContactSettings>=JSON.parse(chain.contact_settings);
   const end=(reason:string)=>env.DB.prepare('UPDATE alert_fallback_chains SET ended_at=?,end_reason=? WHERE event_id=? AND step=? AND ended_at IS NULL').bind(now,reason,chain.event_id,chain.step).run();
@@ -53,11 +81,11 @@ export async function advanceFallbackChains(env:Bindings){
   const nextAt=repeat?due+(Math.max(0,Math.floor((now-due)/repeat))+1)*repeat:null;
   const fired=`EXISTS(SELECT 1 FROM alert_fallback_chains WHERE event_id=? AND step=? AND fired_at=?)`,id=`${chain.event_id}:${next}`;
   await env.DB.batch([
-   env.DB.prepare('UPDATE alert_fallback_chains SET step=?,fired_at=? WHERE event_id=? AND step=? AND ended_at IS NULL').bind(step,now,chain.event_id,chain.step),
+   env.DB.prepare(`UPDATE alert_fallback_chains AS c SET step=?,fired_at=? WHERE event_id=? AND step=? AND ended_at IS NULL AND ${readyStep}`).bind(step,now,chain.event_id,chain.step,proof.json),
    env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at)
     SELECT ?,?,d.id,d.name,d.kind,d.credential_id,?,? FROM notification_destinations d WHERE d.id=? AND d.enabled=1 AND d.deleted_at IS NULL
     AND EXISTS(SELECT 1 FROM notification_credentials c WHERE c.id=d.credential_id AND c.retired_at IS NULL AND c.unavailable_at IS NULL AND (c.ciphertext IS NOT NULL OR c.endpoint IS NOT NULL))
-    AND ${fired} AND NOT ${closedSql}`).bind(id,chain.event_id,JSON.stringify(event),now,next,chain.event_id,step,now,chain.monitor_id,chain.incident_key),
+    AND changes()=1 AND ${fired} AND NOT ${closedSql}`).bind(id,chain.event_id,JSON.stringify(event),now,next,chain.event_id,step,now,chain.monitor_id,chain.incident_key),
    env.DB.prepare(`INSERT OR IGNORE INTO alert_contact_schedules(trigger_job_id,monitor_id,incident_key,due_at,repeat_ms,max_repeats,next_at,recovery,stop_on_ack,quiet_rules,route_quiet_rules)
     SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM notification_jobs WHERE id=?) AND ${fired}`).bind(id,chain.monitor_id,chain.incident_key,due,repeat,policy.maxRepeats,nextAt,Number(policy.recovery),Number(policy.stopOnAck),policy.quietHours?JSON.stringify(policy.quietHours):null,chain.route_quiet_rules,id,chain.event_id,step,now),
   ]);

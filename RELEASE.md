@@ -1,16 +1,20 @@
-# Release Uptime 0.5.77
+# Release Uptime 0.5.78
 
-Incident detail (`GET /api/v1/incidents/{id}`) now returns `durationSeconds` using the same timestamps as the incident list. The clock starts at confirmation and stops at machine recovery. Until then, elapsed time continues to grow even if a responder acknowledges or resolves the incident. Fractional seconds are preserved.
+Uptime now rechecks queued incident alerts when a maintenance window starts. Both triggers and recoveries wait during maintenance. After the window ends, an opening alert needs fresh failure evidence for the same incident. A recovery needs a matching record of acceptance for the opening alert. Acceptance does not prove delivery.
 
-In v0.5.76, `RELEASE.md` and `RELEASE.json` listed an older version of rer. The build used the version pinned in `package.json` and `pnpm-lock.yaml`. This correction leaves that dependency unchanged.
+Temporary webhook address lookup failures can retry within the original retry window. A failed lookup still uses an attempt if maintenance starts during the lookup. A long window can exhaust the time left to retry. Delivery permission now survives an ordinary minute boundary. If a runner’s clock is ahead near a maintenance boundary, it may still decline to send and leave the outcome uncertain.
 
-There are no new migrations since v0.5.76. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
+A notice already starting within about a tenth of a second of the acknowledgement may still send. In two synthetic tests, requests started 60 ms and 126 ms after Uptime acknowledged maintenance. Suspension can extend that interval. There is no fixed upper bound.
+
+Update the Worker and runners together. Older runners cannot start new incident deliveries through the updated Worker. Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
+
+There are no new migrations since v0.5.77. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`. The deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.76, the source is `8df8f492e1d99fbab6553a80d80f27974b15f35d`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.77, the source is `e3e7d7c7c72d1de78742da5a3154c67a96d4b3a0`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
