@@ -9683,7 +9683,7 @@
       "executable": false
     },
     "tests/ops-stale-coverage-support.mjs": {
-      "sha256": "51d68d7f4f5cd48356fa601c88be0c3e350a62978d067410023b22b5ed3a69d8",
+      "sha256": "2bf73dd29458a6734847c435c676a194edfa8ff3d3bd080d31b44d1a91fcc6f8",
       "executable": false
     },
     "tests/owner-alert.mjs": {

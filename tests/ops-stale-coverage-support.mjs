@@ -14,7 +14,8 @@ import {emittedRunnerWorker,certificate,runChild,listen,close,request} from './s
 export async function proveStaleRunnerCoverage(){
  const directory=await mkdtemp(join(tmpdir(),'uptime-ops-stale-coverage-'));
  const key='synthetic-uptime-145-runner';
- let worker,db,target,control,child,origin,cookie='',clock=Date.now();
+ const tickMs=1000,checkerStaleMs=1000;
+ let worker,db,target,control,child,origin,cookie='',clock;
  const traffic=[],results=[],notices=[];
  try{
   const tls=await certificate(directory);
@@ -28,7 +29,7 @@ export async function proveStaleRunnerCoverage(){
     let body='';for await(const chunk of req)body+=chunk;
     // A result's receipt happens after the actual probe. Only this isolate's
     // clock advances, leaving the Worker and the healthy target running.
-    if(req.url==='/api/runner/results')clock+=1000;
+    if(req.url==='/api/runner/results')clock+=tickMs;
     const response=await worker.dispatchFetch('http://localhost/',{
      method:'POST',redirect:'manual',headers:{'content-type':'application/json'},
      body:JSON.stringify({url:origin+req.url,method:req.method,headers:req.headers,clock,...(body?{body}:{})}),
@@ -39,14 +40,17 @@ export async function proveStaleRunnerCoverage(){
    }catch{res.writeHead(500);res.end('Stale coverage transport failed')}
   });
   origin=`https://localhost:${await listen(control)}`;
-  const bindings={...testAuthBindings,UPTIME_LOCAL_REVIEW:'true',UPTIME_ORIGIN:origin,UPTIME_RUNNER_KEY:key,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-145-mail'};
-  const start=async()=>{worker=await emittedRunnerWorker(directory,bindings,{outboundService:async request=>{const host=new URL(request.url).hostname;if(host==='cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:1,data:'93.184.215.14'}]});if(host==='api.sendgrid.com'){notices.push({kind:'email',body:await request.json()});return new Response(null,{status:202})}if(['hooks.example.com','hooks.slack.com'].includes(host)){notices.push({kind:'webhook',body:JSON.parse(await request.text())});return new Response('ok',{status:200})}throw Error('Unexpected checker-watch network request')}});db=await worker.getD1Database('DB')};
+  const bindings={...testAuthBindings,UPTIME_LOCAL_REVIEW:'true',UPTIME_RUNNER_STALE_MS:String(checkerStaleMs),UPTIME_ORIGIN:origin,UPTIME_RUNNER_KEY:key,MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:'synthetic-uptime-145-mail'};
+  const start=async()=>{worker=await emittedRunnerWorker(directory,bindings,{outboundService:async request=>{const host=new URL(request.url).hostname;if(host==='cloudflare-dns.com')return Response.json({Status:0,Answer:[{type:1,data:'93.184.215.14'}]});if(host==='api.sendgrid.com'){notices.push({kind:'email',body:await request.json()});return new Response(null,{status:202})}if(['hooks.example.com','hooks.slack.com'].includes(host)){notices.push({kind:'webhook',host,body:JSON.parse(await request.text())});return new Response('ok',{status:200})}throw Error('Unexpected checker-watch network request')}});db=await worker.getD1Database('DB')};
   await start();console.log('Checker-loss journey: emitted app ready');
   for(const file of(await readdir('migrations')).filter(name=>name.endsWith('.sql')).sort()){
    for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await db.prepare(sql).run();
   }
   console.log('Checker-loss journey: migrations applied');
   const api=(path,body,headers={},method=body===undefined?'GET':'POST')=>request(origin,tls.cert,path,{method,body,headers:{origin,cookie,'cf-connecting-ip':'192.0.2.145',...headers}});
+  // Fit the signed check, its receipt and checker expiry before wall time.
+  // The scheduled sender needs both the Worker and SQLite to reach its due time.
+  clock=Date.now()-2*tickMs-checkerStaleMs-1;
   const owner=await api('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Stale coverage owner'});
   assert.equal(owner.status,303);cookie=owner.headers['set-cookie'][0].split(';')[0];
   await completeSecondFactor(origin,cookie,async(url,init)=>{
@@ -74,7 +78,7 @@ export async function proveStaleRunnerCoverage(){
    assert.equal(traffic.filter(row=>row.host==='canary.runner-target.test'&&row.path==='/canary'&&row.method==='GET').length,checks);
    assert.equal(traffic.length,checks*2,'no other target traffic');
   };
-  clock+=1000;await run();
+  clock+=tickMs;await run();
   assert.equal(results.length,1);assert.equal(results[0].status,200);assert.equal(results[0].answer.accepted,true);
   countTraffic(1);
   const fresh=await read('/api/overview'),original=monitor(fresh),history=await read(historyPath);
@@ -103,30 +107,38 @@ export async function proveStaleRunnerCoverage(){
   let retained=await stored();const savedTraffic=structuredClone(traffic);
   const contactDeadline=contactAt+fresh.runner.contact.freshnessMs;
   const targetDeadline=Math.max(observation.completedAt,observation.canary.completedAt)+original.definition.freshnessMs;
-  // No runner invocation, pause, reassignment or target outage: advance beyond
-  // both saved freshness bounds and read the same installation's two facts.
-  // The checker is gone while the last target result is still fresh.
+  // The configured checker watch expires before the last target observation.
+  // Keep the separate contact and target deadlines for the restart below.
   const enabled=[];
   for(const definition of [{kind:'email',address:'operator@example.test'},{kind:'webhook',url:'https://hooks.example.com/checker'},{kind:'slack',url:'https://hooks.slack.com/services/T000/B000/XXXX'}]){
    const response=await api('/api/notifications/destinations',{name:'Example Operations',...definition});assert.equal(response.status,201,JSON.stringify(response.data));enabled.push(response.data.id);
   }
   const disabled=await api('/api/notifications/destinations',{name:'Disabled receiver',kind:'email',address:'disabled@example.test',enabled:false});assert.equal(disabled.status,201);
-  clock=contactDeadline+1;
+  clock=contactAt+checkerStaleMs+1;
   const stopped=monitor(await read('/api/overview'));
   assert.equal(stopped.checking.reporting,0);assert.equal(stopped.checking.missing.length,1);
   assert.equal(stopped.state.targetState,'Healthy','the old target observation has not expired; checker loss is a separate fact');
   const runRefused=await api(`/api/monitors/${id}/run`,{});assert.equal(runRefused.status,409);
   assert.deepEqual(await read(historyPath),history,'refused Run now cannot leave an undeliverable check');
-  const schedule=()=>worker.dispatchFetch('http://localhost/',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({scheduled:true,clock})});
+  // Use the Worker's real clock through enqueue, send grant and completion.
+  const schedule=()=>worker.dispatchFetch('http://localhost/',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({scheduled:true})});
   assert.equal((await schedule()).status,204);assert.equal((await schedule()).status,204);
+  clock=Date.now();
   const delivery=(await read('/api/notifications')).deliveries.filter(d=>d.event.kind==='checker_stopped');
   assert.equal(delivery.length,enabled.length);assert.deepEqual(new Set(delivery.map(d=>d.destinationId)),new Set(enabled));
-  assert.ok(delivery.every(d=>d.state==='accepted'&&d.attempts===1),'the app delivers the warning without the stopped checker');
+  for(const d of delivery){
+   assert.equal(d.state,'accepted',d.kind+' warning must be accepted without the stopped checker');
+   assert.equal(d.attempts,1,d.kind+' warning must take exactly one attempt');
+  }
   assert.equal(delivery.filter(d=>d.destinationId===disabled.data.id).length,0);
-  assert.equal(notices.filter(n=>n.kind==='webhook').length,2,'webhook and Slack each receive exactly one warning');
+  assert.deepEqual(notices.filter(n=>n.kind==='webhook').map(n=>n.host).sort(),['hooks.example.com','hooks.slack.com'],'webhook and Slack each receive exactly one warning');
   assert.equal(notices.filter(n=>n.kind==='email'&&n.body.subject===delivery.find(d=>d.kind==='email').event.title).length,1);
   assert.deepEqual((await read('/api/overview')).alerts,[],'checker loss opens no target incident');
   const exported=await api('/api/archive');assert.equal(exported.status,200,'checker warnings remain portable history');
+  clock=contactDeadline+1;
+  const lost=await read('/api/overview');
+  assert.equal(lost.runner.contact.state,'Stale contact');
+  assert.equal(monitor(lost).state.targetState,'Healthy');
   clock=Math.max(contactDeadline,targetDeadline)+1;
   retained=await stored();
   assert.ok(clock>contactDeadline&&clock>targetDeadline);
