@@ -48,6 +48,16 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
   if(disposable&&jobs.results.length)throw new DisposableInUse();
   jobIds.push(...jobs.results.map(r=>r.id));jobRows.push(...jobs.results);
   discoveryGuards.push(mutationGuard(env,kind==='operator'?"(SELECT COUNT(*) FROM notification_jobs WHERE json_extract(event,'$.preparedBy.for.id')=?)=?":kind==='monitor'?"(SELECT COUNT(*) FROM notification_jobs WHERE event_id IN(SELECT id FROM outbox WHERE monitor_id=?) OR json_extract(event,'$.monitor.id')=? OR json_extract(event,'$.monitorId')=? OR "+serviceReportJobs+")=?":`(SELECT COUNT(*) FROM notification_jobs WHERE destination_id=? OR ${fallbackJobs})=?`,[...(kind==='monitor'?[id,id,id,id]:kind==='operator'?[id]:[id,id]),jobIds.length]));
+  // A close is paired to the opening it follows only by its match (#259). While those matches still exist, take each
+  // unstarted close whose every opening is removed here, so no recovery outlives the alert it would close. A close
+  // already handed over, finished, or still paired with a surviving opening stays. Drift in this set aborts the batch.
+  const closes=`SELECT j.id,j.event FROM notification_jobs j WHERE j.state='queued' AND j.id NOT IN(SELECT value FROM json_each(?))
+   AND EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=j.id AND rm.trigger_job_id IN(SELECT value FROM json_each(?)))
+   AND NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=j.id AND rm.trigger_job_id NOT IN(SELECT value FROM json_each(?)))
+   AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=j.id AND (d.state<>'queued' OR d.attempts>0))`;
+  const removed=Array(3).fill(JSON.stringify(jobIds)),closed=jobIds.length?(await env.DB.prepare(closes).bind(...removed).all<any>()).results:[],closedIds=JSON.stringify(closed.map(r=>r.id));
+  discoveryGuards.push(mutationGuard(env,`(SELECT COUNT(*) FROM (${closes}))=? AND (SELECT COUNT(*) FROM (${closes}) WHERE id IN(SELECT value FROM json_each(?)))=?`,[...removed,closed.length,...removed,closedIds,closed.length]));
+  jobIds.push(...closed.map(r=>r.id));jobRows.push(...closed);
   if(kind==='destination')destinationCredentials.push(...(await env.DB.prepare('SELECT id FROM notification_credentials WHERE destination_id=?').bind(id).all<any>()).results.map(r=>r.id));
   for(const job of jobIds){plans.push(selection('uptime_agent_notifications','delivery_id=?',job),selection('notification_delivery_attempts','delivery_id=?',job),selection('notification_retry_policy','delivery_id=?',job),selection('integration_attempts','namespace=? AND delivery_id=?','uptime-notifications',job),selection('integration_resolutions','namespace=? AND delivery_id=?','uptime-notifications',job),selection('notification_claim_custody','delivery_id=?',job),selection('integration_deliveries','namespace=? AND id=?','uptime-notifications',job));}
   const replays=disposable?[]:(await env.DB.prepare("SELECT * FROM integration_replays WHERE namespace='uptime-notifications'").all<any>()).results;

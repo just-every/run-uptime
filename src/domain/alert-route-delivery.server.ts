@@ -3,8 +3,9 @@ import {selectedTeamRecipientSql} from './alert-team-policy.ts'
 import {selectedRouteSql} from './alert-routes-policy.ts'
 import type {NotificationEvent} from './notification-content.ts'
 import type {Bindings} from './control.server.ts'
-/** All references are fixed SQL aliases supplied by this module's callers. */
-export const recoveryAccepted=(job='j')=>`((json_extract(${job}.event,'$.kind')<>'recovery' AND NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=${job}.id)) OR EXISTS(
+/** All references are fixed SQL aliases supplied by this module's callers. A close of any kind needs a matched opening
+ * this contact accepted; a missing match never stands in for acceptance (#259). */
+export const recoveryAccepted=(job='j')=>`((json_extract(${job}.event,'$.kind') NOT IN ('recovery','dependency_recovery','slow_recovery') AND NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=${job}.id)) OR EXISTS(
  SELECT 1 FROM alert_recovery_matches rm JOIN notification_jobs t ON t.id=rm.trigger_job_id
  LEFT JOIN integration_deliveries td ON td.namespace='uptime-notifications' AND td.id=t.id
  WHERE rm.recovery_job_id=${job}.id AND t.credential_id=${job}.credential_id AND t.destination_id=${job}.destination_id
