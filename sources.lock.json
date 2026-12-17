@@ -9579,7 +9579,7 @@
       "executable": false
     },
     "tests/mail-off-support.mjs": {
-      "sha256": "2a9bc2a5592f633555953f8435834ad3e729643f5a3a575ff4b756e997c4a557",
+      "sha256": "2cbebb4fa9d6460a4a01b8242fd6bbbb68b8f1019324a7892be4c997a4b8df85",
       "executable": false
     },
     "tests/mail-provider-fixture.mjs": {
