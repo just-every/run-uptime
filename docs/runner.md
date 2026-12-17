@@ -41,6 +41,27 @@ Keep the runner's clock roughly in sync with real time, but it does not have to 
 
 Everything the runner checks, it checks from where the runner sits. A monitor can list up to three named probes and assign each to a separately keyed runner. Probes assigned to locations with the same name share one vantage. Different names should represent actual independent networks that the owner operates. To run more than one runner, add a location for each, so each has its own `UPTIME_RUNNER_ID` and `UPTIME_RUNNER_KEY`, as described in [Watchers and independent checks](/docs/resilient-monitoring).
 
+## Check from managed regions
+
+A public HTTP or keyword monitor can name up to three regions instead of machines: `na` (North America), `eu` (Europe) and `apac` (Asia-Pacific). In the monitor form, tick them under **Check from**; through the API, a definition file or an agent, set `"regions": ["eu"]` (the probes follow from it; do not send `assignments`). To see one address from every region, make one monitor per region: each keeps its own schedule, incidents and history.
+
+```json
+{"name": "Storefront from Europe", "url": "https://shop.example.com/", "regions": ["eu"], "intervalMs": 1800000, "retries": 0, "confirmSlots": 1, "recoverSlots": 1, "canaryUrl": "https://status.example.net/ok"}
+```
+
+A region is chosen only from an **operator's binding**, never from anything Uptime merely sees.
+
+1. **Bind the location.** On **Locations**, choose **Bind region** for a location whose runner is running. Name the region, the network its checks leave from and the egress addresses (public IP addresses, or ranges no wider than a /24 or an IPv6 /48), and how long the binding lasts (up to 365 days). Only an owner session can bind, the change is audited, and Uptime seals it to this installation and this runner, so a binding copied to another installation or runner, or altered afterwards, does not verify. Through the API: `POST /api/runners/ID/binding` with `{"region": "eu", "network": "Acme Frankfurt", "egress": ["203.0.113.0/24"], "days": 90}`; `DELETE` clears it. The hosted Worker has no region and cannot be bound.
+2. **Uptime verifies it on every signed contact.** The runner signs each claim, result and enrolment with its key. The address such a request arrives from (Cloudflare's `cf-connecting-ip`) must be one of the bound egress addresses, and the contact must be fresh (within 120 seconds). That header is only as trustworthy as the edge that sets it: on Cloudflare it is overwritten at the edge, but a local installation (`rer dev`) has no such edge and takes whatever the client sends, so a local installation cannot verify regions. A claim without a valid signature still gets work, but it verifies nothing; a runner older than this release does not sign its claims, so its regions read Unknown until it is updated and restarted.
+3. **Only a verified location is selected.** Saving resolves each region to the active location verified for it now, keeping the one already used while it still verifies. If none does, the save is refused and each location bound there is listed with why. A paused monitor may keep or take a bound location that is not verifying, so pausing during an outage is never blocked. The edge's reading of where a connection comes from (its country and continent) is shown on **Locations** as the contact origin and decides nothing; a location's name decides nothing either, and nothing is substituted: a region with no verified location is not checked from another place.
+
+What this proves, and what it does not: the runner's authenticated, signed control connection arrives from an address its operator attested as that region's egress, now. That the checks themselves leave from that address is the operator's attestation; Uptime does not see the check traffic's source. It is not a claim of physical independence, and Uptime supplies no regional machines: real regional locations are runners the operator starts on machines in those regions (**Locations › Add location**).
+
+- **A region is its own view.** Each regional check is named for its region, stored with its own evidence, and carries what the Worker verified when it accepted the result (the region and the bound network). A monitor with one region fails from one vantage: it needs the external check passing there to confirm, so it takes a `canaryUrl` or the installation's external check.
+- **Unavailable capacity is visible and never Healthy.** A location whose binding is missing, ended, altered or re-bound to another region, that has gone silent, or whose contact now comes from outside its bound egress is listed on the monitor as not checking from its region, with the reason. Its check is not handed out, a result from it is refused, the region has no evidence and reads Unknown, and it cannot recover an incident.
+
+A monitor that names regions takes its locations from them: **Check all monitors from here too** leaves it alone, and editing the form keeps its regions. Remove `regions` (untick every region) to go back to picking machines. Archives and definition files carry the regions; bindings and the locations chosen for them stay local to each installation and are verified and resolved again where the file is applied.
+
 ## Request secrets stay with the runner
 
 If a check needs headers, a body, Basic, bearer, Digest, OAuth 2.0, signed JWT or a client TLS certificate, put its settings in a file on the runner's machine and point the monitor at it. Files are bound to one monitor ID and the exact origin they are meant for, including scheme and any nondefault port. The runner takes the monitor ID from the authenticated claim, never from a field in the monitor definition.
@@ -171,7 +192,7 @@ Every request is a `POST` with a JSON body and the header `x-runner-key: <runner
 | Step | Path | Body | Signed |
 | --- | --- | --- | --- |
 | Enrol | `/api/runner/enroll` | `{"version": 1}`, optionally with `"networkLabel"` and `"capabilities": {"browser": true}` | Yes, over `TIMESTAMP.runner-enrolment.BODY` |
-| Claim a check | `/api/runner/claim` | `{}` | No |
+| Claim a check | `/api/runner/claim` | `{}` | Yes, over `TIMESTAMP.BODY`; an unsigned claim still works but verifies no region |
 | Send results | `/api/runner/results` | `{"slotId": "...", "attempts": [...]}` | Yes, over `TIMESTAMP.BODY` |
 | Spend a live effect | `/api/runner/effect-spend` | `{"slotId": "...", "probe": "...", "attempt": 0, "grantId": "...", "effect": "live-payment", "amount": 1200}` | Yes, over `TIMESTAMP.BODY` |
 | Notification work | `/api/runner/notifications` | `{"operation": "poll"}` and the named follow-up operations | No |

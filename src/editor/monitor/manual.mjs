@@ -34,10 +34,13 @@ export function mountManualForm({form,overview,definition,id,returnTo,message,mo
   event.preventDefault();if(!form.reportValidity())return;
   const button=form.querySelector('button[type=submit]');button.disabled=true;message.removeAttribute('data-error');message.textContent='Saving monitor…';
   try{
-   const heartbeat=form.elements.checkType.value==='heartbeat',runnerIds=checkFrom.runnerIds(),own=heartbeat?'':checkFrom.ownUrl();
-   if(!heartbeat&&!runnerIds.length)throw Error('Choose at least one location to check from.');
+   const heartbeat=form.elements.checkType.value==='heartbeat',runnerIds=checkFrom.runnerIds(),own=heartbeat?'':checkFrom.ownUrl(),regions=heartbeat?[]:checkFrom.regions();
+   if(!heartbeat&&!regions.length&&!runnerIds.length)throw Error('Choose at least one location or region to check from.');
    // The server decides whether the monitor follows Settings: it does unless it has its own External check URL.
-   const result={...readFields(form,definition),...(!heartbeat?assignmentsFor(definition,runnerIds):{}),...(own?{canaryUrl:own}:{})};
+   // Named regions replace picked locations: the server resolves each to the location observed there, keeping the one already used.
+   const fields=readFields(form,definition),result=regions.length
+    ?{...fields,regions,probes:['local-a','local-b','local-c'].slice(0,regions.length),assignments:undefined,...(own?{canaryUrl:own}:{})}
+    :{...fields,regions:undefined,...(!heartbeat?assignmentsFor(definition,runnerIds):{}),...(own?{canaryUrl:own}:{})};
    delete result.externalCheck;result.failureQuorum=Math.min(result.failureQuorum??1,result.probes.length);
    const saved=await api(id?`/api/monitors/${id}`:'/api/monitors',id?'PATCH':'POST',result,{stepUp:result.network==='private'});
    // Only a successful explicit creation requests the one-time URL on the next page. No secret enters storage.

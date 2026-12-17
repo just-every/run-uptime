@@ -13,7 +13,7 @@ import {bindHeartbeatKey} from './heartbeat-key.js';
 import {heartbeatRuleDetails} from './heartbeat-rules.js';
 import {cleanupDebtPanel,mountCleanupDebt} from './cleanup-debt.js';
 import {followedServicePanel,bindFollowedPanel} from './followed-service.js';
-import {isFlow,flowPanel,bindFlowProfile,flowSummary} from './flow-panel.js';
+import {isFlow,flowPanel,bindFlowProfile,bindFlowTiming,flowSummary} from './flow-panel.js';
 import {isProtocol,protocolExpectations} from './protocol-panel.js';
 import {mailSummary} from './mail-panel.js';
 import {transactionSummary} from './transaction-panel.js';
@@ -67,7 +67,7 @@ const summaries={
 export function foldsFor(m,data,seen,ui,readUnavailable=false){
  const d=m.definition,list=[],now=Number.isSafeInteger(data.now)?data.now:Date.now();
  if(d.type==='heartbeat')list.push({id:'heartbeat',title:'Heartbeat',body:()=>receipts(m,data)+heartbeatJobsPanel(m),mount:(area,o)=>{bindHeartbeatKey(area,m,o);bindHeartbeatJobs(area,m,o)}});
- if(isFlow(d))list.push({id:'flow',title:'Browser flow',same:true,body:()=>flowPanel(m,data),mount:(area,o)=>bindFlowProfile(area,m,o)});
+ if(isFlow(d))list.push({id:'flow',title:'Browser flow',same:true,body:()=>flowPanel(m,data),mount:(area,o)=>{bindFlowProfile(area,m,o);bindFlowTiming(area,m,o)}});
  if(d.tags?.includes('dependency'))list.push({id:'followed',title:'Followed service',same:true,body:()=>followedServicePanel(m),mount:(area,o)=>bindFollowedPanel(area,m,o)});
  if(seen.debt&&(seen.debt.open.length||seen.debt.resolved.length))list.push({id:'cleanup',title:'Cleanup debt',same:true,body:()=>cleanupDebtPanel(m),mount:(area,{api})=>mountCleanupDebt(area,m,api)});
  list.push({id:'alerts',title:'Alerts',same:true,body:()=>alertRoutePanel(m),mount:(area,o)=>bindAlertRoutePanel(area,m,o)});

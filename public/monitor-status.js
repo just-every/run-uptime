@@ -82,8 +82,11 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
 }
 // The current checker warning is separate from historical target observations.
 export const missingCheckers=m=>m.definition.enabled?(m.checking?.missing??[]):[];
+// A location pinned to a region (PROBE-001) is not checking from it when its binding does not verify now; the verdict says why.
+const regionMissing=r=>`${r.regionLabel}: ${r.name} is not verified (${String(r.detail??'').replace(/\.$/,'')})`;
 export function checkerWarning(m){
  const missing=missingCheckers(m);if(!missing.length)return '';
+ if(missing.some(r=>r.region))return `${joinNames(missing.map(r=>r.region?regionMissing(r):`${r.name} has stopped checking`))}. ${m.checking.reporting?'Other regions are still checking.':'Current health is unknown.'} A region with no evidence is never counted Healthy.`;
  const places=joinNames(missing.map(r=>`${r.name}${r.thisComputer?' (this computer)':''}`));
  return `${places} ${missing.length===1?'has':'have'} stopped checking. ${m.checking.reporting?'Other locations are still checking.':'Current health is unknown.'}`;
 }

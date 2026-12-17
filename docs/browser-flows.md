@@ -31,6 +31,8 @@ Open **Settings › Backup and files** at `/app/settings/backup`, choose **Paste
 }
 ```
 
+Add `"maxMs"` to a step for that step's time budget, and to the flow for the whole journey's (see [Time budgets and one alarm](#time-budgets-and-one-alarm)).
+
 Use an authorized sandbox and synthetic accounts. Two independent runner networks, or one network with an independently passing external check, are required to confirm public failures. An imported file carries neither runner authority nor credentials. Review its local runner assignment and explicitly authorize and resume it.
 
 `browser` accepts `chromium`, `firefox` or `webkit`. `device` accepts `desktop` (1280 × 800, scale 1) or `mobile` (390 × 844, scale 3, touch). Mobile uses the chosen browser engine, not a native iOS or Android device. Firefox uses its supported viewport and touch emulation; Chromium and WebKit additionally enable their mobile layout mode. The browser's native User-Agent is retained. Definitions written before profiles were introduced mean Chromium desktop.
@@ -50,6 +52,71 @@ The [no-Node installer](/docs/install) supplies `rer` and its private Node runti
 Restart the private runner after installing or removing an engine. It tests each engine at enrollment and reports the available engines in `GET /api/runners`. A missing, disabled or failed selected engine produces Unknown with that engine’s name; it never substitutes another browser. `UPTIME_RUNNER_BROWSER=off` disables all flows. Set `UPTIME_RUNNER_BROWSERS=chromium,firefox` to permit only those engines on a particular runner. The default permits all three. Keep the runner’s ordinary signed-in operating-system HOME; browser profiles and temporary files remain separate per-run directories.
 
 Credentials used by a `fill` step stay in protected runner-local files bound to the exact monitor ID and origin. A clone has a new ID and needs its own credential reference and file. See [runner credential custody](/docs/runner#request-secrets-stay-with-the-runner).
+
+## Time budgets and one alarm
+
+An ordered journey is a hosted check you can time. Give any step a budget with `"maxMs"` (100 to 60000 milliseconds), and the journey as a whole one with `"maxMs"` on the flow (1000 to 60000):
+
+```json
+{
+  "intent": "Sign in and place the order",
+  "maxMs": 12000,
+  "steps": [
+    {"kind": "goto", "url": "https://sandbox.example.com/login"},
+    {"kind": "fill", "target": {"label": "Email"}, "credentialRef": "synthetic-email"},
+    {"kind": "fill", "target": {"label": "Password"}, "credentialRef": "synthetic-password"},
+    {"kind": "click", "target": {"role": "button", "name": "Sign in"}, "maxMs": 4000},
+    {"kind": "waitFor", "what": "text", "value": "Welcome back"},
+    {"kind": "click", "target": {"text": "Confirm order"}, "maxMs": 3000},
+    {"kind": "expect", "what": "url", "value": "/confirm"}
+  ],
+  "outcomes": [{"id": "order-confirmed", "what": "text", "value": "Order confirmed"}]
+}
+```
+
+In the console, **Time budgets** on the monitor's **Browser flow** panel sets the same values in seconds and saves a new revision; the check summary lists them.
+
+- **A budget is a verdict, not an abort.** A step or journey that finishes past its budget fails that check with the time it took (for example "Step 6 took 2.8 s, over its 2.0 s budget"), whether or not every outcome was reached; the trace shows each step's time. The whole journey is the sum of its steps and outcome checks as the browser measured them, browser start excluded. The monitor's time limit (up to 60 s) still stops a run that hangs and is reported as `wall_time_exceeded`. A run that already failed a step or outcome reports that failure, not a budget. The Worker repeats the arithmetic from the stored trace and refuses a pass that broke a budget, so update every assigned runner before relying on budgets: an older runner cannot judge one, and its part reads Unknown.
+- **One alarm.** A failed step, a missing control or outcome, and a breached budget are all the same kind of failed check. Two runners (or one with an independent external check) must agree, then the **confirmation slots** setting (default 2) sets how many consecutive failing scheduled checks open one incident and one alert, whichever way they failed. The **recovery slots** setting (default 2) sets how many consecutive fully passing checks close it, with one recovery notice. A pass at a different budget or with a loosened budget is a changed definition and never proves the original recovered. The separate **slow-response** policy sends its own slow notices; use time budgets when a slow journey should count as down.
+- **Missing capacity is Unknown.** A runner that is not reporting, or has no browser or engine for the journey, gives no evidence for its part: the check reads Unknown, no incident recovers while any part is missing, and the monitor panel says which engine or runner is missing. Hosted capacity means at least two runners with the browser installed; the Cloudflare Worker cannot run a browser. A flow runs at most every five minutes and at most five flows per installation.
+- **Safety is unchanged.** Budgets add no script, field or permission: the closed step vocabulary, filtering proxy, byte, page and wall limits, credential-origin binding, redaction and `Browser flow` permissions apply as before. Local proof with a controlled site and real runners is not a hosted qualification.
+
+## Scheduled journeys: every two minutes, two pages, one session
+
+A journey can run as often as every 2 minutes (`"intervalMs": 120000`; the floor was 5 minutes). A journey that runs more often than every 5 minutes has a **hard 45 second whole-run deadline** shared by every page it visits (`"timeoutMs"` is at most 45000, and is 45000 when left out). A page that states its `status` may use all of what is left of that deadline, so a page that answers after 15 seconds passes. Such a journey is one whole run and never retries (`retries` is 0), so one run can never overlap the next. Journeys that run every 5 minutes or less often keep their 60 second limit and one optional retry. A vantage only runs its newest scheduled run, so a runner that falls behind leaves the older run's part Unknown instead of running it late. The other ceilings are unchanged: five flows per installation, two probes per flow, eight pages, 5 MiB of responses and one browser run at a time per runner.
+
+A `goto` step can state the final response its page must answer, after redirects, as `"status": {"min": 200, "max": 299}` (200 to 599). With a status on every page, **no content outcome is required**; `outcomes` can be empty. The first failing page stops the run, so the pages after it are never visited. The pages are visited in order in one browser session (cookies from the first reach the second).
+
+```json
+{
+  "name": "Account page journey",
+  "type": "flow",
+  "url": "https://app.example.com/",
+  "intervalMs": 120000,
+  "timeoutMs": 45000,
+  "probes": ["local-a", "local-b"],
+  "alarm": {"failures": 2, "periods": 3, "periodMs": 300000},
+  "flow": {
+    "intent": "The public page loads, then the account page answers",
+    "steps": [
+      {"kind": "goto", "url": "https://app.example.com/", "status": {"min": 200, "max": 299}},
+      {"kind": "goto", "url": "https://app.example.com/account", "status": {"min": 200, "max": 499}}
+    ],
+    "outcomes": []
+  }
+}
+```
+
+Here the account page may answer 401 or 403 (a login wall is an answer), but a 500 or a timeout fails the run. The console's **Browser flow** panel lists the steps with the status each must answer.
+
+### The combined alarm
+
+`alarm` replaces "failed checks in a row" with **at least `failures` failed scheduled runs in each of `periods` consecutive periods of `periodMs`** (the example is two in each of three 300 second periods). Periods are clock-aligned, as a canary alarm counts them: period *k* covers `[k × periodMs, (k + 1) × periodMs)` of the Unix clock, and the alarm reads the `periods` periods ending at the newest scheduled run's period. Two failed runs in each of three aligned 300 second periods alarm; one, two and none do not. The newest period counts only what it holds so far, and once an incident is open a failing run in a fresh period keeps it failing until recovery. A period must be able to hold that many runs (3 failures in 300 s needs a run at least every 100 s), and the alarm keeps at most 96 runs, so `periods` × ⌈`periodMs` ÷ `intervalMs`⌉ must be 96 or less (three 300 second periods on a monitor checked every 5 seconds is 180, so it is refused). A rule that could never fire is refused when it is saved. On the monitor page, **Combined alarm** edits the three numbers.
+
+- **One run, one outcome.** A scheduled run counts once however many probes, steps, attempts or time budgets it had, and only when it would be Failing under the monitor's ordinary failure agreement (two independent vantages, or one failing while its external check passes). A failed step, a missing control or outcome, a page outside its status range and a breached time budget are all the same failed run.
+- **Never extra failures.** Manual checks never count. A slow run that passes is a pass (slow responses have their own policy). A run with missing or partial evidence is neither a failure nor a pass: it is not counted, it can leave a period short of its count, and it never opens or closes an incident. Reasons name the counts per period, newest first.
+- **One incident, usual recovery.** The alarm opens one incident and one alert, however long the outage lasts. Recovery is unchanged: `recoverSlots` complete healthy scheduled runs from every vantage; a missing run in between starts the count again, and no manual check recovers it. A monitor with no alarm keeps `confirmSlots`.
+- Set `alarm` or `confirmSlots`, not both (a saved alarm shows `confirmSlots` 1). Notification settings, including contacts, repeats and recovery notices, are the monitor's alert route and are not changed by the alarm.
 
 ## Evidence and safety
 

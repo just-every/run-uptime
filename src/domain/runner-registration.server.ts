@@ -9,7 +9,14 @@ import {publicTarget} from './public-target.mjs'
 // @ts-ignore Shared bounded runner capability vocabulary.
 import {validRunnerCapabilities,runnerCapabilities} from './runner-capabilities.mjs'
 import {distinctName,generatedName,placeName} from './location-name.ts'
-export type Runner={runner_id:string;registered_at:number;network_label:string;key_ciphertext:string|null;legacy_key:number;revoked_at:number|null;last_contact_at:number|null;capabilities?:string;named_by?:string;join_hash?:string|null}
+// @ts-ignore Shared managed-region vocabulary and binding status (PROBE-001).
+import {regionLabel} from './region.mjs'
+// @ts-ignore
+import {regionStatus} from './region-binding.mjs'
+import {observeContact} from './runner-binding.server.ts'
+import {regionalAssignments,type Capacity} from './runner-region-selection.ts'
+import {CHECKER_FRESH_MS} from './checker-status.ts'
+export type Runner={runner_id:string;registered_at:number;network_label:string;key_ciphertext:string|null;legacy_key:number;revoked_at:number|null;last_contact_at:number|null;capabilities?:string;named_by?:string;join_hash?:string|null;contact_addr?:string|null;contact_place?:string|null;signed_contact_at?:number|null;bound_region?:string|null;bound_network?:string|null;bound_egress?:string|null;bound_by?:string|null;bound_at?:number|null;bound_until?:number|null;bound_mac?:string|null;region_state?:string|null}
 const runnerOrder=`CASE runner_id WHEN '${HOSTED_RUNNER_ID}' THEN 0 ELSE 1 END,registered_at,runner_id`
 const label=(value:unknown)=>{if(typeof value!=='string'||!value.trim()||value.length>80||/[\x00-\x1f\x7f]/.test(value))throw Error('Location name required (80 characters max)');return value.trim()}
 async function custody(env:Bindings){if(!env.SESSION_SECRET||env.SESSION_SECRET.length<32)throw Error('Runner key custody unavailable');return keyedHash(env.SESSION_SECRET,'uptime-runner-keys','aes-gcm-v1')}
@@ -46,7 +53,7 @@ export async function nameFromPlace(env:Bindings,row:Runner,place:unknown){
  const updated=await env.DB.prepare("UPDATE runners SET network_label=?,named_by='place' WHERE runner_id=? AND named_by='default'").bind(name,row.runner_id).run();
  return updated.meta.changes?{...row,network_label:name,named_by:'place'}:row;
 }
-export async function enrollRunner(env:Bindings,text:string,timestamp:string,signature:string,row:Runner,place?:unknown){
+export async function enrollRunner(env:Bindings,text:string,timestamp:string,signature:string,row:Runner,request:Request){
  const key=await runnerKey(env,row);
  if(!key||text.length>512||!/^\d{13}$/.test(timestamp)||Math.abs(Date.now()-Number(timestamp))>60000||!await same(signature,await sign(key,`${timestamp}.runner-enrolment.${text}`)))return null;
  let input;try{input=JSON.parse(text)}catch{return null}
@@ -56,7 +63,9 @@ export async function enrollRunner(env:Bindings,text:string,timestamp:string,sig
  // location the owner renamed keeps working with the command it was started with.
  if(input.networkLabel!==undefined)try{label(input.networkLabel)}catch{return null}
  if(!row.runner_id)row=await ensureFirstRunner(env);
- row=await nameFromPlace(env,row,place);
+ row=await nameFromPlace(env,row,(request as any).cf);
+ // Enrolment is a signed request, so it is signed contact too.
+ await observeContact(env,row,request);
  // A runner reports what it can run each time it enrols; a flow assigned to one without a browser stays Unknown (see docs/runner.md).
  if(input.capabilities!==undefined)await env.DB.prepare('UPDATE runners SET capabilities=? WHERE runner_id=?').bind(JSON.stringify(input.capabilities),row.runner_id).run();
  return {runnerId:row.runner_id,registeredAt:row.registered_at,networkLabel:row.network_label,scope:'self-runner'}
@@ -104,12 +113,21 @@ export async function renameRunner(env:Bindings,id:string,input:any){
  return {runnerId:id,networkLabel}
 }
 export async function revokeRunner(env:Bindings,id:string){if(id===HOSTED_RUNNER_ID)throw Error('The hosted Worker has no runner key to revoke');const result=await env.DB.prepare('UPDATE runners SET revoked_at=?,key_ciphertext=NULL,join_hash=NULL WHERE runner_id=? AND revoked_at IS NULL').bind(Date.now(),id).run();if(!result.meta.changes)throw Error('Active runner not found');return {revoked:true}}
-export const runnerListQuery=`SELECT runner_id AS runnerId,network_label AS networkLabel,registered_at AS registeredAt,revoked_at AS revokedAt,last_contact_at AS lastContactAt,capabilities,legacy_key AS builtIn FROM runners ORDER BY ${runnerOrder}`
-export const describeRunners=(rows:any[])=>rows.map(r=>({...r,builtIn:r.builtIn===1,hosted:r.runnerId===HOSTED_RUNNER_ID,capabilities:runnerCapabilities(r.capabilities)}))
-export async function listRunners(env:Bindings){return describeRunners((await env.DB.prepare(runnerListQuery).all()).results)}
+// Raw columns beside the camelCase ones feed regionStatus; describeRunners drops them from what a client sees.
+export const runnerListQuery=`SELECT runner_id AS runnerId,network_label AS networkLabel,registered_at AS registeredAt,revoked_at AS revokedAt,last_contact_at AS lastContactAt,capabilities,legacy_key AS builtIn,contact_place AS contactPlace,signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at FROM runners ORDER BY ${runnerOrder}`
+// `region` is the region verified now (null when none); `binding` is what the operator attested, with the verdict and its reason.
+export const describeRunners=(rows:any[],now=Date.now(),staleMs=CHECKER_FRESH_MS)=>rows.map(({signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at,contactPlace,...r})=>{
+ const status=regionStatus({signed_contact_at,bound_region,bound_until,region_state,revoked_at:r.revokedAt},now,staleMs)
+ return {...r,builtIn:r.builtIn===1,hosted:r.runnerId===HOSTED_RUNNER_ID,capabilities:runnerCapabilities(r.capabilities),contactPlace:contactPlace?JSON.parse(contactPlace):null,
+  region:status.region,regionLabel:regionLabel(status.region),
+  regionStatus:{state:status.state,live:status.live,reason:status.reason},
+  binding:bound_region?{region:bound_region,regionLabel:regionLabel(bound_region),network:bound_network,egress:JSON.parse(bound_egress),boundBy:bound_by,boundAt:bound_at,until:bound_until}:null}
+})
+export async function listRunners(env:Bindings){return describeRunners((await env.DB.prepare(runnerListQuery).all()).results,Date.now(),staleMs(env))}
+export const staleMs=(env:Bindings)=>Number(env.UPTIME_RUNNER_STALE_MS??CHECKER_FRESH_MS)
 export async function assignDefinition(env:Bindings,definition:any,input:any){
  const first=await ensureFirstRunner(env),rows=(await env.DB.prepare(`SELECT * FROM runners ORDER BY ${runnerOrder}`).all<Runner>()).results;
- return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN);
+ return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env)});
 }
 // The pure assignment step, shared by saving and by a definition-file preview that must not write. `external` is the
 // installation's External check setting: an enabled public monitor or local HTTP practice monitor on one network with no
@@ -120,7 +138,7 @@ export async function assignDefinition(env:Bindings,definition:any,input:any){
 function sameSiteRefusal(url:string,own:boolean){
  return Error(`The external check URL ${url} is the same site as this monitor, so an outage there could never be confirmed. ${own?'Choose an external check URL on a different site for this monitor.':'Choose a different external check URL in Settings, or set one for this monitor.'}`)
 }
-export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,input:any,external:ExternalCheck|null=null,syntheticCanary=true,appOrigin?:string){
+export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,input:any,external:ExternalCheck|null=null,syntheticCanary=true,appOrigin?:string,capacity:Capacity={now:Date.now(),staleMs:CHECKER_FRESH_MS}){
  const assignments:Record<string,any>={},following=followsSettings(definition,external?.legacyUrl??null);
  let available=rows.filter(r=>r.revoked_at===null&&(r.runner_id!==HOSTED_RUNNER_ID||hostedHttp(definition)));
  // A heartbeat stays with a private runner that has reported in. With none, the hosted Worker judges it, never a runner
@@ -128,9 +146,10 @@ export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,
  const reporting=available.filter(r=>r.runner_id!==HOSTED_RUNNER_ID&&r.last_contact_at!==null);
  if(definition.type==='heartbeat'&&reporting.length)available=reporting;
  const hosted=hostedHttp(definition)?available.find(r=>r.runner_id===HOSTED_RUNNER_ID):undefined;
- if(input.assignments!==undefined&&(!input.assignments||Array.isArray(input.assignments)||Object.keys(input.assignments).some(k=>!definition.probes.includes(k))))throw Error('Invalid probe assignments');
+ if(input.assignments!==undefined&&(!input.assignments||Array.isArray(input.assignments)||!definition.regions&&Object.keys(input.assignments).some(k=>!definition.probes.includes(k))))throw Error('Invalid probe assignments');
+ const regional=definition.regions?regionalAssignments(rows,definition,input.assignments,capacity):null
  for(const [i,probe] of definition.probes.entries()){
-  const requested=input.assignments?.[probe],runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
+  const given=input.assignments?.[probe],requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
   if(runnerId===HOSTED_RUNNER_ID&&definition.type==='ping')throw Error('Cloudflare Workers cannot send ICMP echo requests. Choose a private runner for ping checks');
   const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&(!hostedHttp(definition)||definition.type!=='heartbeat'&&definition.intervalMs<60000))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');if(!row||(definition.enabled&&row.revoked_at!==null))throw Error('Probe requires an active assigned runner');
   if(definition.enabled&&definition.network==='private'&&runnerCapabilities(row.capabilities).privateNetwork!==true)throw Error('Private checks require an enrolled runner with private-network grants. Update and restart that runner, then save again');
@@ -138,7 +157,8 @@ export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,
   const canaryUrl=(following?undefined:requested?.canaryUrl)??input.canaryUrl;
   const href=canaryUrl?publicTarget(canaryUrl).href:null;
   if(href&&definition.enabled&&definition.url&&sameSite(href,definition.url))throw sameSiteRefusal(href,true);
-  assignments[probe]={runnerId,networkLabel:row.network_label,...(href?{canaryUrl:href}:{})};
+  // A regional probe is named for its region, which is fixed, so renaming or duplicating a location's name never merges two regional views.
+  assignments[probe]={runnerId,networkLabel:regional?regionLabel(regional[probe].region):row.network_label,...(regional?{region:regional[probe].region}:{}),...(href?{canaryUrl:href}:{})};
  }
  const labels=new Set(Object.values(assignments).map((a:any)=>a.networkLabel));
  // A heartbeat reads its own receipts: no network vantage can fail it, so it takes no external check.

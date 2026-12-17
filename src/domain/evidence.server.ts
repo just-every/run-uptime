@@ -33,7 +33,7 @@ import {isProtocol} from './protocol/settings.mjs'
 import {protocolChecks} from './protocol/evaluate.mjs'
 // @ts-ignore
 import {validateFacts} from './protocol/facts.mjs'
-const fields = new Set(['id', 'probe', 'outcome', 'completedAt', 'startedAt', 'durationMs', 'runnerVersion', 'status', 'bytes', 'checks', 'attempt', 'heartbeatReceivedAt', 'heartbeatJob', 'tlsTrust', 'canary', 'flow', 'credentialBinding', 'protocol','apiTransaction','failureSnapshot','fixtures','claim','pagespeed'])
+const fields = new Set(['id', 'probe', 'outcome', 'completedAt', 'startedAt', 'durationMs', 'runnerVersion', 'status', 'bytes', 'checks', 'attempt', 'heartbeatReceivedAt', 'heartbeatJob', 'tlsTrust', 'canary', 'flow', 'credentialBinding', 'protocol','apiTransaction','failureSnapshot','fixtures','claim','pagespeed','placement'])
 // unresolved: the public resolver answered NXDOMAIN or no address. budget: a Worker run spent its outbound requests first.
 // refused: the target's port refused the connection; tls: the TLS handshake failed before a certificate could be read.
 // vantage: this vantage cannot run the check (a Worker socket to a Cloudflare address); registry: RDAP data unavailable.
@@ -204,6 +204,9 @@ export function validateEvidence(o: any, definition: any, dueAt: number, now: nu
       !Number.isInteger(o.attempt) || o.attempt < 0 || o.attempt > definition.retries ||
       !['uptime-node/0.1.0','uptime-worker/0.1.0'].includes(o.runnerVersion) || !evidenceTimes(o,dueAt,now) || !['pass', 'target_failure', 'runner_error'].includes(o.outcome) ||
       JSON.stringify(o).length > ((definition.type === 'flow' ? 4000 + FLOW_LIMITS.traceBytes + (o.fixtures ? 12000 : 0) : definition.type === 'pagespeed' ? 4000 + PAGESPEED_LIMITS.evidenceBytes : isProtocol(definition.type)||['api','mail'].includes(definition.type) ? 16000 : 4000) + (o.tlsTrust ? TLS_EVIDENCE_MAX_BYTES : 0) + (binding ? BINDING_DIAGNOSTIC_BYTES : 0) + (o.failureSnapshot ? FAILURE_SNAPSHOT_LIMITS.totalBytes : 0))) throw Error('Invalid observation evidence')
+  // PROBE-001: placement is what the Worker verified about the sender, stamped after acceptance. A runner never supplies it; an archive restores it only
+  // for the region its check was pinned to.
+  if(o.placement!==undefined){const pinned=definition.assignments?.[o.probe]?.region,p=o.placement;if(mode!=='historical-restore'||!pinned||!p||typeof p!=='object'||Object.keys(p).sort().join()!=='network,observedAt,region'||p.region!==pinned||typeof p.network!=='string'||!p.network||p.network.length>80||!Number.isSafeInteger(p.observedAt)||p.observedAt<0)throw Error('Unexpected placement evidence')}
   validateTrust(o,definition);
   if(o.heartbeatJob!==undefined&&definition.type!=='heartbeat')throw Error('Unexpected heartbeat job evidence');
   if (o.protocol !== undefined && !isProtocol(definition.type)&&definition.type!=='mail') throw Error('Unexpected protocol evidence')

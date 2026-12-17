@@ -718,6 +718,12 @@
       "name": "0114_drill_record.sql",
       "sha256": "aee66c6d49613a7dabae662dfdbddf137d0d2b7449da45535613900f1608309f",
       "sql": "-- Private, creator-bound history. The portable erasure receipt stays count-only.\n-- Removing the sponsor cascades to the local receipt and this record.\nALTER TABLE uptime_agent_disposable_receipts ADD COLUMN drill_record TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0115_runner_regions.sql",
+      "sha256": "24f8f3ecdcca42cb0c7adc99145708c8c662a7e51d33e4563647ee29e002fe06",
+      "sql": "-- PROBE-001: a runner's region is what its operator bound and the installation verified, never its name or the edge's reading of\n-- where it connects from. The binding (region, network, egress addresses, operator, time, end, and a seal that ties it to this\n-- installation and runner) and the latest signed contact (the address the edge saw and when) live on the runner row; region_state is\n-- the verdict of that contact against the bound egress. Additive and installation-local like the row it extends: rows already\n-- present read as unbound and not yet contacted by a signed request.\nALTER TABLE runners ADD COLUMN contact_addr TEXT;\nALTER TABLE runners ADD COLUMN contact_place TEXT;\nALTER TABLE runners ADD COLUMN signed_contact_at INTEGER;\nALTER TABLE runners ADD COLUMN bound_region TEXT;\nALTER TABLE runners ADD COLUMN bound_network TEXT;\nALTER TABLE runners ADD COLUMN bound_egress TEXT;\nALTER TABLE runners ADD COLUMN bound_by TEXT;\nALTER TABLE runners ADD COLUMN bound_at INTEGER;\nALTER TABLE runners ADD COLUMN bound_until INTEGER;\nALTER TABLE runners ADD COLUMN bound_mac TEXT;\nALTER TABLE runners ADD COLUMN region_state TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

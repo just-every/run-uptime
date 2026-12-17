@@ -111,6 +111,14 @@ function numberChip(kind,value,words,can,ui){
  if(!can)return `<span class="num-read"><span class="value-chip">${value}</span> ${words}</span>`;
  return `<details class="num-edit in-place" id="edit-${kind}" data-kind="${kind}"><summary><span class="value-chip">${value}</span> ${words}<span class="ui-visually-hidden">, change</span></summary><form class="inline-edit" data-edit="${kind}" novalidate><label class="edit-field"><input name="value" type="number" min="1" max="10" step="1" required value="${value}" aria-label="${words[0].toUpperCase()+words.slice(1)}"></label><span class="edit-unit">${words}</span>${buttons(false)}${problem(ui,kind)}</form></details>`;
 }
+// MONITOR-ALARM: the combined alarm as one chip that opens its three numbers; it replaces "failed checks in a row".
+const alarmText=a=>`at least ${a.failures} failed scheduled run${a.failures===1?'':'s'} in each of ${a.periods} consecutive ${a.periodMs/1000} s period${a.periods===1?'':'s'}`;
+function alarmChip(d,can,ui){
+ const a=d.alarm,words=a?alarmText(a):'none: down after consecutive failed checks';
+ if(!can)return `<span class="num-read"><span class="value-chip">${a?'Alarm':'No alarm'}</span> ${escape(words)}</span>`;
+ const v=a??{failures:2,periods:3,periodMs:300000};
+ return `<details class="num-edit in-place" id="edit-alarm" data-kind="alarm"><summary><span class="value-chip">${a?'Alarm':'No alarm'}</span> ${escape(words)}<span class="ui-visually-hidden">, change</span></summary><form class="inline-edit alarm-edit" data-edit="alarm" novalidate><label class="edit-field">Failed runs <input name="failures" type="number" min="1" max="10" step="1" required value="${v.failures}"></label><label class="edit-field">in each of <input name="periods" type="number" min="1" max="6" step="1" required value="${v.periods}"></label><label class="edit-field">periods of <input name="periodSeconds" type="number" min="5" max="3600" step="1" required value="${v.periodMs/1000}"> s</label>${buttons(Boolean(a))}${problem(ui,'alarm')}</form></details>`;
+}
 function addRule(d){
  const missing=Object.entries(ADDABLE).filter(([key])=>(d.assertions??{})[key]===undefined);
  if(!missing.length)return '';
@@ -131,6 +139,7 @@ export function rulesTable(m,{data,newest,earlier,ui,fit}){
  return `<section class="ui-card panel rules-table" id="rules-card" aria-labelledby="rules-heading"><div class="panel-head"><h2 id="rules-heading">Up or down</h2>${picker?locationPicker(m,data,ui):''}</div>`
   +`<table class="rule-grid" id="rule-grid" data-locations="${cols.length}" data-fit="${fit.mode}"${perRule?'':' data-whole'}>${head}<tbody>${rows.map(row).join('')}</tbody></table>`
   +(can.rules?`<div class="grid-add">${addRule(d)}</div>`:'')
-  +`<dl class="grid-foot"><div><dt>Down when</dt><dd>${numberChip('confirmSlots',d.confirmSlots,d.confirmSlots===1?'failed check':'failed checks in a row',can.numbers,ui)}<span class="agreement"> · ${escape(agreement.charAt(0).toLowerCase()+agreement.slice(1))}</span></dd></div>`
+  +`<dl class="grid-foot"><div><dt>Down when</dt><dd>${d.alarm?'':numberChip('confirmSlots',d.confirmSlots,d.confirmSlots===1?'failed check':'failed checks in a row',can.numbers,ui)}<span class="agreement"> · ${escape(agreement.charAt(0).toLowerCase()+agreement.slice(1))}</span></dd></div>`
+  +`<div><dt>Combined alarm</dt><dd id="alarm-setting">${alarmChip(d,can.numbers,ui)}</dd></div>`
   +`<div><dt>Back up after</dt><dd>${numberChip('recoverSlots',d.recoverSlots,d.recoverSlots===1?'passing check':'passing checks',can.numbers,ui)}</dd></div></dl></section>`;
 }

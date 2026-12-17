@@ -10,6 +10,8 @@ import {archiveInserts} from '../archive-inserts.server.ts'
 // @ts-expect-error The native monitor editor shares this JavaScript validator.
 import {validateDefinition} from '../policy.mjs'
 import {fail,readMove} from './capture.ts'
+// @ts-ignore Shared managed-region vocabulary (PROBE-001).
+import {REGION_IDS} from '../region.mjs'
 import type {MoveInput, MoveStage} from './stage.server.ts'
 import {watchedMonitors,watchedTarget} from './watched.ts'
 
@@ -24,7 +26,7 @@ export async function moveReceipt(env:Bindings){
 // imported routes (never by an 'all' route), and a check a local monitor already watches arrives paused.
 export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,apply:boolean,stage?:MoveStage){
  const placement=input.locations??{}
- if(typeof placement!=='object'||Array.isArray(placement)||Object.values(placement).some(id=>typeof id!=='string'))fail('locations must map source region filters to installed runner IDs')
+ if(typeof placement!=='object'||Array.isArray(placement)||Object.values(placement).some(id=>typeof id!=='string'))fail('locations must map source region filters to installed runner IDs or to managed regions')
  const fileDigest=await sha256(JSON.stringify(canonical(input.capture)))
  const sourceDigest=await sha256(JSON.stringify([fileDigest,canonical(placement)]))
  const prior=await moveReceipt(env)
@@ -58,15 +60,18 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
  for(const check of move.checks){
   const id=await stableId(['check',check.id]), filters=[...new Set<string>(check.filters)]
   if(filters.length>3)fail('Check '+check.id+' exceeds three installed locations')
-  const runnerIds=new Set<string>(), unplaced:string[]=[]
+  const runnerIds=new Set<string>(), unplaced:string[]=[], regionIds:string[]=[]
   for(const filter of filters){
    if(!Object.hasOwn(placement,filter)){unplaced.push(filter);continue}
+   // A filter mapped to a managed region (us-east, europe, ...) is checked from whichever location Uptime has observed there.
+   if(REGION_IDS.includes(placement[filter])){if(regionIds.includes(placement[filter]))fail('Distinct regions require distinct managed regions on '+check.id);regionIds.push(placement[filter]);continue}
    const runner=state.runners.find(r=>r.runner_id===placement[filter]&&!r.revoked_at)
    if(!runner)fail('Check '+check.id+' needs an installed runner mapping for '+filter)
    if(runnerIds.has(runner!.runner_id))fail('Distinct regions require distinct installed runners on '+check.id)
    runnerIds.add(runner!.runner_id)
   }
-  if(!filters.length||unplaced.length){
+  if(regionIds.length&&(runnerIds.size||unplaced.length))fail('Check '+check.id+' maps some region filters to managed regions and others to runners or nothing; map all of its filters the same way')
+  if(!regionIds.length&&(!filters.length||unplaced.length)){
    const hosted=hostedInstallation(env)&&!check.requestHeld&&hostedHttp(validateDefinition(check.definition,[]))
    const preferred=state.runners.find(r=>r.runner_id===(hosted?HOSTED_RUNNER_ID:state.first)&&!r.revoked_at)
     ??fail('Check '+check.id+' needs an active installation location')
@@ -74,11 +79,11 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
    for(const filter of unplaced)move.losses.push({kind:'check',id:check.id,field:'probe_filters',reason:filter+' has no configured equivalent. Assigned to '+preferred.network_label})
   }
   const assignments=Object.fromEntries([...runnerIds].map((runnerId,index)=>[['local-a','local-b','local-c'][index],runnerId]))
-  const probes=Object.keys(assignments)
+  const probes=regionIds.length?['local-a','local-b','local-c'].slice(0,regionIds.length):Object.keys(assignments)
   const localMonitor=watched.get(watchedTarget(check.definition)??'')
   if(localMonitor)alreadyWatched.push({source:check.id,name:check.definition.name,localMonitor})
-  const raw={...check.definition,probes,...(localMonitor?{enabled:false}:{})}
-  const def=assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments},state.external,!state.demo,state.origin)
+  const raw={...check.definition,probes,...(regionIds.length?{regions:regionIds}:{}),...(localMonitor?{enabled:false}:{})}
+  const def=assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments:regionIds.length?undefined:assignments},state.external,!state.demo,state.origin)
   const selected=new Map<string,{id:string,enabled:boolean}>()
   for(const source of check.recipients){
    const items=targets.get(source)

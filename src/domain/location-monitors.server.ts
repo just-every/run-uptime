@@ -24,6 +24,8 @@ export async function checkAllFrom(env:Bindings,runnerId:string,actor:AuditActor
   const old={id:row.id as string,revision:row.revision as number,definition:JSON.parse(row.definition),nextDue:row.next_due as number,storedState:JSON.parse(row.state)},d=old.definition
   const assigned=d.assignments??Object.fromEntries(d.probes.map((probe:string)=>[probe,{runnerId:first.runner_id}]))
   if(Object.values(assigned).some((a:any)=>a.runnerId===runnerId))continue
+  // A monitor that names regions takes its locations from them (PROBE-001); a location cannot be added to it by hand.
+  if(d.regions){refused.push({name:d.name,reason:'This monitor checks from the regions it names, so its locations follow them.'});continue}
   if(d.probes.length>=(['flow','pagespeed'].includes(d.type)?2:PROBES.length)){full.push(d.name);continue}
   if(['flow','pagespeed'].includes(d.type)&&!runnerCapabilities(runner.capabilities).browser){refused.push({name:d.name,reason:'A browser flow needs a browser on that machine.'});continue}
   // The monitor keeps its external check, read from its revision before the new check joins: one following Settings (an older

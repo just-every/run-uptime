@@ -9,6 +9,9 @@ export interface NativeDefinitions {
 }
 export type DefinitionFile=NativeDefinitions;
 export type ProbeId='local-a'|'local-b'|'local-c';
+export type RegionId='na'|'eu'|'apac';
+/** At least `failures` failed scheduled runs in each of `periods` consecutive periods of `periodMs`. Replaces `confirmSlots`. */
+export interface Alarm {failures:number;periods:number;periodMs:number}
 export type HttpMethod='GET'|'HEAD'|'POST'|'PUT'|'PATCH'|'DELETE'|'OPTIONS';
 export type Scalar=string|number|boolean;
 export type CredentialReference={credentialRef:string};
@@ -39,8 +42,12 @@ export interface MonitorCommon extends MonitorMetadata {
  timeoutMs?:number;
  retries?:number;
  probes?:readonly ProbeId[];
+ /** Check from these managed regions (public HTTP and keyword checks): each resolves to a location whose operator bound it to the region and whose fresh signed contact verifies it. */
+ regions?:readonly RegionId[];
  failureQuorum?:number;
  confirmSlots?:number;
+ /** A combined alarm in place of consecutive-run confirmation. Counts scheduled runs once however many probes, steps or retries they had. */
+ alarm?:Alarm;
  recoverSlots?:number;
  freshnessMs?:number;
  /** Imports create paused checks and preserve existing activation/maintenance. */
@@ -109,10 +116,10 @@ export type FlowExpectation=
  |{what:'url';value:string;match?:'exact'|'prefix';target?:never}
  |{what:'element';target:FlowTarget;value?:never;match?:never};
 export type FlowStep=
- |{kind:'goto';url:string}
- |{kind:'click';target:FlowTarget}
- |{kind:'fill';target:FlowTarget;credentialRef:string}
- |({kind:'waitFor'|'expect'}&FlowExpectation);
+ |{kind:'goto';url:string;status?:{min:number;max:number};maxMs?:number}
+ |{kind:'click';target:FlowTarget;maxMs?:number}
+ |{kind:'fill';target:FlowTarget;credentialRef:string;maxMs?:number}
+ |({kind:'waitFor'|'expect';maxMs?:number}&FlowExpectation);
 export type FlowOutcome={id:string}&FlowExpectation;
 export interface FlowSource {
  files:readonly {path:string;kind:'suite'|'fixture'|'lock';text:string}[];
@@ -122,7 +129,10 @@ export interface FlowDefinition {
  browser?:'chromium'|'firefox'|'webkit';
  device?:'desktop'|'mobile';
  steps:readonly FlowStep[];
- outcomes:readonly FlowOutcome[];
+ /** Optional when every `goto` step states the final status it must answer. */
+ outcomes?:readonly FlowOutcome[];
+ /** Time budget of the whole journey in milliseconds; the monitor's time limit is the separate hard deadline. */
+ maxMs?:number;
  /** Recomputed by native validation, never trusted as network authority. */
  origins?:readonly string[];
  fixtures?:FlowFixtures;

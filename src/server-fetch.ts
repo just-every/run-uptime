@@ -62,6 +62,7 @@ import {runnerScriptResponse} from './domain/runner-script.server.ts'
 import {runnerResultLimit} from './domain/credential-binding.mjs'
 import {signedRunnerBody} from './domain/runner-signature.server.ts'
 import {enrollRunner,authenticateRunner,createRunner,renewJoinCommand,joinRunner,renameRunner,revokeRunner,listRunners,ensureFirstRunner,nameFromPlace,type Runner} from './domain/runner-registration.server.ts'
+import {bindRunner,unbindRunner,observeContact,judgeContact} from './domain/runner-binding.server.ts'
 import {configurationResponse} from './domain/startup-config.mjs'
 import {d1OverloadedResponse,isD1Overloaded} from './domain/d1-overload.ts'
 import {isPublicDocument,publicPath} from './domain/public-paths.ts'
@@ -339,17 +340,23 @@ api.patch('/api/runners/:id',async c=>c.json(await renameRunner(c.env,c.req.para
 api.delete('/api/runners/:id',async c=>c.json(await revokeRunner(c.env,c.req.param('id'))))
 // "Check all monitors from here too": the location joins every monitor that has room for it, in one step.
 api.post('/api/runners/:id/join-command',async c=>c.json(await renewJoinCommand(c.env,c.req.param('id'))))
+api.post('/api/runners/:id/binding',async c=>c.json(await bindRunner(c.env,c.req.param('id'),c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
+api.delete('/api/runners/:id/binding',async c=>c.json(await unbindRunner(c.env,c.req.param('id'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.post('/api/runners/:id/check-all',async c=>c.json(await checkAllFrom(c.env,c.req.param('id'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 // The installation-wide External check URL: owner session only, same origin, validated before it is stored.
 api.patch('/api/notifications/preferences',async c=>c.json(await saveNotificationPreferences(c.env,c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.get('/api/external-check',async c=>c.json(await readExternalCheck(c.env)))
 api.post('/api/external-check',async c=>c.json(await saveExternalCheck(c.env,c.get('requestText'))))
 api.post('/api/runner/join',async c=>{const joined=await joinRunner(c.env,c.get('input'));return joined?c.json(joined):c.json({error:'This join key was used already, or its location was removed. Add the location again.'},403)})
-api.post('/api/runner/enroll',async c=>{const registration=await enrollRunner(c.env,c.get('requestText'),c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',c.get('runner'),c.req.raw.cf);return registration?c.json(registration):c.json({error:'Invalid signed enrolment'},403)})
-api.post('/api/runner/claim',async c=>{const row=c.get('runner').runner_id?c.get('runner'):await ensureFirstRunner(c.env);const task=await storageOperation('runner.claim',()=>claim(c.env,row.runner_id));await storageOperation('runner.claim.contact',async()=>{await recordContact(c.env.DB);await c.env.DB.prepare('UPDATE runners SET last_contact_at=? WHERE runner_id=? AND revoked_at IS NULL').bind(Date.now(),row.runner_id).run();if(row.named_by==='default')await nameFromPlace(c.env,row,c.req.raw.cf)});
+api.post('/api/runner/enroll',async c=>{const registration=await enrollRunner(c.env,c.get('requestText'),c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',c.get('runner'),c.req.raw);return registration?c.json(registration):c.json({error:'Invalid signed enrolment'},403)})
+api.post('/api/runner/claim',async c=>{const row=c.get('runner').runner_id?c.get('runner'):await ensureFirstRunner(c.env);
+ // A claim the runner signed is signed contact (PROBE-001): it can verify a region. An unsigned or stale-signed claim still claims, and verifies nothing.
+ const signed=c.req.header('x-runner-signature')!==undefined&&await signedRunnerBody(c.env,row,c.get('requestText'),c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',64);
+ const seen=signed?await storageOperation('runner.claim.contact',()=>observeContact(c.env,row,c.req.raw,{claim:true})):null;
+ const task=await storageOperation('runner.claim',()=>claim(c.env,row.runner_id,{region:seen?.region??null}));await storageOperation('runner.claim.contact',async()=>{await recordContact(c.env.DB);if(!signed)await c.env.DB.prepare('UPDATE runners SET last_contact_at=? WHERE runner_id=? AND revoked_at IS NULL').bind(Date.now(),row.runner_id).run();if(row.named_by==='default')await nameFromPlace(c.env,row,c.req.raw.cf)});
  // `now` is the Worker's clock at the claim: the runner aligns the times it reports to it (see docs/runner.md).
  return c.json({task,now:Date.now()})})
-api.post('/api/runner/results',async c=>{const text=c.get('requestText');if(!await signedRunnerBody(c.env,c.get('runner'),text,c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',runnerResultLimit(text)))return c.json({error:'Invalid signed result'},403);return c.json(await storageOperation('runner.results',()=>complete(c.env,c.get('input'),c.get('runner').runner_id)))})
+api.post('/api/runner/results',async c=>{const text=c.get('requestText');if(!await signedRunnerBody(c.env,c.get('runner'),text,c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',runnerResultLimit(text)))return c.json({error:'Invalid signed result'},403);const seen=(await judgeContact(c.env,c.get('runner'),c.req.raw)).verified;return c.json(await storageOperation('runner.results',()=>complete(c.env,c.get('input'),c.get('runner').runner_id,seen)))})
 // API-004: before each live request the runner spends its amount from the exact grant its claim named, signed like a result.
 api.post('/api/runner/effect-spend',async c=>{const text=c.get('requestText');if(!await signedRunnerBody(c.env,c.get('runner'),text,c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',4096))return c.json({error:'Invalid signed spend'},403);return c.json(await storageOperation('runner.effectSpend',()=>spendGrant(c.env,c.get('input'),c.get('runner').runner_id)))})
 // Discovery: the owner's console asks, the owner's runner claims and answers; the Worker never fetches the target.

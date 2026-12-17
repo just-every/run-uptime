@@ -353,3 +353,9 @@
 .heartbeat-checkin input { width: 100%; min-width: 0; }
 .heartbeat-checkin pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 14px 16px; border-radius: var(--radius-panel); background: var(--code-bg); color: var(--code-ink); font-size: 14px; }
 .heartbeat-checkin button { justify-self: start; }
+
+/* FLOW-001 time budgets: one row a step, the budget beside its label. */
+.flow-budgets { display: grid; gap: 8px; margin: 8px 0 12px; padding-left: 0; list-style: none; }
+.flow-budgets li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.flow-budgets input, #flow-budget-total { width: 7em; }
+.flow-step-time { color: var(--muted); font-size: 13px; }

@@ -2,9 +2,9 @@ const failedChecks=observation=>[observation?.status?`HTTP ${observation.status}
 
 // Explain the policy separately from the numerical evidence. These are existing
 // signed, sanitized diagnostics, never response bodies or external-check URLs.
-export function policyReason(def,observations,{candidate,targetState,agreement,failureStreak,recoveryStreak,now,evidenceThrough}){
+export function policyReason(def,observations,{candidate,targetState,agreement,failureStreak,recoveryStreak,now,evidenceThrough,windows}){
  const reasons=[];
- if(targetState==='Degraded'&&candidate==='Failing')reasons.push(`Failure agreement reached; waiting for scheduled confirmation ${failureStreak}/${def.confirmSlots}.`);
+ if(targetState==='Degraded'&&candidate==='Failing')reasons.push(def.alarm?`Failure agreement reached; the combined alarm is not met yet.`:`Failure agreement reached; waiting for scheduled confirmation ${failureStreak}/${def.confirmSlots}.`);
  else if(candidate==='Degraded'&&!agreement)reasons.push('Target failure is visible, but independent failure agreement is not established.');
  else if(targetState==='Recovering')reasons.push(`Passing scheduled checks are restoring coverage; waiting for recovery ${recoveryStreak}/${def.recoverSlots}.`);
  else if(candidate==='Unknown')reasons.push(observations.length?'Scheduled evidence is missing, stale or incomplete.':'Waiting for scheduled check evidence; no result means Unknown.');

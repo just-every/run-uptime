@@ -102,6 +102,10 @@
 .location-pick { display: flex; align-items: center; gap: 10px; min-height: 40px; min-width: 0; }
 .location-pick-name { min-width: 0; overflow-wrap: anywhere; }
 .location-pick:has(input:disabled) { color: var(--muted); }
+.region-picks { display: grid; gap: 2px; }
+.region-pick { display: flex; align-items: center; gap: 6px; min-height: 40px; min-width: 0; }
+.region-pick:has(input:disabled) { color: var(--muted); }
+.region-pick-capacity { color: var(--muted); font-size: 13px; }
 .location-limit { margin-top: 6px; }
 .location-limit:not(.is-full) { display: none; }
 

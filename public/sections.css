@@ -94,6 +94,8 @@
 .locations-table td { vertical-align: middle; }
 .locations-table td code { overflow-wrap: anywhere; }
 .location-name { color: var(--ink); font-size: 15px; font-weight: 700; }
+/* PROBE-001: the region Uptime observed the location in, beneath its name. */
+.location-region { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .location-badge { display: inline-block; margin-left: 10px; padding: 2px 10px; border-radius: 999px; background: var(--lavender); color: var(--body); font-size: 13px; font-weight: 600; vertical-align: 1px; }
 .location-badge.new { background: #fdebdc; color: #9a4b16; }
 .location-actions { text-align: right; white-space: nowrap; }
@@ -110,7 +112,7 @@
   .locations-table td { padding: 0; }
   .locations-table td[data-label="Location"], .location-actions { grid-column: 1 / -1; }
   .locations-table td[data-label="Last seen"]:has(code) { grid-column: 1 / -1; }
-  .location-actions { text-align: left; }
+  .location-actions { text-align: left; white-space: normal; }
   .location-actions .ui-link { min-height: 44px; }
 }
 .add-location { display: grid; gap: 14px; }

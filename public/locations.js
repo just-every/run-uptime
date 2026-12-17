@@ -2,6 +2,8 @@ import {checkerRestart} from './monitor-status.js';
 import {escape,icon,ago} from './console-format.js';
 import {firstMount} from './dom-patch.js';
 import {confirmDestination,containModalKeyboard,dialogFocusReturn} from './notification-dialogs.js';
+import {regionNote,regionButtons,bindDialog,clearBinding} from './location-region.js';
+export {regionNote};
 // Locations (/app/locations): where checks run from. Each location is a runner, named after where it runs
 // (src/domain/location-name.ts). The owner renames one, removes one, or adds another. The list is patched on each refresh
 // (public/dom-patch.js). The add panel shows the new location's command, with its one-time join key, only until the location
@@ -28,7 +30,7 @@ function lastSeen(runner,{now,runner:runtime}){
 }
 export function locationsMarkup(data){
  const badge=runner=>runner.builtIn&&!data.runner.hosted?'<span class="location-badge">This computer</span>':runner.runnerId===adding?.runnerId&&runner.lastContactAt!==null?'<span class="location-badge new">Just joined</span>':'';
- const row=runner=>`<tr data-key="location-${escape(runner.runnerId)}"><td data-label="Location"><span class="location-name">${escape(runner.networkLabel)}</span>${badge(runner)}</td><td data-label="Last seen">${lastSeen(runner,data)}</td><td data-label="Monitors">${monitorsUsing(data,runner.runnerId)}</td><td class="location-actions"><button type="button" class="ui-link" data-rename="${escape(runner.runnerId)}">Rename<span class="ui-visually-hidden"> ${escape(runner.networkLabel)}</span></button>${runner.lastContactAt===null&&!runner.hosted&&!runner.builtIn&&runner.runnerId!==adding?.runnerId?`<button type="button" class="ui-link" data-join="${escape(runner.runnerId)}">Show join command<span class="ui-visually-hidden"> for ${escape(runner.networkLabel)}</span></button>`:''}${runner.hosted?'':`<button type="button" class="ui-link" data-remove="${escape(runner.runnerId)}">Remove<span class="ui-visually-hidden"> ${escape(runner.networkLabel)}</span></button>`}</td></tr>`;
+ const row=runner=>`<tr data-key="location-${escape(runner.runnerId)}"><td data-label="Location"><span class="location-name">${escape(runner.networkLabel)}</span>${badge(runner)}${regionNote(runner)}</td><td data-label="Last seen">${lastSeen(runner,data)}</td><td data-label="Monitors">${monitorsUsing(data,runner.runnerId)}</td><td class="location-actions"><button type="button" class="ui-link" data-rename="${escape(runner.runnerId)}">Rename<span class="ui-visually-hidden"> ${escape(runner.networkLabel)}</span></button>${runner.lastContactAt===null&&!runner.hosted&&!runner.builtIn&&runner.runnerId!==adding?.runnerId?`<button type="button" class="ui-link" data-join="${escape(runner.runnerId)}">Show join command<span class="ui-visually-hidden"> for ${escape(runner.networkLabel)}</span></button>`:''}${regionButtons(runner)}${runner.hosted?'':`<button type="button" class="ui-link" data-remove="${escape(runner.runnerId)}">Remove<span class="ui-visually-hidden"> ${escape(runner.networkLabel)}</span></button>`}</td></tr>`;
  return `<div class="monitor-list"><table class="ui-table ui-table--stack-md locations-table" id="locations-table" aria-label="Locations"><thead><tr><th scope="col">Location</th><th scope="col">Last seen</th><th scope="col">Monitors</th><th scope="col"><span class="ui-visually-hidden">Actions</span></th></tr></thead><tbody>${activeLocations(data).map(row).join('')}</tbody></table></div>`;
 }
 // The three steps while a location is being added; once it joins, what it joined as and the offer. Empty otherwise, which
@@ -70,7 +72,9 @@ export async function startAdding({api,action,render}){
 export function bindLocations({area,right,data,api,action,refresh,render}){
  const table=area.querySelector('#locations-table');
  if(firstMount(table))table.addEventListener('click',async event=>{
-  const rename=event.target.closest('[data-rename]'),remove=event.target.closest('[data-remove]'),join=event.target.closest('[data-join]');
+  const rename=event.target.closest('[data-rename]'),remove=event.target.closest('[data-remove]'),join=event.target.closest('[data-join]'),bind=event.target.closest('[data-bind]'),unbind=event.target.closest('[data-unbind]');
+  if(bind)return bindDialog({runner:activeLocations(data()).find(r=>r.runnerId===bind.dataset.bind),api,action,refresh});
+  if(unbind)return clearBinding({runner:activeLocations(data()).find(r=>r.runnerId===unbind.dataset.unbind),api,action});
   if(join){const result=await action(()=>api(`/api/runners/${encodeURIComponent(join.dataset.join)}/join-command`,'POST',{}),{pending:'Making a new join command…',success:''});if(result.ok){showCommand(result.result,render);document.querySelector('#copy-location-command')?.focus({preventScroll:true})}return}
   if(rename)renameDialog({runner:activeLocations(data()).find(r=>r.runnerId===rename.dataset.rename),api,action,refresh});
   if(remove){

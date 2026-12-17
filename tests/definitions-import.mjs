@@ -177,6 +177,20 @@ try{
  const daily=await unchanged('a daily UptimeRobot heartbeat preview',()=>preview(JSON.stringify({data:[{id:1,friendlyName:'Daily export',type:'HEARTBEAT',interval:86400,gracePeriod:300}],nextLink:null})));
  assert.equal(daily.body.entries[0].action,'create');assert.deepEqual(daily.body.entries[0].target.heartbeat,{maxAgeMs:86400000,graceMs:300000,maxRunDurationMs:0,outputMasks:[]},'the preview preserves the whole period and grace');
 
+ // MONITOR-ALARM and scheduled journeys ride the same file: the alarm and the status each page must answer survive preview and recognition,
+ // and an alarm that can never be met is refused with its reason, writing nothing.
+ {
+  const journeyFile=JSON.stringify({format:'uptime.monitors',version:8,monitors:[
+   {name:'Alarmed journey',type:'flow',url:'https://journey.example.test/',intervalMs:120000,timeoutMs:45000,probes:['local-a'],alarm:{failures:2,periods:3,periodMs:300000},flow:{intent:'Two pages in one session',steps:[{kind:'goto',url:'https://journey.example.test/',status:{min:200,max:299}},{kind:'goto',url:'https://journey.example.test/account',status:{min:200,max:499}}],outcomes:[]}},
+   {name:'Impossible alarm',url:'https://alarm.example.test/',intervalMs:120000,alarm:{failures:5,periods:3,periodMs:300000}}]});
+  const view=await unchanged('an alarmed journey preview',()=>preview(journeyFile));
+  assert.deepEqual(view.body.counts,{create:1,unchanged:0,change:0,refused:1,unsupported:0},JSON.stringify(view.body.entries));
+  assert.match(view.body.entries.find(e=>e.action==='refused').reason,/can never happen/);
+  const created=view.body.entries.find(e=>e.action==='create');assert.equal(created.target.flow.steps,2);
+  const recognised=JSON.parse((await json(await send('/api/definitions/recognise',journeyFile))).body.text).monitors[0];
+  assert.deepEqual(recognised.alarm,{failures:2,periods:3,periodMs:300000});assert.deepEqual(recognised.flow.steps.map(step=>step.status),[{min:200,max:299},{min:200,max:499}]);assert.equal(recognised.timeoutMs,45000);
+ }
+
  // Export round-trips: the exported file previews as all unchanged.
  const exported=await json(await send('/api/definitions/export',undefined,{method:'GET'}));
  assert.equal(exported.status,200);assert.equal(exported.body.monitors.length,10);

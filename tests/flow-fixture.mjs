@@ -37,7 +37,7 @@ export async function startFlowFixture({port = 0, grantPath, secondPort = 0}) {
   let accountLinks;
   const modes = new Map();
   let beaconSrc = null;
-  seen.orders = 0; seen.signups = 0;
+  seen.orders = 0; seen.signups = 0; seen.confirmDelay = 0; seen.visits = []; seen.visitStatus = {}; seen.visitDelay = {};
   // API-004 sandbox resources a flow's setup creates and its teardown removes; `deny` refuses teardown at the network edge.
   seen.sandbox = {accounts: new Set(), orders: new Set(), created: [], calls: [], deny: null};
   // A second origin the flow does not declare and the grant does not cover: a hostile page tries to open it.
@@ -56,6 +56,14 @@ export async function startFlowFixture({port = 0, grantPath, secondPort = 0}) {
     // throws. The mobile asset also moves the existing checkout content down 360 px, a known layout shift; desktop gets none.
     // On a wider screen the desktop script answers at once. "Place order" holds the main thread for 300 ms on a phone. Once
     // the test gives it a beacon, the page carries it, with data-consent="granted" only for a visitor whose consent cookie is set.
+    // The scheduled journey: two pages in order, the first setting a cookie that the second reports whether it received. No sign-in.
+    // Each page answers the status the test sets for it (`seen.visitStatus`), after the delay it sets (`seen.visitDelay`).
+    if (originalScenario === 'visits' && ['/one', '/two'].includes(path)) {
+      const page = path.slice(1), cookie = (req.headers.cookie ?? '').includes('visit=');
+      seen.visits.push({page, cookie});
+      if (seen.visitDelay[page]) await new Promise(r => setTimeout(r, seen.visitDelay[page]));
+      return send(seen.visitStatus[page] ?? 200, page === 'one' ? '<h1>First page</h1>' : '<h1>Second page</h1>', page === 'one' ? {'set-cookie': 'visit=1; HttpOnly; Path=/'} : {});
+    }
     if (originalScenario === 'shop' && path === '/unavailable') {
       const consent = (req.headers.cookie ?? '').split(/;\s*/).includes('consent=granted');
       return send(500, page('Checkout unavailable', `<meta name="viewport" content="width=device-width, initial-scale=1"><h1>Checkout unavailable</h1>${beaconSrc ? `<script src="${beaconSrc}"${consent ? ' data-consent="granted"' : ''} async></script>` : ''}`));
@@ -94,7 +102,7 @@ export async function startFlowFixture({port = 0, grantPath, secondPort = 0}) {
     if (!signedIn && !['/redirect-private', '/hostile', '/big', '/phrases', '/tunnel'].includes(path) && !path.startsWith('/bounce/') && !path.startsWith('/long-')) return send(302, '', {location: `${base}/login`});
     if (path === '/dashboard') {
       const extra = scenario === 'metadata-subresource' ? '<img alt="" src="http://169.254.169.254/latest/meta-data/">' : '';
-      return send(200, page('Dashboard', `<h1>Welcome back</h1>${extra}${['sandbox-checkout','checkout-failure'].includes(scenario) ? `<form method="post" action="${base}/order"><button>Confirm sandbox order</button></form>` : `<a id="order" href="${base}/confirm">Confirm order</a>`}${scenario === 'profile-path' ? accountLinks(base) : ''}`));
+      return send(200, page('Dashboard', `<h1>Welcome back</h1>${extra}${['sandbox-checkout','checkout-failure'].includes(scenario) ? `<form method="post" action="${base}/order"><button>Confirm sandbox order</button></form>` : `${scenario === 'no-order-link' ? '<p>Nothing to confirm</p>' : `<a id="order" href="${base}/confirm">Confirm order</a>`}`}${scenario === 'profile-path' ? accountLinks(base) : ''}`));
     }
     const accountPages = {'/settings': 'Account settings', '/mailbox': 'Your mailbox', '/profile': 'Full profile'};
     if (accountPages[path]) return send(200, page('Account', `<h1>${accountPages[path]}</h1>${accountLinks(base)}`));
@@ -103,6 +111,8 @@ export async function startFlowFixture({port = 0, grantPath, secondPort = 0}) {
       if (scenario === 'missing-outcome') return send(200, page('Pending', '<h1>Order pending</h1>'));
       if (['confirm-500','checkout-failure'].includes(scenario)) return send(500, page('Error', `<h1>Internal error</h1><p>${FIXTURE_MASK}</p><p>${FIXTURE_EMAIL}</p><p>${FIXTURE_PASSWORD}</p><script>console.error(${JSON.stringify('Checkout '+FIXTURE_MASK+' '+FIXTURE_EMAIL+' Authorization: Bearer '+FIXTURE_PASSWORD)})</script>`));
       if (scenario === 'slow') await new Promise(r => setTimeout(r, 20000));
+      // The timed journey: this page answers after the delay the test sets, so a step or the whole journey runs past its budget.
+      if (scenario === 'timed') await new Promise(r => setTimeout(r, seen.confirmDelay));
       return send(200, page('Confirmed', '<h1>Order confirmed</h1><p>Thank you.</p>'));
     }
     // Pages that never stop leading to another page, a very large response, and a page holding many long phrases (the run bounds).

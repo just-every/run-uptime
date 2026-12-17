@@ -14,7 +14,7 @@ import {browserCapability} from './browser.mjs';
 import {readFlowSecret, credentialRedactor} from './secrets.mjs';
 import {startFlowProxy} from './proxy.mjs';
 import {killTree, killFolderHolders} from './processes.mjs';
-import {FLOW_LIMITS, describeExpectation, flowDigest, plainUrl} from '../../../src/domain/flow.mjs';
+import {FLOW_LIMITS, describeExpectation, flowDigest, plainUrl, timingFailure} from '../../../src/domain/flow.mjs';
 import {RUNNER_VERSION} from '../../../src/domain/policy.mjs';
 import {CredentialBindingRequired} from '../credential-diagnostic.mjs';
 import {readGrant} from '../grants.mjs';
@@ -38,7 +38,9 @@ const reasonText = (failure, flow, wallMs) => {
     case 'expectation_not_met': return `${at}${what} did not see what the flow expects`;
     case 'element_missing': return `${at}${what} found no matching element on the page`;
     case 'outcome_missing': return `Required outcome${what ? what : ''} was not observed`;
-    case 'http_status': return `${at}: the page answered HTTP ${failure.status ?? 'error'}`;
+    case 'http_status': return `${at}: the page answered HTTP ${failure.status ?? 'error'}${named?.status ? `, outside the ${named.status.min}–${named.status.max} it must answer` : ''}`;
+    case 'step_too_slow': return `${at}${what} took ${(failure.ms / 1000).toFixed(1)} s, over its ${(failure.maxMs / 1000).toFixed(1)} s budget`;
+    case 'duration_exceeded': return `The journey took ${(failure.ms / 1000).toFixed(1)} s, over its ${(failure.maxMs / 1000).toFixed(1)} s budget`;
     case 'wall_time_exceeded': return `The flow ran past its ${wallMs / 1000} s time limit (wallMs)`;
     case 'steps_limit': case 'pages_limit': case 'bytes_limit': case 'trace_limit': return `The flow exceeded its ${failure.limit} limit`;
     case 'blocked_request': return `${at}: the page tried to reach a forbidden network address (${failure.blocked?.replace(/_/g, ' ') ?? 'blocked'}); nothing was fetched`;
@@ -152,11 +154,15 @@ export async function runFlow(definition, probe, {grantPath, controlPort, worksp
   if (killedForTime&&!done || done?.failure?.reason === 'wall_time_exceeded') failure = {step: failure?.reason === 'wall_time_exceeded' ? failure.step : stepAt(completedAt), reason: 'wall_time_exceeded', limit: 'wallMs'};
   // The step a failure belongs to shows that failure's reason, whichever way the page first showed it.
   const redact = credentialRedactor(credentials), text = value => redact(value, 300);
-  const trace = entries.map(e => ({...e, ...(e.url !== undefined ? {url: text(e.url)} : {}), ...(e.expect !== undefined ? {expect: text(e.expect)} : {})}))
+  const measured = entries.map(e => ({...e, ...(e.url !== undefined ? {url: text(e.url)} : {}), ...(e.expect !== undefined ? {expect: text(e.expect)} : {})}))
+  // A journey that passed every step and outcome can still have broken a time budget: that is a failure of the target, with its time.
+  let late = null;
+  if (!failure && measured.every(e => e.outcome !== 'fail') && flow.outcomes.every(o => done?.outcomes?.find(x => x.id === o.id)?.observed)) { late = timingFailure(flow, measured); if (late) failure = late; }
+  const trace = measured
     .map(e => failure && failure.step === e.i ? {...e, outcome: 'fail', reason: failure.reason} : e);
   if (failure && !trace.some(e => e.i === failure.step) && failure.step < flow.steps.length + flow.outcomes.length) trace.push({i: failure.step, kind: failure.step < flow.steps.length ? flow.steps[failure.step].kind : 'outcome', outcome: 'fail', ms: 0, reason: failure.reason});
   trace.sort((a, b) => a.i - b.i);
-  const outcomes = flow.outcomes.map(o => ({id: o.id, observed: !failure && Boolean(done?.outcomes?.find(x => x.id === o.id)?.observed)}));
+  const outcomes = flow.outcomes.map(o => ({id: o.id, observed: (!failure || Boolean(late)) && Boolean(done?.outcomes?.find(x => x.id === o.id)?.observed)}));
   const passed = !failure && outcomes.every(o => o.observed) && trace.every(e => e.outcome !== 'fail');
   if (!passed && !failure) failure = {step: trace.find(e => e.outcome === 'fail')?.i, reason: 'outcome_missing'};
   let result = {digest: await flowDigest(flow), profile, trace, outcomes, ...(failure ? {failure: Object.fromEntries(Object.entries(failure).filter(([, v]) => v !== undefined))} : {}), finalUrl: text(done?.finalUrl ?? plainUrl(definition.url)), pages: Math.min(done?.pages ?? 0, FLOW_LIMITS.maxPages + 1), bytes: stats.bytes};
@@ -165,7 +171,7 @@ export async function runFlow(definition, probe, {grantPath, controlPort, worksp
     result = {...result, trace: result.trace.slice(0, 10).map(({expect, ...e}) => e), failure: {reason: 'trace_limit', limit: 'traceBytes', ...(failure?.step !== undefined ? {step: failure.step} : {})}};
   }
   const ok = !result.failure && passed;
-  const reason = ok ? `All ${flow.steps.length} steps passed and ${flow.outcomes.length} required outcome${flow.outcomes.length === 1 ? ' was' : 's were'} observed` : redact(reasonText(result.failure, flow, deadlineMs), 290);
+  const reason = ok ? `All ${flow.steps.length} steps passed${flow.outcomes.length ? ` and ${flow.outcomes.length} required outcome${flow.outcomes.length === 1 ? ' was' : 's were'} observed` : ', each page answering the status it must'}` : redact(reasonText(result.failure, flow, deadlineMs), 290);
   const failureSnapshot=ok?undefined:tryCaptureFailureSnapshot({requestSecrets:Object.values(credentials).map(c=>c.value),masks:snapshotPolicy?.masks??[],version:1,method:'GET',url:text(plainUrl(definition.url)),redirects:[],requestHeaders:{},responseHeaders:{},status:null,durationMs:completedAt-startedAt,body:reason,bodyTruncated:false,policyVersion:snapshotPolicy?.version??0,...(failureArtifacts??{screenshot:{unavailable:'capture_failed'},artifacts:{video:{unavailable:'capture_failed'},trace:{unavailable:'capture_failed'},waterfall:[],console:[]}})});
   return finish(observation({...(failureSnapshot?{failureSnapshot}:{}),completedAt, outcome: ok ? 'pass' : 'target_failure', checks: [{assertion: 'flow', pass: ok, reason}], flow: result}));
   }

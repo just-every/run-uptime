@@ -3,6 +3,16 @@
 // already checking the monitor keeps its probe, so its history and slow-response settings stay with it. The monitor's own
 // External check URL lives in the form's Advanced; empty, the monitor follows the one in Settings, live.
 const PROBES=['local-a','local-b','local-c'];
+// PROBE-001: the managed regions a public HTTP or keyword monitor can name instead of picking machines (src/domain/region.mjs). Each
+// resolves, when saved, to a location its operator bound to the region and whose fresh signed contact verifies it now; a location's
+// name and the place a connection seems to come from never place it.
+export const REGION_CHOICES=[['na','North America'],['eu','Europe'],['apac','Asia-Pacific']];
+export const REGION_LIMIT=3;
+// What each region has: the active locations bound to it, and how many of those verify now.
+export function regionCapacity(overview,region){
+ const here=(overview.runner.runners??[]).filter(row=>!row.revokedAt&&!row.hosted&&row.binding?.region===region);
+ return {locations:here.length,reporting:here.filter(row=>row.regionStatus?.live).length};
+}
 export const locationLimit=type=>type==='flow'?2:PROBES.length;
 // The locations that have joined, in the console's order (src/domain/runner-registration.server.ts); one still waiting to join
 // is left out, and the built-in one stands in until anything has joined.
@@ -28,6 +38,10 @@ export function agreementText(names,host,own){
  if(networks.length===1)return host?`Down when it fails from ${networks[0]} while ${host} still loads there.`:`Down when it fails from ${networks[0]}.`;
  return own&&host?`Down when it fails from 2 locations, or from 1 while ${host} still loads there.`:'Down when it fails from 2 locations.';
 }
+function regionText(capacity){
+ if(!capacity.locations)return 'no location bound there yet';
+ return capacity.reporting?`${capacity.reporting} verified`:`${capacity.locations} bound, none verified now`;
+}
 const element=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node};
 // Fills the fieldset and returns what the save reads: the ticked runner IDs and the monitor's own External check URL.
 export function mountCheckFrom(fieldset,{overview,definition,externalCheck,isNew}){
@@ -52,7 +66,14 @@ export function mountCheckFrom(fieldset,{overview,definition,externalCheck,isNew
  const form=fieldset.closest('form'),own=form.querySelector('#external-check-own');
  const interval=form.elements.intervalMinutes,privateMin=interval.min,workerInterval=form.querySelector('#worker-interval');
  own.placeholder=overview.runner.externalCheckUrl?`${overview.runner.externalCheckUrl} (from Settings)`:'';own.value=externalCheck?.own??'';
- fieldset.append(list,note,rule,more);
+ // Regions: ticking any replaces the location list, and the monitor then follows the locations seen in them.
+ const regions=element('div','region-picks');regions.setAttribute('role','group');regions.setAttribute('aria-labelledby','region-picks-label');
+ const regionLabel=element('p','helper ui-helper region-picks-label','Or check from regions (up to 3). Each region uses a location its operator bound there, verified by its signed contact; a name never places a location.');regionLabel.id='region-picks-label';
+ for(const [value,text] of REGION_CHOICES){
+  const label=element('label','region-pick'),input=element('input');input.type='checkbox';input.name='regions';input.value=value;input.checked=(definition.regions??[]).includes(value);
+  label.append(input,element('span','region-pick-name',text),element('span','region-pick-capacity',` · ${regionText(regionCapacity(overview,value))}`));regions.append(label);
+ }
+ fieldset.append(list,note,rule,more,regionLabel,regions);
  const boxes=[...list.querySelectorAll('input[name=locations]')];
  const worker=runners.find(row=>row.hosted),workerBox=boxes.find(box=>box.value===worker?.runnerId);
  let locationsEdited=false;
@@ -66,6 +87,16 @@ export function mountCheckFrom(fieldset,{overview,definition,externalCheck,isNew
    for(const box of boxes)box.checked=defaults.some(row=>row.runnerId===box.value);
   }
   if(privateNetwork&&workerBox)workerBox.checked=false;
+  const regionBoxes=[...regions.querySelectorAll('input[name=regions]')],regionable=['http','keyword'].includes(checkType.value)&&networkScope.value==='public';
+  regionLabel.hidden=regions.hidden=!regionable;
+  const picked=regionable?regionBoxes.filter(box=>box.checked):[];
+  for(const box of regionBoxes)box.disabled=!box.checked&&picked.length>=REGION_LIMIT;
+  if(picked.length){
+   for(const box of boxes)box.disabled=true;list.setAttribute('aria-disabled','true');
+   rule.textContent=picked.length===1?'Down when it fails from this region while the external check still loads there.':'Down when it fails from 2 of the selected regions.';
+   return;
+  }
+  list.removeAttribute('aria-disabled');
   const chosen=boxes.filter(box=>box.checked),full=chosen.length>=limit;
   const locations=chosen.map(box=>shown.find(row=>row.runnerId===box.value));
   const includesWorker=locations.some(row=>row.hosted);
@@ -78,6 +109,7 @@ export function mountCheckFrom(fieldset,{overview,definition,externalCheck,isNew
   rule.textContent=agreementText(locations.map(row=>row.networkLabel),hostOf(own.value.trim()||overview.runner.externalCheckUrl),Boolean(own.value.trim()));
  };
  list.addEventListener('change',()=>{locationsEdited=true;update()});
+ regions.addEventListener('change',update);
  own.addEventListener('input',update);
  if(worker){
   form.addEventListener('input',event=>{if(['url','credentialRef'].includes(event.target.name))update()});
@@ -85,5 +117,5 @@ export function mountCheckFrom(fieldset,{overview,definition,externalCheck,isNew
  }
  update();
  // `update` again once the form enables its controls, so a full list keeps its unticked locations disabled.
- return {runnerIds:()=>boxes.filter(box=>box.checked).map(box=>box.value),ownUrl:()=>own.value.trim(),update};
+ return {regions:()=>regions.hidden?[]:[...regions.querySelectorAll('input[name=regions]:checked')].map(box=>box.value),runnerIds:()=>boxes.filter(box=>box.checked).map(box=>box.value),ownUrl:()=>own.value.trim(),update};
 }

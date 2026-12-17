@@ -17,7 +17,7 @@ import {effectGrants} from '../domain/effect-grants.server.ts'
 // target bodies, headers, signing material and provider endpoint URLs never
 // enter ordinary reads. Protected snapshots use the separate evidence grant.
 export function definitionView(d:any){
- return Object.fromEntries(['name','type','enabled','intervalMs','timeoutMs','retries','probes','failureQuorum','confirmSlots','recoverSlots','freshnessMs','maintenanceUntil','maintenanceWindows','service','group','tags','outcome','dependencies'].filter(key=>Object.hasOwn(d,key)).map(key=>[key,d[key]]))
+ return Object.fromEntries(['name','type','enabled','intervalMs','timeoutMs','retries','probes','regions','alarm','failureQuorum','confirmSlots','recoverSlots','freshnessMs','maintenanceUntil','maintenanceWindows','service','group','tags','outcome','dependencies'].filter(key=>Object.hasOwn(d,key)).map(key=>[key,d[key]]))
 }
 export async function monitorRead(env:Bindings,ctx:Context,id:string){
  await authority(env,ctx,'read',[id]);const row=await monitoringMonitor(env,id);if(!row)throw unavailable()

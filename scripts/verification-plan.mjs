@@ -18,6 +18,8 @@ export const allTasks=tasks.push;
 const seconds={
  "control-runtime": 250,
  "signed-runner": 85,
+ "regional-locations": 90,
+ "combined-alarm": 60,
  "probe-native-evidence": 25,
  "network-mixed-dns": 10,
  "private-network": 55,
@@ -42,6 +44,8 @@ const seconds={
  "incident-work": 120,
  "read-api": 25,
  "flow-journey": 355,
+ "flow-timing": 180,
+ "flow-scheduled": 150,
  "api-transaction-journey": 45,
  "browser-suites": 330,
  "hosted-auth-browser": 80,
@@ -64,7 +68,8 @@ const seconds={
  "owner-deploy-lifecycle": 75,
  "run-site-deploy": 5,
  "business-provisioned": 10,
- "owner-editor-browser": 50
+ "owner-editor-browser": 50,
+ "regional-console-browser": 60
 };
 function shards(weights){
 const bins=Array.from({length:8},(_,index)=>({name:'push-'+(index+1),seconds:0,tasks:[]}));

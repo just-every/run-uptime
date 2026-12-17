@@ -23,6 +23,8 @@ const jsonValue=text=>{const value=text.trim();try{return JSON.parse(value)}catc
 function changed(m,kind,form,{remove=false}={}){
  const d=m.definition,assertions={...d.assertions},field=name=>form.elements.namedItem(name)?.value??'';
  if(kind==='confirmSlots'||kind==='recoverSlots')return {...d,[kind]:Number(field('value'))};
+ // The alarm replaces consecutive-run confirmation (a saved alarm carries confirmSlots 1); removing it restores the usual two.
+ if(kind==='alarm'){const {alarm:_,...rest}=d;return remove?{...rest,confirmSlots:2}:{...rest,confirmSlots:1,alarm:{failures:Number(field('failures')),periods:Number(field('periods')),periodMs:Math.round(Number(field('periodSeconds'))*1000)}}}
  if(kind==='locations'){
   const {probes,assignments}=assignmentsFor(d,[...form.querySelectorAll('input[name=location]:checked')].map(box=>box.value));
   return {...d,probes,assignments,failureQuorum:Math.min(d.failureQuorum??1,probes.length),...(m.externalCheck?.own?{canaryUrl:m.externalCheck.own}:{})};

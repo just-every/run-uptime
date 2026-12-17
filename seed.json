@@ -1495,6 +1495,14 @@
         "environment": "all"
       },
       {
+        "path": "/location-region.js",
+        "match": "exact",
+        "kind": "asset",
+        "class": "assets",
+        "authentication": "None; emitted static resource only.",
+        "environment": "all"
+      },
+      {
         "path": "/settings-view.js",
         "match": "exact",
         "kind": "asset",

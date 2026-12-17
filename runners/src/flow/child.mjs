@@ -44,7 +44,7 @@ const origins = new Set(flow.origins);
 // The page's URL as this process reports it: without query or fragment, every credential value removed, and only then cut.
 const redact = credentialRedactor(credentials), shownUrl = () => redact(plainUrl(page.url()), 300);
 const started = Date.now(), remaining = () => deadlineMs - (Date.now() - started);
-let failure, pages = 0, step = 0, current = null, navigationStarted = false;
+let failure, pages = 0, step = 0, current = null, navigationStarted = false, finalStatusRule = false, lastMainStatus = null;
 const fail = (reason, extra = {}) => { failure ??= {step, reason, ...extra}; };
 const sleepless = ms => Math.max(500, Math.min(ms, 10000, remaining()));
 
@@ -73,7 +73,9 @@ let proxyChallengePending=false;
 // Only a later navigation response clears it; an unresolved challenge is Unknown.
 page.on('response', r => {const q=r.request();if(mainNavigation(q)!==true)return;
  if(r.status()===407&&r.headers()['proxy-authenticate']==='Basic realm=\"flow\"'){proxyChallengePending=true;return}
- proxyChallengePending=false;if(r.status()>=400)fail('http_status',{status:r.status()});
+ proxyChallengePending=false;
+ // A ruled goto is judged on the last main-frame answer that is not a redirect, so a client-side navigation before load is judged too.
+ if(finalStatusRule){if(r.status()<300||r.status()>=400)lastMainStatus=r.status()}else if(r.status()>=400)fail('http_status',{status:r.status()});
 });
 await context.route('**/*', route => {
   const q = route.request(), u = new URL(q.url());
@@ -114,8 +116,13 @@ try {
     const record = data => failure ? entry(i, s.kind, t0, {outcome: 'fail', ...(data?.url ? {url: data.url} : {}), ...(s.what ? {expect: describeExpectation(s), matched: false} : {}), reason: failure.reason}) : entry(i, s.kind, t0, data);
     try {
       if (s.kind === 'goto') {
-        const response = await page.goto(s.url, {waitUntil: 'load', timeout});
-        if (!failure && response && response.status() >= 400) fail('http_status', {status: response.status()});
+        // A page that states the final response it must answer is judged on that response alone, after any redirects.
+        // A page that states its status is a scheduled journey's page: it may use all that is left of the one shared deadline, not the 10 s cap.
+        finalStatusRule = Boolean(s.status); lastMainStatus = null;
+        const response = await page.goto(s.url, {waitUntil: 'load', timeout: s.status ? Math.max(500, remaining() - 500) : timeout});
+        finalStatusRule = false;
+        const answered = s.status ? lastMainStatus ?? response?.status() : response?.status();
+        if (!failure && answered !== undefined && !(s.status ? answered >= s.status.min && answered <= s.status.max : answered < 400)) fail('http_status', {status: answered});
         record({url: shownUrl()});
       } else if (s.kind === 'click') {
         await selected(page, s.target).click({timeout});

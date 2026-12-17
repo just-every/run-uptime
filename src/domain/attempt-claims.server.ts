@@ -22,15 +22,16 @@ import {activeMaintenance,intervals} from './planned-maintenance.mjs'
 // at least one interval after each vantage's previous delivery (see the delivery below), so a vantage's own consecutive checks stay
 // one interval apart however late it polls. `slot` is the slot about to be delivered and ?2 its runner.
 const newest=(slot:string)=>`NOT EXISTS(SELECT 1 FROM slots c JOIN slots n ON n.monitor_id=c.monitor_id AND n.manual=0 AND n.due_at>c.due_at WHERE c.id=${slot} AND c.manual=0 AND (json_extract(n.hosted,'$.runnerId')=?2 OR EXISTS(SELECT 1 FROM runner_assignments na WHERE na.slot_id=n.id AND na.runner_id=?2)))`
-export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace}={}){
+// `region` is the region this claim's own signed request verified for its runner (PROBE-001): a probe pinned to a region is handed only to a runner that verifies for it now.
+export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace,region}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace;region?:string|null}={}){
  const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough,trace);if(delegated)return delegated;
- return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough)
+ return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough,undefined,undefined,region)
 }
 // Trusted shared-door executor only; public runner protocols never choose this.
 export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,scheduledDue,trace}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}={}){
  return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough,scheduledDue,trace)
 }
-async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace){
+async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace,region?:string|null){
  const now=Date.now(),through=dueThrough??now,measure=cronMeasure(trace),claim=trace?.claim;
  const target=monitorId===null?'':'AND id=?3';
  const bindings=monitorId===null?[through,runnerId]:[through,runnerId,monitorId];
@@ -83,7 +84,8 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  const assignments=definition.assignments??Object.fromEntries(definition.probes.map((p:string)=>[p,{runnerId:legacy?.runner_id,networkLabel:legacy?.network_label}]));
  const until=slot.status==='queued'?now+acceptanceMs(definition):slot.lease_until;
  await env.DB.batch([...(slot.status==='queued'?[env.DB.prepare("UPDATE slots SET status='running',lease_owner='',lease_until=? WHERE id=? AND status='queued'").bind(until,slot.id)]:[]),...definition.probes.map((p:string)=>env.DB.prepare("INSERT OR IGNORE INTO runner_assignments(slot_id,probe,runner_id) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM slots WHERE id=? AND status='running' AND lease_until>?)").bind(slot.id,p,assignments[p].runnerId,slot.id,now))]);
- const mine=definition.probes.filter((p:string)=>assignments[p].runnerId===runnerId);
+ // A part pinned to a region stays undelivered, so it reads as missing evidence (coverage Unknown), when the runner does not verify for it.
+ const mine=definition.probes.filter((p:string)=>assignments[p].runnerId===runnerId&&(!assignments[p].region||assignments[p].region===region));
  if(!mine.length)return null;
  // Record delivery at the transaction, not request entry: a claim delayed past
  // an older slot's classification deadline must not retroactively skip it.

@@ -22,16 +22,20 @@ export async function completeHostedAttempts(env:Bindings,task:HostedClaimResult
  return acceptAttempts(env,{slotId:task.id,attempts:identified},HOSTED_RUNNER_ID,{slot,definition:JSON.parse(task.encodedDefinition),
   encodedDefinition:task.encodedDefinition,clock:task.clock,claimed,probes:task.probes,cronNextDueAt:task.cronNextDueAt});
 }
-export function completeAttempts(env:Bindings,input:any,runnerId:string){return acceptAttempts(env,input,runnerId)}
-async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{slot:any;definition:any;encodedDefinition:string;clock?:AttemptClockRow;claimed:ClaimedSlot;probes:string[];cronNextDueAt:number|null}){
+// `verified` is the region this result's own signed request verified for its runner, with the bound network (PROBE-001), or null.
+export function completeAttempts(env:Bindings,input:any,runnerId:string,verified?:{region:string;network:string}|null){return acceptAttempts(env,input,runnerId,undefined,verified)}
+async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{slot:any;definition:any;encodedDefinition:string;clock?:AttemptClockRow;claimed:ClaimedSlot;probes:string[];cronNextDueAt:number|null},verified?:{region:string;network:string}|null){
  const now=Date.now(),slot=hosted?.slot??await env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(input.slotId).first<any>();
  if(!slot||!['running','complete'].includes(slot.status)||slot.lease_until<=now)throw Error('Invalid or expired acceptance window');
  const definition=hosted?.definition??JSON.parse(slot.definition),attempts=input.attempts;
  if(!Array.isArray(attempts)||!attempts.length||attempts.length>9)throw Error('Invalid observations');
  const assigned=hosted?.probes??(await env.DB.prepare('SELECT probe FROM runner_assignments WHERE slot_id=? AND runner_id=?').bind(slot.id,runnerId).all<{probe:string}>()).results.map(r=>r.probe);
  const seen=new Set();
+ // What the Worker itself verified about the sender rides with the evidence of a region-pinned check; a runner cannot supply it.
+ const stamp=(o:any)=>{const kept=withoutSnapshot(o),pinned=definition.assignments?.[o.probe]?.region;return pinned?{...kept,placement:{region:pinned,network:verified!.network,observedAt:now}}:kept};
  for(const o of attempts){
   if(!assigned.includes(o.probe))throw Error('Attempt requires its assigned runner');
+  const pinned=definition.assignments?.[o.probe]?.region;if(pinned&&pinned!==verified?.region)throw Error('This runner does not verify for the region this check belongs to, so its result was not accepted')
   if(o.credentialBinding&&o.credentialBinding.monitorId!==slot.monitor_id)throw Error('Credential diagnostic monitor mismatch');
   if(!hosted||!validateHostedPass(o,definition,slot.due_at,now)){
    const {validateEvidence}=await import('./evidence.server.ts');
@@ -56,7 +60,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
   const {generation,hostedGeneration,observations:stored}=snapshot;
   const fresh=attempts.filter((o:any)=>!stored.some(s=>s.slot_id===slot.id&&s.probe===o.probe&&s.attempt===o.attempt));
   if(!fresh.length)return {accepted:true,duplicate:true};
-  const evidence=fresh.map(withoutSnapshot);
+  const evidence=fresh.map(stamp);
   const freshRows=evidence.map((o:any)=>({slot_id:slot.id,probe:o.probe,attempt:o.attempt,evidence:JSON.stringify(o),received_at:now}));
   const slotStored=stored.filter(o=>o.slot_id===slot.id),combined=[...stored,...freshRows];
   const slotEvidence=[...slotStored.map(row=>JSON.parse(row.evidence)),...evidence];
@@ -92,7 +96,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
     const guard=nativeObservationIdGuard(env,o.id);
     if(guard)statements.push(guard);
     statements.push(env.DB.prepare('INSERT INTO observations(id,slot_id,probe,attempt,evidence) VALUES(?,?,?,?,?)')
-     .bind(o.id,slot.id,o.probe,o.attempt,JSON.stringify(withoutSnapshot(o))));
+     .bind(o.id,slot.id,o.probe,o.attempt,JSON.stringify(stamp(o))));
    }
   }
   // A failed scheduled source invalidates its last live review durably, in the evidence transaction.

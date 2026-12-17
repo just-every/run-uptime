@@ -48,6 +48,12 @@ try{
  }
  const before=await snapshot(), messages=relayMessages.length
  assert.equal((await post(endpoint+'preview',{capture,locations:{'region:EU':'invalid'}})).status,400,'explicit mappings must name actual runners')
+ {
+  // A filter can map to a managed region instead of a runner (PROBE-001): with no location observed there, the preview refuses by region and writes nothing.
+  const regional=await post(endpoint+'preview',{capture,locations:{'region:EU':'eu','region:NA':'na'}}),text=JSON.stringify(await regional.json())
+  assert.equal(regional.status,400);assert.match(text,/No location is bound to (Europe|North America)|map all of its filters the same way/,text)
+  assert.deepEqual(await snapshot(),before,'a refused regional preview writes nothing')
+ }
  const damaged=structuredClone(capture);damaged.responses['/summary.outage/7332'].summary.states[0].timeto=0
  assert.notEqual((await post(endpoint+'apply',{capture:damaged,locations,digest:'stale'})).status,200)
  assert.deepEqual(await snapshot(),before,'a malformed last record cannot cause a partial load')

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Browser journeys can run every 2 minutes (the floor was 5) under a shared hard 45 second whole-run deadline, and a `goto` step can state the final response its page must answer, such as 200–299 and then 200–499, so a journey visiting two pages in one session needs no content outcome. The first failing page stops the run. A page that states its status may use what is left of the one shared deadline, and such a journey is one whole run that never retries; the other limits are unchanged. Any step and the whole journey can also carry a time budget: a late step or journey fails with the time it took, and the Worker refuses a pass that broke a budget, so a runner older than this release cannot report a budgeted journey (its part reads Unknown until updated).
+
+A monitor can confirm by a combined alarm in place of consecutive failed checks: at least N failed scheduled runs in each of M consecutive clock-aligned periods (`alarm`, for example two in each of three 300 second periods; a rule the alarm's 96-run record could not hold is refused when saved). A scheduled run counts once however many probes, attempts or steps it had; manual checks, slow passes and runs with missing evidence never count; recovery is the usual complete healthy runs. Monitors with no alarm are unchanged. The monitor page edits it.
+
+Public HTTP and keyword monitors can check from managed regions (North America, Europe, Asia-Pacific), and three monitors can watch one address from the three. A region is chosen only from an operator's binding of a location to a region, network and egress addresses (Locations › Bind region), verified on every signed contact from a bound address. Names, what a runner reports and the edge's reading of where it connects from select nothing; unbound, silent, relocated, altered or re-bound capacity refuses the save or reads Unknown with its reason, and never recovers an incident. Runners now sign their claims; update and restart runners with the Worker, or their regions read Unknown. Uptime supplies no regional machines. Migration 0115 is additive.
+
 ## 0.5.79 — 2026-12-16
 
 When you erase a primary alert destination, Uptime now removes queued recovery notices for the backup if erasure removes all their opening alerts and delivery has yet to start. Incident, dependency and slow-response recoveries all require a matching opening alert that the same contact accepted. Acceptance does not prove delivery.

@@ -100,6 +100,8 @@ export const apiRoutes:readonly Route[]=[
  {method:'DELETE',path:'/api/runners/:id',params:id,body:'none'},
  {method:'POST',path:'/api/runners/:id/join-command',params:id,body:'empty'},
  {method:'POST',path:'/api/runners/:id/check-all',params:id,body:'empty'},
+ {method:'POST',path:'/api/runners/:id/binding',params:id,body:'object'},
+ {method:'DELETE',path:'/api/runners/:id/binding',params:id,body:'none'},
  {method:'GET',path:'/api/external-check',body:'none'},
  {method:'POST',path:'/api/external-check',body:'object'},
  {method:'POST',path:'/api/runner/join',body:'object'},
