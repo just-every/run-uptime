@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "5d437032dba63d030656461e32f48a47c412a5e7f4da56d53f405fa2f97fce15",
+      "sha256": "ec6da1cd561e0e90c9bf2cc7f2edc18f0c4efd8136a25466b71a189efb34d21c",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1263,7 +1263,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "760d2f0b2cc9a5b2e513790e255abab9b9ccfa323329f571fcc79dcdfb730b4e",
+      "sha256": "d582cffd2709f9c2aa9549703ef674c11e2c02cf259bca3f2616bba8abcaed56",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1807,11 +1807,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "53c3c1e9c0b7ce78a2b2f654a4c8d20452bd370d00f7a2b430f6ddfd27e9bba3",
+      "sha256": "76c96b83e73244505e7ec8d50629dc33304dc388b3300da5b572d51c05f285a3",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "2f550b9bddb6da75929721b2f43d11ad80931a747b27dfac785caca3a7427a8d",
+      "sha256": "939c2cfa0f47b7abd0190555e452231cda7e007470e7d76dc513063f68551af5",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3287,7 +3287,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "f4b6f0099b761f91232a1258926ef53b03e5f675279bc7990d5e92b339eec523",
+      "sha256": "8adbec729d3fa92f9ccb70917adf1a391cf9036ccfb1b545a018b899b3a7fda4",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
