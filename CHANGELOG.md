@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.81 — 2026-12-17
+
+This release repairs notification delivery after interrupted or conflicting history. It adds no feature and no migration. A retry that v0.5.77 or v0.5.79 left after a 429 keeps its stored deadline, is sent once, and no longer holds up later alerts for the same contact. Held deliveries beyond the first twenty in a backlog are released before their lease passes instead of expiring charged and unsent. Conflicting delivery history is kept rather than overwritten, and an attempt is charged only when its history is consistent.
+
+A recovery whose opening alert was erased and whose delivery has not started is now settled as rejected with the code `recovery_opening_missing`; it no longer stays queued or keeps waking the dispatcher. A signed webhook retry or an incident email that finishes while the Worker clock runs behind the database clock no longer records a finish before its start: the finish and the retry deadline move by the lead the start has, so the retry stays due and Retry-After still holds. Such a retry can run later than on v0.5.79 by up to that clock lag. A Slack, unsigned, test or drill webhook that finishes behind the database clock can still record a finish before its start, which makes a later archive export fail, as on v0.5.79.
+
 ## 0.5.80 — 2026-12-17
 
 Browser journeys can run every 2 minutes (the floor was 5) under a shared hard 45 second whole-run deadline, and a `goto` step can state the final response its page must answer, such as 200–299 and then 200–499, so a journey visiting two pages in one session needs no content outcome. The first failing page stops the run. A page that states its status may use what is left of the one shared deadline, and such a journey is one whole run that never retries; the other limits are unchanged. Any step and the whole journey can also carry a time budget: a late step or journey fails with the time it took, and the Worker refuses a pass that broke a budget, so a runner older than this release cannot report a budgeted journey (its part reads Unknown until updated).
