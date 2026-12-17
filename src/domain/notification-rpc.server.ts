@@ -1,7 +1,8 @@
 import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
-import {sendReady} from './incident-contacts.server.ts'
+import {beforeRetryEnd,sendReady} from './incident-contacts.server.ts'
 import {startClaim} from './notification-grant.server.ts'
-import {exhaustRetries} from './notification-expiry.server.ts'
+import {currentReservation,freshJob,queuedDelivery} from './notification-history.server.ts'
+import {exhaustRetries,recoverExpiredDeliveries} from './notification-expiry.server.ts'
 import {notificationWorkDue} from './due-notifications.server.ts'
 import {deduplicatedNotification,lookupUnavailable,notificationRetryTime} from './notification-retry.ts'
 import {contactReady} from './contact-scheduler.server.ts'
@@ -38,18 +39,19 @@ export class NotificationRepository extends IntegrationsRepository {
  responseExcerpt(id:string,value:string){this.excerpts.set(id,value)}
  async insert(delivery:Delivery){
   const template=this.templates.get(delivery.id)??null;
+  // The template update owns preparation. A stale poll that lost the
+  // insert cannot replace the winner's policy or fill gaps in its history.
   await this.env.DB.batch([
-   this.env.DB.prepare(`UPDATE notification_jobs SET webhook_template=? WHERE id=? AND credential_id=? AND state='queued'
-    AND NOT EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace=? AND id=?)
-    AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=notification_jobs.destination_id AND d.credential_id=notification_jobs.credential_id AND d.deleted_at IS NULL)`)
-    .bind(template,delivery.id,delivery.destinationId,NOTIFICATION_NAMESPACE,delivery.id),
+   this.env.DB.prepare(`UPDATE notification_jobs AS j SET webhook_template=? WHERE j.id=? AND j.credential_id=? AND ${freshJob}
+    AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=j.destination_id AND d.credential_id=j.credential_id AND d.deleted_at IS NULL)`)
+    .bind(template,delivery.id,delivery.destinationId),
    this.env.DB.prepare(`INSERT INTO integration_deliveries(namespace,id,fingerprint,destination_hash,envelope,state,created_at,next_at,max_attempts,retry_delays)
-   SELECT ?,?,?,?,?,'queued',?,?,?,? WHERE EXISTS(SELECT 1 FROM notification_jobs j JOIN notification_destinations d ON d.id=j.destination_id WHERE j.id=? AND j.credential_id=? AND d.credential_id=j.credential_id AND d.deleted_at IS NULL) ON CONFLICT(namespace,id) DO NOTHING`)
-   .bind(NOTIFICATION_NAMESPACE,delivery.id,delivery.fingerprint,delivery.destinationHash,JSON.stringify(pickEnvelope(delivery)),delivery.createdAt,delivery.nextAt,delivery.maxAttempts,JSON.stringify(delivery.retryDelaysMs),delivery.id,delivery.destinationId),
-   this.env.DB.prepare(`INSERT OR IGNORE INTO notification_retry_policy(delivery_id,window_ms)
-    SELECT ?,window_ms FROM notification_retry_settings WHERE singleton=1 AND ?=1 AND EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace=? AND id=?)`).bind(delivery.id,Number(this.retryEligible.has(delivery.id)),NOTIFICATION_NAMESPACE,delivery.id),
-   this.env.DB.prepare(`INSERT OR IGNORE INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,key_reference)
-    SELECT id,destination_id,1,${attemptPhase('notification_jobs')},?,event_id FROM notification_jobs WHERE id=? AND EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace=? AND id=?)`).bind(delivery.nextAt,delivery.id,NOTIFICATION_NAMESPACE,delivery.id),
+    SELECT ?,?,?,?,?,'queued',?,?,?,? WHERE changes()=1`)
+    .bind(NOTIFICATION_NAMESPACE,delivery.id,delivery.fingerprint,delivery.destinationHash,JSON.stringify(pickEnvelope(delivery)),delivery.createdAt,delivery.nextAt,delivery.maxAttempts,JSON.stringify(delivery.retryDelaysMs)),
+   this.env.DB.prepare(`INSERT INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,key_reference)
+    SELECT id,destination_id,1,${attemptPhase('notification_jobs')},?,event_id FROM notification_jobs WHERE id=? AND changes()=1`).bind(delivery.nextAt,delivery.id),
+   this.env.DB.prepare(`INSERT INTO notification_retry_policy(delivery_id,window_ms)
+    SELECT ?,window_ms FROM notification_retry_settings WHERE singleton=1 AND ?=1 AND changes()=1`).bind(delivery.id,Number(this.retryEligible.has(delivery.id))),
   ]);
   const current=await this.get(delivery.id);if(!current||current.fingerprint!==delivery.fingerprint)throw Error('Notification erased or changed');return current;
  }
@@ -67,7 +69,13 @@ export class NotificationRepository extends IntegrationsRepository {
    // confirmed. Their complete sent body cannot always be reconstructed.
    outcome={...outcome,responseExcerpt:envelope.event!=='uptime.notification.drill'&&typeof envelope.body==='string'?notificationResponseExcerpt(raw,credential,{},credential.webhook?.config.mode==='oncall'?undefined:envelope.body):''};
   }
-  const row=await this.env.DB.prepare(`SELECT d.*,p.window_ms FROM integration_deliveries d JOIN notification_retry_policy p ON p.delivery_id=d.id WHERE d.namespace=? AND d.id=?`).bind(NOTIFICATION_NAMESPACE,id).first<any>();
+  // The grant start is stored on the database clock and this finish arrives on the Worker clock. A Worker that lags by more than the
+  // send took would store a finish before its own start, which the history checks refuse for good. Keep one clock for the attempt: shift
+  // the finish, and any deadline given with it, by exactly the lead the start has over this Worker's reading.
+  const row=await this.env.DB.prepare(`SELECT d.*,p.window_ms,(SELECT MAX(COALESCE(c.started_at,0),a.started_at) FROM integration_attempts a
+    LEFT JOIN notification_claim_custody c ON c.claim=a.id AND c.delivery_id=a.delivery_id WHERE a.namespace=d.namespace AND a.id=? AND a.delivery_id=d.id) started_floor
+   FROM integration_deliveries d JOIN notification_retry_policy p ON p.delivery_id=d.id WHERE d.namespace=? AND d.id=?`).bind(claim,NOTIFICATION_NAMESPACE,id).first<any>();
+  const lead=Math.max(0,Number(row?.started_floor??0)-now);now+=lead;nextAt=nextAt===null?null:nextAt+lead;
   // The policy was snapshotted when the immutable delivery was first prepared.
   // Both runner and hosted sends use this authoritative Worker decision.
   if(row&&!(legacy&&outcome.code==='response_unknown')){
@@ -79,21 +87,25 @@ export class NotificationRepository extends IntegrationsRepository {
   const preflight=Number(outcome.kind==='rejected'&&outcome.code==='preflight_failed'||outcome.kind===lookupUnavailable.kind&&outcome.code===lookupUnavailable.code);
   const state=outcome.kind==='retryable'?(nextAt===null?'rejected':'queued'):outcome.kind;
   const result=await this.env.DB.batch([
-   this.env.DB.prepare(`UPDATE integration_attempts SET finished_at=?,outcome=? WHERE namespace=? AND id=? AND finished_at IS NULL AND EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=? AND d.state='sending' AND d.claim=? AND d.claim_until>MAX(?,${sqlNow})
-     AND EXISTS(SELECT 1 FROM notification_claim_custody c JOIN notification_jobs j ON j.id=c.delivery_id
-      WHERE c.claim=d.claim AND c.delivery_id=d.id AND c.runner_id IS ? AND c.released_at IS NULL
+   this.env.DB.prepare(`UPDATE integration_attempts SET finished_at=?,outcome=?
+    WHERE namespace=? AND id=? AND delivery_id=? AND finished_at IS NULL AND outcome IS NULL
+     AND EXISTS(SELECT 1 FROM integration_deliveries d JOIN notification_jobs j ON j.id=d.id
+      JOIN notification_claim_custody c ON c.claim=d.claim
+      WHERE d.id=? AND d.claim=? AND d.claim_until>MAX(?,${sqlNow}) AND c.runner_id IS ? AND ${currentReservation}
        AND (NOT (${incidentKind()}) OR ((c.reservation_hash LIKE 'incident:%')=?
-        AND ((c.started_at IS NOT NULL AND ?=0) OR (c.started_at IS NULL AND ?=1))))))`).bind(now,JSON.stringify(outcome),NOTIFICATION_NAMESPACE,claim,NOTIFICATION_NAMESPACE,id,claim,now,runner,Number(!legacy),preflight,preflight),
-   this.env.DB.prepare(`INSERT OR IGNORE INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,key_reference)
-    SELECT j.id,j.destination_id,d.attempts+1,${attemptPhase()},?,j.event_id FROM notification_jobs j JOIN integration_deliveries d ON d.id=j.id AND d.namespace=?
-    WHERE j.id=? AND d.state='sending' AND d.claim=? AND d.claim_until>? AND ? IS NOT NULL AND EXISTS(SELECT 1 FROM integration_attempts a WHERE a.namespace=d.namespace AND a.id=d.claim AND a.finished_at=?)`).bind(nextAt,NOTIFICATION_NAMESPACE,id,claim,now,nextAt,now),
-   this.env.DB.prepare(`UPDATE integration_deliveries SET state=?,claim=NULL,claim_until=NULL,next_at=? WHERE namespace=? AND id=? AND state='sending' AND claim=? AND claim_until>? AND EXISTS(SELECT 1 FROM integration_attempts a WHERE a.namespace=integration_deliveries.namespace AND a.id=integration_deliveries.claim AND a.finished_at=?)`).bind(state,nextAt??now,NOTIFICATION_NAMESPACE,id,claim,now,now),
+        AND ((c.started_at IS NOT NULL AND ?=0) OR (c.started_at IS NULL AND ?=1)))))`)
+    .bind(now,JSON.stringify(outcome),NOTIFICATION_NAMESPACE,claim,id,id,claim,now,runner,Number(!legacy),preflight,preflight),
+   this.env.DB.prepare(`UPDATE integration_deliveries SET state=?,claim=NULL,claim_until=NULL,next_at=?
+    WHERE changes()=1 AND namespace=? AND id=? AND state='sending' AND claim=?`).bind(state,nextAt??now,NOTIFICATION_NAMESPACE,id,claim),
+   this.env.DB.prepare(`INSERT INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,key_reference)
+    SELECT j.id,j.destination_id,d.attempts+1,${attemptPhase()},d.next_at,j.event_id FROM notification_jobs j JOIN integration_deliveries d ON d.id=j.id AND d.namespace=?
+    WHERE changes()=1 AND j.id=? AND d.state='queued'`).bind(NOTIFICATION_NAMESPACE,id),
   ]);
-  return Boolean(result[2].meta.changes);
+  return Boolean(result[1].meta.changes);
  }
  // A dispatcher must supply custody in the reservation transaction.
  async claim(_id:string,_now:number,_leaseMs:number):ReturnType<IntegrationsRepository['claim']>{throw Error('Notification reservation required')}
- async recoverExpired(now:number){await releaseQuietClaims(this.env,now);const recovered=await super.recoverExpired(now);await this.env.DB.batch(expireMailClaims(this.env,now));await retireObsoleteCredentials(this.env);return recovered}
+ async recoverExpired(now:number){await releaseQuietClaims(this.env,now);const recovered=await recoverExpiredDeliveries(this.env,now);await this.env.DB.batch(expireMailClaims(this.env,now));await retireObsoleteCredentials(this.env);return recovered}
 }
 /** Sends queued email, then prepares queued webhook and Slack jobs for whichever dispatcher claims them first: the
  * hosted Worker's cron or a private runner's poll. Both use one Base delivery row, so a job is sent at most once. */
@@ -106,7 +118,11 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
  await op('notifications.poll.recoverExpired',()=>repository.recoverExpired(now));await op('notifications.poll.custody',()=>ensureNotificationCustody(env));await op('notifications.poll.recoveryMatches',()=>settleUnmatchedRecoveries(env));await dispatchNotificationMail(env,budget);
  const proof=await incidentProof(env);
  const rows=await op('notifications.poll.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id
-  WHERE j.kind IN ('webhook','slack') ${checkerOnly?"AND json_extract(j.event,'$.kind')='checker_stopped'":''} AND j.state='queued' AND ${sendReady()} AND ${contactReady()} ${incidents?'':`AND NOT (${incidentKind()})`} AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=j.id AND (d.state<>'queued' OR d.next_at>MIN(?,${sqlNow}) OR d.attempts>=d.max_attempts)) ORDER BY j.created_at,j.id LIMIT 20`).bind(proof.json,NOTIFICATION_NAMESPACE,proof.now).all<any>());
+  WHERE j.kind IN ('webhook','slack') ${checkerOnly?"AND json_extract(j.event,'$.kind')='checker_stopped'":''}
+   AND j.state='queued' AND ${sendReady()} AND ${contactReady()} ${incidents?'':`AND NOT (${incidentKind()})`}
+   AND ((${freshJob}) OR EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.id=j.id AND d.next_at<=MIN(?,${sqlNow})
+    AND ${beforeRetryEnd('d','j')} AND ${queuedDelivery}))
+  ORDER BY j.created_at,j.id LIMIT 20`).bind(proof.json,proof.now).all<any>());
  const jobs=[];
  // A job is rejected only for its own fault (an unreadable credential, an envelope that cannot be prepared). A storage fault is
  // never recorded as a rejection: it surfaces typed and the next poll finds the job still queued.
@@ -118,7 +134,8 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
   const eligible=deduplicatedNotification(credential,event);repository.setRetryEligibility(row.id,eligible);
   const maxAttempts=eligible?settings?.max_attempts??6:1;
   try{if(!existing)await op('notifications.poll.enqueue',()=>service.enqueue({id:row.id,tenant:NOTIFICATION_NAMESPACE,destinationId:row.credential_id,event:event.eventType,protocol:row.kind==='slack'?SLACK_WEBHOOK_PROTOCOL:'webhook',body:row.kind==='slack'?slackContent(event):notificationEnvelopeBody(credential,event)},{maxAttempts,retryDelaysMs:Array.from({length:maxAttempts-1},(_,i)=>1000*2**i)}))}
-  catch(error){if(classifyStorage(error))throw error;await op('notifications.poll.rejectPreparation',()=>env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='preparation_failed',finished_at=? WHERE id=? AND state='queued'").bind(Date.now(),row.id).run());continue}
+  catch(error){if(classifyStorage(error))throw error;await op('notifications.poll.rejectPreparation',()=>env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='preparation_failed',finished_at=?
+    WHERE j.id=? AND ${freshJob}`).bind(Date.now(),row.id).run());continue}
   jobs.push({id:row.id,credentialId:row.credential_id,credential,event,destinationHash:await notificationDestinationHash(env,credential.endpoint)});
  }
  return jobs;

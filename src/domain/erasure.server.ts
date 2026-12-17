@@ -1,3 +1,4 @@
+import {unhandedRecovery} from './recovery-settlement.server.ts'
 import {drillRecord,incidentSnapshotGuard,type Note,type History} from './disposable-record.server.ts'
 import {disposableTransferFence} from './disposable-transfer.server.ts'
 import {DisposableInUse,disposableGuard,disposableIncidentGuard,checkDisposableRows,type DisposableCleanup} from './disposable-cleanup.server.ts'
@@ -51,10 +52,11 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
   // A close is paired to the opening it follows only by its match (#259). While those matches still exist, take each
   // unstarted close whose every opening is removed here, so no recovery outlives the alert it would close. A close
   // already handed over, finished, or still paired with a surviving opening stays. Drift in this set aborts the batch.
-  const closes=`SELECT j.id,j.event FROM notification_jobs j WHERE j.state='queued' AND j.id NOT IN(SELECT value FROM json_each(?))
+  const closes=`SELECT j.id,j.event FROM notification_jobs j WHERE j.id NOT IN(SELECT value FROM json_each(?))
    AND EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=j.id AND rm.trigger_job_id IN(SELECT value FROM json_each(?)))
    AND NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=j.id AND rm.trigger_job_id NOT IN(SELECT value FROM json_each(?)))
-   AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=j.id AND (d.state<>'queued' OR d.attempts>0))`;
+   AND ${unhandedRecovery}
+   AND NOT EXISTS(SELECT 1 FROM notification_claim_custody c WHERE c.delivery_id=j.id)`;
   const removed=Array(3).fill(JSON.stringify(jobIds)),closed=jobIds.length?(await env.DB.prepare(closes).bind(...removed).all<any>()).results:[],closedIds=JSON.stringify(closed.map(r=>r.id));
   discoveryGuards.push(mutationGuard(env,`(SELECT COUNT(*) FROM (${closes}))=? AND (SELECT COUNT(*) FROM (${closes}) WHERE id IN(SELECT value FROM json_each(?)))=?`,[...removed,closed.length,...removed,closedIds,closed.length]));
   jobIds.push(...closed.map(r=>r.id));jobRows.push(...closed);

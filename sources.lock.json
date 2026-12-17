@@ -6463,7 +6463,7 @@
       "executable": false
     },
     "src/domain/erasure.server.ts": {
-      "sha256": "3eb5ffbad219c3bb2acb961eb5d4f4b6f629a9d152f3f26d8934f4e078f053ee",
+      "sha256": "4d7c30d77e90572bd20a3302602072baf287659527610ba61bd5d22fbda5d0cc",
       "executable": false
     },
     "src/domain/evidence-clock.ts": {
@@ -6899,7 +6899,7 @@
       "executable": false
     },
     "src/domain/notification-claims.server.ts": {
-      "sha256": "96c5f7d212187b38bbf1214921cd9f2091a6fd3226ad2cf01d4be22a586a059b",
+      "sha256": "0e519b9aee263d4ee6cc49834260bee176c161c3700093c0f1dcbc07bd42755a",
       "executable": false
     },
     "src/domain/notification-content.ts": {
@@ -6919,7 +6919,7 @@
       "executable": false
     },
     "src/domain/notification-expiry.server.ts": {
-      "sha256": "2a189307606e5dda2866e972f7a7ccda1b0e758dbee7c77875b24661ac994ddc",
+      "sha256": "02429d007d6d8471aa7366cb39b6baaac267fb2bd461484bcef073d52c66c634",
       "executable": false
     },
     "src/domain/notification-fallback.server.ts": {
@@ -6927,11 +6927,19 @@
       "executable": false
     },
     "src/domain/notification-grant.server.ts": {
-      "sha256": "bea89b35ea9c9a1c03add4ea6b390c62ce7d3947f1507a862c80c847b0c7bb48",
+      "sha256": "bda2d4cf6a94b5055554f929a83e138209ee804a6e4479bd5c5f6c9a5ee62417",
+      "executable": false
+    },
+    "src/domain/notification-history.server.ts": {
+      "sha256": "1ae345c23c404c2b14d2ed9deec96169ddcfb6179c4c5f1b569c9f4fa5092de4",
+      "executable": false
+    },
+    "src/domain/notification-mail-history.server.ts": {
+      "sha256": "243d1c77cd390c224512496143286064cf8ec0d54e91fc4f3dd5634afb7130a1",
       "executable": false
     },
     "src/domain/notification-mail.server.ts": {
-      "sha256": "73e2a287834543035b95ef863b3860e1d6c63822c9f9aaa4ab2abf320bd71e1b",
+      "sha256": "accac197673c542878c35c08ab1216569aeb53edc430d235f0a6a94bdf65f3c3",
       "executable": false
     },
     "src/domain/notification-preferences.server.ts": {
@@ -6947,7 +6955,7 @@
       "executable": false
     },
     "src/domain/notification-rpc.server.ts": {
-      "sha256": "bd5042a0c485d150fc5405888f67461d64851bd5ac394f9a4e66db4b3f11e277",
+      "sha256": "b985972d75a84a1ad96ff534963f900489fba72e7e92dde549903010f9e686ee",
       "executable": false
     },
     "src/domain/notification-webhook-context.ts": {
@@ -7164,6 +7172,10 @@
     },
     "src/domain/read-api/monitors.server.ts": {
       "sha256": "136e3393b7eaa20a1ae18d0c3c11a936ccff85ef84bc3955f582299d9faeb44d",
+      "executable": false
+    },
+    "src/domain/recovery-settlement.server.ts": {
+      "sha256": "deb806aedcbd6bf998cdb685a943ab3f0d5c583be250938fd3c881df3e98e007",
       "executable": false
     },
     "src/domain/region-binding.mjs": {

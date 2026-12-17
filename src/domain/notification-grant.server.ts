@@ -1,3 +1,4 @@
+import {currentReservation} from './notification-history.server.ts'
 import type {Bindings} from './control.server.ts'
 import {notificationAdmission} from '../agent-door/work.server.ts'
 import {authorizedDatabase} from './access-database.server.ts'
@@ -18,29 +19,29 @@ export async function startClaim(env:Bindings,id:string,claim:unknown,reservatio
  const digest=await reservationDigest(reservation,incident)
  const proof=await incidentProof(env,id)
  const now=Date.now()
- // Keep deep team/report and incident predicates in independent materialized
- // sets. Nesting them inside the lease subquery exceeds D1's expression limit.
+ // Keep contact, incident and reservation checks in separate sets within
+ // this write. Nesting the reservation under the grant exceeds D1's depth.
  const result=await env.DB.batch([
   env.DB.prepare(`WITH ready_contact AS MATERIALIZED (SELECT j.id FROM notification_jobs j
    WHERE j.id=? AND j.state='queued' AND ${contactReady()}),
-   ready_event AS MATERIALIZED (SELECT j.id FROM notification_jobs j WHERE j.id=? AND ${sendReady()})
+   ready_event AS MATERIALIZED (SELECT j.id FROM notification_jobs j WHERE j.id=? AND ${sendReady()}),
+   ready_claim AS MATERIALIZED (SELECT d.claim FROM integration_deliveries d JOIN notification_jobs j ON j.id=d.id
+    JOIN notification_claim_custody c ON c.claim=d.claim
+    WHERE d.id=? AND d.claim=? AND d.claim_until>MAX(?,${sqlNow}) AND d.next_at<=MIN(?,${sqlNow})
+     AND ${beforeRetryEnd('d','j',true)} AND ${currentReservation})
    UPDATE notification_claim_custody SET started_at=${sqlNow}
    WHERE delivery_id=? AND claim=? AND reservation_hash=? AND runner_id IS ? AND ${runnerLive}
    AND started_at IS NULL AND released_at IS NULL AND delivery_id IN(SELECT id FROM ready_contact)
-   AND delivery_id IN(SELECT id FROM ready_event)
-   AND EXISTS(SELECT 1 FROM integration_deliveries d JOIN notification_jobs j ON j.id=d.id
-    WHERE d.namespace='uptime-notifications' AND d.id=? AND d.claim=? AND d.state='sending'
-    AND d.claim_until>MAX(?,${sqlNow}) AND d.next_at<=MIN(?,${sqlNow}) AND d.attempts<=d.max_attempts
-    AND ${beforeRetryEnd('d','j',true)})`)
-    .bind(id,id,proof.json,id,claim,digest,runner,runner,runner,runner,id,claim,now,now),
+   AND delivery_id IN(SELECT id FROM ready_event) AND claim IN(SELECT claim FROM ready_claim)`)
+    .bind(id,id,proof.json,id,claim,now,now,id,claim,digest,runner,runner,runner,runner),
   auditStatement(env,automated,'notification_send','notification',crypto.randomUUID(),'changes()=1',[],now),
   env.DB.prepare(`UPDATE notification_delivery_attempts SET started_at=(
     SELECT started_at FROM notification_claim_custody WHERE claim=? AND delivery_id=?)
-   WHERE delivery_id=? AND started_at IS NULL
+   WHERE changes()=1 AND delivery_id=? AND started_at IS NULL
    AND number=(SELECT attempts FROM integration_deliveries WHERE namespace='uptime-notifications' AND id=? AND claim=?)
    AND EXISTS(SELECT 1 FROM notification_claim_custody WHERE delivery_id=? AND claim=? AND started_at IS NOT NULL)`).bind(claim,id,id,id,claim,id,claim),
   env.DB.prepare(`UPDATE alert_drills SET submitted_at=(SELECT started_at FROM notification_claim_custody
-    WHERE delivery_id=? AND claim=?) WHERE delivery_id=? AND submitted_at IS NULL
+    WHERE delivery_id=? AND claim=?) WHERE changes()=1 AND delivery_id=? AND submitted_at IS NULL
     AND EXISTS(SELECT 1 FROM notification_claim_custody WHERE delivery_id=? AND claim=? AND started_at IS NOT NULL)`).bind(id,claim,id,id,claim),
   env.DB.prepare(`SELECT MIN(d.claim_until,COALESCE(CASE WHEN d.attempts>1 OR j.code<>'waiting_for_contact_quiet'
     THEN d.created_at+p.window_ms END,d.claim_until)) deadline
