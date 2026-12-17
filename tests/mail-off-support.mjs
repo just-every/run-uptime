@@ -143,7 +143,7 @@ export async function proveMailOff() {
   await page.goto(origin+'/app/monitors/new/manual');
   const locations=page.locator('#check-from'),worker=locations.getByRole('checkbox',{name:'Cloudflare Worker'});
   await worker.waitFor();
-  const privateRunner=locations.getByRole('checkbox',{name:/^(?!Cloudflare Worker$).+/});
+  const privateRunner=locations.locator('input[name=locations]').and(locations.getByRole('checkbox',{name:/^(?!Cloudflare Worker$).+/}));
   assert.equal(await worker.isChecked(),true,'a new public website check defaults to the Worker');
   assert.equal(await privateRunner.isChecked(),false);
   await privateRunner.check();
