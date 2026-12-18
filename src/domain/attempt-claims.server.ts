@@ -12,7 +12,7 @@ import {snapshotSettings} from './snapshot-policy.server.ts'
 import {snapshotHeartbeat} from './heartbeat.server.ts'
 import {claimDebt} from './cleanup-debt.server.ts'
 import {acceptanceMs,CRON_MINUTE,hostedMinuteClaim,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
-import {hostedRegionProbe,usesHostedMinuteGrid} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedRegionProbe,usesHostedMinuteGrid} from './hosted-runner.ts'
 // @ts-ignore Shared immutable maintenance calendar.
 import {activeMaintenance,intervals} from './planned-maintenance.mjs'
 
@@ -25,15 +25,17 @@ const newest=(slot:string)=>`NOT EXISTS(SELECT 1 FROM slots c JOIN slots n ON n.
 // `region` is the region this claim's own signed request verified for its runner (PROBE-001): a probe pinned to a region is handed only to a runner that verifies for it now.
 // The Worker's own regional probes are the exception: no request carries them, and each result is placed by the data center its region's
 // Durable Object measures (src/domain/region-probe.server.ts), so they are handed to the Worker like its other parts.
-export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace,region}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace;region?:string|null}={}){
+// `onShared` hears when this runner's claim starts a check that also has a part for the Worker: that part can be delivered only while
+// the check's lease lasts, which ends before the next Cron minute, so the caller wakes the Worker for it at once (wakeHostedPart).
+export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace;region?:string|null;onShared?:(monitorId:string,revision:number)=>void}={}){
  const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough,trace);if(delegated)return delegated;
- return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough,undefined,undefined,region)
+ return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough,undefined,undefined,region,onShared)
 }
 // Trusted shared-door executor only; public runner protocols never choose this.
 export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,scheduledDue,trace}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}={}){
  return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough,scheduledDue,trace)
 }
-async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace,region?:string|null){
+async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace,region?:string|null,onShared?:(monitorId:string,revision:number)=>void){
  const now=Date.now(),through=dueThrough??now,measure=cronMeasure(trace),claim=trace?.claim;
  const target=monitorId===null?'':'AND id=?3';
  const bindings=monitorId===null?[through,runnerId]:[through,runnerId,monitorId];
@@ -49,7 +51,7 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  const allowed=async(row:any)=>admitted||!await env.DB.prepare('SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=? AND revision=? UNION ALL SELECT 1 FROM uptime_agent_manual WHERE slot_id=?').bind(row.monitor_id??row.id,row.current_revision??row.revision,row.id).first();
  const admittedPending=[];for(const row of pendingRows)if(await allowed(row))admittedPending.push(row);
  const pending=admittedPending.find(row=>activeMaintenance(JSON.parse(row.current_definition),now)?.mode!=='pause');
- let slot=pending;
+ let slot=pending,created=false;
  if(!slot){
   for(const queued of queuedResult.results){if(!await allowed(queued))continue;const definition=JSON.parse(queued.current_definition);if(!definition.enabled||queued.current_revision!==queued.revision){await env.DB.prepare("UPDATE slots SET status='interrupted' WHERE id=?").bind(queued.id).run()}else if(activeMaintenance(definition,now)?.mode!=='pause'){slot=queued;break}}
   if(!slot){
@@ -76,7 +78,8 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
      env.DB.prepare('UPDATE monitors SET next_due=? WHERE id=? AND revision=? AND next_due=? AND EXISTS(SELECT 1 FROM slots WHERE id=?)').bind(next,row.id,row.revision,row.next_due,id),
      env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(id),
     ]));
-    if(claim&&advanced.meta.changes){claim.committedNextDue=next;claim.outcome='committed'}
+    created=advanced.meta.changes>0;
+    if(claim&&created){claim.committedNextDue=next;claim.outcome='committed'}
     slot=claimed.results[0]
    }
   }
@@ -85,7 +88,9 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  const definition=JSON.parse(slot.definition),legacy=definition.assignments?null:await runnerIdentity(env);
  const assignments=definition.assignments??Object.fromEntries(definition.probes.map((p:string)=>[p,{runnerId:legacy?.runner_id,networkLabel:legacy?.network_label}]));
  const until=slot.status==='queued'?now+acceptanceMs(definition):slot.lease_until;
+ const started=created||slot.status==='queued';
  await env.DB.batch([...(slot.status==='queued'?[env.DB.prepare("UPDATE slots SET status='running',lease_owner='',lease_until=? WHERE id=? AND status='queued'").bind(until,slot.id)]:[]),...definition.probes.map((p:string)=>env.DB.prepare("INSERT OR IGNORE INTO runner_assignments(slot_id,probe,runner_id) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM slots WHERE id=? AND status='running' AND lease_until>?)").bind(slot.id,p,assignments[p].runnerId,slot.id,now))]);
+ if(started&&runnerId!==HOSTED_RUNNER_ID&&definition.probes.some((p:string)=>assignments[p]?.runnerId===HOSTED_RUNNER_ID))onShared?.(slot.monitor_id,slot.revision);
  // A part pinned to a region stays undelivered, so it reads as missing evidence (coverage Unknown), when the runner does not verify for it.
  const mine=definition.probes.filter((p:string)=>assignments[p].runnerId===runnerId&&(!assignments[p].region||assignments[p].region===region||hostedRegionProbe({assignments},p)));
  if(!mine.length)return null;

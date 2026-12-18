@@ -12,7 +12,11 @@ export function historicalDefinition(text:any){
  const definition=JSON.parse(text);
  if(!object(definition)||Object.keys(definition).some(k=>!['name','type','network','privateGrantRef','url','method','request','tlsTrust','heartbeat','probes','regions','alarm','assertions','slow','intervalMs','timeoutMs','retries','failureQuorum','confirmSlots','recoverSlots','freshnessMs','enabled','maintenanceUntil','maintenanceWindows','assignments','externalCheck','api','mail','flow','pagespeed','ping','udp','tcp','dns','tls','domain','catalog','project','environment','service','group','tags','owner','outcome','dependencies'].includes(k)))throw Error('Invalid archive definition fields');
  const port=typeof definition.url==='string'&&/^http:\/\/127\.0\.0\.1:[0-9]+\//.test(definition.url)?Number(new URL(definition.url).port):null;
- validateDefinition(definition,port===null?[]:[port]);return definition;
+ validateDefinition(definition,port===null?[]:[port]);
+ // PROBE-001: each probe's assignment is checked from the region the monitor asked for in its place; a stored definition always says
+ // the same region twice (regionalAssignments), so history that names another region for a probe contradicts its own intent.
+ if(definition.assignments&&definition.probes.some((p:string,i:number)=>definition.assignments[p]?.region!==definition.regions?.[i]))throw Error('Archive assignment contradicts its region');
+ return definition;
 }
 export function validateMonitorTables(t:Tables,now:number){
  const definitions=new Map<string,any>();

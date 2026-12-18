@@ -10,6 +10,9 @@ import {HOSTED_REGIONS,regionLabel,regionOfColo,traceColo} from './region.mjs'
 // only when that data center is one of the region's own (src/domain/region.mjs), and is stamped with it. Its egress address is
 // Cloudflare's shared one and cannot be bound or published; the measured data center is the proof.
 const TRACE='https://www.cloudflare.com/cdn-cgi/trace',TRACE_TIMEOUT_MS=5000
+// The caller stops waiting for a region this long before the check's acceptance window closes, so the refusal of a region that has not
+// returned is written while the check can still accept it, and the region reads Unknown at once rather than its older result.
+const RESULT_MARGIN_MS=5000
 export type RegionResult=ProbedSlot&{colo:string|null}
 
 export class RegionProbe extends DurableObject<Bindings> {
@@ -39,7 +42,7 @@ const refusal=(region:string,colo:string|null,returned:boolean)=>!returned?`This
  `This check ran in Cloudflare's ${colo} data center, outside ${regionLabel(region)}, so its result was refused.`
 
 /** The region probes of a hosted task: each region's probes, sent to that region's object. Every result carries the measured colo;
- * a region whose colo is outside it, or that measured none or never returned, is refused here: its attempts are replaced by
+ * a region whose colo is outside it, or that measured none, failed or did not return by its deadline, is refused here: its attempts are replaced by
  * refusedAttempts, and its next check goes to a new object, created with the hint again. Acceptance checks the colo once more
  * (src/domain/attempts.server.ts). */
 export async function probeRegions(env:Bindings,monitorId:string,task:ScheduledProbeTask,byRegion:Map<string,string[]>,capacity:number,previous:string[]){
@@ -48,7 +51,9 @@ export async function probeRegions(env:Bindings,monitorId:string,task:ScheduledP
  const results=await Promise.all([...byRegion].map(async([region,probes])=>{
   const generation=generations.get(region)??0,startedAt=Date.now()
   const stub=namespace.get(namespace.idFromName(`${origin}:${region}:${generation}`),{locationHint:HOSTED_REGIONS[region].hint}) as unknown as Pick<RegionProbe,'check'>
-  const result=await stub.check(monitorId,{...task,probes},capacity,previous).catch(()=>null)
+  let timer:ReturnType<typeof setTimeout>|undefined
+  const deadline=new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),Math.max(0,task.acceptUntil-RESULT_MARGIN_MS-Date.now()))})
+  const result=await Promise.race([stub.check(monitorId,{...task,probes},capacity,previous).catch(()=>null),deadline]).finally(()=>clearTimeout(timer))
   const colo=result?.colo??null,accepted=colo!==null&&regionOfColo(colo)===region
   await recordPlacement(env,region,generation,colo,accepted)
   if(accepted)return {...result!,attempts:result!.attempts.map(o=>({...o,colo}))}

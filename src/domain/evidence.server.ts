@@ -33,7 +33,7 @@ import {isProtocol} from './protocol/settings.mjs'
 import {protocolChecks} from './protocol/evaluate.mjs'
 // @ts-ignore
 import {validateFacts} from './protocol/facts.mjs'
-import {hostedRegionProbe} from './hosted-runner.ts'
+import {hostedRefusal,hostedRegionProbe} from './hosted-runner.ts'
 // @ts-ignore Shared managed-region vocabulary (PROBE-001).
 import {regionOfColo} from './region.mjs'
 const fields = new Set(['id', 'probe', 'outcome', 'completedAt', 'startedAt', 'durationMs', 'runnerVersion', 'status', 'bytes', 'checks', 'attempt', 'heartbeatReceivedAt', 'heartbeatJob', 'tlsTrust', 'canary', 'flow', 'credentialBinding', 'protocol','apiTransaction','failureSnapshot','fixtures','claim','pagespeed','placement'])
@@ -210,16 +210,16 @@ export function validateEvidence(o: any, definition: any, dueAt: number, now: nu
   // PROBE-001: placement is what the Worker verified about the sender, or the data center its own regional check measured (colo), stamped
   // after acceptance. A runner never supplies it; an archive restores it only for the region its check was pinned to. A data center
   // belongs only to the Worker's own regional check, must be one of that region's and is what its network names; that check's
-  // results always carry one, except the Worker's own refusal of a part that did not run there (a `vantage` error, no placement).
+  // results always carry one, except the Worker's own refusal of a part that did not run there (hostedRefusal: no placement).
   const ownRegion=hostedRegionProbe(definition,o.probe)
   if(o.placement!==undefined){const pinned=definition.assignments?.[o.probe]?.region,p=o.placement,colo=p?.colo;if(mode!=='historical-restore'||!pinned||!p||typeof p!=='object'||Object.keys(p).sort().join()!==(ownRegion?'colo,network,observedAt,region':'network,observedAt,region')||p.region!==pinned||typeof p.network!=='string'||!p.network||p.network.length>80||!Number.isSafeInteger(p.observedAt)||p.observedAt<0||
     ownRegion&&(o.runnerVersion!=='uptime-worker/0.1.0'||typeof colo!=='string'||regionOfColo(colo)!==pinned||p.network!==`Cloudflare ${colo}`))throw Error('Unexpected placement evidence')}
-  else if(mode==='historical-restore'&&ownRegion&&o.outcome!=='runner_error')throw Error('Regional evidence requires its placement')
+  else if(mode==='historical-restore'&&ownRegion&&!hostedRefusal(definition,o))throw Error('Regional evidence requires its placement')
   validateTrust(o,definition);
   if(o.heartbeatJob!==undefined&&definition.type!=='heartbeat')throw Error('Unexpected heartbeat job evidence');
   if (o.protocol !== undefined && !isProtocol(definition.type)&&definition.type!=='mail') throw Error('Unexpected protocol evidence')
-  // A part that could not run from its vantage (a `vantage` error) may have no external check to report.
-  if(definition.assignments?.[o.probe]?.canaryUrl&&o.canary===undefined&&!(o.outcome==='runner_error'&&o.checks?.length===1&&o.checks[0]?.assertion==='vantage'))throw Error('Configured canary evidence required');
+  // The Worker's refusal of a region's part ran nothing there, so it has no external check to report; every other result does.
+  if(definition.assignments?.[o.probe]?.canaryUrl&&o.canary===undefined&&!hostedRefusal(definition,o))throw Error('Configured canary evidence required');
   if(o.canary!==undefined){
     if(!definition.assignments?.[o.probe]?.canaryUrl||o.canary?.canary!==undefined||o.canary?.failureSnapshot!==undefined)throw Error('Unexpected canary evidence');
     validateEvidence(o.canary,{...definition,type:'http',network:'public',url:definition.assignments[o.probe].canaryUrl,tlsTrust:undefined,assignments:undefined,request:undefined,catalog:undefined,retries:0,assertions:{status:200}},dueAt,now,mode);

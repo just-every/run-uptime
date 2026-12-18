@@ -11,7 +11,7 @@ import {claimHostedSchedules,type HostedClaimResult,type HostedScheduleClaim} fr
 // @ts-ignore Shared protocol settings.
 import {isProtocol} from './protocol/settings.mjs'
 
-export type ScheduledProbeTask={definition:any;probes:string[];snapshotPolicy:Awaited<ReturnType<typeof snapshotSettings>>;heartbeatReceipt?:{receivedAt:number|null;job?:any}};
+export type ScheduledProbeTask={definition:any;probes:string[];acceptUntil:number;snapshotPolicy:Awaited<ReturnType<typeof snapshotSettings>>;heartbeatReceipt?:{receivedAt:number|null;job?:any}};
 export type ProbedSlot={attempts:any[];spent:number;validated:string[]};
 /** One due monitor as the scheduled run hands it over: its stored definition text and failure snapshot settings row. */
 export type DueCheck={id:string;revision:number;next_due:number;definition:string;snapshotPolicy:Record<string,unknown>|null};

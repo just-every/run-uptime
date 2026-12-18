@@ -45,7 +45,7 @@ import {rumDoor} from './domain/rum/door.server.ts'
 import {registerRumRoutes} from './domain/rum/routes.server.ts'
 import {readAlertRoute,previewAlertRoute,applyAlertRoute,sampleAlertRoute,drillAlertRoute,readInstallationRoute,previewInstallationRoute,applyInstallationRoute} from './domain/alert-routes.server.ts'
 import {previewMaintenance,applyMaintenance,cancelMaintenance} from './domain/planned-maintenance.server.ts'
-import {kickHostedWork} from './domain/worker-kick.server.ts'
+import {kickHostedWork,wakeHostedPart} from './domain/worker-kick.server.ts'
 import {demoBindings} from './domain/demo.server.ts'
 import {incidentWorkRequest} from './domain/incident-work/handler.server.ts'
 import {incidentList} from './domain/incident-list.server.ts'
@@ -353,7 +353,9 @@ api.post('/api/runner/claim',async c=>{const row=c.get('runner').runner_id?c.get
  // A claim the runner signed is signed contact (PROBE-001): it can verify a region. An unsigned or stale-signed claim still claims, and verifies nothing.
  const signed=c.req.header('x-runner-signature')!==undefined&&await signedRunnerBody(c.env,row,c.get('requestText'),c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',64);
  const seen=signed?await storageOperation('runner.claim.contact',()=>observeContact(c.env,row,c.req.raw,{claim:true})):null;
- const task=await storageOperation('runner.claim',()=>claim(c.env,row.runner_id,{region:seen?.region??null}));await storageOperation('runner.claim.contact',async()=>{await recordContact(c.env.DB);if(!signed)await c.env.DB.prepare('UPDATE runners SET last_contact_at=? WHERE runner_id=? AND revoked_at IS NULL').bind(Date.now(),row.runner_id).run();if(row.named_by==='default')await nameFromPlace(c.env,row,c.req.raw.cf)});
+ const onShared=(monitorId:string,revision:number)=>c.executionCtx.waitUntil(wakeHostedPart(c.get('systemBindings')??c.env,monitorId,revision).catch(()=>console.error('The Worker part of a claimed check did not start; Cron runs it if its lease is still open.')));
+ const task=await storageOperation('runner.claim',()=>claim(c.env,row.runner_id,{region:seen?.region??null,onShared}));
+ await storageOperation('runner.claim.contact',async()=>{await recordContact(c.env.DB);if(!signed)await c.env.DB.prepare('UPDATE runners SET last_contact_at=? WHERE runner_id=? AND revoked_at IS NULL').bind(Date.now(),row.runner_id).run();if(row.named_by==='default')await nameFromPlace(c.env,row,c.req.raw.cf)});
  // `now` is the Worker's clock at the claim: the runner aligns the times it reports to it (see docs/runner.md).
  return c.json({task,now:Date.now()})})
 api.post('/api/runner/results',async c=>{const text=c.get('requestText');if(!await signedRunnerBody(c.env,c.get('runner'),text,c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',runnerResultLimit(text)))return c.json({error:'Invalid signed result'},403);const seen=(await judgeContact(c.env,c.get('runner'),c.req.raw)).verified;return c.json(await storageOperation('runner.results',()=>complete(c.env,c.get('input'),c.get('runner').runner_id,seen)))})

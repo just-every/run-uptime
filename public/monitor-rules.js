@@ -19,15 +19,20 @@ export function httpRules(definition){
  if(a.latencyMs!==undefined)rules.push({key:'latencyMs',assertion:'latency',label:'Responds within',value:responseTime(a.latencyMs)});
  return rules;
 }
-// The current names of the locations a monitor checks from (a renamed location shows its new name).
+// A probe pinned to a region (PROBE-001) is named for its region, saved with it (Europe), whichever location or the Worker runs it:
+// the Worker checks up to three regions, and renaming a location never merges two regional views. Any other probe is named for its
+// location: the runner's current name (a renamed location shows its new name), else the name it had when assigned.
+const assignedName=(assignment,runners)=>assignment.region&&assignment.networkLabel?assignment.networkLabel:
+ runners.find(r=>r.runnerId===assignment.runnerId)?.networkLabel??assignment.networkLabel;
+// The names of the locations and regions a monitor checks from.
 export function checkedFrom(definition,runners=[]){
- const names=Object.values(definition.assignments??{}).map(a=>runners.find(r=>r.runnerId===a.runnerId)?.networkLabel??a.networkLabel).filter(Boolean);
+ const names=Object.values(definition.assignments??{}).map(a=>assignedName(a,runners)).filter(Boolean);
  return [...new Set(names)];
 }
-// A probe (local-a) as the location it runs from: the runner's current name, else the name it had when assigned. A revision
-// from before assignments ran every probe on this computer's own location.
+// A probe (local-a) as the location or region it runs from. A revision from before assignments ran every probe on this computer's
+// own location.
 export function locationNamer(definition,runners=[]){
- return probe=>{const assignment=definition?.assignments?.[probe];return runners.find(r=>assignment?r.runnerId===assignment.runnerId:r.builtIn)?.networkLabel??assignment?.networkLabel??'Unavailable location'};
+ return probe=>{const assignment=definition?.assignments?.[probe];return (assignment?assignedName(assignment,runners):runners.find(r=>r.builtIn)?.networkLabel)??'Unavailable location'};
 }
 const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return url}};
 // How an outage is agreed for this revision (src/domain/policy.mjs): two locations, or one while the external check its checks

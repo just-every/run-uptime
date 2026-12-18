@@ -8,11 +8,17 @@ import {validateHostedPass} from './hosted-pass-evidence.ts'
 import {finalAttempts,terminalSlot,projectAttempts,foldAttempts} from './attempt-projection.ts'
 import {attemptSnapshot,checkpointStatement,type AttemptClockRow,type ClaimedSlot} from './attempt-checkpoint.server.ts'
 import {classifyAttempts} from './attempt-classification.ts'
-import {HOSTED_RUNNER_ID,usesHostedMinuteGrid} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedRefusal,usesHostedMinuteGrid} from './hosted-runner.ts'
 import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
+import {closeExpiredClaim} from './hosted-lease.server.ts'
 // @ts-ignore Shared managed-region vocabulary (PROBE-001).
 import {regionOfColo} from './region.mjs'
 const utf8=new TextEncoder();
+// The authority fence refuses a late result; a late Worker claim is closed in the same step (closeExpiredClaim).
+async function lateResult(env:Bindings,monitorId:string,claimed:boolean,message:string){
+ if(claimed)await env.DB.batch(closeExpiredClaim(env.DB,Date.now(),monitorId));
+ return Error(message);
+}
 // Only the in-process executor can supply the immutable claim it just received.
 export async function completeHostedAttempts(env:Bindings,task:HostedClaimResult,attempts:any[]){
  const slot={id:task.id,monitor_id:task.monitorId,revision:task.revision,due_at:task.dueAt,lease_until:task.acceptUntil,
@@ -28,7 +34,8 @@ export async function completeHostedAttempts(env:Bindings,task:HostedClaimResult
 export function completeAttempts(env:Bindings,input:any,runnerId:string,verified?:{region:string;network:string}|null){return acceptAttempts(env,input,runnerId,undefined,verified)}
 async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{slot:any;definition:any;encodedDefinition:string;clock?:AttemptClockRow;claimed:ClaimedSlot;probes:string[];cronNextDueAt:number|null},verified?:{region:string;network:string}|null){
  const now=Date.now(),slot=hosted?.slot??await env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(input.slotId).first<any>();
- if(!slot||!['running','complete'].includes(slot.status)||slot.lease_until<=now)throw Error('Invalid or expired acceptance window');
+ if(slot&&slot.lease_until<=now)throw await lateResult(env,slot.monitor_id,Boolean(hosted),'Invalid or expired acceptance window');
+ if(!slot||!['running','complete'].includes(slot.status))throw Error('Invalid or expired acceptance window');
  const definition=hosted?.definition??JSON.parse(slot.definition);
  // The Worker's own regional checks carry the data center their Durable Object measured (src/domain/region-probe.server.ts). Only
  // the Worker's in-process result writer passes the hosted runner; a runner's `colo` is unknown evidence and refused below.
@@ -39,7 +46,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
  // What verifies a region-pinned result: the signed runner's bound region, or the data center the Worker measured, which must be the region's.
  const placed=(o:any)=>ownRegions?(()=>{const at=colo(o),region=at?regionOfColo(at):null;return region?{region,network:`Cloudflare ${at}`,colo:at}:null})():verified
  // The Worker's own refusal of a region's part (refusedAttempts: it did not run there, or never returned) carries no placement.
- const refusedHere=(o:any)=>ownRegions&&!placed(o)&&o.outcome==='runner_error'&&o.checks?.length===1&&o.checks[0]?.assertion==='vantage'
+ const refusedHere=(o:any)=>ownRegions&&!placed(o)&&hostedRefusal(definition,o)
  const assigned=hosted?.probes??(await env.DB.prepare('SELECT probe FROM runner_assignments WHERE slot_id=? AND runner_id=?').bind(slot.id,runnerId).all<{probe:string}>()).results.map(r=>r.probe);
  const seen=new Set();
  // What the Worker itself verified about the sender rides with the evidence of a region-pinned check; a runner cannot supply it.
@@ -65,7 +72,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
   const digest=await flowDigest(definition.flow);for(const o of attempts)if(o.outcome!=='runner_error'&&o.flow?.digest!==digest)throw Error('Flow evidence does not name this revision')}
  let claimedClock=hosted?.clock;
  for(;;){
-  const commitAt=Date.now();if(commitAt>=slot.lease_until)throw Error('Acceptance authority expired');
+  const commitAt=Date.now();if(commitAt>=slot.lease_until)throw await lateResult(env,slot.monitor_id,Boolean(hosted),'Acceptance authority expired');
   const snapshot=await attemptSnapshot(env,slot.monitor_id,slot.revision,definition,now,slot.id,false,Boolean(hosted),claimedClock,hosted?.claimed);
   claimedClock=undefined;
   const {generation,hostedGeneration,observations:stored}=snapshot;
@@ -212,7 +219,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    const authorized=hosted?
     env.DB.prepare("SELECT 1 FROM monitors m JOIN runners ON runners.runner_id=? WHERE m.id=? AND m.hosted_slot=? AND json_extract(m.hosted_claim,'$.id')=m.hosted_slot AND json_extract(m.hosted_claim,'$.leaseUntil')>? AND runners.revoked_at IS NULL").bind(runnerId,slot.monitor_id,slot.id,Date.now()):
     env.DB.prepare("SELECT 1 FROM slots JOIN runners ON runners.runner_id=? WHERE slots.id=? AND slots.status IN ('running','complete') AND slots.lease_until>? AND runners.revoked_at IS NULL").bind(runnerId,slot.id,Date.now());
-   if(!await authorized.first())throw Error('Acceptance authority expired');
+   if(!await authorized.first())throw await lateResult(env,slot.monitor_id,Boolean(hosted),'Acceptance authority expired');
    const latest=await env.DB.prepare(`SELECT generation,hosted_generation,m.revision FROM evidence_generation g JOIN monitors m ON m.id=g.monitor_id
     WHERE g.monitor_id=?`).bind(slot.monitor_id).first<{generation:number;hosted_generation:number;revision:number}>();
    if(latest?.generation===generation&&latest.hosted_generation===hostedGeneration&&latest.revision===m.revision)throw error;
