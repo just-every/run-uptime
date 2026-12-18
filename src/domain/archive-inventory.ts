@@ -62,6 +62,7 @@ export const installationLocalTables:Record<string,string>={
  oa_domain_rules:'Installation sign-in provider policy; never portable authorization.',
  oa_step_up_challenges:'Installation session-bound step-up token authority; never portable.',
  runner_contact:'Installation runner contact, not product target evidence.',
+ region_probes:'Installation record of where its own regional checks last ran and which Durable Object generation they use; rebuilt by checking again, never portable.',
  availability_bucket_history:'Installation-local record of backfilled evidence days.',
  availability_buckets:'Availability and latency projection of scheduled evidence, and the quiet Worker checks stored with it; an archive carries those checks as slots and observations, and a restore rebuilds the projection.',
  attempt_checkpoints:'Rebuildable installation-local scheduled evidence checkpoints.',

@@ -21,6 +21,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  // PROBE-001: one Durable Object per hosted region runs that region's checks (src/domain/region-probe.server.ts).
+  "durable_objects": {
+    "bindings": [
+      { "name": "REGION_PROBE", "class_name": "RegionProbe" }
+    ]
+  },
+  "migrations": [
+    { "tag": "region-probe-v1", "new_sqlite_classes": ["RegionProbe"] }
+  ],
   "queues": {
     "producers": [
       { "binding": "MONITOR_CHECKS_0", "queue": "uptime-local-monitor-checks-0" },

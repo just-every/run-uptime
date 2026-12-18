@@ -3,6 +3,7 @@ import {type AuditActor, auditStatement, mutationGuard} from '../audit.server.ts
 import {canonical, sha256} from '../definitions/format.ts'
 import {planState} from '../definitions/plan.server.ts'
 import {assignRunners} from '../runner-registration.server.ts'
+import {CHECKER_FRESH_MS} from '../checker-status.ts'
 import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation} from '../hosted-runner.ts'
 import {normalizeContactSettings} from '../contact-schedule.ts'
 import {emailDestinationStatements} from '../notification-destinations.server.ts'
@@ -83,7 +84,7 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   const localMonitor=watched.get(watchedTarget(check.definition)??'')
   if(localMonitor)alreadyWatched.push({source:check.id,name:check.definition.name,localMonitor})
   const raw={...check.definition,probes,...(regionIds.length?{regions:regionIds}:{}),...(localMonitor?{enabled:false}:{})}
-  const def=assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments:regionIds.length?undefined:assignments},state.external,!state.demo,state.origin)
+  const def=assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments:regionIds.length?undefined:assignments},state.external,!state.demo,state.origin,{now:Date.now(),staleMs:CHECKER_FRESH_MS,hosted:state.hosted})
   const selected=new Map<string,{id:string,enabled:boolean}>()
   for(const source of check.recipients){
    const items=targets.get(source)

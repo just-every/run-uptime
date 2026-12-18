@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.5.82 — 2026-12-18
+
+Hosted Uptime now checks public HTTP and keyword monitors from North America, Europe and Asia-Pacific itself, with nothing to run. This corrects v0.5.80, which said regional checks need machines you run: on a hosted installation they no longer do for these three regions. A region with no verified location of yours is checked from a Cloudflare Durable Object created in that region, which measures the Cloudflare data center it ran in with every check. The result is accepted only from a data center in that region and records it, for example Europe · Cloudflare LHR (`placement.colo` in the evidence). A result from outside its region, or with no data center, is refused: the region reads Unknown with the reason, it never recovers an incident, and its next check starts in a new object. A verified location you bound to the region still comes first.
+
+These checks leave from Cloudflare's shared addresses, which cannot be bound or allowlisted: the measured data center, not an address, is the proof. All three regions run in the installation's one Cloudflare account, so they are separate vantages, not independent providers, and a monitor with one region still needs the external check to confirm a failure. Cloudflare places nothing in South America, Africa or the Middle East; those, a fixed address and private networks still need a location you run (Locations › Bind region). Local installations have no regions of their own. Each regional check is one Durable Object request.
+
+The Worker gains the Durable Object class `RegionProbe` and migration `0116_region_probes.sql`, which is additive. Deploy them together with `rer deploy`, which creates the Durable Object namespace. The Worker and its data move together: restore a matched copy of code and data rather than running v0.5.81 on the migrated database. A v0.5.81 Worker would ignore the new table, but monitors saved with these regions would read Unknown there. Runners need no update.
+
 ## 0.5.81 — 2026-12-17
 
 This release repairs notification delivery after interrupted or conflicting history. It adds no feature and no migration. A retry that v0.5.77 or v0.5.79 left after a 429 keeps its stored deadline, is sent once, and no longer holds up later alerts for the same contact. Held deliveries beyond the first twenty in a backlog are released before their lease passes instead of expiring charged and unsent. Conflicting delivery history is kept rather than overwritten, and an attempt is charged only when its history is consistent.

@@ -724,6 +724,12 @@
       "name": "0115_runner_regions.sql",
       "sha256": "24f8f3ecdcca42cb0c7adc99145708c8c662a7e51d33e4563647ee29e002fe06",
       "sql": "-- PROBE-001: a runner's region is what its operator bound and the installation verified, never its name or the edge's reading of\n-- where it connects from. The binding (region, network, egress addresses, operator, time, end, and a seal that ties it to this\n-- installation and runner) and the latest signed contact (the address the edge saw and when) live on the runner row; region_state is\n-- the verdict of that contact against the bound egress. Additive and installation-local like the row it extends: rows already\n-- present read as unbound and not yet contacted by a signed request.\nALTER TABLE runners ADD COLUMN contact_addr TEXT;\nALTER TABLE runners ADD COLUMN contact_place TEXT;\nALTER TABLE runners ADD COLUMN signed_contact_at INTEGER;\nALTER TABLE runners ADD COLUMN bound_region TEXT;\nALTER TABLE runners ADD COLUMN bound_network TEXT;\nALTER TABLE runners ADD COLUMN bound_egress TEXT;\nALTER TABLE runners ADD COLUMN bound_by TEXT;\nALTER TABLE runners ADD COLUMN bound_at INTEGER;\nALTER TABLE runners ADD COLUMN bound_until INTEGER;\nALTER TABLE runners ADD COLUMN bound_mac TEXT;\nALTER TABLE runners ADD COLUMN region_state TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0116_region_probes.sql",
+      "sha256": "f1ed962fb797035bca99e95c4ccd7009d63e897b9a6e942b4caa95383ea65619",
+      "sql": "-- PROBE-001: where a hosted installation's own regional checks last ran. One row per region: the generation names the Durable Object\n-- its checks go to (a refused result moves the region to the next one, created with the region's location hint again), the data\n-- center its last check measured, and why that result was refused, if it was. Additive and installation-local: rebuilt by checking\n-- again, never exported, and an installation without it simply starts every region at generation 0.\nCREATE TABLE region_probes(\n region TEXT PRIMARY KEY,\n generation INTEGER NOT NULL,\n colo TEXT,\n refused TEXT CHECK(refused IN ('outside','unmeasured')),\n changed_at INTEGER NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -731,8 +737,20 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
-  "durableObjects": [],
-  "durableObjectMigrations": [],
+  "durableObjects": [
+    {
+      "binding": "REGION_PROBE",
+      "className": "RegionProbe"
+    }
+  ],
+  "durableObjectMigrations": [
+    {
+      "tag": "region-probe-v1",
+      "newSqliteClasses": [
+        "RegionProbe"
+      ]
+    }
+  ],
   "publicVariables": {
     "MAIL_PROVIDER": "none",
     "MAIL_FROM": "",

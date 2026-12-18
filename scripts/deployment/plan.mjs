@@ -14,5 +14,5 @@ export function deploymentPlan(artifact,env){
   .map(binding => ({binding, environment: binding}));
  secrets.push({binding:'UPTIME_INSTALLER_MONITOR_ID', environment:'UPTIME_INSTALLER_MONITOR_ID', optional:true});
  const queues=declaration.queues.map(queue=>({...queue,name:ownerResourceName(worker,queue.binding)}));
- return validatePlan({version:1,worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1:[{binding:'DB',name:`${worker}-db`,migrations:artifact.migrations.map(({binding,...m})=>m)}],r2:[],queues,durableObjects:[],crons:['* * * * *'],vars:{UPTIME_ORIGIN:origin.origin},secrets});
+ return validatePlan({version:1,worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],d1:[{binding:'DB',name:`${worker}-db`,migrations:artifact.migrations.map(({binding,...m})=>m)}],r2:[],queues,durableObjects:declaration.durableObjects,crons:['* * * * *'],vars:{UPTIME_ORIGIN:origin.origin},secrets});
 }

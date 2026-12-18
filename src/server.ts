@@ -8,6 +8,7 @@ import type {ScheduledWork as CheckWork} from './domain/minute-work.server.ts'
 export {ScheduledWork,completeWorkerCheck} from './domain/minute-work.server.ts'
 export {checkWorkerTask} from './domain/worker-probe-task.server.ts'
 export {runWorkerBackground} from './domain/worker-background.server.ts'
+export {RegionProbe} from './domain/region-probe.server.ts'
 import type {Bindings} from './domain/control.server.ts'
 
 export default withDemo({

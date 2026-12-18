@@ -92,6 +92,13 @@
   "crons": [
     "* * * * *"
   ],
+  "durableObjects": [
+    {
+      "binding": "REGION_PROBE",
+      "className": "RegionProbe",
+      "storage": "sqlite"
+    }
+  ],
   "originVar": "UPTIME_ORIGIN",
   "platforms": [
     "workers",

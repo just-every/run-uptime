@@ -1,4 +1,4 @@
-import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation,ownOrigin,SELF_CHECK_REFUSAL} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation,hostedRegions,ownOrigin,SELF_CHECK_REFUSAL} from './hosted-runner.ts'
 import {type Bindings} from './control.server.ts'
 import {same,sign,sha} from './runner-crypto.ts'
 import {externalCheck,followsSettings,sameSite,EXTERNAL_CHECK_ABSENT,type ExternalCheck} from './external-check.server.ts'
@@ -16,6 +16,7 @@ import {regionStatus} from './region-binding.mjs'
 import {observeContact} from './runner-binding.server.ts'
 import {regionalAssignments,type Capacity} from './runner-region-selection.ts'
 import {CHECKER_FRESH_MS} from './checker-status.ts'
+import {hostedRegionView,regionProbeQuery,type HostedRegion} from './region-probe-status.ts'
 export type Runner={runner_id:string;registered_at:number;network_label:string;key_ciphertext:string|null;legacy_key:number;revoked_at:number|null;last_contact_at:number|null;capabilities?:string;named_by?:string;join_hash?:string|null;contact_addr?:string|null;contact_place?:string|null;signed_contact_at?:number|null;bound_region?:string|null;bound_network?:string|null;bound_egress?:string|null;bound_by?:string|null;bound_at?:number|null;bound_until?:number|null;bound_mac?:string|null;region_state?:string|null}
 const runnerOrder=`CASE runner_id WHEN '${HOSTED_RUNNER_ID}' THEN 0 ELSE 1 END,registered_at,runner_id`
 const label=(value:unknown)=>{if(typeof value!=='string'||!value.trim()||value.length>80||/[\x00-\x1f\x7f]/.test(value))throw Error('Location name required (80 characters max)');return value.trim()}
@@ -116,18 +117,23 @@ export async function revokeRunner(env:Bindings,id:string){if(id===HOSTED_RUNNER
 // Raw columns beside the camelCase ones feed regionStatus; describeRunners drops them from what a client sees.
 export const runnerListQuery=`SELECT runner_id AS runnerId,network_label AS networkLabel,registered_at AS registeredAt,revoked_at AS revokedAt,last_contact_at AS lastContactAt,capabilities,legacy_key AS builtIn,contact_place AS contactPlace,signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at FROM runners ORDER BY ${runnerOrder}`
 // `region` is the region verified now (null when none); `binding` is what the operator attested, with the verdict and its reason.
-export const describeRunners=(rows:any[],now=Date.now(),staleMs=CHECKER_FRESH_MS)=>rows.map(({signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at,contactPlace,...r})=>{
+// `hosted` is a hosted installation's own regions (src/domain/region-probe-status.ts), carried on the Worker's row as `hostedRegions`.
+export const describeRunners=(rows:any[],now=Date.now(),staleMs=CHECKER_FRESH_MS,hosted:Record<string,HostedRegion>|null=null)=>rows.map(({signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at,contactPlace,...r})=>{
  const status=regionStatus({signed_contact_at,bound_region,bound_until,region_state,revoked_at:r.revokedAt},now,staleMs)
  return {...r,builtIn:r.builtIn===1,hosted:r.runnerId===HOSTED_RUNNER_ID,capabilities:runnerCapabilities(r.capabilities),contactPlace:contactPlace?JSON.parse(contactPlace):null,
   region:status.region,regionLabel:regionLabel(status.region),
   regionStatus:{state:status.state,live:status.live,reason:status.reason},
-  binding:bound_region?{region:bound_region,regionLabel:regionLabel(bound_region),network:bound_network,egress:JSON.parse(bound_egress),boundBy:bound_by,boundAt:bound_at,until:bound_until}:null}
+  binding:bound_region?{region:bound_region,regionLabel:regionLabel(bound_region),network:bound_network,egress:JSON.parse(bound_egress),boundBy:bound_by,boundAt:bound_at,until:bound_until}:null,
+  ...(hosted&&r.runnerId===HOSTED_RUNNER_ID?{hostedRegions:Object.values(hosted)}:{})}
 })
-export async function listRunners(env:Bindings){return describeRunners((await env.DB.prepare(runnerListQuery).all()).results,Date.now(),staleMs(env))}
+export async function listRunners(env:Bindings){
+ const [rows,probes]=await Promise.all([env.DB.prepare(runnerListQuery).all(),hostedRegions(env)?env.DB.prepare(regionProbeQuery).all<any>():null])
+ return describeRunners(rows.results,Date.now(),staleMs(env),probes&&hostedRegionView(probes.results))
+}
 export const staleMs=(env:Bindings)=>Number(env.UPTIME_RUNNER_STALE_MS??CHECKER_FRESH_MS)
 export async function assignDefinition(env:Bindings,definition:any,input:any){
  const first=await ensureFirstRunner(env),rows=(await env.DB.prepare(`SELECT * FROM runners ORDER BY ${runnerOrder}`).all<Runner>()).results;
- return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env)});
+ return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)});
 }
 // The pure assignment step, shared by saving and by a definition-file preview that must not write. `external` is the
 // installation's External check setting: an enabled public monitor or local HTTP practice monitor on one network with no

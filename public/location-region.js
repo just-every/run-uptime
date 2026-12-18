@@ -5,8 +5,17 @@ import {confirmDestination,containModalKeyboard,dialogFocusReturn} from './notif
 // the place the edge says a connection arrives from decide nothing (that place is shown beside the verdict, labelled as such).
 // Kept in step with src/domain/region.mjs, which the console's static modules cannot import.
 export const REGION_CHOICES=[['na','North America'],['eu','Europe'],['apac','Asia-Pacific']];
+// A hosted installation checks from its own regions on Cloudflare (src/domain/region-probe-status.ts); its Worker row says so, and
+// says which regions still need a location an operator runs.
+function hostedNote(runner){
+ const regions=runner.hostedRegions??[],refused=regions.filter(r=>!r.live);
+ if(!regions.length)return '';
+ const names=regions.map(r=>r.regionLabel),list=names.length>1?`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`:names[0];
+ return `<span class="location-region" data-state="hosted" data-region="${escape(regions.filter(r=>r.live).map(r=>r.region).join(' '))}">Checks public HTTP and keyword monitors from ${escape(list)} itself, on Cloudflare in each region: every result records the data center it ran in, and one from outside its region is refused. These checks share Cloudflare's addresses, so they cannot be allowlisted. For South America, Africa or the Middle East, a fixed address or a private network, add a location you run and bind its region.${refused.map(r=>` ${escape(r.regionLabel)}: ${escape(r.reason)}`).join('')}</span>`;
+}
 export function regionNote(runner){
- if(runner.hosted||runner.lastContactAt===null)return '';
+ if(runner.hosted)return hostedNote(runner);
+ if(runner.lastContactAt===null)return '';
  const b=runner.binding,s=runner.regionStatus??{state:'unbound',reason:''},place=runner.contactPlace?.country?` Contact origin ${runner.contactPlace.country} (the edge's reading; it selects nothing).`:'';
  if(!b)return `<span class="location-region" data-state="unbound" data-region="">No region binding: its region is not verified. ${escape(s.reason)}${escape(place)}</span>`;
  const head=s.live?`Verified for ${b.regionLabel}`:`Bound to ${b.regionLabel}, not verified`;

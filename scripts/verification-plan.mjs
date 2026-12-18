@@ -19,6 +19,7 @@ const seconds={
  "control-runtime": 250,
  "signed-runner": 85,
  "regional-locations": 90,
+ "hosted-regions": 30,
  "combined-alarm": 60,
  "probe-native-evidence": 25,
  "network-mixed-dns": 10,

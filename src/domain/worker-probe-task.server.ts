@@ -1,6 +1,6 @@
 import type {Bindings} from './control.server.ts'
 import {settingsOf,type snapshotSettings} from './snapshot-policy.server.ts'
-import {SubrequestBudget} from './worker-budget.ts'
+import {CHECK_SUBREQUESTS,SubrequestBudget} from './worker-budget.ts'
 import {workerProbe} from './worker-http.server.ts'
 import {hostedProbeUserAgent} from './probe-identification.ts'
 import {dnsCache} from './worker-dns.server.ts'
@@ -51,7 +51,21 @@ export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,
  return {spent:result.spent,validated:result.validated,contactAt};
 }
 
+// A probe pinned to a region that the hosted Worker serves runs in that region's Durable Object (PROBE-001,
+// src/domain/region-probe.server.ts); every other probe runs here. Each object call is one subrequest of this invocation.
 export async function probeWorkerTask(env:Bindings,monitorId:string,task:ScheduledProbeTask,capacity:number,previous:string[]):Promise<ProbedSlot>{
+ const byRegion=new Map<string,string[]>()
+ for(const probe of task.probes){const region=task.definition.assignments?.[probe]?.region;if(region&&task.definition.assignments[probe].runnerId===HOSTED_RUNNER_ID)byRegion.set(region,[...byRegion.get(region)??[],probe])}
+ if(!byRegion.size)return probeLocally(env,monitorId,task,capacity,previous)
+ if(!env.REGION_PROBE||capacity<=byRegion.size)return {attempts:[],spent:0,validated:previous}
+ const here=task.probes.filter(probe=>![...byRegion.values()].flat().includes(probe))
+ const {probeRegions}=await import('./region-probe.server.ts')
+ const [regional,local]=await Promise.all([probeRegions(env,monitorId,task,byRegion,CHECK_SUBREQUESTS,previous),
+  here.length?probeLocally(env,monitorId,{...task,probes:here},capacity-byRegion.size,previous):{attempts:[],spent:0,validated:previous}])
+ return {attempts:[...regional.attempts,...local.attempts],spent:byRegion.size+local.spent,validated:[...new Set([...regional.validated,...local.validated])]}
+}
+
+export async function probeLocally(env:Bindings,monitorId:string,task:ScheduledProbeTask,capacity:number,previous:string[]):Promise<ProbedSlot>{
  const validated=new Set(previous),dns=dnsCache(validated,{retryTransient:true});
  const budget=new SubrequestBudget(capacity),allowance=budget.reserve(capacity)!;
  const {definition}=task,attempts=[];

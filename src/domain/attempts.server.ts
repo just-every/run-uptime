@@ -10,6 +10,8 @@ import {attemptSnapshot,checkpointStatement,type AttemptClockRow,type ClaimedSlo
 import {classifyAttempts} from './attempt-classification.ts'
 import {HOSTED_RUNNER_ID,usesHostedMinuteGrid} from './hosted-runner.ts'
 import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
+// @ts-ignore Shared managed-region vocabulary (PROBE-001).
+import {regionOfColo} from './region.mjs'
 const utf8=new TextEncoder();
 // Only the in-process executor can supply the immutable claim it just received.
 export async function completeHostedAttempts(env:Bindings,task:HostedClaimResult,attempts:any[]){
@@ -27,15 +29,22 @@ export function completeAttempts(env:Bindings,input:any,runnerId:string,verified
 async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{slot:any;definition:any;encodedDefinition:string;clock?:AttemptClockRow;claimed:ClaimedSlot;probes:string[];cronNextDueAt:number|null},verified?:{region:string;network:string}|null){
  const now=Date.now(),slot=hosted?.slot??await env.DB.prepare('SELECT * FROM slots WHERE id=?').bind(input.slotId).first<any>();
  if(!slot||!['running','complete'].includes(slot.status)||slot.lease_until<=now)throw Error('Invalid or expired acceptance window');
- const definition=hosted?.definition??JSON.parse(slot.definition),attempts=input.attempts;
+ const definition=hosted?.definition??JSON.parse(slot.definition);
+ // The Worker's own regional checks carry the data center their Durable Object measured (src/domain/region-probe.server.ts). Only
+ // the Worker's in-process result writer passes the hosted runner; a runner's `colo` is unknown evidence and refused below.
+ const measured=new Map<string,unknown>(),ownRegions=runnerId===HOSTED_RUNNER_ID&&Array.isArray(input.attempts)
+ const attempts=ownRegions?input.attempts.map((o:any)=>{if(!o||typeof o!=='object'||!('colo' in o))return o;const {colo,...rest}=o;measured.set(`${o.probe}:${o.attempt}`,colo);return rest}):input.attempts;
  if(!Array.isArray(attempts)||!attempts.length||attempts.length>9)throw Error('Invalid observations');
+ const colo=(o:any)=>{const value=measured.get(`${o.probe}:${o.attempt}`);return typeof value==='string'?value:null}
+ // What verifies a region-pinned result: the signed runner's bound region, or the data center the Worker measured, which must be the region's.
+ const placed=(o:any)=>ownRegions?(()=>{const at=colo(o),region=at?regionOfColo(at):null;return region?{region,network:`Cloudflare ${at}`,colo:at}:null})():verified
  const assigned=hosted?.probes??(await env.DB.prepare('SELECT probe FROM runner_assignments WHERE slot_id=? AND runner_id=?').bind(slot.id,runnerId).all<{probe:string}>()).results.map(r=>r.probe);
  const seen=new Set();
  // What the Worker itself verified about the sender rides with the evidence of a region-pinned check; a runner cannot supply it.
- const stamp=(o:any)=>{const kept=withoutSnapshot(o),pinned=definition.assignments?.[o.probe]?.region;return pinned?{...kept,placement:{region:pinned,network:verified!.network,observedAt:now}}:kept};
+ const stamp=(o:any)=>{const kept=withoutSnapshot(o),pinned=definition.assignments?.[o.probe]?.region,at=placed(o);return pinned?{...kept,placement:{region:pinned,network:at!.network,...(at&&'colo' in at?{colo:at.colo}:{}),observedAt:now}}:kept};
  for(const o of attempts){
   if(!assigned.includes(o.probe))throw Error('Attempt requires its assigned runner');
-  const pinned=definition.assignments?.[o.probe]?.region;if(pinned&&pinned!==verified?.region)throw Error('This runner does not verify for the region this check belongs to, so its result was not accepted')
+  const pinned=definition.assignments?.[o.probe]?.region;if(pinned&&pinned!==placed(o)?.region)throw Error(ownRegions?'This check did not run in the region it belongs to, so its result was not accepted':'This runner does not verify for the region this check belongs to, so its result was not accepted')
   if(o.credentialBinding&&o.credentialBinding.monitorId!==slot.monitor_id)throw Error('Credential diagnostic monitor mismatch');
   if(!hosted||!validateHostedPass(o,definition,slot.due_at,now)){
    const {validateEvidence}=await import('./evidence.server.ts');

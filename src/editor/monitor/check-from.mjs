@@ -8,10 +8,12 @@ const PROBES=['local-a','local-b','local-c'];
 // name and the place a connection seems to come from never place it.
 export const REGION_CHOICES=[['na','North America'],['eu','Europe'],['apac','Asia-Pacific']];
 export const REGION_LIMIT=3;
-// What each region has: the active locations bound to it, and how many of those verify now.
+// What each region has: the active locations bound to it, how many of those verify now, and whether this hosted installation checks
+// from it itself on Cloudflare (used when no bound location verifies there).
 export function regionCapacity(overview,region){
- const here=(overview.runner.runners??[]).filter(row=>!row.revokedAt&&!row.hosted&&row.binding?.region===region);
- return {locations:here.length,reporting:here.filter(row=>row.regionStatus?.live).length};
+ const rows=(overview.runner.runners??[]).filter(row=>!row.revokedAt),here=rows.filter(row=>!row.hosted&&row.binding?.region===region);
+ const hosted=rows.some(row=>row.hosted&&(row.hostedRegions??[]).some(r=>r.region===region));
+ return {locations:here.length,reporting:here.filter(row=>row.regionStatus?.live).length,hosted};
 }
 export const locationLimit=type=>type==='flow'?2:PROBES.length;
 // The locations that have joined, in the console's order (src/domain/runner-registration.server.ts); one still waiting to join
@@ -39,6 +41,7 @@ export function agreementText(names,host,own){
  return own&&host?`Down when it fails from 2 locations, or from 1 while ${host} still loads there.`:'Down when it fails from 2 locations.';
 }
 function regionText(capacity){
+ if(!capacity.reporting&&capacity.hosted)return 'checked from Cloudflare there';
  if(!capacity.locations)return 'no location bound there yet';
  return capacity.reporting?`${capacity.reporting} verified`:`${capacity.locations} bound, none verified now`;
 }
@@ -68,7 +71,8 @@ export function mountCheckFrom(fieldset,{overview,definition,externalCheck,isNew
  own.placeholder=overview.runner.externalCheckUrl?`${overview.runner.externalCheckUrl} (from Settings)`:'';own.value=externalCheck?.own??'';
  // Regions: ticking any replaces the location list, and the monitor then follows the locations seen in them.
  const regions=element('div','region-picks');regions.setAttribute('role','group');regions.setAttribute('aria-labelledby','region-picks-label');
- const regionLabel=element('p','helper ui-helper region-picks-label','Or check from regions (up to 3). Each region uses a location its operator bound there, verified by its signed contact; a name never places a location.');regionLabel.id='region-picks-label';
+ const ownRegions=runners.some(row=>row.hosted&&row.hostedRegions?.length);
+ const regionLabel=element('p','helper ui-helper region-picks-label',`Or check from regions (up to 3). Each region uses a location its operator bound there, verified by its signed contact; a name never places a location.${ownRegions?' Where none verifies, Uptime checks from Cloudflare in that region and records the data center of each result.':''}`);regionLabel.id='region-picks-label';
  for(const [value,text] of REGION_CHOICES){
   const label=element('label','region-pick'),input=element('input');input.type='checkbox';input.name='regions';input.value=value;input.checked=(definition.regions??[]).includes(value);
   label.append(input,element('span','region-pick-name',text),element('span','region-pick-capacity',` · ${regionText(regionCapacity(overview,value))}`));regions.append(label);
