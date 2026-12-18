@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.5.83 — 2026-12-19
 
 A location is no longer handed a part of an agent-managed monitor's check that it cannot take: a regional part after its region binding lapsed, it moved, or it was bound to another region, or any part once a pause began during that check. In 0.5.82 every poll from such a location admitted that part again through the agent's policy, reserving usage each time, and the location's other agent-managed monitors were not checked until that check's lease ended. A part that was handed over but not taken also no longer holds back the location's other agent-managed checks.
 
 The built-in Cloudflare Worker runner no longer emails the owner "Uptime runner contact is stale" when its own contact lapses, for example across a deploy or a skipped Cron minute: there is no host to review. Its last contact stays on the runner list (`GET /api/runners`, `hosted` and `lastContactAt`) for whoever manages the installation, and checks that did not run still count as missed and open incidents as before. Private runners keep the notice unchanged.
+
+If Uptime emailed you "Uptime runner contact is stale" about its built-in hosted runner, usually shortly after an upgrade, that was a fault in Uptime, not in your installation, and nothing needs doing. This release fixes it.
+
+Known, not fixed here: while a private runner you assigned stays out of contact after its stale notice was accepted, the stale check still wakes the watch every minute until the notice's repeat window ends. It sends no duplicate notice, but repeats the watch's reads and notification dispatch each minute, as in earlier versions.
+
+This release adds no migration and changes no table. The way back to v0.5.82 is a Worker rollback: v0.5.82 runs on the same database. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade.
 
 ## 0.5.82 — 2026-12-18
 
