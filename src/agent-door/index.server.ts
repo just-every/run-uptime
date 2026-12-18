@@ -9,6 +9,7 @@ import {sha256} from '../base/modules/integrations/core/crypto.ts'
 import {nativeProof,nativeProofResponse} from './proof.server.ts'
 import {createAgentDoor,type ResourceDefinition,type Trust,type ClassAndFacts,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
 import type {CronTrace} from '../domain/cron-telemetry.server.ts'
+import type {RunnerClaim} from '../domain/attempt-claims.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {loadCredential,admitCredential} from '../domain/api-keys/admission.server.ts'
 import {incidentNoteScope} from '../domain/api-keys/model.server.ts'
@@ -45,9 +46,9 @@ export function resourceDefinitions(env:Bindings):ResourceDefinition[]{
   try{return {json:await read(ctx,decodeURIComponent(match[1])),untrusted:true}}catch(error){if(error instanceof Error&&'code' in error&&['not_found','native_permission_required','insufficient_scope','sponsor_unavailable','credential_revoked','native_proof_required'].includes(String(error.code)))return null;throw error}
  }}))
 }
-function agentOptions(env:Bindings,trace?:CronTrace):AgentDoorOptions{
+function agentOptions(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):AgentDoorOptions{
  const people=peopleAdapter(env)
- const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env,trace),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
+ const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env,trace,claim),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
  prompts:[{name:'monitoring-shift',title:'Investigate evidence and coordinate a bounded repair',description:'Read immutable scoped evidence, keep target/network/check hypotheses distinct, coordinate the incident, preview the smallest native change, and inspect independent scheduled evidence. Acknowledgment does not establish recovery.',clauses:['AGENT-002','FOLLOWUP-001'],messages:()=>[{role:'user',content:{type:'text',text:'Read scoped immutable evidence and cite competing target, network and check hypotheses. Coordinate the incident without asserting recovery. Preview a minimal monitor or alert-route change; respect current native authority, exact revisions and company policy. After an allowed change inspect independently observed scheduled evidence. Missing evidence remains Unknown. Private evidence requires its separate native grant. No remediation, paging, SMS, voice, arbitrary payment or budget enforcement is provided.'}}]}],
  erasure:{secret:env.SESSION_SECRET!,async fenced(_name,_args,ctx){
   return !!ctx.operationId&&!!await env.DB.prepare("SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL").bind(ctx.operationId).first()
@@ -70,8 +71,10 @@ function agentOptions(env:Bindings,trace?:CronTrace):AgentDoorOptions{
  }
  return options
 }
-export function uptimeAgentDoor(env:Bindings,trace?:CronTrace){
- return createAgentDoor(agentOptions(env,trace))
+// `claim` is what the runner's own claim request verified (its region) and asks (wake the Worker's part): only the native runner
+// admission (uptime.checks.dispatch) uses it, inside that request.
+export function uptimeAgentDoor(env:Bindings,trace?:CronTrace,claim?:RunnerClaim){
+ return createAgentDoor(agentOptions(env,trace,claim))
 }
 export async function agentDoorResponse(env:Bindings,request:Request):Promise<Response|null>{
  const path=new URL(request.url).pathname

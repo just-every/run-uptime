@@ -21,19 +21,21 @@ import {activeMaintenance,intervals} from './planned-maintenance.mjs'
 // part as missing evidence (coverage incomplete) rather than running it moments before the next one. Every scheduled slot is created
 // at least one interval after each vantage's previous delivery (see the delivery below), so a vantage's own consecutive checks stay
 // one interval apart however late it polls. `slot` is the slot about to be delivered and ?2 its runner.
-const newest=(slot:string)=>`NOT EXISTS(SELECT 1 FROM slots c JOIN slots n ON n.monitor_id=c.monitor_id AND n.manual=0 AND n.due_at>c.due_at WHERE c.id=${slot} AND c.manual=0 AND (json_extract(n.hosted,'$.runnerId')=?2 OR EXISTS(SELECT 1 FROM runner_assignments na WHERE na.slot_id=n.id AND na.runner_id=?2)))`
+export const newest=(slot:string)=>`NOT EXISTS(SELECT 1 FROM slots c JOIN slots n ON n.monitor_id=c.monitor_id AND n.manual=0 AND n.due_at>c.due_at WHERE c.id=${slot} AND c.manual=0 AND (json_extract(n.hosted,'$.runnerId')=?2 OR EXISTS(SELECT 1 FROM runner_assignments na WHERE na.slot_id=n.id AND na.runner_id=?2)))`
 // `region` is the region this claim's own signed request verified for its runner (PROBE-001): a probe pinned to a region is handed only to a runner that verifies for it now.
 // The Worker's own regional probes are the exception: no request carries them, and each result is placed by the data center its region's
 // Durable Object measures (src/domain/region-probe.server.ts), so they are handed to the Worker like its other parts.
 // `onShared` hears when this runner's claim starts a check that also has a part for the Worker: that part can be delivered only while
 // the check's lease lasts, which ends before the next Cron minute, so the caller wakes the Worker for it at once (wakeHostedPart).
-export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace;region?:string|null;onShared?:(monitorId:string,revision:number)=>void}={}){
- const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough,trace);if(delegated)return delegated;
+// An agent's monitor is claimed through its admission (agentRunnerTask), in this same request, so both reach that claim too.
+export type RunnerClaim={region?:string|null;onShared?:(monitorId:string,revision:number)=>void};
+export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace}&RunnerClaim={}){
+ const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough,trace,{region,onShared});if(delegated)return delegated;
  return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough,undefined,undefined,region,onShared)
 }
 // Trusted shared-door executor only; public runner protocols never choose this.
-export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,scheduledDue,trace}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}={}){
- return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough,scheduledDue,trace)
+export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,scheduledDue,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}&RunnerClaim={}){
+ return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough,scheduledDue,trace,region,onShared)
 }
 async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace,region?:string|null,onShared?:(monitorId:string,revision:number)=>void){
  const now=Date.now(),through=dueThrough??now,measure=cronMeasure(trace),claim=trace?.claim;

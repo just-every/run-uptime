@@ -17,9 +17,10 @@ export const hostedRegions=(env:{UPTIME_LOCAL_REVIEW?:string;REGION_PROBE?:unkno
 // Durable Object, never in the Worker itself, and its result must carry the data center the object measured.
 export const hostedRegionProbe=(definition:any,probe:string)=>Boolean(definition.assignments?.[probe]?.region)&&definition.assignments[probe].runnerId===HOSTED_RUNNER_ID
 // The Worker's own refusal of a region's part (region-probe.server.ts refusedAttempts): it did not run in that region, or never
-// returned. Only this observation may lack its placement and its configured external check; any other runner's error still needs both.
+// returned. It has exactly that shape: attempt zero, no placement and no external check. Only this observation may lack its placement
+// and its configured external check; any other result, including a later attempt or a placed one, still needs both.
 export const hostedRefusal=(definition:any,o:any)=>hostedRegionProbe(definition,o?.probe)&&o.runnerVersion==='uptime-worker/0.1.0'&&
- o.outcome==='runner_error'&&o.checks?.length===1&&o.checks[0]?.assertion==='vantage'
+ o.attempt===0&&o.placement===undefined&&o.canary===undefined&&o.outcome==='runner_error'&&o.checks?.length===1&&o.checks[0]?.assertion==='vantage'
 // A hosted demo has no private runner beside it, so the Worker answers website checks itself (worker-discovery.server.ts).
 export const workerDiscovery=(env:{UPTIME_LOCAL_REVIEW?:string;RER_DEMO?:string})=>env.RER_DEMO==='1'&&hostedInstallation(env)
 export const SELF_CHECK_REFUSAL='This app cannot monitor itself from inside the Cloudflare Worker. Choose a private runner for this address.'

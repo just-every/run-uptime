@@ -15,6 +15,9 @@ export function interruptedClaimSlots(db:D1Database,now:number,monitorId?:string
    '',json_extract(hosted_claim,'$.leaseUntil'),json_extract(hosted_claim,'$.missedCount'),json_extract(hosted_claim,'$.hosted')
   FROM monitors WHERE ${abandoned}${monitorId===undefined?'':' AND id=?2'}`).bind(now,...(monitorId===undefined?[]:[monitorId]))
 }
+// Closing a claim into its interrupted slot changes the monitor's evidence, so it advances the hosted generation like any hosted
+// write: a detail or overview validator issued while the claim was open (overview-etag.server.ts) no longer matches.
+const closeClaim=`UPDATE monitors SET hosted_claim=NULL,hosted_generation=hosted_generation+1 WHERE ${abandoned}`;
 // A Worker check whose result comes back after its claim's acceptance window is refused (attempts.server.ts). Until a result writes
 // it, the claim has no slot, so the monitor would still read its older result; the refused result closes its claim at once instead,
 // as the next run's cleanup would, so the check reads as missing evidence (Unknown) now. A runner's slot needs no such step: once its
@@ -22,12 +25,12 @@ export function interruptedClaimSlots(db:D1Database,now:number,monitorId?:string
 export function closeExpiredClaim(db:D1Database,now:number,monitorId:string){
  return [
   interruptedClaimSlots(db,now,monitorId),
-  db.prepare(`UPDATE monitors SET hosted_claim=NULL WHERE ${abandoned} AND id=?2`).bind(now,monitorId),
+  db.prepare(`${closeClaim} AND id=?2`).bind(now,monitorId),
  ]
 }
 export function expireCheckClaims(db:D1Database,now:number){
  return [
   interruptedClaimSlots(db,now),
-  db.prepare(`UPDATE monitors SET hosted_claim=NULL WHERE ${abandoned}`).bind(now),
+  db.prepare(closeClaim).bind(now),
  ]
 }

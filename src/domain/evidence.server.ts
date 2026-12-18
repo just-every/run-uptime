@@ -209,12 +209,13 @@ export function validateEvidence(o: any, definition: any, dueAt: number, now: nu
       JSON.stringify(o).length > ((definition.type === 'flow' ? 4000 + FLOW_LIMITS.traceBytes + (o.fixtures ? 12000 : 0) : definition.type === 'pagespeed' ? 4000 + PAGESPEED_LIMITS.evidenceBytes : isProtocol(definition.type)||['api','mail'].includes(definition.type) ? 16000 : 4000) + (o.tlsTrust ? TLS_EVIDENCE_MAX_BYTES : 0) + (binding ? BINDING_DIAGNOSTIC_BYTES : 0) + (o.failureSnapshot ? FAILURE_SNAPSHOT_LIMITS.totalBytes : 0))) throw Error('Invalid observation evidence')
   // PROBE-001: placement is what the Worker verified about the sender, or the data center its own regional check measured (colo), stamped
   // after acceptance. A runner never supplies it; an archive restores it only for the region its check was pinned to. A data center
-  // belongs only to the Worker's own regional check, must be one of that region's and is what its network names; that check's
-  // results always carry one, except the Worker's own refusal of a part that did not run there (hostedRefusal: no placement).
+  // belongs only to the Worker's own regional check, must be one of that region's and is what its network names. Every accepted result
+  // of a pinned check carries placement (since v0.5.80, which introduced pins), except the Worker's own refusal of a part that did not
+  // run there (hostedRefusal: no placement).
   const ownRegion=hostedRegionProbe(definition,o.probe)
   if(o.placement!==undefined){const pinned=definition.assignments?.[o.probe]?.region,p=o.placement,colo=p?.colo;if(mode!=='historical-restore'||!pinned||!p||typeof p!=='object'||Object.keys(p).sort().join()!==(ownRegion?'colo,network,observedAt,region':'network,observedAt,region')||p.region!==pinned||typeof p.network!=='string'||!p.network||p.network.length>80||!Number.isSafeInteger(p.observedAt)||p.observedAt<0||
     ownRegion&&(o.runnerVersion!=='uptime-worker/0.1.0'||typeof colo!=='string'||regionOfColo(colo)!==pinned||p.network!==`Cloudflare ${colo}`))throw Error('Unexpected placement evidence')}
-  else if(mode==='historical-restore'&&ownRegion&&!hostedRefusal(definition,o))throw Error('Regional evidence requires its placement')
+  else if(mode==='historical-restore'&&definition.assignments?.[o.probe]?.region&&!hostedRefusal(definition,o))throw Error('Regional evidence requires its placement')
   validateTrust(o,definition);
   if(o.heartbeatJob!==undefined&&definition.type!=='heartbeat')throw Error('Unexpected heartbeat job evidence');
   if (o.protocol !== undefined && !isProtocol(definition.type)&&definition.type!=='mail') throw Error('Unexpected protocol evidence')

@@ -1,3 +1,4 @@
+import {REGION_CHOICES} from './location-region.js';
 // A monitor's pass/fail rules in plain words: what one check must see (Up when), when the monitor is down (Down when) and
 // the locations it is checked from, for the rows of the "Up or down" table on the monitor's page and the list's quiet line.
 // Only rules the code applies are named: the agreement between locations is fixed (src/domain/policy.mjs), so it is stated,
@@ -19,10 +20,12 @@ export function httpRules(definition){
  if(a.latencyMs!==undefined)rules.push({key:'latencyMs',assertion:'latency',label:'Responds within',value:responseTime(a.latencyMs)});
  return rules;
 }
-// A probe pinned to a region (PROBE-001) is named for its region, saved with it (Europe), whichever location or the Worker runs it:
-// the Worker checks up to three regions, and renaming a location never merges two regional views. Any other probe is named for its
-// location: the runner's current name (a renamed location shows its new name), else the name it had when assigned.
-const assignedName=(assignment,runners)=>assignment.region&&assignment.networkLabel?assignment.networkLabel:
+// A probe pinned to a region (PROBE-001) is named for its region code (eu: Europe), whichever location or the Worker runs it: the
+// Worker checks up to three regions, and renaming a location never merges two regional views. The name comes from the validated code,
+// never from the saved free-text label. Any other probe is named for its location: the runner's current name (a renamed location
+// shows its new name), else the name it had when assigned.
+const regionNames=new Map(REGION_CHOICES);
+const assignedName=(assignment,runners)=>regionNames.get(assignment.region)??
  runners.find(r=>r.runnerId===assignment.runnerId)?.networkLabel??assignment.networkLabel;
 // The names of the locations and regions a monitor checks from.
 export function checkedFrom(definition,runners=[]){

@@ -1,4 +1,5 @@
 import type {CronTrace} from '../domain/cron-telemetry.server.ts'
+import type {RunnerClaim} from '../domain/attempt-claims.server.ts'
 import {disposableActivity,disposableCreatorBinding} from '../domain/disposable-activity.server.ts'
 import {drillConsent,drillScheduleView,scheduleDrills} from '../domain/alert-drill-schedules.server.ts'
 import {executeScheduledDrill,remindDrillOwner,scheduledDrillRecord} from '../domain/alert-drill-scheduler.server.ts'
@@ -98,7 +99,7 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
  const record=await current(env,ctx,id)
  return {kind:'monitor',id:record.id}
 }
-export function tools(env:Bindings,trace?:CronTrace):ToolDefinition[]{
+export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
  function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard']){
   // Classifying reads the record, so a call the caller may not see is refused before policy; its run takes that read.
@@ -143,7 +144,7 @@ export function tools(env:Bindings,trace?:CronTrace):ToolDefinition[]{
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer,scheduled_due:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
   const {monitor,access}=await dispatchMonitor(env,c,a.id,'respond');if(monitor.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace});return {task}
+  const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
  },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
  dispatch.target=async(a,c)=>{

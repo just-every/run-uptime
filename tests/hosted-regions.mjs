@@ -3,10 +3,12 @@
 // locally); only the network edge is faked: public DNS, the targets, and Cloudflare's trace, which answers the data center (colo) this
 // test chooses for the next check. Each result is stamped with the colo its object measured; a colo outside the region, or none, is
 // refused at once in that check's own history (Unknown with the reason, never Healthy, no recovery, a fresh object generation next).
-// A refusal that returns after its check's window reads Unknown at once. Restored history must carry a colo of its own region, its
-// assignments must name the regions the monitor asked for, and only the Worker's own refusal may omit placement or the external check.
-// Console kicks, mixed operator/hosted monitors (whoever claims first) and manual Run reach the regions; pausing and importing keep a
-// bound location; a local installation still needs a bound location.
+// A refusal that returns after its check's window reads Unknown at once, also to a conditional detail poll. Restored history must
+// carry a colo of its own region, its assignments must name the regions the monitor asked for, every pinned result needs placement,
+// and only the Worker's own attempt-zero refusal may omit placement or the external check; the page names a regional check by its
+// region code. Console kicks, mixed operator/hosted monitors (whoever claims first, also an agent's monitor whose parts are admitted
+// separately) and manual Run reach the regions; pausing and importing keep a bound location; a local installation still needs a bound
+// location.
 import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -16,6 +18,9 @@ import {hostedRuntime} from './hosted-auth-runtime.mjs';
 import {testAuthBindings,definitionDoor} from './auth-test-support.mjs';
 import {splitSql} from './migration-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
+import {seedTool} from './business-monitor-mcp.mjs';
+import {accessToken,autonomousPolicy,policyEnvelope,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {locationNamer} from '../public/monitor-rules.js';
 
 const origin='https://uptime.example.test',HOSTED='self-00000000-0000-4000-8000-000000000019';
 const LABEL={na:'North America',eu:'Europe',apac:'Asia-Pacific'},COLO={na:'IAD',eu:'LHR',apac:'HKG'};
@@ -30,6 +35,12 @@ const outbound=async request=>{
  assert.equal(url.origin,'https://shop.example.test','only declared targets leave the Worker');
  return new Response(edge.status===200?'open':'down',{status:edge.status,headers:{'content-type':'text/plain'}});
 };
+// The installation's Business, which signs its agent's policy and access (step 6).
+const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+const signer={privateKey:pair.privateKey,kid:'regions-business',issuer:'https://business.example.test',installationId:randomUUID()};
+const business=randomUUID(),sub=randomUUID(),keys=JSON.stringify({[signer.kid]:await crypto.subtle.exportKey('jwk',pair.publicKey)});
+const trust={RER_OWNER_CLAIM_ISSUER:signer.issuer,RER_OWNER_CLAIM_INSTALLATION_ID:signer.installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:keys,
+ RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:signer.issuer,audience:origin,subject:signer.installationId,keys:JSON.parse(keys)})};
 const directory=await mkdtemp(join(tmpdir(),'uptime-hosted-regions-'));
 const runtimes=[];
 try{
@@ -52,7 +63,7 @@ try{
   return {db,call,json,scheduled,tick,send,cookie:()=>cookie};
  };
  // A hosted installation, mail off, no runner anywhere.
- const hosted=await start('hosted',{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'none'});
+ const hosted=await start('hosted',{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,MAIL_PROVIDER:'none',...trust});
  const {db,call,json,scheduled,tick,send}=hosted;
  await json(await call('/api/overview'));// The first console read registers the installation's own Worker location.
  const worker=(await json(await call('/api/runners'))).find(r=>r.runnerId===HOSTED);
@@ -121,14 +132,20 @@ try{
  assert.deepEqual({...await db.prepare("SELECT generation,colo,refused FROM region_probes WHERE region='eu'").first()},{generation:2,colo:'AMS',refused:null});
  // A refusal that comes back after its check's window closed: the window ends while Europe's object is still out (its trace answers
  // late), then the object reports ORD. The authority fence refuses the late result and the check is closed with it, so Europe and the
- // monitor read Unknown at once, not the older Healthy until the next run's cleanup.
+ // monitor read Unknown at once, not the older Healthy until the next run's cleanup; the console's conditional detail poll with the
+ // validator it got while the check was out gets the new state too, not 304.
  const historyCount=(await json(await call(`/api/monitors/${eu}/history`))).length;
- edge.colo='ORD';edge.traceDelay=1500;
+ edge.colo='ORD';edge.traceDelay=2500;
  await db.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now()-1,eu).run();
  const lateRun=tick();
  await wait('the Worker claimed Europe',async()=>(await db.prepare('SELECT hosted_claim FROM monitors WHERE id=?').bind(eu).first()).hosted_claim);
+ const detail=tag=>send(`${origin}/api/overview?monitor=${eu}`,{headers:{origin,cookie:hosted.cookie(),...(tag?{'if-none-match':tag}:{})}});
+ const out=await detail(),tag=out.headers.get('etag');
+ assert.equal((await json(out)).monitors.find(m=>m.id===eu).state.state,'Healthy');assert.equal((await detail(tag)).status,304,'unchanged while the check is out');
  await db.prepare("UPDATE monitors SET hosted_claim=json_set(hosted_claim,'$.leaseUntil',?) WHERE id=?").bind(Date.now(),eu).run();
  await (await lateRun).text();edge.traceDelay=0;
+ const polled=await detail(tag);assert.equal(polled.status,200,'the closed check changes the detail validator at once');
+ assert.equal((await polled.json()).monitors.find(m=>m.id===eu).state.state,'Unknown','a conditional poll reads Unknown at once');
  seen=await monitorOf(eu);
  assert.equal(seen.state.state,'Unknown','a refusal after the window reads Unknown at once');assert.equal(regionState(seen,'eu'),'Unknown');
  const [closed]=await json(await call(`/api/monitors/${eu}/history`));
@@ -152,7 +169,7 @@ try{
  const restoreAs=async(change,definition,others)=>{
   const payload=structuredClone(exported.payload),chosen=target(payload),id=chosen.slot_id.split(':')[0],all=[...Object.values(payload.tables),...Object.values(payload.productTables??{})].flat();
   for(const r of all)if(typeof r?.definition==='string'&&(r.monitor_id??r.id)===id){const d=JSON.parse(r.definition);definition(d);r.definition=JSON.stringify(d)}
-  for(const r of rows(payload))if(r.slot_id.split(':')[0]===id){const o=JSON.parse(r.evidence);(r===chosen?change:others)(o);r.evidence=JSON.stringify(o)}
+  for(const r of rows(payload))if(r.slot_id.split(':')[0]===id){const o=JSON.parse(r.evidence);(r===chosen?change:others)(o);r.evidence=JSON.stringify(o);r.attempt=o.attempt}
   const response=await call('/api/restore',reseal(payload));assert.notEqual(response.status,200);return (await response.json()).error;
  };
  // What a part that could not run there reports: a `vantage` error, no placement, no external check.
@@ -161,16 +178,30 @@ try{
  const elsewhere=`self-${randomUUID()}`,operatorRunner=d=>{d.assignments['local-a'].runnerId=elsewhere};
  assert.doesNotMatch(await restore(()=>{}),/placement/i,'unchanged regional history validates');
  assert.doesNotMatch(await restore(vantageError('uptime-worker/0.1.0')),/placement|canary|evidence/i,'the Worker\'s own refusal validates without placement or external check');
- const unplaced=o=>{delete o.placement},inNorthAmerica=o=>{if(o.placement)o.placement={...o.placement,region:'na',network:'Cloudflare ORD',colo:'ORD'}};
+ // The monitor's other results keep an external check of their own, so each case's history is consistent apart from its subject.
+ const sample=JSON.parse(target(exported.payload).evidence).canary;
+ const canaried=o=>{o.canary??={...sample,id:randomUUID(),probe:o.probe,startedAt:o.startedAt,completedAt:o.completedAt,durationMs:o.durationMs};o.canary.runnerVersion=o.runnerVersion};
+ const bare=o=>{delete o.placement;delete o.canary},onOperator=o=>{delete o.placement;o.runnerVersion='uptime-node/0.1.0';canaried(o)};
+ const opPlaced=o=>{o.placement={region:'eu',network:'Ops network',observedAt:o.completedAt}};
+ const inNorthAmerica=o=>{if(o.placement)o.placement={...o.placement,region:'na',network:'Cloudflare ORD',colo:'ORD'}};
  for(const [label,change,pattern,definition,others] of [
   ['a European result placed in ORD',o=>{o.placement={...o.placement,network:'Cloudflare ORD',colo:'ORD'}},/Unexpected placement evidence/],
   ['a Node runner attempt carrying a Cloudflare data center',o=>{o.runnerVersion='uptime-node/0.1.0'},/Unexpected placement evidence/],
   ['a data center that is not a string',o=>{o.placement={...o.placement,colo:['LHR']}},/Unexpected placement evidence/],
   ['a regional pass without placement',o=>{delete o.placement},/Regional evidence requires its placement/],
   ['a Node runner error on the Worker\'s regional check, without placement',vantageError('uptime-node/0.1.0',['canary']),/Regional evidence requires its placement/],
-  ['a Node location\'s vantage error without its external check',vantageError('uptime-node/0.1.0'),/Configured canary evidence required/,operatorRunner,unplaced],
+  ['a Node location\'s vantage error without its external check',o=>{vantageError('uptime-node/0.1.0')(o);opPlaced(o)},/Configured canary evidence required/,operatorRunner,o=>{opPlaced(o);canaried(o)}],
   ['European intent with a North America assignment, placed in ORD',inNorthAmerica,/Archive assignment contradicts its region/,d=>{d.assignments['local-a'].region='na'},inNorthAmerica],
+  ['European intent with no assignments, external check, canary or placement',bare,/Archive assignment contradicts its region/,d=>{delete d.assignments;delete d.externalCheck},bare],
+  ['a North America location\'s pass without placement',onOperator,/Regional evidence requires its placement/,d=>{d.regions=['na'];d.assignments['local-a']={...d.assignments['local-a'],runnerId:elsewhere,region:'na',networkLabel:'Ops'}},onOperator],
+  ['the Worker\'s vantage error at retry index 1, without placement or external check',o=>{vantageError('uptime-worker/0.1.0')(o);o.attempt=1},/Regional evidence requires its placement/,d=>{d.retries=1},o=>{if(o.outcome==='target_failure')o.attempt=1}],
+  ['the Worker\'s vantage error placed in LHR, without its external check',vantageError('uptime-worker/0.1.0',['placement']),/Configured canary evidence required/],
  ])assert.match(definition?await restoreAs(change,definition,others):await restore(change),pattern,label);
+ // Nonregional history from before regions (no regions, no assignments) still validates.
+ assert.doesNotMatch(await restoreAs(bare,d=>{delete d.regions;delete d.assignments;delete d.externalCheck},bare),/assignment|placement|canary|evidence/i,'nonregional history validates');
+ // The page names a regional check for its region code, never its saved label: a Europe check saved as "North America" reads Europe.
+ const relabelled=structuredClone(monitors.eu.definition);relabelled.assignments['local-a'].networkLabel='North America';
+ assert.equal(locationNamer(relabelled,await json(await call('/api/runners')))('local-a'),'Europe');
 
  // 5. A console kick (saving) runs a two-region check with two retries: one Durable Object request per region, not a local fetch's
  // worst case, so it fits the kick's budget. Placed in LHR, Europe passes and North America is refused in the same check.
@@ -206,6 +237,25 @@ try{
  assert.deepEqual(operatorFirst?.probes,['local-a'],'the operator claims the next check first and takes North America');
  const woken=await wait('the operator\'s claim woke the Worker for Europe',async()=>(await history(mixed.id)).find(slot=>slot.id===operatorFirst.id));
  assert.deepEqual(woken.observations.map(o=>[o.probe,o.outcome,o.placement.colo]),[['local-b','pass','LHR']],'Europe ran in the check the operator started');
+ // The same monitor made by the installation's agent: each runner's part of a check is admitted separately (uptime.checks.dispatch).
+ // The Worker starts the first check and the operator's own admission then takes North America; when the operator claims the next
+ // check first, its admitted claim keeps its verified region and wakes the Worker, whose own admission delivers Europe in the lease.
+ const signed=(type,fields)=>{const iat=seconds();return signJws(signer.privateKey,signer.kid,type,{v:1,iss:signer.issuer,aud:origin,email:testAuthBindings.OWNER_EMAIL,jti:randomUUID(),iat,exp:iat+300,...fields})};
+ await json(await call('/api/rer/business-settings',{settings:await signed('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{},logo:null,team:null})}));
+ const manager={origin,signer,person:{email:testAuthBindings.OWNER_EMAIL,sub},business,consent:randomUUID(),agentId:'regions-manager',seq:0,revision:0,surface:{specialist:'monitoring-operator',tools:[{scope:'uptime:operate'},{scope:'uptime:read'}]}};
+ await json(await call('/api/rer/agent-policy',{policy:(await policyEnvelope(manager,autonomousPolicy())).policy}));
+ const created=await seedTool(send,{resource:origin+'/mcp',access_token:await accessToken(manager)},'uptime.monitors.create',{idempotency_key:randomUUID(),definition:{...spec('na'),name:'Shop mixed by an agent',regions:['na','eu']}});
+ assert.equal(created.result?.isError,false,JSON.stringify(created.message));
+ const managed=created.result.structuredContent.id;
+ await scheduled();
+ const first=await wait('the Worker\'s admission delivered Europe of the agent\'s check',async()=>(await history(managed))[0]);
+ assert.deepEqual(first.observations.map(o=>[o.probe,o.outcome,o.placement.colo]),[['local-b','pass','LHR']]);
+ assert.deepEqual((await runnerClaim())?.probes,['local-a'],'the operator\'s own admission takes North America of the check the Worker started');
+ await db.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now()-1,managed).run();
+ const admittedFirst=await runnerClaim();
+ assert.deepEqual(admittedFirst?.probes,['local-a'],'the operator\'s admitted claim keeps its verified North America');
+ const admittedWoken=await wait('the operator\'s admitted claim woke the Worker for Europe',async()=>(await history(managed)).find(slot=>slot.id===admittedFirst.id));
+ assert.deepEqual(admittedWoken.observations.map(o=>[o.probe,o.outcome,o.placement.colo]),[['local-b','pass','LHR']],'Europe ran in the check the operator\'s admission started');
  edge.colo='HKG';
  const apac=monitors.apac.id,ran=await json(await call(`/api/monitors/${apac}/run`,{}));assert.equal(ran.queued,true);
  await scheduled();
@@ -239,7 +289,7 @@ try{
  assert.equal((await local.json(await local.call('/api/runners'))).some(r=>r.hostedRegions),false);
  const refusedLocally=await local.call('/api/monitors',spec('eu'));
  assert.equal(refusedLocally.status,400);assert.match((await refusedLocally.json()).error,/No location is bound to Europe/);
- console.log('PROBE-001 hosted regions passed: three monitors checked from North America (IAD), Europe (LHR) and Asia-Pacific (HKG) with no runner, each result stamped with its measured data center; ORD and no data center refused at once in their own checks (Unknown, never Healthy, no recovery, fresh object generation), AMS accepted and recovered the one incident, a refusal after the window read Unknown at once; restored placement must match its region and the Worker, assignments must match the regions asked for, and only the Worker’s refusal omits placement or external check; a console kick, a mixed operator/hosted monitor claimed by either side first and manual Run reach the regions; pausing and importing keep the bound location; a local installation still refuses');
+ console.log('PROBE-001 hosted regions passed: three monitors checked from North America (IAD), Europe (LHR) and Asia-Pacific (HKG) with no runner, each result stamped with its measured data center; ORD and no data center refused at once in their own checks (Unknown, never Healthy, no recovery, fresh object generation), AMS accepted and recovered the one incident, a refusal after the window read Unknown at once; restored placement must match its region and the Worker, assignments must match the regions asked for, and only the Worker’s refusal omits placement or external check; a conditional detail poll after a late refusal reads Unknown at once; a console kick, a mixed operator/hosted monitor claimed by either side first (also an agent’s, admitted per part) and manual Run reach the regions; pausing and importing keep the bound location; a local installation still refuses');
 }finally{
  for(const worker of runtimes)await worker.dispose();
  await rm(directory,{recursive:true,force:true});

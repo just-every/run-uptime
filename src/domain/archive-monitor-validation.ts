@@ -14,8 +14,9 @@ export function historicalDefinition(text:any){
  const port=typeof definition.url==='string'&&/^http:\/\/127\.0\.0\.1:[0-9]+\//.test(definition.url)?Number(new URL(definition.url).port):null;
  validateDefinition(definition,port===null?[]:[port]);
  // PROBE-001: each probe's assignment is checked from the region the monitor asked for in its place; a stored definition always says
- // the same region twice (regionalAssignments), so history that names another region for a probe contradicts its own intent.
- if(definition.assignments&&definition.probes.some((p:string,i:number)=>definition.assignments[p]?.region!==definition.regions?.[i]))throw Error('Archive assignment contradicts its region');
+ // the same region twice (regionalAssignments), so history that names another region for a probe, or asks for regions with no
+ // assignment to check them, contradicts its own intent. Nonregional history (no regions) may still have no assignments.
+ if((definition.assignments||definition.regions)&&definition.probes.some((p:string,i:number)=>definition.assignments?.[p]?.region!==definition.regions?.[i]))throw Error('Archive assignment contradicts its region');
  return definition;
 }
 export function validateMonitorTables(t:Tables,now:number){

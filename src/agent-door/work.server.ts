@@ -4,8 +4,9 @@ import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
 import {usesHostedMinuteGrid} from '../domain/hosted-runner.ts'
 import {CRON_MINUTE,hostedMinuteClaim} from '../domain/schedule.ts'
+import {newest,type RunnerClaim} from '../domain/attempt-claims.server.ts'
 // Native helpers also run under Node; load the Worker composition only for agent work.
-const agentDoor=async(env:Bindings,trace?:CronTrace)=>(await import('./index.server.ts')).uptimeAgentDoor(env,trace)
+const agentDoor=async(env:Bindings,trace?:CronTrace,claim?:RunnerClaim)=>(await import('./index.server.ts')).uptimeAgentDoor(env,trace,claim)
 export type SavedPrincipal={drillConsentId?:string;person:{id:string};agent:Principal['agent'];scopes:string[];clientId?:string;consent?:string;operationId?:string;idempotencyKey?:string|null;attribution?:ToolContext['actor'];approvers?:{id:string;name:string}[]}
 export const delegation=(c:ToolContext):SavedPrincipal=>({person:{id:c.person.id},agent:{...c.agent},scopes:[...c.scopes],operationId:c.operationId,idempotencyKey:c.idempotencyKey,attribution:c.actor,approvers:c.approvers.map(person=>({...person})),...(c.clientId?{clientId:c.clientId}:{}),...(c.consent?{consent:c.consent}:{})})
 // Legacy queue snapshots cannot establish the originating admission. They need
@@ -14,11 +15,18 @@ const admitted=(who:SavedPrincipal)=>typeof who.operationId==='string'&&who.oper
 // A claimed task is handed to its authenticated runner once, just like native
 // runner_assignments.delivered_at. A lost response remains missing evidence;
 // it cannot become permission to send the same network request twice.
-export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null,dueThrough?:number,trace?:CronTrace){
- // The pending delivery, both sources of new work and the policy version
- // describe the same instant. Manual work keeps precedence over scheduled work.
- const [handoffs,manual,scheduled,policyState]=await env.DB.batch<any>([
+// `claim` is what the runner's own request verified and asks (claimAttempt), passed to its admitted claim in this request.
+export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:string|null,dueThrough?:number,trace?:CronTrace,claim?:RunnerClaim){
+ // The pending delivery, the sources of work and the policy version describe the same instant. A check another runner already
+ // started under its own admission comes first, as in the native claim: this runner's part of it is delivered only within its lease,
+ // after this runner's own admission. Manual work keeps precedence over scheduled work.
+ const [handoffs,started,manual,scheduled,policyState]=await env.DB.batch<any>([
   env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId),
+  env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,COALESCE(am.principal,r.principal) principal,s.id slot_id,1 started FROM slots s
+   JOIN runner_assignments a ON a.slot_id=s.id AND a.runner_id=?2 AND a.delivered_at IS NULL JOIN monitors m ON m.id=s.monitor_id AND m.revision=s.revision
+   LEFT JOIN uptime_agent_manual am ON am.slot_id=s.id LEFT JOIN uptime_agent_revisions r ON r.monitor_id=s.monitor_id AND r.revision=s.revision
+   WHERE s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?1 IS NULL OR m.id=?1) AND COALESCE(am.principal,r.principal) IS NOT NULL AND ${newest('s.id')}
+   ORDER BY s.manual,s.due_at LIMIT 1`).bind(monitorId,runnerId,Date.now()),
   env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId),
   env.DB.prepare(`SELECT m.id,m.revision,m.next_due,m.definition,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
    WHERE json_extract(m.definition,'$.enabled')=1 AND (m.next_due<=? OR EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=1 AND s.status='queued')) AND (? IS NULL OR m.id=?)
@@ -26,7 +34,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1'),
  ])
  const skip=(reason:string)=>{if(trace){trace.reason=reason;if(trace.claim)trace.claim.outcome=reason}return null};
- const row=manual.results[0]??scheduled.results[0]
+ const row=started.results[0]??manual.results[0]??scheduled.results[0]
  const definition=row?.definition&&JSON.parse(row.definition);
  const scheduledDue=dueThrough!==undefined&&definition?.intervalMs===CRON_MINUTE&&usesHostedMinuteGrid(definition,runnerId)&&row.next_due<=dueThrough
   ?hostedMinuteClaim(row.next_due,dueThrough).dueAt:undefined;
@@ -45,9 +53,11 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   // still waiting: the monitor's next due time and queued manual slot do not move, so this same key comes back every run.
   // Hand it over again rather than never checking the monitor until its next edit. A check that was taken keeps its handoff:
   // its slot exists (or its manual slot left the queue), so no check is ever sent twice.
-  const untaken=row.slot_id?"EXISTS(SELECT 1 FROM slots WHERE id=?2 AND status='queued')":'NOT EXISTS(SELECT 1 FROM slots WHERE id=?2)'
+  // A started check is taken for this runner once its part is delivered.
+  const untaken=row.started?"EXISTS(SELECT 1 FROM runner_assignments WHERE slot_id=?2 AND runner_id=?3 AND delivered_at IS NULL)":
+   row.slot_id?"EXISTS(SELECT 1 FROM slots WHERE id=?2 AND status='queued')":'NOT EXISTS(SELECT 1 FROM slots WHERE id=?2)'
   const [,,saved]=await env.DB.batch<any>([
-   env.DB.prepare(`DELETE FROM uptime_agent_handoffs WHERE operation_key=?1 AND delivered_at IS NOT NULL AND ${untaken}`).bind(key,row.slot_id??`${row.id}:${row.revision}:${scheduledDue??row.next_due}`),
+   env.DB.prepare(`DELETE FROM uptime_agent_handoffs WHERE operation_key=?1 AND delivered_at IS NOT NULL AND ${untaken}`).bind(key,row.slot_id??`${row.id}:${row.revision}:${scheduledDue??row.next_due}`,...(row.started?[runnerId]:[])),
    env.DB.prepare('INSERT OR IGNORE INTO uptime_agent_handoffs(id,monitor_id,revision,runner_id,operation_key,args,principal) VALUES(?,?,?,?,?,?,?)').bind(id,row.id,row.revision,runnerId,key,JSON.stringify(args),row.principal),
    env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE operation_key=? AND delivered_at IS NULL').bind(key),
   ])
@@ -63,7 +73,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   // Base separately checks current Pause, policy, scopes and consent at invoke.
   const invoke=async ()=>{
    await dispatchMonitor(env,who,pending.monitor_id,'respond')
-   return (await agentDoor(env,trace)).invoke('uptime.checks.dispatch',args,who)
+   return (await agentDoor(env,trace,claim)).invoke('uptime.checks.dispatch',args,who)
   };
   const outcome=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
   if(outcome.outcome==='pending')return skip('approval_pending');
