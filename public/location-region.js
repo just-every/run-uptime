@@ -11,7 +11,7 @@ function hostedNote(runner){
  const regions=runner.hostedRegions??[],refused=regions.filter(r=>!r.live);
  if(!regions.length)return '';
  const names=regions.map(r=>r.regionLabel),list=names.length>1?`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`:names[0];
- return `<span class="location-region" data-state="hosted" data-region="${escape(regions.filter(r=>r.live).map(r=>r.region).join(' '))}">Checks public HTTP and keyword monitors from ${escape(list)} itself, on Cloudflare in each region: every result records the data center it ran in, and one from outside its region is refused. These checks share Cloudflare's addresses, so they cannot be allowlisted. For South America, Africa or the Middle East, a fixed address or a private network, add a location you run and bind its region.${refused.map(r=>` ${escape(r.regionLabel)}: ${escape(r.reason)}`).join('')}</span>`;
+ return `<span class="location-region" data-state="hosted" data-region="${escape(regions.filter(r=>r.live).map(r=>r.region).join(' '))}">Checks public HTTP and keyword monitors from ${escape(list)} itself, on Cloudflare in each region: every result records the data center it ran in, and one from outside its region is refused. These checks share Cloudflare's addresses, so they cannot be allowlisted. Regions are North America, Europe and Asia-Pacific only; Asia-Pacific here is Hong Kong, Seoul, Osaka, Tokyo and Singapore, not Oceania. To check from anywhere else, a fixed address or a private network, add a location you run and choose it as a location, not a region.${refused.map(r=>` ${escape(r.regionLabel)}: ${escape(r.reason)}`).join('')}</span>`;
 }
 export function regionNote(runner){
  if(runner.hosted)return hostedNote(runner);

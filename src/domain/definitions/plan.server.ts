@@ -1,9 +1,8 @@
 // @ts-ignore checked by family policy tests
 import {validateDefinition} from '../policy.mjs'
 import {grants,MONITOR_LIMIT,type Bindings} from '../control.server.ts'
-import {assignRunners,type Runner} from '../runner-registration.server.ts'
+import {assignRunners,staleMs,type Runner} from '../runner-registration.server.ts'
 import {hostedRegions} from '../hosted-runner.ts'
-import {CHECKER_FRESH_MS} from '../checker-status.ts'
 import {externalCheck,externalCheckMode,type ExternalCheck} from '../external-check.server.ts'
 // @ts-ignore Edition flow vocabulary is JavaScript shared with the runner.
 import {FLOW_LIMITS} from '../flow.mjs'
@@ -21,8 +20,9 @@ type Marker={kit_revision:string;native_revision:number;retired:number}
 /** Everything the planner reads, read once. Planning itself is synchronous and writes nothing. */
 export type PlanState={local:number[];monitors:{id:string;revision:number;definition:any}[];runners:Runner[];first:string|null;
  tokens:Set<string>;external:ExternalCheck;markers:Map<string,Marker>;demo:boolean;origin?:string;
- /** PROBE-001: this installation checks from its own regions (src/domain/hosted-runner.ts hostedRegions). */
- hosted:boolean;
+ /** PROBE-001: this installation checks from its own regions (src/domain/hosted-runner.ts hostedRegions), and how recent a
+  * location's signed contact must be to verify its region (the installation's configured stale window, as an editor save uses). */
+ hosted:boolean;staleMs:number;
  /** DEPENDENCY-002: the catalog parts this installation follows, and the monitors that follow them. */
  followed:{parts:Set<string>;monitors:Set<string>}}
 export type PlanItem=SourceEntry&{mapping:Mapping;sourceId?:string;report?:SourceReport}
@@ -46,7 +46,7 @@ export async function planState(env:Bindings):Promise<PlanState>{
  return {local:grants(env),monitors:stored.results.map(r=>({id:r.id as string,revision:r.revision as number,definition:JSON.parse(r.definition)})),
   runners,first:(runners.find(r=>r.legacy_key)??runners[0])?.runner_id??null,tokens,external,
   markers:new Map(markers.results.map(m=>[m.monitor_id,{kit_revision:m.kit_revision,native_revision:m.native_revision,retired:m.retired}])),
-  demo:env.RER_DEMO==='1',origin:env.UPTIME_ORIGIN,hosted:hostedRegions(env),
+  demo:env.RER_DEMO==='1',origin:env.UPTIME_ORIGIN,hosted:hostedRegions(env),staleMs:staleMs(env),
   followed:{parts:new Set(followed.results.map(row=>followedPart(row))),monitors:new Set(followed.results.map(row=>row.monitor_id as string))}}
 }
 
@@ -66,7 +66,7 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
  const flows=monitors.filter(m=>m.definition.type==='flow').length
  // Browser runs cost minutes of runner time, so an installation holds a few flows. The count includes this file's own creates.
  const flowRoom=(definition:any,replacing:boolean)=>definition.type!=='flow'||replacing||flows+flowCreates<FLOW_LIMITS.maxFlowsPerInstallation
- const assign=(definition:any,input:any)=>assignRunners(runners,first!,definition,input,state.external,!state.demo,state.origin,{now:Date.now(),staleMs:CHECKER_FRESH_MS,hosted:state.hosted})
+ const assign=(definition:any,input:any)=>assignRunners(runners,first!,definition,input,state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted})
  for(const item of items){
   const {index,label,mapping}=item
   const differences=[...('differences' in mapping?mapping.differences??[]:[])]

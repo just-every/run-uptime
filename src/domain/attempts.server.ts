@@ -38,13 +38,15 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
  const colo=(o:any)=>{const value=measured.get(`${o.probe}:${o.attempt}`);return typeof value==='string'?value:null}
  // What verifies a region-pinned result: the signed runner's bound region, or the data center the Worker measured, which must be the region's.
  const placed=(o:any)=>ownRegions?(()=>{const at=colo(o),region=at?regionOfColo(at):null;return region?{region,network:`Cloudflare ${at}`,colo:at}:null})():verified
+ // The Worker's own refusal of a region's part (refusedAttempts: it did not run there, or never returned) carries no placement.
+ const refusedHere=(o:any)=>ownRegions&&!placed(o)&&o.outcome==='runner_error'&&o.checks?.length===1&&o.checks[0]?.assertion==='vantage'
  const assigned=hosted?.probes??(await env.DB.prepare('SELECT probe FROM runner_assignments WHERE slot_id=? AND runner_id=?').bind(slot.id,runnerId).all<{probe:string}>()).results.map(r=>r.probe);
  const seen=new Set();
  // What the Worker itself verified about the sender rides with the evidence of a region-pinned check; a runner cannot supply it.
- const stamp=(o:any)=>{const kept=withoutSnapshot(o),pinned=definition.assignments?.[o.probe]?.region,at=placed(o);return pinned?{...kept,placement:{region:pinned,network:at!.network,...(at&&'colo' in at?{colo:at.colo}:{}),observedAt:now}}:kept};
+ const stamp=(o:any)=>{const kept=withoutSnapshot(o),pinned=definition.assignments?.[o.probe]?.region,at=placed(o);return pinned&&at?{...kept,placement:{region:pinned,network:at.network,...('colo' in at?{colo:at.colo}:{}),observedAt:now}}:kept};
  for(const o of attempts){
   if(!assigned.includes(o.probe))throw Error('Attempt requires its assigned runner');
-  const pinned=definition.assignments?.[o.probe]?.region;if(pinned&&pinned!==placed(o)?.region)throw Error(ownRegions?'This check did not run in the region it belongs to, so its result was not accepted':'This runner does not verify for the region this check belongs to, so its result was not accepted')
+  const pinned=definition.assignments?.[o.probe]?.region;if(pinned&&pinned!==placed(o)?.region&&!refusedHere(o))throw Error(ownRegions?'This check did not run in the region it belongs to, so its result was not accepted':'This runner does not verify for the region this check belongs to, so its result was not accepted')
   if(o.credentialBinding&&o.credentialBinding.monitorId!==slot.monitor_id)throw Error('Credential diagnostic monitor mismatch');
   if(!hosted||!validateHostedPass(o,definition,slot.due_at,now)){
    const {validateEvidence}=await import('./evidence.server.ts');

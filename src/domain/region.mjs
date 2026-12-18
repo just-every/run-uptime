@@ -14,8 +14,9 @@ export const MAX_REGIONS = 3;
 // Durable Object created with the region's location hint, and its result is accepted only when the data center the object measures
 // in that same invocation (Cloudflare's trace `colo`) is one of the region's own. The sets are the Durable Object data centers
 // Cloudflare lists on each continent (where.durableobjects.live, December 2026); a hint is best effort, so the measured data center,
-// never the hint, places a result. Cloudflare places no Durable Object in South America, Africa or the Middle East: those stay
-// with a location an operator runs and binds.
+// never the hint, places a result. Cloudflare places no Durable Object in South America, Africa or the Middle East, and Oceania's
+// data centers are not Asia-Pacific's here: none of those is a region (an operator cannot bind one either), so checking from there
+// means choosing a location directly.
 export const HOSTED_REGIONS = Object.freeze({
   na: Object.freeze({hint: 'enam', colos: Object.freeze(['ATL', 'DEN', 'DFW', 'EWR', 'IAD', 'LAX', 'MIA', 'ORD', 'SEA', 'SJC'])}),
   eu: Object.freeze({hint: 'weur', colos: Object.freeze(['AMS', 'ARN', 'CDG', 'FRA', 'LHR', 'MAD', 'MRS', 'MXP', 'OTP', 'PRG', 'VIE'])}),

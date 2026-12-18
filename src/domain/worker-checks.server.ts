@@ -1,7 +1,7 @@
 import {dueHostedChecks,publicCheck,type DueMonitor,type DueRow} from './due-hosted-checks.server.ts'
 import type {Bindings} from './control.server.ts'
 import type {MinuteWork} from './minute-work.server.ts'
-import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedInstallation,hostedRegionProbe} from './hosted-runner.ts'
 import {protocolRequests} from './worker-protocol-budget.ts'
 // @ts-ignore Shared protocol settings.
 import {isProtocol} from './protocol/settings.mjs'
@@ -10,9 +10,12 @@ import {CRON_MINUTE} from './schedule.ts'
 import {CronStepError,cronErrorClass,cronMeasure,type CronTrace} from './cron-telemetry.server.ts'
 // Worst case without redirects: per probe, A+AAAA and one canary read, then A+AAAA and every target attempt.
 // Unspent reservation (cached DNS, a first attempt that passed) returns to the run for the next monitor.
+// A probe checked from one of the installation's own regions costs this run one Durable Object request per region, whatever
+// its retries and canary: those run inside the object, on its own budget (src/domain/region-probe.server.ts).
 function worstCase(definition:any,probes:string[],validated:Set<string>){
  const dns=(url:string)=>validated.has(new URL(url).hostname)?0:2;
- return probes.reduce((sum,probe)=>{
+ const regions=new Set(probes.filter(probe=>hostedRegionProbe(definition,probe)).map(probe=>definition.assignments[probe].region));
+ return regions.size+probes.filter(probe=>!hostedRegionProbe(definition,probe)).reduce((sum,probe)=>{
   const canary=definition.assignments?.[probe]?.canaryUrl;
   // A heartbeat sends no request: it is judged from the receipts already stored.
   const target=definition.type==='heartbeat'?0:isProtocol(definition.type)?

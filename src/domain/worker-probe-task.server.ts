@@ -4,7 +4,7 @@ import {CHECK_SUBREQUESTS,SubrequestBudget} from './worker-budget.ts'
 import {workerProbe} from './worker-http.server.ts'
 import {hostedProbeUserAgent} from './probe-identification.ts'
 import {dnsCache} from './worker-dns.server.ts'
-import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedRegionProbe} from './hosted-runner.ts'
 import {workerHeartbeat} from './worker-heartbeat.server.ts'
 import {cronMeasure,type CronTrace} from './cron-telemetry.server.ts'
 import {claimHostedSchedules,type HostedClaimResult,type HostedScheduleClaim} from './hosted-scheduled-claim.server.ts'
@@ -51,18 +51,20 @@ export async function checkWorkerTask(env:Bindings,due:DueCheck,capacity:number,
  return {spent:result.spent,validated:result.validated,contactAt};
 }
 
-// A probe pinned to a region that the hosted Worker serves runs in that region's Durable Object (PROBE-001,
-// src/domain/region-probe.server.ts); every other probe runs here. Each object call is one subrequest of this invocation.
+// A monitor that names regions (every probe then has one) and that the hosted Worker checks from its own regions runs each region's
+// probes in that region's Durable Object (PROBE-001, src/domain/region-probe.server.ts); every other check runs here. Each object
+// call is one subrequest of this invocation. A regional probe that cannot run (no object binding, or no request left) still answers,
+// with the reason, so its region reads Unknown for this check rather than leaving the claim open behind older evidence.
 export async function probeWorkerTask(env:Bindings,monitorId:string,task:ScheduledProbeTask,capacity:number,previous:string[]):Promise<ProbedSlot>{
  const byRegion=new Map<string,string[]>()
- for(const probe of task.probes){const region=task.definition.assignments?.[probe]?.region;if(region&&task.definition.assignments[probe].runnerId===HOSTED_RUNNER_ID)byRegion.set(region,[...byRegion.get(region)??[],probe])}
+ for(const probe of task.probes)if(hostedRegionProbe(task.definition,probe)){const region=task.definition.assignments[probe].region;byRegion.set(region,[...byRegion.get(region)??[],probe])}
  if(!byRegion.size)return probeLocally(env,monitorId,task,capacity,previous)
- if(!env.REGION_PROBE||capacity<=byRegion.size)return {attempts:[],spent:0,validated:previous}
- const here=task.probes.filter(probe=>![...byRegion.values()].flat().includes(probe))
- const {probeRegions}=await import('./region-probe.server.ts')
- const [regional,local]=await Promise.all([probeRegions(env,monitorId,task,byRegion,CHECK_SUBREQUESTS,previous),
-  here.length?probeLocally(env,monitorId,{...task,probes:here},capacity-byRegion.size,previous):{attempts:[],spent:0,validated:previous}])
- return {attempts:[...regional.attempts,...local.attempts],spent:byRegion.size+local.spent,validated:[...new Set([...regional.validated,...local.validated])]}
+ const {probeRegions,refusedAttempts}=await import('./region-probe.server.ts')
+ const unavailable=!env.REGION_PROBE?'This installation no longer checks from its own regions: its Worker has no RegionProbe Durable Object.':
+  capacity<byRegion.size?'This run had no outbound request left for the regional check.':null
+ if(unavailable)return {attempts:refusedAttempts(task.probes,Date.now(),unavailable),spent:0,validated:previous}
+ const regional=await probeRegions(env,monitorId,task,byRegion,CHECK_SUBREQUESTS,previous)
+ return {attempts:regional.attempts,spent:byRegion.size,validated:[...new Set([...previous,...regional.validated])]}
 }
 
 export async function probeLocally(env:Bindings,monitorId:string,task:ScheduledProbeTask,capacity:number,previous:string[]):Promise<ProbedSlot>{

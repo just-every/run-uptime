@@ -1,4 +1,4 @@
-import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation,hostedRegions,ownOrigin,SELF_CHECK_REFUSAL} from './hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation,hostedRegions,ownOrigin,SELF_CHECK_REFUSAL,workerEligible} from './hosted-runner.ts'
 import {type Bindings} from './control.server.ts'
 import {same,sign,sha} from './runner-crypto.ts'
 import {externalCheck,followsSettings,sameSite,EXTERNAL_CHECK_ABSENT,type ExternalCheck} from './external-check.server.ts'
@@ -157,7 +157,7 @@ export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,
  for(const [i,probe] of definition.probes.entries()){
   const given=input.assignments?.[probe],requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
   if(runnerId===HOSTED_RUNNER_ID&&definition.type==='ping')throw Error('Cloudflare Workers cannot send ICMP echo requests. Choose a private runner for ping checks');
-  const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&(!hostedHttp(definition)||definition.type!=='heartbeat'&&definition.intervalMs<60000))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');if(!row||(definition.enabled&&row.revoked_at!==null))throw Error('Probe requires an active assigned runner');
+  const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&!workerEligible(definition))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');if(!row||(definition.enabled&&row.revoked_at!==null))throw Error('Probe requires an active assigned runner');
   if(definition.enabled&&definition.network==='private'&&runnerCapabilities(row.capabilities).privateNetwork!==true)throw Error('Private checks require an enrolled runner with private-network grants. Update and restart that runner, then save again');
   if(definition.enabled&&runnerId===HOSTED_RUNNER_ID&&ownOrigin(definition.url,appOrigin))throw Error(SELF_CHECK_REFUSAL);
   const canaryUrl=(following?undefined:requested?.canaryUrl)??input.canaryUrl;

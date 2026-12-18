@@ -4,7 +4,7 @@ import {developmentTiming} from './domain/development-timing.ts'
 // Local-only Worker entry. vite.config.ts loads it only for `vite dev`; the deployed main stays server.ts, and
 // `rer build` refuses any output that contains the dev layer. It adds gated test sign-ins for this computer.
 import worker from './server'
-export {ScheduledWork} from './server'
+export {ScheduledWork,RegionProbe} from './server'
 import {withDevIdentity} from './base/modules/operator-auth/dev/index.mjs'
 import {authConfig} from './domain/operator-auth.server.ts'
 import {publicPath} from './domain/public-paths.ts'
