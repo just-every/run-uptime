@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "2c90c371849078f596de09b77baa722c289e630226a1df92f63dff504ec33984",
+      "sha256": "ace3c8aa2a95e3d7d25cf7509b719936b3f4553098b97e78682e79101d72b8b7",
       "executable": false
     },
     "CLAUDE.md": {
@@ -6447,7 +6447,7 @@
       "executable": false
     },
     "src/domain/due-watch.server.ts": {
-      "sha256": "448a8d65a8ece5539369c9756faa614306a9832d5657f8de1c8732a8fdbd92ce",
+      "sha256": "de41e639736bb187307a1fc5f2e0b9696b12a2ff41137e009294a0155d0154f2",
       "executable": false
     },
     "src/domain/editor.server.ts": {
@@ -6879,7 +6879,7 @@
       "executable": false
     },
     "src/domain/monitoring-watch.server.ts": {
-      "sha256": "dd5b7728808ce1fdfcbda522a82d9dac5f80f418e48919b755d95d67c117d4c0",
+      "sha256": "8c9f3078523700488df9fa03037d6eaaba188c7b9371d63d43dfe8c278e01d2c",
       "executable": false
     },
     "src/domain/network-diagnostic-peers.server.ts": {
@@ -9519,7 +9519,7 @@
       "executable": false
     },
     "tests/hosted-alerts.mjs": {
-      "sha256": "72ce7785df613a3627f212bfc62cacc18a42a94f2c99e2c04ed4dc28e1a74e69",
+      "sha256": "89642b17525a8d17d48fac5e1139b421c25615a2fceec8e28d90509ddbb0ccd9",
       "executable": false
     },
     "tests/hosted-auth-browser.mjs": {

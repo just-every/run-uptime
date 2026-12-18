@@ -168,6 +168,17 @@ try{
  for(const row of queued)assert.equal(mentions().filter(message=>message.custom_args.rer_delivery_id===row.id).length,1);
  console.log('PASS hosted Cron checks all eight monitors, retains late passes in both reports and shares its outbound budget with notifications');
  console.log('PASS hosted Worker sends webhook and Slack alerts without a runner, fails unresolved names and submits each stable delivery ID once');
+ // A deploy or a skipped Cron leaves the built-in Worker's own contact ten minutes old with its monitors enabled. The owner has no
+ // host to review, so the watch sends no owner mail; the runner list keeps the gap readable for the manager.
+ const hostedId='self-00000000-0000-4000-8000-000000000019',workerNow=(await json(await call('/api/overview',undefined,cookie))).now,gapSince=workerNow-600000;
+ await resumedDB.prepare("UPDATE monitors SET next_due=? WHERE json_extract(definition,'$.enabled')=1").bind(workerNow+86400000).run();
+ await resumedDB.prepare('UPDATE runners SET last_contact_at=? WHERE runner_id=?').bind(gapSince,hostedId).run();
+ await scheduled();await scheduled();
+ assert.deepEqual(mail.filter(message=>message.subject==='Uptime runner contact is stale').map(message=>message.subject),[],'the hosted Worker\'s contact gap never mails the owner');
+ assert.deepEqual((await resumedDB.prepare("SELECT job_id FROM auxiliary_attempts WHERE job_id LIKE 'runner-stale:%'").all()).results,[]);
+ const hostedRow=(await json(await call('/api/runners',undefined,cookie))).find(runner=>runner.runnerId===hostedId);
+ assert.deepEqual({hosted:hostedRow.hosted,lastContactAt:hostedRow.lastContactAt},{hosted:true,lastContactAt:gapSince},'the manager reads the hosted contact gap on the runner list');
+ console.log('PASS hosted Worker contact gap: no owner notice or attempt, gap readable on the runner list');
  // The same public notification door in demo mode reports acceptance without sending to recipients.
  await worker.dispose();worker=null;let demoSends=0;await mkdir(join(directory,'demo'));
  worker=await hostedRuntime(join(directory,'demo'),{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,RER_DEMO:'1'},request=>{

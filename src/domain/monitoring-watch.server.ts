@@ -38,9 +38,11 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  const assigned=new Set(rows?.results.filter(row=>row.watchable).flatMap(runnerIds));
  const held=new Set(rows?.results.filter(row=>!row.watchable).flatMap(runnerIds));
  runners=runners.filter(runner=>assigned.has(runner.runnerId)||(!hostedInstallation(env)&&!held.has(runner.runnerId)));
- if(due.stale)for(const row of runners as any[]){if(row.revokedAt!==null)continue;const contact=row.lastContactAt??row.registeredAt;
+ // The hosted Worker has no host for the owner to review, so its contact gap is never owner mail: the runner list keeps it readable
+ // (`hosted`, `lastContactAt`), and checks that did not run stay missed slots and incidents. Private runners keep their notice.
+ if(due.stale)for(const row of runners as any[]){if(row.revokedAt!==null||row.hosted)continue;const contact=row.lastContactAt??row.registeredAt;
   if(contact>now||now-contact>staleMs){
-   if(assigned.has(row.runnerId)&&!row.hosted)await queueCheckerStopped(env,row,staleMs,now);
+   if(assigned.has(row.runnerId))await queueCheckerStopped(env,row,staleMs,now);
    if(!canMail)continue;
    const warning=await legacy();
    await ownerNotice(env,`runner-stale:${row.runnerId}:${Math.floor(now/repeatMs)}`,'Uptime runner contact is stale',`Runner ${row.runnerId} (${row.networkLabel}) has no recent authenticated contact. Missing checks are not evidence of target health. Review the runner on its own host.${warning?`\n\n${warning}`:''}`,now,retryMs)}

@@ -23,15 +23,16 @@ export function watchDue(env:Bindings,now:number){
  const pingMs=watchDuration(env.UPTIME_HEARTBEAT_INTERVAL_MS,300000);
  const digestMs=watchDuration(env.UPTIME_DIGEST_INTERVAL_MS,604800000);
  const mail=env.MAIL_PROVIDER!=='none';
+ // The hosted Worker's own contact gap is never a watch notice (monitoring-watch.server.ts), so it never makes `stale` due.
  return env.DB.prepare(`SELECT
   EXISTS(SELECT 1 FROM runners r WHERE revoked_at IS NULL
-    AND (?1 OR runner_id<>?2)
+    AND runner_id<>?2
     AND (COALESCE(last_contact_at,registered_at)<?3 OR COALESCE(last_contact_at,registered_at)>?4)
     AND ((?1 AND NOT ?5) OR EXISTS(SELECT 1 FROM monitors m CROSS JOIN json_each(m.definition,'$.assignments') a
       WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor} AND json_extract(a.value,'$.runnerId')=r.runner_id))
-    AND ((runner_id<>?2 AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL AND d.id NOT GLOB 'pingdom-contact-*'
+    AND (EXISTS(SELECT 1 FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL AND d.id NOT GLOB 'pingdom-contact-*'
       AND NOT EXISTS(SELECT 1 FROM notification_jobs
-        WHERE id='checker-stopped:'||r.runner_id||':'||COALESCE(r.last_contact_at,r.registered_at)||':'||d.id)))
+        WHERE id='checker-stopped:'||r.runner_id||':'||COALESCE(r.last_contact_at,r.registered_at)||':'||d.id))
      OR (?1 AND NOT EXISTS(SELECT 1 FROM auxiliary_attempts
        WHERE scope='watch' AND job_id='runner-stale:'||r.runner_id||':'||?6
        AND (finished_at IS NULL OR NOT ((outcome IN ('rejected','rate_limited') AND started_at<=?4-10000)
