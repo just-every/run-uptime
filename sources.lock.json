@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "c760368bd37cb096638e275304591eff25b80a6894d96d52cdf4ec6aaf7b409d",
+      "sha256": "2c90c371849078f596de09b77baa722c289e630226a1df92f63dff504ec33984",
       "executable": false
     },
     "CLAUDE.md": {
@@ -3403,7 +3403,7 @@
       "executable": false
     },
     "src/agent-door/work.server.ts": {
-      "sha256": "7d0e75021425967c815438d302751a33a961c3c89a2d5605e5dee8e10d88e9eb",
+      "sha256": "af8748f8461a135977a75e4c76bf5dde863454d4f8c525f4e9309fff11fc5cee",
       "executable": false
     },
     "src/base/contract-anchor.mjs": {
@@ -9539,7 +9539,7 @@
       "executable": false
     },
     "tests/hosted-regions.mjs": {
-      "sha256": "0279b9f16ca6572e43d7a7e4ac1ef60db0657169d322bf185b6bf8499a6bc5f2",
+      "sha256": "5d970a18d6e40d798bcc6719baa988331ad196f67e2e31a2b796e1956db976bd",
       "executable": false
     },
     "tests/import-dependency-integrity.mjs": {

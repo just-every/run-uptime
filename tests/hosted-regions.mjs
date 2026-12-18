@@ -7,7 +7,8 @@
 // carry a colo of its own region, its assignments must name the regions the monitor asked for, every pinned result needs placement,
 // and only the Worker's own attempt-zero refusal may omit placement or the external check; the page names a regional check by its
 // region code. Console kicks, mixed operator/hosted monitors (whoever claims first, also an agent's monitor whose parts are admitted
-// separately) and manual Run reach the regions; pausing and importing keep a bound location; a local installation still needs a bound
+// separately) and manual Run reach the regions; a location whose claim verifies no region is never handed an agent's started pinned
+// part, and takes its other agent monitor instead; pausing and importing keep a bound location; a local installation still needs a bound
 // location.
 import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
@@ -221,8 +222,9 @@ try{
  // activity and no Cron run after it, its claim takes North America and wakes the Worker, which delivers Europe within the lease.
  const ops=await json(await call('/api/runners',{networkLabel:'Ops New York'})),operator=ops.runnerId;
  await json(await call(`/api/runners/${operator}/binding`,{region:'na',network:'Ops network',egress:['192.0.2.0/24'],days:30}));
- const runnerClaim=async()=>{const at=String(Date.now()),text='{}',signature=createHmac('sha256',ops.key).update(`${at}.${text}`).digest('hex');
-  return (await json(await send(origin+'/api/runner/claim',{method:'POST',headers:{'content-type':'application/json','x-runner-id':operator,'x-runner-key':ops.key,'x-sent-at':at,'x-runner-signature':signature},body:text}))).task};
+ // `from` is the address the claim comes from; by default one inside the bound egress.
+ const runnerClaim=async from=>{const at=String(Date.now()),text='{}',signature=createHmac('sha256',ops.key).update(`${at}.${text}`).digest('hex');
+  return (await json(await send(origin+'/api/runner/claim',{method:'POST',headers:{'content-type':'application/json','x-runner-id':operator,'x-runner-key':ops.key,'x-sent-at':at,'x-runner-signature':signature,...(from?{'cf-connecting-ip':from}:{})},body:text}))).task};
  assert.equal(await runnerClaim(),null,'its first signed claim verifies North America');
  const contact=at=>db.prepare('UPDATE runners SET signed_contact_at=? WHERE runner_id=?').bind(at,operator).run();
  edge.colo='LHR';
@@ -256,6 +258,23 @@ try{
  assert.deepEqual(admittedFirst?.probes,['local-a'],'the operator\'s admitted claim keeps its verified North America');
  const admittedWoken=await wait('the operator\'s admitted claim woke the Worker for Europe',async()=>(await history(managed)).find(slot=>slot.id===admittedFirst.id));
  assert.deepEqual(admittedWoken.observations.map(o=>[o.probe,o.outcome,o.placement.colo]),[['local-b','pass','LHR']],'Europe ran in the check the operator\'s admission started');
+ // The location moves (its claims now come from outside the bound egress, as after a lapsed binding or a rebind: they verify no
+ // region) while the Worker has started the agent's next check. The agent also has the location check a site of its own, unpinned.
+ // The location's claim is never handed the North America part it cannot take, so that part is not admitted again on every poll,
+ // and the claim takes the location's own agent monitor. Back at its bound address, the location takes North America in that check.
+ const {regions:_,...unpinned}=spec('na');
+ const own=await seedTool(send,{resource:origin+'/mcp',access_token:await accessToken(manager)},'uptime.monitors.create',{idempotency_key:randomUUID(),definition:{...unpinned,name:'Shop from the operator by an agent',assignments:{'local-a':operator}}});
+ assert.equal(own.result?.isError,false,JSON.stringify(own.message));
+ const ownId=own.result.structuredContent.id;
+ await db.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now()-1,managed).run();
+ await scheduled();
+ const restarted=await wait('the Worker started the agent\'s next check',async()=>(await history(managed)).find(slot=>slot.id!==admittedFirst.id&&slot.id!==first.id));
+ const moved=await runnerClaim('198.51.100.7');
+ assert.deepEqual([moved?.monitorId,moved?.probes],[ownId,['local-a']],'the moved location takes its own agent monitor, not the started North America part');
+ assert.equal(await runnerClaim('198.51.100.7'),null,'nothing else is handed to the moved location');
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM uptime_agent_handoffs WHERE runner_id=? AND instr(operation_key,?)=1').bind(operator,`runner:${operator}:${restarted.id}:`).first()).n,0,'the part it cannot take is never handed over for admission');
+ const back=await runnerClaim();
+ assert.deepEqual([back?.id,back?.probes],[restarted.id,['local-a']],'back at its bound address, the location takes North America of the started check');
  edge.colo='HKG';
  const apac=monitors.apac.id,ran=await json(await call(`/api/monitors/${apac}/run`,{}));assert.equal(ran.queued,true);
  await scheduled();
@@ -289,7 +308,7 @@ try{
  assert.equal((await local.json(await local.call('/api/runners'))).some(r=>r.hostedRegions),false);
  const refusedLocally=await local.call('/api/monitors',spec('eu'));
  assert.equal(refusedLocally.status,400);assert.match((await refusedLocally.json()).error,/No location is bound to Europe/);
- console.log('PROBE-001 hosted regions passed: three monitors checked from North America (IAD), Europe (LHR) and Asia-Pacific (HKG) with no runner, each result stamped with its measured data center; ORD and no data center refused at once in their own checks (Unknown, never Healthy, no recovery, fresh object generation), AMS accepted and recovered the one incident, a refusal after the window read Unknown at once; restored placement must match its region and the Worker, assignments must match the regions asked for, and only the Worker’s refusal omits placement or external check; a conditional detail poll after a late refusal reads Unknown at once; a console kick, a mixed operator/hosted monitor claimed by either side first (also an agent’s, admitted per part) and manual Run reach the regions; pausing and importing keep the bound location; a local installation still refuses');
+ console.log('PROBE-001 hosted regions passed: three monitors checked from North America (IAD), Europe (LHR) and Asia-Pacific (HKG) with no runner, each result stamped with its measured data center; ORD and no data center refused at once in their own checks (Unknown, never Healthy, no recovery, fresh object generation), AMS accepted and recovered the one incident, a refusal after the window read Unknown at once; restored placement must match its region and the Worker, assignments must match the regions asked for, and only the Worker’s refusal omits placement or external check; a conditional detail poll after a late refusal reads Unknown at once; a console kick, a mixed operator/hosted monitor claimed by either side first (also an agent’s, admitted per part) and manual Run reach the regions; a moved location takes its own agent monitor, never a started part it cannot take; pausing and importing keep the bound location; a local installation still refuses');
 }finally{
  for(const worker of runtimes)await worker.dispose();
  await rm(directory,{recursive:true,force:true});
