@@ -22,7 +22,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   env.DB.prepare('SELECT id,display_name FROM oa_operators').all<{id:string;display_name:string}>(),
   env.DB.prepare(`SELECT j.id,j.kind,j.destination_id,j.destination_name,j.created_at,j.finished_at,j.state,j.code,j.attempts,j.event,
    j.event_id,j.credential_id,json_extract(j.webhook_template,'$.mode') AS mode,o.kind AS event_kind,
-   d.state AS delivery_state FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
+   d.state AS delivery_state,d.next_at FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
    LEFT JOIN outbox o ON o.id=j.event_id AND o.status<>'imported-inactive' AND o.monitor_id=json_extract(j.event,'$.monitorId')
     AND o.kind=json_extract(j.event,'$.kind') AND o.id=json_extract(j.event,'$.id') AND json_extract(o.event,'$.incidentKey')=json_extract(j.event,'$.incidentKey')
    WHERE json_extract(j.event,'$.monitorId')=? AND json_extract(j.event,'$.incidentKey')=? ORDER BY j.created_at,j.id`).bind(incident.monitor_id,incident.trigger.incidentKey).all<any>(),
@@ -59,7 +59,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
  return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.recovery,now),
   machineState:incident.recovery?'recovered':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
-  ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results)}:{}),
+  ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results,access?.role==='owner'&&!access.scopes.length&&!env.readCredential)}:{}),
   version:work?.version??0,owner:work?work.owner_id?person(work.owner_id):null:fallbackOwner,
   status:incident.recovery?'resolved':work?.status??'open',stopReason:incident.recovery?'recovery':work?.stop_reason??null,
   acknowledgedAt:work?.acknowledged_at??null,resolvedAt:incident.recovery?.observedAt??work?.resolved_at??null,nextDue,nextDueKind:followup?.kind??null,

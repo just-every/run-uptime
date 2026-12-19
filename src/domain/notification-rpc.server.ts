@@ -1,3 +1,5 @@
+import {lampIntakeDestination} from './lamp-destination.server.ts'
+import {lampReceipt} from './lamp-receipt.ts'
 import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
 import {beforeRetryEnd,sendReady} from './incident-contacts.server.ts'
 import {startClaim} from './notification-grant.server.ts'
@@ -56,6 +58,9 @@ export class NotificationRepository extends IntegrationsRepository {
   const current=await this.get(delivery.id);if(!current||current.fingerprint!==delivery.fingerprint)throw Error('Notification erased or changed');return current;
  }
  async finish(id:string,claim:string,outcome:any,now:number,nextAt:number|null,runner:string|null=null,legacy=false){
+  // Only this installation can attest the configured Lamp origin. A runner
+  // reports the generic HTTP result, never the trusted classification.
+  if(outcome.code==='lamp_intake_accepted')throw Error('Invalid notification outcome');
   const excerpt=outcome.responseExcerpt??this.excerpts.get(id);this.excerpts.delete(id);
   if(excerpt!==undefined){
    const row=await this.env.DB.prepare(`SELECT c.*,d.envelope FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id JOIN integration_deliveries d ON d.id=j.id AND d.namespace='uptime-notifications' WHERE j.id=?`).bind(id).first<any>();
@@ -68,6 +73,10 @@ export class NotificationRepository extends IntegrationsRepository {
    // Drill links are augmented at send time and may already be retired or
    // confirmed. Their complete sent body cannot always be reconstructed.
    outcome={...outcome,responseExcerpt:envelope.event!=='uptime.notification.drill'&&typeof envelope.body==='string'?notificationResponseExcerpt(raw,credential,{},credential.webhook?.config.mode==='oncall'?undefined:envelope.body):''};
+   if(outcome.kind==='accepted'&&outcome.code==='webhook_accepted'&&outcome.status===202&&
+    ['uptime.incident.firing','uptime.incident.recovered'].includes(envelope.event)&&
+    !credential.webhook&&credential.signing_secret&&lampReceipt(outcome.responseExcerpt)&&
+    lampIntakeDestination(this.env,{kind:'webhook',url:credential.endpoint}))outcome.code='lamp_intake_accepted';
   }
   // The grant start is stored on the database clock and this finish arrives on the Worker clock. A Worker that lags by more than the
   // send took would store a finish before its own start, which the history checks refuse for good. Keep one clock for the attempt: shift

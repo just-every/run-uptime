@@ -3,8 +3,7 @@ import {validateDestination} from '../base/modules/integrations/core/destination
 import {webhookInput} from './notification-webhook.ts'
 // @ts-ignore Shared with the Node deploy check.
 import {lampIntakeOrigin} from './lamp-intake-origin.mjs'
-// Lamp's Connect Uptime address: a source ULID and the 32-byte base64url token Lamp made for it, nothing after.
-const lampIntakePath=/^\/api\/intake\/[0-9A-Za-z]{26}\/[A-Za-z0-9_-]{43}$/
+import {lampIntakePath} from './lamp-receipt.ts'
 // True only for a webhook whose stored endpoint is a Lamp intake address on the origin the deploy names in
 // LAMP_INTAKE_ORIGIN, in Uptime's default signed JSON (what Lamp's Connect Uptime asks for). Setting that origin needs
 // the hosting account, so whoever passes this can only point alerts at the company's own Lamp.

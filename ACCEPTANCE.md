@@ -8,10 +8,10 @@ The primary journey: an operator moves their monitors from UptimeRobot or Pingdo
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 37 | 47 | 11 | 95 |
+| Core | 37 | 48 | 10 | 95 |
 | Agent surface | 0 | 11 | 8 | 19 |
 | Later | 0 | 0 | 1 | 1 |
-| Full target | 37 | 58 | 20 | 115 |
+| Full target | 37 | 59 | 19 | 115 |
 
 Judged from the code and tests at commit `67280b96d5401299f320c18baa225366d230ea2d` (6 November 2026). MAINT-001: strategy-trial-3-son-gate-1 GATE PASS; all other clause judgments retained. ERASURE-001 public owner erasure, retained stale edit and complete refusal preservation; other clause judgments retained. PRESENCE-001 native contact lifecycle proof replayed at `8862426`; all newer main judgments retained. Carried-done recheck on 2 November 2026 (ct judge ct-judge-uptime-restore-20261102-0845, push Verify 41373254373 at 690ff55a867bcbac403c3f236ade9cac2a2d5c8b): HTTP-001, EVIDENCE-001, AUTHORITY-001, ARCHIVE-001, NOTIFY-001, DELIVERY-001, PUBLIC-001, PUBLIC-002, API-001, PING-001, DNS-001, TLS-001, EVIDENCE-002, FLOW-003, MANAGE-001 and METRICS-001 restored to done; other clause judgments retained. Assertion-round recheck on 2 November 2026 (ct judge ct-judge-uptime-assert-20261102-1320, push Verify 41448682806 at 40f33957850e11c6887789852f2e8bd10e14adf3, landed on main as `cf75611586159d1588151fd403899d8f9a735593`): HEARTBEAT-001 and ROUTING-002 restored to done; other clause judgments retained. Field proof register: 11 rows; 0 passed, 0 failed, 11 not run.
 
@@ -930,7 +930,7 @@ Core · target · **missing** · From INCIDENT-001 · Register R-6
 2. A second, unpublished comment never reaches Lamp, Slack or any webhook receiver.
 
 **Evidence.** `src/domain/incident-work/`; `public/incident-work.js`; `tests/incident-work.mjs`; `src/domain/incident-work/mention-delivery.server.ts`; `src/domain/incident-work/mention-members.server.ts`; `migrations/0070_incident_mentions.sql`; `scripts/incidents.mjs`; `tests/incident-members-support.mjs`; `tests/signed-runner.mjs`
-**Gap.** No implementation: LAMP-001 publication does not exist, so there is no Publish to status page action, preview, idempotent handoff, publication outcome or correction.
+**Gap.** Internal comments have no Publish to status page action, preview, idempotent handoff, publication outcome or correction.
 
 #### INCIDENT-005 — Comment and root-cause custody
 
@@ -961,7 +961,7 @@ Core · target · **missing** · Register R-6
 
 #### LAMP-001 — Status communication through Lamp
 
-Core · target · **missing** · Register R-6
+Core · target · **partial** · Register R-6
 
 **Requirement.** Map monitors/services to [Lamp](https://github.com/just-every/run-lamp) or Atlassian Statuspage components and send signed idempotent confirmed incident/maintenance/recovery updates with evidence, source timestamps and confidence. The buyer chooses automatic publication or approval in Lamp; branded pages, subscriptions, subscriber updates and public narrative remain there. A stale probe never publishes a false recovery. An INCIDENT-001 comment reaches Lamp or Statuspage only through its explicit per-comment "Publish to status page" action (INCIDENT-004). It is sent as an incident update with the member's chosen status and an idempotency key per comment version, on the same approval path, and its outcome is shown on the comment.
 
@@ -970,8 +970,8 @@ Core · target · **missing** · Register R-6
 2. Publish an INCIDENT-001 comment and see one incident update in Lamp and in Statuspage, with the publication outcome on the comment.
 3. Replay the publish and see no duplicate; leave another comment unpublished and see nothing sent.
 
-**Evidence.** None.
-**Gap.** No implementation; acceptance journey above is required.
+**Evidence.** `src/domain/lamp-receipt.ts`, `src/domain/incident-work/transport.server.ts`, `tests/agent-lamp-handoff.mjs`, `docs/lamp-handoff.md`
+**Gap.** The configured Lamp intake returns an incident link on signed trigger and recovery jobs. The owner agent can follow the link and retry timing through incident reads. Lamp owns mapping, publication and subscriber evidence. Maintenance, Statuspage, comment publication and hosted proof remain open.
 
 #### AUTOMATION-001 — Zapier, Make and custom automation
 

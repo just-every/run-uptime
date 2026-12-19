@@ -1,3 +1,4 @@
+import {lampExcerpt,lampIntakePath} from './lamp-receipt.ts'
 // @ts-ignore Shared versioned renderer also runs on the Node dispatcher.
 import {normalizeWebhookTemplate,renderWebhookTemplate,webhookTemplateWarnings,webhookTemplateSamples,oncallReceipt} from './webhook-template.mjs'
 import {validateDestination} from '../base/modules/integrations/core/destination.ts'
@@ -75,6 +76,10 @@ export function notificationResponseExcerpt(body:unknown,credential:Notification
  const endpoint=new URL(credential.endpoint),values=[credential.endpoint,credential.signing_secret??'',...Object.values(credential.webhook?.headers??{}),...Object.entries(wireHeaders).filter(([name])=>!/^(content-type|webhook-id|webhook-tenant|webhook-destination|webhook-event|webhook-timestamp|x-lamp-timestamp)$/.test(name.toLowerCase())).map(([,value])=>value),...endpoint.searchParams.values(),...endpoint.pathname.split('/').filter(Boolean)];
  if(wireBody){try{const drill=JSON.parse(wireBody).drill;if(typeof drill?.confirmUrl==='string'){values.push(drill.confirmUrl);values.push(new URL(drill.confirmUrl).searchParams.get('token')??'')}}catch{/* Ordinary form/template text has no JSON drill capability. */}}
  let text=body.slice(0,65536);
+ if(wireHeaders['webhook-id']&&!credential.webhook&&credential.signing_secret&&lampIntakePath.test(endpoint.pathname)){
+  text=lampExcerpt(body);
+  if(!text)return '';
+ }
  const variants=new Set<string>();
  for(const value of values.filter(Boolean)){
   variants.add(value);variants.add(encodeURIComponent(value));variants.add(JSON.stringify(value).slice(1,-1));variants.add(html(value));

@@ -10,7 +10,7 @@ import {proveScheduledDrills,proveDrillSponsorErasure} from './agent-drill-sched
 import {proveIsolatedDrill,proveDrillAcknowledgement} from './agent-isolated-drill-support.mjs';
 import {isolatedOncallEdge} from './isolated-oncall-edge.mjs';
 
-async function withDrillInstallation(prove,edge){
+export async function withDrillInstallation(prove,edge){
  const directory=await runtimeDirectory(),pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
  const publicKey=await webcrypto.subtle.exportKey('jwk',pair.publicKey),kid='synthetic-uptime-drills',issuer='https://business.example.test',installationId=randomUUID(),sub=randomUUID(),business=randomUUID();
  // Acquire an ordinary free local port before signing this installation's audience.

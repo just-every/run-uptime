@@ -551,7 +551,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f2b5377ea9d96b838caeba03d38143669c0daaaf930b0fb4011feb27340860a5",
+      "sha256": "69747e04809cc2492ded365aeb564fc9649d24099b9bfa5841ec9d0de0b919b0",
       "executable": false
     },
     "agent-surface.json": {
@@ -579,7 +579,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5540b6500cf4231e929f7e5ef59ee0546137b6e79fe35af4492119726f9e110a",
+      "sha256": "61f6e477ef8cf77f16229575f71f45aba7864b6324d9436bd9c680941fcbcd18",
       "executable": false
     },
     "DEMO.md": {
@@ -672,6 +672,10 @@
     },
     "docs/install.md": {
       "sha256": "9c3e9001e6a43c48c686f4feaffbf29835c2f7086b6a4be213266c118f6825cd",
+      "executable": false
+    },
+    "docs/lamp-handoff.md": {
+      "sha256": "b039d0a6629470b38c822355a85a211ca369b5e77ea70b120c97864b51805761",
       "executable": false
     },
     "docs/limits.md": {
@@ -1807,7 +1811,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "4c2c65b097f9df6504ebcbd74ab59278d6ffa4afd5c5ad117a25c288cbd83c34",
+      "sha256": "1cc0394ea80a2cc6f231eda8e1549f96d0c031ae7cb19f90c1c7e3a5083d4220",
       "executable": false
     },
     "RELEASE.json": {
@@ -6715,7 +6719,7 @@
       "executable": false
     },
     "src/domain/incident-work/read.server.ts": {
-      "sha256": "88ef457df5e7a88c27eb808b87a8d56d1793b61a4ab8f6118f60c7825e5ce0ab",
+      "sha256": "e275f2583612c803e10556d4f2523cd3ced178b770e77f156917021819f389db",
       "executable": false
     },
     "src/domain/incident-work/settings.server.ts": {
@@ -6723,7 +6727,7 @@
       "executable": false
     },
     "src/domain/incident-work/transport.server.ts": {
-      "sha256": "481f3622a28caac1b8702f6f6a2c2f4d58f31e0cfdf63ccefbefc762d14b587b",
+      "sha256": "1f0816748257fc990732ffa68fe79d0ae5662c561c86e1941ba6c5f76a9ca1ec",
       "executable": false
     },
     "src/domain/incidents.server.ts": {
@@ -6743,11 +6747,15 @@
       "executable": false
     },
     "src/domain/lamp-destination.server.ts": {
-      "sha256": "8c752cf79492c0b32b70a862e6dbf71d9e6d5e0b3e7c9ab63998c10e7429e77e",
+      "sha256": "bb3a901836cc4f859983313cf887f60e3d73de914278f826855674e8f10db47e",
       "executable": false
     },
     "src/domain/lamp-intake-origin.mjs": {
       "sha256": "c2ee627b9de04aae3161bce8d2f012bbfe991a2bdced87dbb11a35981e4a0d0d",
+      "executable": false
+    },
+    "src/domain/lamp-receipt.ts": {
+      "sha256": "5d8c30932d9ffdcb3142610ae70c8cbc3022fd407fedfa8c1c248fbf9e793b2c",
       "executable": false
     },
     "src/domain/legacy-monitoring.server.ts": {
@@ -6959,7 +6967,7 @@
       "executable": false
     },
     "src/domain/notification-rpc.server.ts": {
-      "sha256": "b985972d75a84a1ad96ff534963f900489fba72e7e92dde549903010f9e686ee",
+      "sha256": "6498ad405bc8dcbed5e29f6b4dd6552595d047872a95dca74ef04272444b941d",
       "executable": false
     },
     "src/domain/notification-webhook-context.ts": {
@@ -6967,7 +6975,7 @@
       "executable": false
     },
     "src/domain/notification-webhook.ts": {
-      "sha256": "1465fa46054a4190cdf882130548183e6a3ca1c79daf9a024eeeb677cf2a98bb",
+      "sha256": "99c355212bcaf0ad9e98b4882bc371e39691a5fac8f82531d3983fa9ea87b969",
       "executable": false
     },
     "src/domain/notification-worker.server.ts": {
@@ -8259,7 +8267,7 @@
       "executable": false
     },
     "tests/agent-drill-journey.mjs": {
-      "sha256": "317abd09f70f5873970c4ea5dd828761200c7e6adaef01017fdb706f1610b3e6",
+      "sha256": "7f8e1e8569ef59c72ab59c7e28b1642799f1eee5966fee6c9d22b3b4aea15aa4",
       "executable": false
     },
     "tests/agent-drill-schedules-support.mjs": {
@@ -8280,6 +8288,10 @@
     },
     "tests/agent-isolated-drill-support.mjs": {
       "sha256": "65bf6d23f827833e75b16019590010d1140866b7d11cfb73e85e4679cdafd153",
+      "executable": false
+    },
+    "tests/agent-lamp-handoff.mjs": {
+      "sha256": "52fb05ab48c5614a2cc7406dbe467628c9bbd589aa2bcc405f522cde2d5a17b5",
       "executable": false
     },
     "tests/agent-lamp-join-support.mjs": {
@@ -9703,7 +9715,7 @@
       "executable": false
     },
     "tests/notification-recovery.mjs": {
-      "sha256": "2b285991d92c91fc21b139bfef87fb502c150409339ef61aebf70a783b732036",
+      "sha256": "663c1bd0615c4334dfff5ecc8f4a6999c336c1e60d8de718ee400aaee6da7bcb",
       "executable": false
     },
     "tests/notify-acceptance-dns.mjs": {
