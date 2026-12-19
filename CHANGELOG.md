@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.84 — 2026-12-19
+
+An owner agent with unrestricted monitor access can follow a new signed alert and its recovery to the same Lamp incident. Uptime shows the last attempt and next retry time. Lamp still owns component mapping and subscriber delivery reports.
+
+No migration. Update the Worker and runner together. See docs/lamp-handoff.md for setup. To return to v0.5.83, restore both together and retain the current database, migrations and attempt history. Never replay accepted or uncertain sends.
+
 ## 0.5.83 — 2026-12-19
 
 A location is no longer handed a part of an agent-managed monitor's check that it cannot take: a regional part after its region binding lapsed, it moved, or it was bound to another region, or any part once a pause began during that check. In 0.5.82 every poll from such a location admitted that part again through the agent's policy, reserving usage each time, and the location's other agent-managed monitors were not checked until that check's lease ended. A part that was handed over but not taken also no longer holds back the location's other agent-managed checks.
