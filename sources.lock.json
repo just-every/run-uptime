@@ -3375,7 +3375,7 @@
       "executable": false
     },
     "src/agent-door/monitor-authority.server.ts": {
-      "sha256": "cd233e9790ea20c331c157bf8237c5fc4ca12f8d6ab42724d0db7ce26b43f172",
+      "sha256": "e7302505b7da56e92fc31ecf775c0b8c938083cfc7b25abb60de95871ee17839",
       "executable": false
     },
     "src/agent-door/monitor-create-effects.server.ts": {
@@ -3407,7 +3407,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "53f82873b8afdead5a148928a0fff3e63619bd190a15b5f1913e5927e08b231f",
+      "sha256": "ade9fb1bc1374b513beea4e23e65ecfd69a97d223d4557394810a4152d85bf76",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -5883,7 +5883,7 @@
       "executable": false
     },
     "src/domain/access-database.server.ts": {
-      "sha256": "d3b198d452b52418d47b353ba26a3df766c5b419547be6ba355a979c37bcdb17",
+      "sha256": "68470d5481b640bcb404b5f9b5273b0a010462f0a5624268afa153db65deb1de",
       "executable": false
     },
     "src/domain/access-document.server.ts": {

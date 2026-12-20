@@ -55,7 +55,7 @@ async function bearerGuard(env:Bindings,request:Request){
 export async function monitorDatabase(env:Bindings,mcp:Request|undefined,ctx:ToolContext,access:Parameters<typeof authorizedDatabase>[1],definition:any,extra:D1PreparedStatement[]=[]){
  const flow=definition.type==='flow'
  if(!flow&&!ctx.consent)return authorizedDatabase(env,access,()=>extra)
- if(mcp)extra.push(await bearerGuard(env,mcp))
+ const checks=mcp?[await bearerGuard(env,mcp)]:[]
  const fence=monitorAdmission(env,ctx,flow,ctx.continuationItemId?{item:ctx.continuationItemId}:undefined)
- return authorizedDatabase(env,access,()=>[...extra,mutationGuard(env,fence.sql,fence.params)])
+ return authorizedDatabase(env,access,()=>extra,[...checks,mutationGuard(env,fence.sql,fence.params)])
 }

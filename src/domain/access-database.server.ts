@@ -5,12 +5,14 @@ import {auditsMutation} from './access-audit.server.ts'
 import {accessFence,type Access,type AgentAccess} from './access.server.ts'
 // Guard and audit each actual write in its own transaction. This also covers
 // delayed import batches: a request-time JS check never authorizes later writes.
+// Extra writes can need a receipt of their own. Checks alone do not turn
+// assignment setup or other preparatory batches into monitor edits.
 // Original statement results and changes() ordering remain unchanged.
-export function authorizedDatabase(env:AuthBindings,access:Access|AgentAccess|CredentialAuthority,extra:(statements:{sql:string;values:any[]}[])=>D1PreparedStatement[]=()=>[]):D1Database{
+export function authorizedDatabase(env:AuthBindings,access:Access|AgentAccess|CredentialAuthority,extra:(statements:{sql:string;values:any[]}[])=>D1PreparedStatement[]=()=>[],checks:D1PreparedStatement[]=[]):D1Database{
  return fencedDatabase(env.DB,async(statements,details)=>{
   const guard=accessFence(access),additional=extra(details.map(d=>({sql:d?.sql??'',values:d?.values??[]})))
   const audit=()=>auditStatement(env,{kind:'operator',ref:('kind' in access?access.kind==='agent'?access.operatorId:access.issuerId:access.session.operator.id)},`access_${access.action}`,'operator')
-  const result=await env.DB.batch([mutationGuard(env,guard.sql,guard.params),...statements,...additional,...(auditsMutation(access.action,details,additional.length>0)?[audit()]:[])])
+  const result=await env.DB.batch([mutationGuard(env,guard.sql,guard.params),...statements,...additional,...checks,...(auditsMutation(access.action,details,additional.length>0)?[audit()]:[])])
   return result.slice(1,statements.length+1)
  })
 }
