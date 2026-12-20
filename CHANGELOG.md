@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.90 — 2026-12-20
+
+New Managed project copies use the delivery workflow selected by the controller. Setup uses the pinned Node runtime already supplied by the workflow and installs the project's pinned pnpm locally. Existing copies keep their own workflow. Full verification, private setup inputs and native owner bootstrap are unchanged.
+
+No new migrations or grants are required. To undo this publisher change, stop new builds and retain existing repositories, plans and preparation history. The v0.5.89 caller cannot prepare new builds on this controller. For a serving installation, verify the predecessor and secret inheritance before a code-only return to v0.5.89 on the current stores. Keep migration 0117, check revisions, approvals and queues. Never return to v0.5.88 after a delegated rename or replay checks, approvals or deliveries.
+
 ## 0.5.89 — 2026-12-20
 
 An authorized agent can rename a running monitor under company policy without personal step-up. Read the latest revision and pass it as version and expected_revision to uptime.monitors.update with a fresh idempotency key. Send only the new name in definition. Live review, approval, credential protections and Stop still apply. Other fields make this a definition edit with the usual proof requirements.

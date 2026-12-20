@@ -1,10 +1,8 @@
-# Release Uptime 0.5.89
+# Release Uptime 0.5.90
 
-An authorized agent can rename a running monitor under company policy without personal step-up. Read the latest revision and pass it as version and expected_revision to uptime.monitors.update with a fresh idempotency key. Send only the new name in definition. Live review, approval, credential protections and Stop still apply. Other fields make this a definition edit with the usual proof requirements.
+New Managed project copies use the delivery workflow selected by the controller. Setup uses the pinned Node runtime already supplied by the workflow and installs the project's pinned pnpm locally. Existing copies keep their own workflow. Full verification, private setup inputs and native owner bootstrap are unchanged.
 
-The edit records its own author and revision. The check keeps its original authority, schedule, active slot, health, heartbeat key and in-flight results. History can show a check finishing on an earlier revision. To change the name back, submit the old name alone against the latest revision with a new key.
-
-Apply additive migration 0117_monitor_names.sql before serving this version. For code undo, pause new admissions, scheduling and delivery, drain handed-off work and stop writers. Keep the current stores, migration ledger, approvals, evidence and queues. Release forward with new delegated renames refused and all operational revision handling retained. Stock v0.5.88 treats renamed rows as new checks and can lose health, change dispatch authority and reject heartbeat keys. Never rewind data or replay checks, decisions or deliveries.
+No new migrations or grants are required. To undo this publisher change, stop new builds and retain existing repositories, plans and preparation history. The v0.5.89 caller cannot prepare new builds on this controller. For a serving installation, verify the predecessor and secret inheritance before a code-only return to v0.5.89 on the current stores. Keep migration 0117, check revisions, approvals and queues. Never return to v0.5.88 after a delegated rename or replay checks, approvals or deliveries.
 
 Before changing code, take a matched backup. Pause producers and new handoffs at the service boundary, including Cron, console kicks, agent and native writes, private claims, queue consumers and new heartbeat submissions. Leave completion intake open for outstanding work. Drain leases and reconcile uncertain deliveries before stopping the remaining writers. Do not pause each monitor individually. That would change its operational revision. Check the latest names, original assignment and sponsor, next due times, incident state and heartbeat sequences before reopening intake and scheduling. Resume normal work once.
 
@@ -20,7 +18,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.88, the source is `b769ae9bda99b841cdfe77161daf89293b1b2fbd`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.89, the source is `1a86f1d02b9d0f863a5f313bba7505da30a0ffb2`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

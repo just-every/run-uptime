@@ -519,7 +519,7 @@
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
-      "sha256": "505e641e1ef3e8f41cb35657b4d4101cc80279bda55f78537ead0b7f5fa794c1",
+      "sha256": "c2854bae7369a88bc749ad0e40f76beff7cff28d76339945773dd2d6fd415a0e",
       "executable": false
     },
     ".github/workflows/run-demo.yml": {
@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "7405f35bea81475d5dff37519d665e345b22a42e746661a769c891a1e0567772",
+      "sha256": "63540dd1c1b1af6b6b6b9f7b3a387ba7a7300747d00f323eb188fc1245060d57",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1275,7 +1275,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "f2fd7379b942c579d668b0e65130d452d39141c3df6725ce7c2f8895dc5d88e3",
+      "sha256": "d4d422786d7f64169996f2e07bfd9719183cd616466c2ed9b0e00fd38548e8c4",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1819,11 +1819,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "89b9ef7ca5a96ecfab71380e39f28d7fa1bc9fb29cf820c5c8dc0a926753ba12",
+      "sha256": "cb325d0d2beae99484e135031afff993ec895267f0b74e87dbfd40608b4afbe6",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "4fbc880691f752ff23f7f8c737639495c0e7c59f85c15e997eebacfcacd6e287",
+      "sha256": "023a508a5e5c6a03e4dcb96374f3f5ddbe8cdfc7b4431255633f2fe6612f9e74",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -2399,7 +2399,7 @@
       "executable": false
     },
     "scripts/delivery/base/packaging.json": {
-      "sha256": "692885b25742c9374ca90a10fe6b7964661a17f7928e0dd6e03177222bb58ee1",
+      "sha256": "3fed2a31b514d8a4e61d4fcfda45613d666a067bd5055694c2add7e01761a793",
       "executable": false
     },
     "scripts/delivery/base/paths.mjs": {
@@ -2451,11 +2451,11 @@
       "executable": false
     },
     "scripts/delivery/README.md": {
-      "sha256": "3906143eca6b520125640ed5737765db9dca973813756b2611dcdeec4717cb37",
+      "sha256": "d02ceec7c77df03b3d6d693f1d0804dce655c6bcf737232aa3439652ed8e5d08",
       "executable": false
     },
     "scripts/delivery/setup-build.sh": {
-      "sha256": "13443c878538ae446e52a8df545926abf9e845e07f756a279847e6e7bbd185ee",
+      "sha256": "46b704331ae525015340cf0a44b5bc6d23255e345822461d92421944a015d35d",
       "executable": false
     },
     "scripts/deployment/command.mjs": {
@@ -3299,7 +3299,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "00e2a5db6fff8c0fd293a6577ab9d039b90be683cc2e2800590231ab1ec4d80b",
+      "sha256": "2115b98ff93f4461eabc73129701496e97112fad2a605def2181ace92ae09e28",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {

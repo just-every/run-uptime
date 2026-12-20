@@ -7,10 +7,9 @@ relocation; every other runtime file is recorded as a verbatim Base copy.
 
 Build with `pnpm exec rer build`, then run `node scripts/build-delivery-artifact.mjs`
 into a fresh `delivery-artifact` directory. The producer emits schema-2 raw
-payloads and exact migration bytes. It makes no provider request. The managed
-workflow is a manual caller of trusted-build at
-`6d77ec14e366eb9f4acc0eac41fac40b61e2e10a`; publishing, installing and deploying
-require the owner's separate release work.
+payloads and exact migration bytes. It makes no provider request. The Managed
+workflow runs only on manual dispatch. Its reusable workflow reference comes
+from `managed.workflowRef` in the packaging policy.
 
 The committed descriptor and workflow are generated from this policy. Its
 `setup.manifestFile` selects canonical `rer-setup.json` for hosted setup;
@@ -27,10 +26,11 @@ drift. Hosted setup assigns `UPTIME_ORIGIN`, prefills the owner email and
 generates the hidden owner-claim token; select a mail provider and supply its
 verified sender and credentials before deployment.
 
-`setup-build.sh` prepares the seed's pinned Node 22.20.0, pnpm 10.12.4 and
-browser dependencies in local ignored build tools. Descriptor build/verify/artifact commands select those tools. This
-source preparation creates no application owner; ordinary `rer setup` remains
-the owner-facing application installation command.
+`setup-build.sh` uses the Node runtime selected from `.node-version` by
+the trusted workflow. It installs pnpm 10.12.4 in the ignored `.rer-tools`
+directory and runs the frozen dependency install and `rer install`. The build,
+verification and artifact commands select those local tools. This prepares
+source without creating an owner. Use `rer setup` for local application setup.
 
 The signed owner-claim manifest names `OWNER_EMAIL` and hidden generated
 `SETUP_TOKEN`. RER's trusted plan supplies `RER_OWNER_CLAIM_ISSUER`,

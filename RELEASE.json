@@ -1,10 +1,8 @@
 {
-  "version": "0.5.89",
-  "publicReleaseNotes": "An authorized agent can rename a running monitor under company policy without personal step-up. Read the latest revision and pass it as version and expected_revision to uptime.monitors.update with a fresh idempotency key. Send only the new name in definition. Live review, approval, credential protections and Stop still apply. Other fields make this a definition edit with the usual proof requirements.\n\nThe edit records its own author and revision. The check keeps its original authority, schedule, active slot, health, heartbeat key and in-flight results. History can show a check finishing on an earlier revision. To change the name back, submit the old name alone against the latest revision with a new key.\n\nApply additive migration 0117_monitor_names.sql before serving this version. For code undo, pause new admissions, scheduling and delivery, drain handed-off work and stop writers. Keep the current stores, migration ledger, approvals, evidence and queues. Release forward with new delegated renames refused and all operational revision handling retained. Stock v0.5.88 treats renamed rows as new checks and can lose health, change dispatch authority and reject heartbeat keys. Never rewind data or replay checks, decisions or deliveries.",
+  "version": "0.5.90",
+  "publicReleaseNotes": "New Managed project copies use the delivery workflow selected by the controller. Setup uses the pinned Node runtime already supplied by the workflow and installs the project's pinned pnpm locally. Existing copies keep their own workflow. Full verification, private setup inputs and native owner bootstrap are unchanged.\n\nNo new migrations or grants are required. To undo this publisher change, stop new builds and retain existing repositories, plans and preparation history. The v0.5.89 caller cannot prepare new builds on this controller. For a serving installation, verify the predecessor and secret inheritance before a code-only return to v0.5.89 on the current stores. Keep migration 0117, check revisions, approvals and queues. Never return to v0.5.88 after a delegated rename or replay checks, approvals or deliveries.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.88",
+  "previousVersion": "0.5.89",
   "rer": "0.2.257",
-  "migrations": [
-    "0117_monitor_names.sql"
-  ]
+  "migrations": []
 }

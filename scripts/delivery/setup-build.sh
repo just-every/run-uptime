@@ -5,6 +5,6 @@ set -euo pipefail
 uptime_build_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$uptime_build_root"
 npm install --prefix "$uptime_build_root/.rer-tools" --no-save --package-lock=false \
-  --no-audit --no-fund node@22.20.0 pnpm@10.12.4
+  --no-audit --no-fund pnpm@10.12.4
 export PATH="$uptime_build_root/.rer-tools/node_modules/.bin:$PATH"
 pnpm install --frozen-lockfile && pnpm exec rer install
