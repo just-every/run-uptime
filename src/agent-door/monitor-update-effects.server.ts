@@ -1,11 +1,16 @@
 import type {ClassAndFacts} from '../base/modules/agent-door/index.ts'
+import {canonical} from '../base/modules/agent-door/policy/document.ts'
+import {hasMonitorCredential} from './monitor-create-effects.server.ts'
 
-// The saved native revision, rather than descriptive text in the request,
-// determines whether an ordinary edit changes a running service.
-export function monitorUpdateEffects(before:any,change:Record<string,unknown>):ClassAndFacts[]{
- const next={...before,...change},risks:ClassAndFacts[]=[]
+// Compare both complete revisions. Starting an unchanged target still starts
+// external work, and a flow can change its requests without changing its URL.
+export function monitorUpdateEffects(before:any,next:any):ClassAndFacts[]{
+ const risks:ClassAndFacts[]=[]
  if(before.enabled!==false||next.enabled!==false)risks.push({class:'live',facts:{measure:1,service:next.service??'monitoring'}})
- if(next.type!=='heartbeat'&&next.enabled!==false&&(next.url!==before.url||JSON.stringify(next.probes)!==JSON.stringify(before.probes)||next.intervalMs!==before.intervalMs))risks.push({class:'external',facts:{measure:1,counterparty:'public'}})
- if((next.network&&next.network!=='public'&&next.network!==before.network)||next.privateGrantRef!==before.privateGrantRef||next.request?.credentialRef!==before.request?.credentialRef||JSON.stringify(next.tlsTrust)!==JSON.stringify(before.tlsTrust))risks.push({class:'security',facts:{measure:1,setting:'monitor-request-authority'}})
+ const changed=(key:string)=>canonical(next[key])!==canonical(before[key])
+ const startsRequests=!before.enabled||['type','url','method','probes','assignments','intervalMs'].some(changed)||
+  canonical(before.flow?.steps)!==canonical(next.flow?.steps)||canonical(before.flow?.fixtures)!==canonical(next.flow?.fixtures)
+ if(next.type!=='heartbeat'&&next.enabled&&startsRequests)risks.push({class:'external',facts:{measure:1,counterparty:'public'}})
+ if(changed('network')||changed('privateGrantRef')||changed('tlsTrust')||hasMonitorCredential(before)||hasMonitorCredential(next))risks.push({class:'security',facts:{measure:1,setting:'monitor-request-authority'}})
  return risks.length?risks:[{class:'standard',facts:{measure:1}}]
 }

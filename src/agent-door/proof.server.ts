@@ -1,9 +1,34 @@
 import type {Bindings} from '../domain/control.server.ts'
-import {authenticatedSession} from '../domain/operator-auth.server.ts'
-import {requireFreshSecondFactor,mfaCondition} from '../domain/mfa/policy.server.ts'
-import type {AgentDoorOptions} from '../base/modules/agent-door/index.ts'
+import {ordinaryPublicFlow} from './monitor-create-effects.server.ts'
+import {requireFreshSecondFactor,mfaCondition,requestNeedsStepUp} from '../domain/mfa/policy.server.ts'
+import {ToolRefusal,type ToolContext,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
 import {canonical} from '../base/modules/agent-door/policy/document.ts'
 import {sha} from '../domain/runner-crypto.ts'
+
+// Only Business can delegate a routine flow write. The native transaction
+// still checks the consent, policy revision, sponsor and exact monitor version.
+function routineFlowWrite(tool:string,before:any,next:any,patch?:Record<string,unknown>){
+ if(next.enabled!==false||!ordinaryPublicFlow(next))return false
+ if(tool==='monitors.create')return true
+ if(!before||!ordinaryPublicFlow(before))return false
+ if(tool==='monitors.pause')return true
+ // On a running flow, only a pure pause qualifies. A combined rewrite
+ // still changes a running definition, even when it ends up disabled.
+ return tool==='monitors.update'&&(before.enabled===false||
+  patch?.enabled===false&&Object.keys(patch).length===1)
+}
+
+export async function monitorProof(env:Bindings,c:ToolContext,tool:string,args:Record<string,unknown>,reference:unknown,before:any,next:any):Promise<ToolContext>{
+ if(c.consent&&routineFlowWrite(tool,before,next,args.definition as Record<string,unknown>))return c
+ const request=new Request(new URL('/api/monitors/'+(args.id??''),c.origin),{method:'PATCH'})
+ if(!requestNeedsStepUp(request,before)&&!requestNeedsStepUp(request,next))return c
+ const principal={person:c.person,agent:c.agent,scopes:[...c.scopes],clientId:c.clientId}
+ if(typeof reference!=='string'||!await nativeProof(env).verify({kind:'step_up',tool:'uptime.'+tool,args,principal,reference})){
+  throw new ToolRefusal('native_proof_required','Complete native step-up',{kind:'step_up',handoff:new URL('/app/settings',c.origin).href})
+ }
+ return {...c,nativeProof:{kind:'step_up',reference}}
+}
+
 export function nativeProof(env:Bindings):NonNullable<AgentDoorOptions['nativeProof']>{return {
  handoff:()=>'/app/settings',
  async verify({tool,args,principal,reference}){

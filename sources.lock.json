@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "24df296918a1520ded6f56acd326243709905cb9faf7231853a0f453268301f8",
+      "sha256": "18a15931789f1b40e000ebd5193c1df3cf5acb9830f9707356d2295d4954eac7",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -3347,7 +3347,7 @@
       "executable": false
     },
     "src/agent-door/index.server.ts": {
-      "sha256": "714c788dc38fa058e712e760e3c819138c13b9f6220008b7b147210a0081334d",
+      "sha256": "03e76b1f50b4d2660ba88e115a912b6ef90191e3b9609905b8539dbacd931a1f",
       "executable": false
     },
     "src/agent-door/installer/installer-grants.ts": {
@@ -3379,11 +3379,11 @@
       "executable": false
     },
     "src/agent-door/monitor-create-effects.server.ts": {
-      "sha256": "83804ae8638eecca1b0ce4f350c43ed0eb855a3a75b213da648dd50696e16d17",
+      "sha256": "3b704716e55b7bb471a9aea577d12fef7c029cd1325708e9e21f86c511d261a7",
       "executable": false
     },
     "src/agent-door/monitor-update-effects.server.ts": {
-      "sha256": "e8d3ec61bf556ac295c0240dcf153fad357fb0c979595d3921913f6543f788dc",
+      "sha256": "42ea762091a7e3459de7a3f9f55abacd0f416a74c284135cbf6c48a1f224c0b3",
       "executable": false
     },
     "src/agent-door/people.server.ts": {
@@ -3399,7 +3399,7 @@
       "executable": false
     },
     "src/agent-door/proof.server.ts": {
-      "sha256": "af18d51adef64a016efcd3d9fc141896c1fb6e3acab8d800c727f1d8ea312452",
+      "sha256": "ec0a8def9ff94b5dc9ee12c2fa030c45f3802325aa129f885cd86e0729183604",
       "executable": false
     },
     "src/agent-door/reads.server.ts": {
@@ -3407,7 +3407,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "53f82873b8afdead5a148928a0fff3e63619bd190a15b5f1913e5927e08b231f",
+      "sha256": "58c34249a8ae10e21066d05deec275b4359ab5d24d82c4686595eafdb0b54294",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -8291,7 +8291,7 @@
       "executable": false
     },
     "tests/agent-flow-capacity.mjs": {
-      "sha256": "163f5a1e7ead3afffa9d5cc938b3629b63faba40ce4825f7371ce7a9605c3dc7",
+      "sha256": "01e5c47114b40411fb0fad8b516d62b6aa81263c070cf216f67029d5f0860443",
       "executable": false
     },
     "tests/agent-form-accept-support.mjs": {

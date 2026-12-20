@@ -304,7 +304,11 @@ For retained attempts across all dates, omit both time bounds on `uptime.monitor
 
 ### Browser flows through MCP
 
-Use `uptime.monitors.create` with `type: "flow"` and `enabled: false` in the [definition](/docs/browser-flows). Only an authorized owner or admin can change flows. Each change, including pause or resume, needs the person’s fresh native step-up proof for that agent, tool and exact arguments (`proof_reference`). Company policy still applies. A paused save can require approval.
+Use `uptime.monitors.create` with `type: "flow"` and `enabled: false` in the [definition](/docs/browser-flows). An agent sponsored by an authorized owner or admin can use the company's standing authority to save and revise a paused public flow without a fresh personal proof. Ordinary paused saves are `standard`. They consume no active slot, run no check and give no permission to start later. Company policy can still require review or approval, or block the save.
+
+For a running flow, first call `uptime.monitors.pause` with its ID and current version. A pause alone is a `live` change and can use the same standing authority. The same applies to an update containing only `{"enabled":false}`. The response confirms the scheduling change and reports `inFlight` as `unknown`. A check already handed to a runner may still finish. Treat its outcome as unknown until evidence arrives. Read the new revision before editing.
+
+Enabling a flow (including omitting `enabled` on creation), resuming one, changing monitor type to a flow or rewriting a running flow needs a fresh native step-up proof for that agent, tool and exact arguments (`proof_reference`). This also applies to sensitive flows, including private or synthetic targets, credential fills, setup or teardown fixtures, imported source and slow-notice settings. Uptime checks the saved revision as well as the proposed one, even if you remove a credential. Company approval and personal step-up are separate. The console's verification requirements are unchanged.
 
 Keep the approved definition. To restore earlier steps, use `uptime.monitors.update` with the current version, the complete earlier `flow` object and `enabled: false`. Check the new revision before requesting a separate resume. Agent reads redact the steps. Installation archive restore and file apply stay with their authorized native operators.
 
