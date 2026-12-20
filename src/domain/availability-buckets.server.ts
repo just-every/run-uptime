@@ -56,18 +56,18 @@ async function readMonitorBuckets(db:D1Database,id:string,from:number,to:number,
   const reach=revisions.reduce((max,{definition:d})=>Math.max(max,d.intervalMs+
     Math.max(30000,d.probes.length*(d.retries+2)*d.timeoutMs+10000)+1000),0)
   const lower=readOnly?Math.max(from-reach,revisions[0]?.startsAt??from):from-reach
-  // Reading from the newest slot row before the window is enough even when a quiet check (quiet-checks.ts) is
-  // newer: a check due before the window's reach covers none of it, so the extra records add nothing.
+  // Both support and native reports need the preceding slot. A late claim
+  // can finish inside the lookback even when its scheduled time is earlier.
   // The newest complete check is a slot row or a quiet check, whichever is later.
   const complete=`SELECT id,due_at FROM slots INDEXED BY slots_monitor
       WHERE monitor_id=?1 AND manual=0 AND status='complete' AND due_at<=?2 ORDER BY due_at DESC,rowid DESC LIMIT 1`
-  const [floorRow,latestRow]=readOnly?[]:await db.batch([
+  const [floorRow,latestRow]=await db.batch([
     db.prepare('SELECT due_at FROM slots INDEXED BY slots_monitor WHERE monitor_id=? AND manual=0 AND due_at<? ORDER BY due_at DESC LIMIT 1').bind(id,lower),
     ...(includeLatest?[db.prepare(`SELECT id,due_at FROM (SELECT id,due_at,0 AS quiet FROM (${complete})
       UNION ALL SELECT id,due_at,1 FROM (${newestQuiet('?1','?2',`COALESCE((SELECT due_at FROM (${complete})),0)`)}))
       ORDER BY due_at DESC,quiet LIMIT 1`).bind(id,to)]:[]),
   ])
-  const floor=Number((floorRow?.results[0] as {due_at:number}|undefined)?.due_at??lower)
+  const floor=Number((floorRow.results[0] as {due_at:number}|undefined)?.due_at??lower)
   const latest=latestRow?.results[0] as LatestSlot|undefined
   const anchors=[floor,...(latest?[latest.due_at]:[])]
   const missing=readOnly?await missingAvailabilityDays(db,id,lower,to,anchors):[]

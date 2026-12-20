@@ -1,8 +1,8 @@
-# Release Uptime 0.5.84
+# Release Uptime 0.5.85
 
-An owner agent with unrestricted monitor access can follow a new signed alert and its recovery to the same Lamp incident. Uptime shows the last attempt and next retry time. Lamp still owns component mapping and subscriber delivery reports.
+Support agents with read access to a monitor can call `uptime.monitors.history` with its ID and a UTC interval of up to 24 hours. It returns scheduled attempts, recorded timeouts, incident and recovery confirmations, maintenance, pauses and gaps. Coverage starts at completion. A late result cannot fill an earlier gap. Missing evidence stays Unknown. These records establish neither individual impact nor subscriber receipt.
 
-No migration. Update the Worker and runner together. See docs/lamp-handoff.md for setup. To return to v0.5.83, restore both together and retain the current database, migrations and attempt history. Never replay accepted or uncertain sends.
+No migration or new grant is required. To undo, return the Worker to v0.5.84 on the same database. Keep the migrations, checks and delivery history. The previous history tool can ignore interval bounds, so use only its recent-history form after rollback.
 
 Earlier limits still apply. During maintenance, a failed lookup still uses an attempt and a long window can exhaust retries. A fast runner clock near a window boundary can leave delivery uncertain. A notice already starting within about a tenth of a second of the acknowledgement may still send. Suspension can extend that interval.
 
@@ -16,7 +16,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.83, the source is `bea5f9b32ac7105f4c238840cc630cdcc62fcc30`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.84, the source is `9ccb9ab0ffe4200ac48287f02aff606679c8f2f8`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

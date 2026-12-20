@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "be0e48bd65152f53d4471391701234643a0bebe730d8155ea3cb82a77ab18eb6",
+      "sha256": "a830be8f7b6fe193b48498231f05c0abfe33ac81209358a3ecf289c49eccc4eb",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1271,7 +1271,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "a699f4ace561dc11428c41f2cfbb16caaab5782d0836f0a8749b9f3a8164c0ca",
+      "sha256": "a06d71564b91801cefdce3a5f9660bc3679547b1b5cb62efb06dd098059576e4",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1811,15 +1811,15 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "8af46d49eda1ed0df04767c3f5b5f2716c15c5bd52e2f17a40f665060e96eefb",
+      "sha256": "e082224fc5f148996a4c267ccd322e078642865de5b3ba13a69d436a36c8b855",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "e8736669ceb8bf7f7d84efecb2d14371c06eed17762c1ab5a6397e7d425cedf3",
+      "sha256": "baa46d05ba55eefd07309ae419a0754ed04bb18826efa3e0a366338edbd42265",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "e694a91c2ca2f7d59af4d124f24a4d0c41ca3262f2773a0b94b81d975b386f7e",
+      "sha256": "caeaeb467bc8dc4c0b3ab1696a9c22b0413d7fd589d786fa423f00f09be11cd3",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3295,7 +3295,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "f479a7d3623a096476da4ba894c36c7c62e74cca133771ecac8660507b051245",
+      "sha256": "25f7812e10a98666432a7feaac74538326856815b5f75f011637934371972cbc",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -6099,7 +6099,7 @@
       "executable": false
     },
     "src/domain/availability-buckets.server.ts": {
-      "sha256": "5d3ee3ee54c654f6a55b1b4242f74d99a81f1c767f82d928a3e36a12caf98831",
+      "sha256": "64c9a2f3adfd93b5a4d3ab2ff2eb08f03b1ae524bcb9afe7023311645f57712a",
       "executable": false
     },
     "src/domain/availability-rollup.ts": {

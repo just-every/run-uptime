@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.85 — 2026-12-20
+
+Support agents with read access to a monitor can call `uptime.monitors.history` with its ID and a UTC interval of up to 24 hours. It returns scheduled attempts, recorded timeouts, incident and recovery confirmations, maintenance, pauses and gaps. Coverage starts at completion. A late result cannot fill an earlier gap. Missing evidence stays Unknown. These records establish neither individual impact nor subscriber receipt.
+
+No migration or new grant is required. To undo, return the Worker to v0.5.84 on the same database. Keep the migrations, checks and delivery history. The previous history tool can ignore interval bounds, so use only its recent-history form after rollback.
+
 ## 0.5.84 — 2026-12-19
 
 An owner agent with unrestricted monitor access can follow a new signed alert and its recovery to the same Lamp incident. Uptime shows the last attempt and next retry time. Lamp still owns component mapping and subscriber delivery reports.

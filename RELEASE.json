@@ -1,8 +1,8 @@
 {
-  "version": "0.5.84",
-  "publicReleaseNotes": "An owner agent with unrestricted monitor access can follow a new signed alert and its recovery to the same Lamp incident. Uptime shows the last attempt and next retry time. Lamp still owns component mapping and subscriber delivery reports.\n\nNo migration. Update the Worker and runner together. See docs/lamp-handoff.md for setup. To return to v0.5.83, restore both together and retain the current database, migrations and attempt history. Never replay accepted or uncertain sends.",
+  "version": "0.5.85",
+  "publicReleaseNotes": "Support agents with read access to a monitor can call `uptime.monitors.history` with its ID and a UTC interval of up to 24 hours. It returns scheduled attempts, recorded timeouts, incident and recovery confirmations, maintenance, pauses and gaps. Coverage starts at completion. A late result cannot fill an earlier gap. Missing evidence stays Unknown. These records establish neither individual impact nor subscriber receipt.\n\nNo migration or new grant is required. To undo, return the Worker to v0.5.84 on the same database. Keep the migrations, checks and delivery history. The previous history tool can ignore interval bounds, so use only its recent-history form after rollback.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.83",
+  "previousVersion": "0.5.84",
   "rer": "0.2.257",
   "migrations": []
 }
