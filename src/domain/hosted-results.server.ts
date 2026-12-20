@@ -17,7 +17,7 @@ export function nativeObservationIdGuard(env:Bindings,id:string){
   ON s.monitor_id=m.id AND s.due_at=?1 CROSS JOIN json_each(s.hosted,'$.attempts') o
   WHERE json_extract(o.value,'$.id')=?2)
   AND NOT EXISTS(SELECT 1 FROM monitors m CROSS JOIN revisions r ON r.monitor_id=m.id AND r.revision IN (
-    SELECT revision FROM revisions WHERE monitor_id=m.id AND created_at<=?1 ORDER BY revision DESC LIMIT 2)
+    SELECT revision FROM check_revisions WHERE monitor_id=m.id AND created_at<=?1 ORDER BY revision DESC LIMIT 2)
    CROSS JOIN json_each(${quietAttempts('m.id',"m.id||':'||r.revision||':'||CAST(?1 AS INTEGER)",'CAST(?1 AS INTEGER)',"json_extract(r.definition,'$.intervalMs')")}) o
    WHERE m.hosted_checkpoint IS NOT NULL AND json_extract(o.value,'$.id')=?2)`,[Number.parseInt(suffix,16),id]):null;
 }

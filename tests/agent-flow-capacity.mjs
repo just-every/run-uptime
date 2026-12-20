@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {accessToken,autonomousPolicy,heldPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {classIds,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {withDrillInstallation} from './agent-drill-journey.mjs';
+import {heartbeatRename,runningFlowRename} from './agent-monitor-rename.mjs';
 import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
 
 const url='https://flow.example.test/';
@@ -114,7 +115,7 @@ await withDrillInstallation(async({c,cookie,native,origin,restart,db,sponsorId})
  assert.equal(errorCode(enable),'native_proof_required');
  assert.deepEqual(classes(enable),['external','live']);
  await noWork(db);
- await restart();
+ db=await restart();
  const page=await ok('list',{limit:4}),next=await ok('list',{cursor:page.nextCursor});
  const saved=[...page.items,...next.items];
  assert.deepEqual(saved.map(m=>m.id),rows.map(m=>m.id).sort());
@@ -145,11 +146,15 @@ await withDrillInstallation(async({c,cookie,native,origin,restart,db,sponsorId})
  const reroute=await call('update',{...pause,definition:{flow:{...flow,steps:[{kind:'goto',url:url+'different'}]}}});
  assert.deepEqual(classes(reroute),['external','live']);
  assert.equal(errorCode(reroute),'native_proof_required');
- for(const definition of [{name:'Still running'},{enabled:false,name:'Also rewrite'}]){
+ for(const definition of [{enabled:false,name:'Also rewrite'},{name:'Mixed',enabled:true},{name:'Mixed',intervalMs:300000},
+  {name:'Mixed',unknown:true},{name:'Mixed',flow},{name:'Mixed',tags:['production']}]){
   const answer=await call('update',{...pause,definition});
   assert.deepEqual(classes(answer),['live']);
   assert.equal(errorCode(answer),'native_proof_required');
  }
+ const edited=await runningFlowRename({c,db,sponsorId,native},active[0]);
+ pause.version=edited.revision;
+ await noWork(db);
  await c.adopt(blocked);
  assert.equal(errorCode(await call('pause',pause)),'policy_blocked');
  await c.adopt(heldPolicy());
@@ -185,12 +190,16 @@ await withDrillInstallation(async({c,cookie,native,origin,restart,db,sponsorId})
  const rename={id,version:paused.revision,definition:{name:'Refused'}};
  assert.equal(errorCode(await call('resume',lost)),'agents_paused');
  assert.equal(errorCode(await call('update',rename)),'agents_paused');
+ const liveRename={id:active[2].id,version:active[2].revision,definition:{name:'Still blocked'}};
+ assert.equal(errorCode(await call('update',liveRename)),'agents_paused');
  await c.adopt(heldPolicy());
  const awaiting=await call('resume',lost);
  assert.equal(awaiting.decision.disposition,'approval');
  await c.adopt(autonomousPolicy(),{revoked:{agents:[],consents:[c.consent]}});
  assert.equal((await call('resume',lost)).status,401);
  assert.equal((await call('update',rename)).status,401);
+ assert.equal((await call('update',liveRename)).status,401);
+ assert.equal((await native('/api/v1/monitors/'+liveRename.id)).revision,liveRename.version);
  const denied=await c.decideApproval(awaiting);
  assert.equal(denied.status,409);
  assert.equal(denied.body.code,'approval_expired');
@@ -294,6 +303,25 @@ await withDrillInstallation(async({c,cookie,native,origin,db})=>{
  assert.deepEqual(revisions.map(row=>row.definition.enabled),[false,false,false]);
  assert.equal(revisions[2].definition.flow.steps[1].kind,'fill');
  assert.equal(revisions[0].definition.flow.steps.length,1);
+ const protectedCheck=await native('/api/monitors',{name:'Protected',url,request:{credentialRef:'synthetic-reference'}});
+ const label={id:protectedCheck.id,version:protectedCheck.revision,definition:{name:'Renamed'}};
+ await c.adopt(block('security'));
+ assert.equal(errorCode(await call('update',label)),'policy_blocked');
+ await c.adopt(autonomousPolicy());
+ for(const definition of [{name:'Mixed',request:{credentialRef:'another-reference'}},{name:'Mixed',url:url+'new'}]){
+  const mixed=await call('update',{...label,definition});
+  assert.deepEqual(classes(mixed),['external','live','security']);
+  assert.equal(errorCode(mixed),'native_proof_required');
+ }
+ const only=await call('update',label);
+ assert.deepEqual(classes(only),['live','security']);
+ assert.equal(only.result.isError,false);
+ assert.equal(only.result.structuredContent.definition.request,undefined);
+ const [renamed,prior]=await native('/api/monitors/'+label.id+'/revisions');
+ assert.deepEqual(renamed.definition,{...prior.definition,name:'Renamed'});
  await noWork(db);
  console.log('PASS saved and proposed credential controls, exact personal proof and stale activation refusal');
 },edge);
+
+await withDrillInstallation(heartbeatRename,edge);
+assert.equal(outbound,0);

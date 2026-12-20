@@ -41,7 +41,7 @@ export function loadPage(page){
    seen.failure=failed?failureOf(failed,locationNamer(failed.definition,runners)):null;
    seen.start=revisions.length?Math.min(...revisions.map(r=>r.start)):undefined;
    const complete=slots.filter(s=>!s.manual&&s.status==='complete').sort((a,b)=>b.due_at-a.due_at);
-   seen.newest=complete.find(s=>s.revision===page.m.revision);seen.earlier=complete[0];
+   seen.newest=complete.find(s=>s.revision===(page.m.checkRevision??page.m.revision));seen.earlier=complete[0];
    if(d.type==='heartbeat'){
     seen.receipt=slots.some(s=>s.observations?.some(o=>o.heartbeatReceivedAt));
     // The Heartbeat fold opens by itself until the first receipt arrives.

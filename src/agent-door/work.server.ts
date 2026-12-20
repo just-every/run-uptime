@@ -33,12 +33,12 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
   env.DB.prepare(`SELECT m.id,m.revision,m.definition current_definition,s.due_at next_due,COALESCE(am.principal,r.principal) principal,s.id slot_id,1 started FROM slots s
    JOIN runner_assignments a ON a.slot_id=s.id AND a.runner_id=?2 AND a.delivered_at IS NULL AND (?2=?5 OR json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(s.definition,'$.assignments') p
     WHERE p.key=a.probe AND (json_extract(p.value,'$.region') IS NULL OR json_extract(p.value,'$.region')=?4)))
-   JOIN monitors m ON m.id=s.monitor_id AND m.revision=s.revision
+   JOIN checking_monitors m ON m.id=s.monitor_id AND m.revision=s.revision
    LEFT JOIN uptime_agent_manual am ON am.slot_id=s.id LEFT JOIN uptime_agent_revisions r ON r.monitor_id=s.monitor_id AND r.revision=s.revision
    WHERE s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?1 IS NULL OR m.id=?1) AND COALESCE(am.principal,r.principal) IS NOT NULL AND ${newest('s.id')}
    ORDER BY s.manual,s.due_at`).bind(monitorId,runnerId,Date.now(),claim?.region??null,HOSTED_RUNNER_ID),
-  env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId),
-  env.DB.prepare(`SELECT m.id,m.revision,m.next_due,m.definition,r.principal FROM monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
+  env.DB.prepare(`SELECT m.id,m.revision,s.due_at next_due,a.principal,s.id slot_id FROM slots s JOIN uptime_agent_manual a ON a.slot_id=s.id JOIN checking_monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND m.revision=s.revision AND (? IS NULL OR m.id=?) AND EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY s.due_at LIMIT 1`).bind(monitorId,monitorId,runnerId),
+  env.DB.prepare(`SELECT m.id,m.revision,m.next_due,m.definition,r.principal FROM checking_monitors m JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
    WHERE json_extract(m.definition,'$.enabled')=1 AND (m.next_due<=? OR EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=1 AND s.status='queued')) AND (? IS NULL OR m.id=?)
    AND EXISTS(SELECT 1 FROM json_each(m.definition,'$.assignments') a WHERE json_extract(a.value,'$.runnerId')=?) ORDER BY m.next_due,m.id LIMIT 1`).bind(dueThrough??Date.now(),monitorId,monitorId,runnerId),
   env.DB.prepare('SELECT envelope,local_revision,local_paused FROM agent_door_state WHERE id=1'),
@@ -96,7 +96,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    // release a browser task after a pause, replacement, Stop or revocation.
    if(task?.definition.type==='flow'){
     const native=accessFence(access),policy=monitorAdmission(env,who,true,{revision:outcome.decision?.revision??null})
-    const [mark,live]=await env.DB.batch([consume,env.DB.prepare(`SELECT 1 FROM monitors m JOIN runners r ON r.runner_id=?
+    const [mark,live]=await env.DB.batch([consume,env.DB.prepare(`SELECT 1 FROM checking_monitors m JOIN runners r ON r.runner_id=?
      WHERE m.id=? AND m.revision=? AND json_extract(m.definition,'$.enabled')=1 AND r.revoked_at IS NULL
      AND (${native.sql}) AND (${policy.sql})`).bind(runnerId,pending.monitor_id,pending.revision,...native.params,...policy.params)])
     if(!live.results.length||!mark.results.length)return skip('handoff_unavailable')

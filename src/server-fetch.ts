@@ -114,6 +114,7 @@ import {changeProfile} from './domain/profile.server.ts'
 import {installationNameResponse} from './domain/installation-name.server.ts'
 import {claimedWhen,setupStateResponse} from './base/setup-state'
 import {recordContact} from './domain/runner-contact.server.ts'
+import {getCheck} from './domain/monitor-row.server'
 import {session,overview,save,get,claim,complete,history,revisions,archive,restore,type Bindings} from './domain/control.server'
 import {checkInput,InputError} from './domain/request-boundary.ts'
 const api=new Hono<{Bindings:Bindings;Variables:{requestText:string;input:any;runner:Runner;access:Access;systemBindings:Bindings}}> ()
@@ -330,10 +331,10 @@ api.get('/api/v1/monitors/:id/response-times',async c=>{
  return result?c.json(result):c.json({error:'Monitor not found'},404)
 })
 
-api.post('/api/monitors/:id/run',async c=>{const m=await get(c.env,c.req.param('id'));if(!m||!m.definition.enabled)return c.json({error:'Monitor unavailable or paused'},409);if(!checkerStatus(m.definition,await listRunners(c.env),Date.now(),Number(c.env.UPTIME_RUNNER_STALE_MS??120000)).reporting)return c.json({error:'No location is checking this monitor. Open Locations to restart its checker.'},409);const id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`;
+api.post('/api/monitors/:id/run',async c=>{const m=await getCheck(c.env,c.req.param('id'));if(!m||!m.definition.enabled)return c.json({error:'Monitor unavailable or paused'},409);if(!checkerStatus(m.definition,await listRunners(c.env),Date.now(),Number(c.env.UPTIME_RUNNER_STALE_MS??120000)).reporting)return c.json({error:'No location is checking this monitor. Open Locations to restart its checker.'},409);const id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`;
  // One queued manual check per monitor revision: a repeated Run joins the check already waiting instead of queueing more paid work.
  const [,,inserted,waiting]=await c.env.DB.batch<{id:string}>([
-  mutationGuard(c.env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,m.revision]),
+  mutationGuard(c.env,"EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,m.revision]),
   c.env.DB.prepare('DELETE FROM uptime_agent_disposable_monitors WHERE monitor_id=?').bind(m.id),c.env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) SELECT ?,?,?,?,'queued',?,'unclaimed',0,0,1 WHERE EXISTS(SELECT 1 FROM monitors WHERE id=?) AND NOT EXISTS(SELECT 1 FROM slots WHERE monitor_id=? AND revision=? AND manual=1 AND status='queued')").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition),m.id,m.id,m.revision),
   c.env.DB.prepare("SELECT id FROM slots WHERE monitor_id=? AND revision=? AND manual=1 AND status='queued' ORDER BY due_at,id LIMIT 1").bind(m.id,m.revision)]);
  if(!inserted.meta.changes&&!waiting.results.length)return c.json({error:'Monitor unavailable or erased'},409);return c.json({queued:true,slotId:inserted.meta.changes?id:waiting.results[0].id,policyAdvanced:false})})

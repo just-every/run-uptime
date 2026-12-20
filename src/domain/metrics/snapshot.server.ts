@@ -21,7 +21,7 @@ export async function metricsSnapshot(env:Bindings,params:URLSearchParams,now=Da
  if(!Number.isSafeInteger(staleMs)||staleMs<=0)throw Error('Invalid monitoring watch interval')
  const filter=credentialMonitorFilter(env)
  const [population,runnersResult]=await Promise.all([
-  env.DB.prepare(`SELECT id,revision,definition,state FROM monitors WHERE ${filter.sql} ${ids.length?'AND id IN(SELECT value FROM json_each(?))':''} ORDER BY id LIMIT 101`).bind(...filter.params,...(ids.length?[JSON.stringify(ids)]:[])).all<MonitorRow>(),
+  env.DB.prepare(`SELECT id,revision,edit_definition AS definition,state FROM checking_monitors monitors WHERE ${filter.sql} ${ids.length?'AND id IN(SELECT value FROM json_each(?))':''} ORDER BY id LIMIT 101`).bind(...filter.params,...(ids.length?[JSON.stringify(ids)]:[])).all<MonitorRow>(),
   env.DB.prepare('SELECT runner_id,revoked_at,last_contact_at,legacy_key FROM runners').all<RunnerRow>(),
  ])
  if(population.results.length>METRICS_MONITOR_LIMIT)throw new ReportInputError('Metrics supports at most 100 monitors; select monitors explicitly')

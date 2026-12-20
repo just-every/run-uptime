@@ -11,12 +11,12 @@ export async function maintenanceReportSnapshots(db:D1Database, ids:string[], fr
   // For a bounded history request, start at the revision in force at
   // the left edge and bring back one extra row to detect overflow.
   const source=maxRevisions?`(
-    SELECT monitor_id,revision,created_at,definition FROM revisions r
+    SELECT monitor_id,revision,created_at,definition FROM check_revisions r
     WHERE monitor_id IN (SELECT value FROM json_each(?2)) AND created_at<?1
-      AND revision>=COALESCE((SELECT revision FROM revisions
+      AND revision>=COALESCE((SELECT revision FROM check_revisions
         WHERE monitor_id=r.monitor_id AND created_at<=?3 ORDER BY revision DESC LIMIT 1),0)
     ORDER BY monitor_id,revision LIMIT ?4
-  )`:'revisions WHERE monitor_id IN (SELECT value FROM json_each(?2))'
+  )`:'check_revisions WHERE monitor_id IN (SELECT value FROM json_each(?2))'
   const rows = (await db.prepare(`SELECT * FROM (
     SELECT monitor_id,revision,definition,created_at AS starts_at,
       LEAD(created_at,1,?1) OVER (PARTITION BY monitor_id ORDER BY revision) AS ends_at

@@ -88,7 +88,7 @@ function spanRow(row,monitor,now){
 }
 export function historyMarkup(timeline,monitor,runners){
  if(!timeline.rows.length)return '<p class="history-empty">No results. Status and uptime are Unknown.</p>';
- const row=r=>r.slot?slotRow(r,monitor.revision,runners):r.count?runRow(r):spanRow(r,monitor,timeline.now);
+ const row=r=>r.slot?slotRow(r,monitor.checkRevision??monitor.revision,runners):r.count?runRow(r):spanRow(r,monitor,timeline.now);
  return `<div class="check-list" data-now="${timeline.now}" data-grace="${timeline.graceMs}">${timeline.rows.map(row).join('')}</div>`;
 }
 // The strip: the list's rows oldest first, one place each between the oldest and newest times. A run is one hollow

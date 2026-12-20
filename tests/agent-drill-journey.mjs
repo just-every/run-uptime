@@ -21,8 +21,9 @@ export async function withDrillInstallation(prove,edge){
   const restart=async()=>{
    await worker?.dispose();
    ({worker}=await migratedWorker({port,persist:join(directory,'worker'),bindings,outboundService:edge?.outbound}));
+   return worker.getD1Database('DB');
   };
-  await restart();
+  const db=await restart();
   const call=authRequest(origin),iat=seconds(),sign=(typ,payload)=>signJws(pair.privateKey,kid,typ,{v:1,iss:issuer,aud:origin,jti:randomUUID(),iat,exp:iat+300,...payload});
   let cookie=sessionCookie(await call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId,email:bindings.OWNER_EMAIL}),displayName:'Route owner',returnTo:'/app'}));
   assert.equal((await call('/api/rer/business-settings',{settings:await sign('rer-business-settings+jwt',{sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,rev:1,values:{},logo:null,team:null})})).status,200);
@@ -32,7 +33,7 @@ export async function withDrillInstallation(prove,edge){
   surface.tools=(await c.mcp('tools/list')).result.tools.map(t=>({name:t.name,scope:t._meta['com.runeditrun/scope'],readOnly:t.annotations.readOnlyHint,classes:t._meta['com.runeditrun/classes'],clauses:t._meta['com.runeditrun/clauses']}));
   const send=c.tool;c.tool=(name,args={},options)=>send(name,{...args,...(!surface.tools.find(t=>t.name===name)?.readOnly&&!args.idempotency_key?{idempotency_key:randomUUID()}:{})},options);
   const native=async(path,body,method=body===undefined?'GET':'POST')=>{const response=await fetch(origin+path,{method,redirect:'manual',headers:{origin,cookie,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});assert.ok(response.ok,path+' HTTP '+response.status);return response.json()};
-  const db=await worker.getD1Database('DB'),sponsor=await db.prepare('SELECT id FROM oa_operators WHERE email=?').bind(bindings.OWNER_EMAIL).first();
+  const sponsor=await db.prepare('SELECT id FROM oa_operators WHERE email=?').bind(bindings.OWNER_EMAIL).first();
   const freshSignIn=async()=>{cookie=await emailSignIn(origin,{bindings});c.person.cookie=cookie;return cookie};
   const stopBusiness=async()=>{
    const settings=await sign('rer-business-settings+jwt',{sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,rev:2,values:{},logo:null,team:null,detached:true});

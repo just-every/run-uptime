@@ -4,6 +4,7 @@ import {heartbeatJobSnapshot,failureOutput} from './heartbeat-jobs.server.ts'
 // @ts-ignore Shared immutable job snapshot evaluation.
 import {heartbeatDeadline} from './heartbeat-job.mjs'
 import {mutationGuard,auditStatement,automated,type AuditActor} from './audit.server.ts'
+import {getCheck,checkRevisionSql} from './monitor-row.server.ts'
 import {get,save,type Bindings} from './control.server.ts'
 import {sha,same} from './runner-crypto.ts'
 // exempt: the owner issued a deploy-declared monitor's key without a fresh second factor; the audit records it.
@@ -17,7 +18,7 @@ export async function issueHeartbeatKey(env:Bindings,id:string,actor:AuditActor=
  return {token,urlToken,capabilityPath:`/api/heartbeats/${id}/url/${urlToken}`,replayProtected:false,snippets:heartbeatSnippets({baseUrl:`${env.UPTIME_ORIGIN}/api/heartbeats/${id}/url/${urlToken}`,cron:monitor.definition.heartbeat.cron,timeZone:monitor.definition.heartbeat.timeZone}),revision:monitor.revision,receiptPath:`/api/heartbeats/${id}`,sequenceStartsAt:1};
 }
 export async function receiveHeartbeat(env:Bindings,id:string,authorization:string,sequence:string,state:'start'|'success'|'fail'='success',exitCode:number|null=null,body:any={},urlToken?:string){
- const monitor=await get(env,id),authority=await env.DB.prepare('SELECT * FROM heartbeat_authority WHERE monitor_id=?').bind(id).first<any>();
+ const monitor=await getCheck(env,id),authority=await env.DB.prepare('SELECT * FROM heartbeat_authority WHERE monitor_id=?').bind(id).first<any>();
  if(!monitor||!monitor.definition.enabled||monitor.definition.type!=='heartbeat'||!authority||authority.revision!==monitor.revision||!(urlToken?authority.url_token_hash&&await same(await sha(urlToken),authority.url_token_hash):authorization.startsWith('Bearer ')&&await same(await sha(authorization.slice(7)),authority.token_hash)))throw Error('Heartbeat authorization required');
  const next=urlToken?authority.last_sequence+1:Number(sequence);
  if((!urlToken&&!/^[1-9][0-9]{0,15}$/.test(sequence))||!Number.isSafeInteger(next)||next<=authority.last_sequence)throw Error('Heartbeat sequence must increase');
@@ -33,10 +34,10 @@ export async function receiveHeartbeat(env:Bindings,id:string,authorization:stri
  const immediate=state==='fail'||state==='success'&&(previous.failure!==null||late);
  const boundary=state==='success'?heartbeatDeadline(monitor.definition,{...previous,receivedAt:now}):Math.max(now,Math.min(heartbeatDeadline(monitor.definition,previous),state==='start'&&monitor.definition.heartbeat.maxRunDurationMs?now+monitor.definition.heartbeat.maxRunDurationMs:Number.MAX_SAFE_INTEGER));
  const results=await env.DB.batch([
-  mutationGuard(env,"EXISTS(SELECT 1 FROM heartbeat_authority a JOIN monitors m ON m.id=a.monitor_id WHERE a.monitor_id=? AND a.revision=? AND a.token_hash=? AND a.last_sequence=? AND m.revision=a.revision AND json_extract(m.definition,'$.enabled')=1)",[id,monitor.revision,authority.token_hash,authority.last_sequence]),
+  mutationGuard(env,"EXISTS(SELECT 1 FROM heartbeat_authority a JOIN checking_monitors m ON m.id=a.monitor_id WHERE a.monitor_id=? AND a.revision=? AND a.token_hash=? AND a.last_sequence=? AND m.revision=a.revision AND json_extract(m.definition,'$.enabled')=1)",[id,monitor.revision,authority.token_hash,authority.last_sequence]),
   env.DB.prepare('INSERT INTO heartbeat_runs(id,monitor_id,revision,sequence,state,received_at,started_at,duration_ms,exit_code,output,late) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(eventId,id,monitor.revision,next,state,now,startedAt,duration,exitCode,output,Number(late)),
   env.DB.prepare('UPDATE heartbeat_authority SET last_sequence=?,received_at=?,last_completed_id=?,started_at=? WHERE monitor_id=? AND revision=?').bind(next,state==='success'?now:authority.received_at,state==='start'?authority.last_completed_id:eventId,state==='start'?now:null,id,monitor.revision),
-  env.DB.prepare('UPDATE monitors SET next_due=MIN(next_due,?) WHERE id=? AND revision=?').bind(immediate?now:boundary,id,monitor.revision),
+  env.DB.prepare(`UPDATE monitors SET next_due=MIN(next_due,?) WHERE id=? AND ${checkRevisionSql}=?`).bind(immediate?now:boundary,id,monitor.revision),
  ]);
  if(!results[2].meta.changes)throw Error('Heartbeat receipt rejected');
  return {received:true,state,replayProtected:!urlToken,receivedAt:now,revision:monitor.revision,runId:eventId,durationMs:duration,late,evaluationScheduled:immediate};

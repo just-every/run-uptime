@@ -19,7 +19,7 @@ const tail=`WITH t AS (
  WHERE monitor_id=?1 AND revision=?2 AND manual=0 AND due_at>=?3 AND (due_at,id)>(?3,?4)
    AND (hosted IS NULL OR (
      due_at>=COALESCE((SELECT created_at FROM revisions WHERE monitor_id=?1 AND revision=?2),0)
-     AND due_at<=COALESCE((SELECT MIN(created_at) FROM revisions WHERE monitor_id=?1 AND revision>?2),9223372036854775807)
+     AND due_at<=COALESCE((SELECT MIN(created_at) FROM check_revisions WHERE monitor_id=?1 AND revision>?2),9223372036854775807)
    ))
  ORDER BY due_at,id LIMIT ${PAGE}
  ) SELECT t.id,t.due_at,t.manual,t.lease_until,(t.hosted IS NOT NULL AND t.status='complete') AS sealed,

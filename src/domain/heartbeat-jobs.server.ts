@@ -1,5 +1,6 @@
 // @ts-ignore Shared calendar.
 import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
+import {getCheck,checkRevisionSql} from './monitor-row.server.ts'
 import {get,save,type Bindings} from './control.server.ts'
 import type {AuditActor} from './audit.server.ts'
 // @ts-ignore Shared bounded heartbeat vocabulary.
@@ -12,11 +13,11 @@ export async function heartbeatJobSnapshot(env:Bindings,id:string,revision:numbe
 }
 /** A due-time change only requests signed evaluation; no receipt projects health. */
 export async function scheduleHeartbeatEvaluation(env:Bindings,id:string,immediate=false,snapshotAt?:number){
- const monitor=await get(env,id);if(!monitor||monitor.definition.type!=='heartbeat'||!monitor.definition.enabled)return;
+ const monitor=await getCheck(env,id);if(!monitor||monitor.definition.type!=='heartbeat'||!monitor.definition.enabled)return;
  const job=await heartbeatJobSnapshot(env,id,monitor.revision),now=Date.now();
  if(snapshotAt!==undefined&&job.failure&&job.failure.at>snapshotAt)immediate=true;
  const boundaries=[heartbeatDeadline(monitor.definition,job),...(job.startedAt!==null&&monitor.definition.heartbeat.maxRunDurationMs?[job.startedAt+monitor.definition.heartbeat.maxRunDurationMs]:[])].filter(at=>at>now);
- if(immediate||boundaries.length)await env.DB.prepare('UPDATE monitors SET next_due=MIN(next_due,?) WHERE id=? AND revision=?').bind(immediate?now:Math.min(...boundaries),id,monitor.revision).run();
+ if(immediate||boundaries.length)await env.DB.prepare(`UPDATE monitors SET next_due=MIN(next_due,?) WHERE id=? AND ${checkRevisionSql}=?`).bind(immediate?now:Math.min(...boundaries),id,monitor.revision).run();
 }
 export function failureOutput(body:any,settings:any){
  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='output'))throw Error('Failure ping takes only an output field');

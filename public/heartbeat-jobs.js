@@ -37,7 +37,7 @@ export function bindHeartbeatJobs(area,m,{api,action}){
    if(!page.runs.length&&!append){const empty=document.createElement('p');empty.textContent='No job receipts have been received.';history.append(empty)}
    for(const run of page.runs){const row=document.createElement('div');row.className='heartbeat-job-run';
     const state={start:'Started',success:'Finished successfully',fail:'Failed'}[run.state]??'Run status unavailable';
-    const summary=document.createElement('p');summary.textContent=`${new Date(run.receivedAt).toLocaleString()} · ${state}${run.revision<m.revision?' · before your last edit':''}${run.late?' (late run)':''}${run.exitCode===null?'':' · exit '+run.exitCode}${run.durationMs===null?'':' · '+run.durationMs/1000+' seconds'}`;row.append(summary);
+    const summary=document.createElement('p');summary.textContent=`${new Date(run.receivedAt).toLocaleString()} · ${state}${run.revision<(m.checkRevision??m.revision)?' · before your last edit':''}${run.late?' (late run)':''}${run.exitCode===null?'':' · exit '+run.exitCode}${run.durationMs===null?'':' · '+run.durationMs/1000+' seconds'}`;row.append(summary);
     if(run.output){const output=document.createElement('pre');output.textContent=run.output;row.append(output)}history.append(row)
    }
    cursor=page.nextCursor;earlier.hidden=!cursor;load.textContent='Refresh run history';status.textContent='Job run history loaded. Choose Refresh to read newer receipts.';

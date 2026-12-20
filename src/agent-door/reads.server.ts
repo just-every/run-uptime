@@ -34,11 +34,11 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const filter=access.kind==='credential'?credentialMonitorFilter({...env,readCredential:access},'m'):accessFence(access)
  const scope=access.kind==='agent'?{sql:memberMonitorScope('m'),params:[access.operatorId]}:{sql:'1',params:[]}
  // Apply both native and credential selection before the lookahead. Project the same revision we selected.
- const rows=(await env.DB.prepare(`SELECT m.id,m.revision,m.definition,m.state,r.principal FROM monitors m
+ const rows=(await env.DB.prepare(`SELECT m.id,m.revision,m.definition,m.state,r.principal,COALESCE(r.check_revision,m.revision) AS check_revision FROM monitors m
   LEFT JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
   WHERE ${filter.sql} AND ${scope.sql} AND m.id${id===undefined?'>':'='}? ORDER BY m.id LIMIT ?`)
   .bind(...filter.params,...scope.params,id??cursor,limit+1)
-  .all<{id:string;revision:number;definition:string;state:string;principal:string|null}>()).results
+  .all<{id:string;revision:number;definition:string;state:string;check_revision:number;principal:string|null}>()).results
  const page=rows.slice(0,limit)
  const summaries=await monitorSummaries(env,page,Date.now())
  const items=page.map((row,i)=>({...summaries[i],definition:definitionView(JSON.parse(row.definition)),

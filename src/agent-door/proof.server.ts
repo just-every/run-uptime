@@ -1,4 +1,5 @@
 import type {Bindings} from '../domain/control.server.ts'
+import {runningNameEdit} from './monitor-update-effects.server.ts'
 import {ordinaryPublicFlow} from './monitor-create-effects.server.ts'
 import {requireFreshSecondFactor,mfaCondition,requestNeedsStepUp} from '../domain/mfa/policy.server.ts'
 import {ToolRefusal,type ToolContext,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
@@ -19,6 +20,9 @@ function routineFlowWrite(tool:string,before:any,next:any,patch?:Record<string,u
 }
 
 export async function monitorProof(env:Bindings,c:ToolContext,tool:string,args:Record<string,unknown>,reference:unknown,before:any,next:any):Promise<ToolContext>{
+ // The dedicated name write can only copy the saved check, including any
+ // redacted settings. Never extend this exception to a full definition save.
+ if(c.consent&&tool==='monitors.update'&&runningNameEdit(before,args.definition))return c
  if(c.consent&&routineFlowWrite(tool,before,next,args.definition as Record<string,unknown>))return c
  const request=new Request(new URL('/api/monitors/'+(args.id??''),c.origin),{method:'PATCH'})
  if(!requestNeedsStepUp(request,before)&&!requestNeedsStepUp(request,next))return c

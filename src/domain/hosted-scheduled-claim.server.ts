@@ -1,3 +1,4 @@
+import {checkRevisionSql} from './monitor-row.server.ts'
 import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
 import {acceptanceMs,CRON_MINUTE,hostedMinuteClaim,hostedMinuteNextDue,missedSlots,nextDueAfter} from './schedule.ts'
@@ -43,9 +44,9 @@ async function planHostedSchedule(env:Bindings,row:HostedCandidate,now:number,ex
   // A claim whose check never returned becomes that check's interrupted slot before the next claim replaces it.
   interruptedClaimSlots(env.DB,now,row.id),
   env.DB.prepare(`UPDATE monitors SET next_due=COALESCE(?11,MAX(?12,${delivered}+?13)),hosted_slot=?1,hosted_generation=hosted_generation+1,
-    hosted_claim=json_object('id',?1,'revision',revision,'dueAt',?14,'leaseUntil',?4,'missedCount',?5,
+    hosted_claim=json_object('id',?1,'revision',CAST(?6 AS INTEGER),'dueAt',?14,'leaseUntil',?4,'missedCount',?5,
      'hosted',json_object('runnerId',?8,'deliveredAt',${delivered},'assignments',json(?9),'cronNextDueAt',?11))
-   WHERE id=?2 AND revision=?6 AND next_due=?7
+   WHERE id=?2 AND ${checkRevisionSql}=?6 AND next_due=?7
    AND NOT EXISTS(SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=?2 AND revision=?6)
    AND NOT EXISTS(SELECT 1 FROM uptime_agent_handoffs WHERE monitor_id=?2 AND runner_id=?8 AND delivered_at IS NULL)
    AND NOT EXISTS(SELECT 1 FROM slots WHERE monitor_id=?2 AND manual=1 AND status='queued')

@@ -38,7 +38,7 @@ export async function commitRevisions(env:Bindings,statements:D1PreparedStatemen
  }
 }
 
-// Limit usage to the visible revision. A queued slot, an assignment and an
+// Count this operational revision through any name changes. A queued slot, an assignment and an
 // unavailable browser supply no flow trace. Each reported retry counts separately.
 export async function flowUsage(env:Bindings,id:string,revision:number,definition:any,now:number){
  if(definition.type!=='flow')return {}

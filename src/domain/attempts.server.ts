@@ -3,6 +3,7 @@ import {hostedObservationId,hostedResultStatement,nativeObservationIdGuard} from
 import {hostedAvailabilityRecord,hostedAvailabilityStatement,hostedAvailabilityTail} from './hosted-availability.server.ts'
 import {mutationGuard} from './audit.server.ts'
 import {classifyStorage} from './storage-error.ts'
+import {checkRevisionSql} from './monitor-row.server.ts'
 import type {Bindings} from './control.server.ts'
 import {validateHostedPass} from './hosted-pass-evidence.ts'
 import {finalAttempts,terminalSlot,projectAttempts,foldAttempts} from './attempt-projection.ts'
@@ -121,7 +122,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
   // Recovery never renews review; only the owner's successful live check does. This survives evidence retention.
   if(followed&&current){
    const failed=fresh.filter((o:any)=>o.outcome==='runner_error'||o.checks?.some((c:any)=>c.assertion==='dependency'));
-   if(failed.length)statements.push(env.DB.prepare(`UPDATE followed_services SET checked_at=NULL WHERE monitor_id=? AND checked_at<? AND EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)`).bind(m.id,Math.max(...failed.map((o:any)=>o.completedAt)),m.id,slot.revision));
+   if(failed.length)statements.push(env.DB.prepare(`UPDATE followed_services SET checked_at=NULL WHERE monitor_id=? AND checked_at<? AND EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=?)`).bind(m.id,Math.max(...failed.map((o:any)=>o.completedAt)),m.id,slot.revision));
   }
   if(fresh.some(o=>o.failureSnapshot)){
    const {snapshotStatements}=await import('./failure-snapshots.server.ts');
@@ -140,7 +141,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    const trigger=kind===closeKind?await env.DB.prepare("SELECT event FROM outbox WHERE monitor_id=? AND kind=? AND json_extract(event,'$.incidentKey')=? AND status<>'imported-inactive' ORDER BY rowid DESC LIMIT 1").bind(m.id,openKind,state.incidentKey).first<{event:string}>():null;
    const slotObservations=finalAttempts(definition,slotEvidence);
    const event=followed?(await import('./dependency-notices.ts')).dependencyEvent({kind:kind as 'dependency'|'dependency_recovery',monitor:m,followed,slotId:slot.id,now,origin:env.UPTIME_ORIGIN,observations:slotObservations,previous:trigger?JSON.parse(trigger.event):null}):(await import('./notification-content.ts')).incidentEvent({id:`${slot.id}:${kind}`,kind,monitor:m,slotId:slot.id,now,state,observations:slotObservations,origin:env.UPTIME_ORIGIN,incidentKey:state.incidentKey,contextVersion:2,timeZone:(await (await import('./notification-preferences.server.ts')).notificationPreferences(env)).timeZone,trigger:trigger?JSON.parse(trigger.event):null});
-   statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,kind,JSON.stringify(event),m.id,m.revision));
+   statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,kind,JSON.stringify(event),m.id,m.revision));
    statements.push(...incidentDeliveryStatements(env,event,'1',[]));
   }
   if(current&&!state.maintenance&&(m.definition.slow||slow)){
@@ -148,7 +149,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    const event=await slowNotice(env,m,slot,fresh,now,slow);
    if(event){
     const {incidentDeliveryStatements}=await import('./alert-route-delivery.server.ts');
-    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,event.kind,JSON.stringify(event),m.id,m.revision));
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,event.kind,JSON.stringify(event),m.id,m.revision));
     statements.push(...incidentDeliveryStatements(env,event,'1',[],definition.slow));
    }
   }
@@ -157,7 +158,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    const {expiryNotices,openExpiryWarnings}=await import('./expiry-notices.server.ts');
    const notices=expiryNotices({monitor:m,slotId:slot.id,observations:finalAttempts(definition,slotEvidence),now,open:await openExpiryWarnings(env,m.id),origin:env.UPTIME_ORIGIN});
    for(const {kind:noticeKind,event} of notices){
-    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,noticeKind,JSON.stringify(event),m.id,m.revision));
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,noticeKind,JSON.stringify(event),m.id,m.revision));
     statements.push(env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at) SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE enabled=1 AND deleted_at IS NULL AND id NOT GLOB 'pingdom-contact-*' AND EXISTS(SELECT 1 FROM outbox WHERE id=? AND slot_id=?)`).bind(event.id,event.id,JSON.stringify(event),now,event.id,slot.id));
    }
   }
@@ -190,7 +191,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    statements.unshift(...(quiet?[
     // An edit between the read above and this write makes the check another revision's: the guard refuses, and the
     // retry below writes it as a slot row, since only the current revision's checkpoint covers a quiet check.
-    mutationGuard(env,`EXISTS(SELECT 1 FROM monitors m WHERE m.id=? AND m.revision=? AND m.hosted_slot=? AND json_extract(m.hosted_claim,'$.id')=m.hosted_slot
+    mutationGuard(env,`EXISTS(SELECT 1 FROM checking_monitors m WHERE m.id=? AND m.revision=? AND m.hosted_slot=? AND json_extract(m.hosted_claim,'$.id')=m.hosted_slot
      AND NOT EXISTS(SELECT 1 FROM slots WHERE id=m.hosted_slot) AND ${guard})`,[m.id,slot.revision,slot.id,...guardValues]),
    ]:[
     hostedResultStatement(env,slot,freshRows,definition,hosted.encodedDefinition,terminal,availability,guard,guardValues),
@@ -201,15 +202,15 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
         hosted_claim=CASE WHEN hosted_slot=?5 THEN NULL ELSE hosted_claim END,
         hosted_slot=CASE WHEN hosted_slot=?5 AND ?7 THEN NULL ELSE hosted_slot END,
         hosted_availability_tail=${hostedAvailabilityTail('?5','?8',quiet&&{attempts:'?9',receipts:'?10'})},
-        state=CASE WHEN revision=?2 THEN ?3 ELSE state END,
-        next_due=CASE WHEN revision=?2 AND ?4 IS NOT NULL THEN MAX(next_due,?4) ELSE next_due END,
-        hosted_checkpoint=CASE WHEN revision=?2 THEN COALESCE(?6,hosted_checkpoint) ELSE hosted_checkpoint END
+        state=CASE WHEN ${checkRevisionSql}=?2 THEN ?3 ELSE state END,
+        next_due=CASE WHEN ${checkRevisionSql}=?2 AND ?4 IS NOT NULL THEN MAX(next_due,?4) ELSE next_due END,
+        hosted_checkpoint=CASE WHEN ${checkRevisionSql}=?2 THEN COALESCE(?6,hosted_checkpoint) ELSE hosted_checkpoint END
     WHERE id=?1`).bind(m.id,slot.revision,JSON.stringify(state),next,slot.id,checkpoint,Number(terminal),availability,
      ...(quiet?[quiet.attempts,quiet.receipts]:[])));
   }else if(current){
    statements.push(env.DB.prepare(`UPDATE monitors SET state=?,next_due=CASE WHEN ? IS NULL OR
     (json_extract(definition,'$.type')='heartbeat' AND next_due<=?) THEN next_due ELSE MAX(next_due,?) END
-    WHERE id=? AND revision=?`).bind(JSON.stringify(state),next,slot.due_at,next,m.id,m.revision));
+    WHERE id=? AND ${checkRevisionSql}=?`).bind(JSON.stringify(state),next,slot.due_at,next,m.id,m.revision));
   }
   // Losing the authority check aborts the batch before evidence, state or
   // pending notifications can change, including on a concurrent erasure.
@@ -220,7 +221,7 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
     env.DB.prepare("SELECT 1 FROM monitors m JOIN runners ON runners.runner_id=? WHERE m.id=? AND m.hosted_slot=? AND json_extract(m.hosted_claim,'$.id')=m.hosted_slot AND json_extract(m.hosted_claim,'$.leaseUntil')>? AND runners.revoked_at IS NULL").bind(runnerId,slot.monitor_id,slot.id,Date.now()):
     env.DB.prepare("SELECT 1 FROM slots JOIN runners ON runners.runner_id=? WHERE slots.id=? AND slots.status IN ('running','complete') AND slots.lease_until>? AND runners.revoked_at IS NULL").bind(runnerId,slot.id,Date.now());
    if(!await authorized.first())throw await lateResult(env,slot.monitor_id,Boolean(hosted),'Acceptance authority expired');
-   const latest=await env.DB.prepare(`SELECT generation,hosted_generation,m.revision FROM evidence_generation g JOIN monitors m ON m.id=g.monitor_id
+   const latest=await env.DB.prepare(`SELECT generation,hosted_generation,m.revision FROM evidence_generation g JOIN checking_monitors m ON m.id=g.monitor_id
     WHERE g.monitor_id=?`).bind(slot.monitor_id).first<{generation:number;hosted_generation:number;revision:number}>();
    if(latest?.generation===generation&&latest.hosted_generation===hostedGeneration&&latest.revision===m.revision)throw error;
    continue;
@@ -238,7 +239,7 @@ type FollowedService={entry_id:string;catalog_version:number;scope:'component'|'
 async function monitorContext(env:Bindings,id:string){
  // Only the newest incident (or dependency notice) and latency transition can
  // affect this result. Keep both lookups on the monitor-and-kind index.
- const row=await env.DB.prepare(`SELECT m.id,m.revision,m.definition,m.state,COALESCE(length(CAST(m.hosted_claim AS BLOB)),0) AS claim_bytes,
+ const row=await env.DB.prepare(`SELECT m.id,m.revision,m.edit_definition AS definition,m.state,COALESCE(length(CAST(m.hosted_claim AS BLOB)),0) AS claim_bytes,
    f.entry_id,f.catalog_version,f.scope,
    (SELECT json_object('kind',kind,'event',event) FROM outbox
     WHERE monitor_id=m.id AND status<>'imported-inactive'
@@ -249,7 +250,7 @@ async function monitorContext(env:Bindings,id:string){
      AND rowid>COALESCE((SELECT MAX(rowid) FROM outbox
        WHERE monitor_id=m.id AND kind='slow_recovery' AND status<>'imported-inactive'),0)
      ORDER BY rowid DESC LIMIT 1) AS slow
-  FROM monitors m LEFT JOIN followed_services f ON f.monitor_id=m.id WHERE m.id=?`)
+  FROM checking_monitors m LEFT JOIN followed_services f ON f.monitor_id=m.id WHERE m.id=?`)
   .bind(id).first<{id:string;revision:number;definition:string;state:string;claim_bytes:number;latest:string|null;slow:string|null}
     & (FollowedService|{entry_id:null;catalog_version:null;scope:null})>();
  if(!row)return null;

@@ -12,7 +12,7 @@ export function dueHostedChecks(env:Bindings,through:number,now:number,limit:num
  // Start the pending-assignment lookup at live leases. Unary + excludes the
  // retained monitor-history index; CROSS JOIN keeps the assignment lookup second.
  return env.DB.prepare(`SELECT ${columns}
-  FROM monitors m ${settings}
+  FROM checking_monitors m ${settings}
   WHERE ${target}json_extract(definition,'$.enabled')=1 AND json_extract(definition,'$.network')='public'
   AND COALESCE(json_extract(definition,'$.type'),'http') IN (${HOSTED_TYPES.map(type=>`'${type}'`).join(',')})
   AND COALESCE(json_type(definition,'$.request'),'null')='null'

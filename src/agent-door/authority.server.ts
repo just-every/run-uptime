@@ -32,7 +32,7 @@ export async function dispatchMonitor(env:Bindings,ctx:{person:{id:string};clien
  const [identity,grants,monitors]=await env.DB.batch([
   env.DB.prepare(nativeIdentity).bind(person),
   env.DB.prepare('SELECT kind,value FROM uptime_member_scopes WHERE operator_id=? ORDER BY kind,value').bind(person),
-  env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE id=?`).bind(id),
+  env.DB.prepare(`SELECT ${monitorColumns} FROM checking_monitors WHERE id=?`).bind(id),
  ])
  const row=identity.results[0] as any
  if(!activeNative(row))throw new ToolRefusal('sponsor_unavailable')

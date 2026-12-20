@@ -6,7 +6,7 @@
 //
 // What the scheduler does (src/domain/control.server.ts revisionStatements and lastScheduledStart,
 // src/domain/attempts.server.ts claimAttempt and completeAttempts, src/domain/schedule.ts):
-// - Every save (an edit, pause, resume, or maintenance start or end) creates a revision. Its first due time is the later
+// - Only operational saves start a new grid. Running name edits keep the check revision. Its first due time is the later
 //   of the save time and the shorter of the old and new intervals after the previous scheduled check started (see
 //   revisionDue). A due time of an earlier revision is never claimed after the save that ended it.
 // - claimAttempt claims next_due as one scheduled slot even when it is late, stores in missed_count the whole intervals
@@ -214,6 +214,7 @@ function missedRuns(scheduled,starts){
 // one left no scheduled slot and is not current, when it ended is unknown and nothing is drawn. Grace is one acceptance
 // budget of the revision's definition (overdueGraceMs).
 function tailRuns(scheduled,monitor,starts,now,known){
+ const next=new Map(known.map(r=>[r.revision,r.lastEdit+1])),previous=new Map(known.map(r=>[r.lastEdit+1,r.revision]));
  const byRevision=new Map(),definitions=new Map(known.map(r=>[r.revision,r.definition])),saves=new Map(known.map(r=>[r.revision,r.start]));
  for(const slot of scheduled)if(isTime(slot.revision)){if(!byRevision.has(slot.revision))byRevision.set(slot.revision,[]);byRevision.get(slot.revision).push(slot)}
  const current=monitor&&isTime(monitor.revision)?monitor.revision:null;
@@ -223,10 +224,10 @@ function tailRuns(scheduled,monitor,starts,now,known){
   const last=byRevision.get(revision)?.at(-1),definition=last?.definition??definitions.get(revision)??(revision===current?monitor.definition:null),interval=definition?.intervalMs;
   if(!definition||!isTime(interval)||interval<=0)continue;
   const save=saves.get(revision);
-  let first=last?slotNextDue(last,starts.get(revision+1)??Infinity):isTime(save)?revisionDue(save,interval,(definitions.get(revision-1)??byRevision.get(revision-1)?.at(-1)?.definition)?.intervalMs,scheduled):starts.get(revision)??-Infinity;
+  let first=last?slotNextDue(last,starts.get(next.get(revision)??revision+1)??Infinity):isTime(save)?revisionDue(save,interval,(definitions.get(previous.get(revision)??revision-1)??byRevision.get(revision-1)?.at(-1)?.definition)?.intervalMs,scheduled):starts.get(revision)??-Infinity;
   if(revision===current&&isTime(monitor.nextDue))first=Math.max(first,monitor.nextDue);
   if(!Number.isFinite(first))continue;
-  const grace=overdueGraceMs(definition),nextStart=starts.get(revision+1);
+  const grace=overdueGraceMs(definition),nextStart=starts.get(next.get(revision)??revision+1);
   let kind,end;
   if(isTime(nextStart)){kind='missed';end=nextStart-1}
   else if(revision<newest||nextKnownStart(starts,revision)!==null)continue;
@@ -263,7 +264,21 @@ export function buildTimeline({slots,now,monitor,revisions}){
  const definition=monitor?.definition,grace=overdueGraceMs(definition);
  const all=(Array.isArray(slots)?slots:[]).filter(s=>s&&typeof s==='object'&&isTime(s.due_at));
  const scheduled=all.filter(s=>!s.manual).sort((a,b)=>a.due_at-b.due_at||(a.rowid??0)-(b.rowid??0));
- const known=(Array.isArray(revisions)?revisions:[]).filter(r=>r&&isTime(r.revision)&&isTime(r.start)&&r.definition&&typeof r.definition==='object');
+ const edits=(Array.isArray(revisions)?revisions:[]).filter(r=>r&&isTime(r.revision)&&isTime(r.start)&&r.definition&&typeof r.definition==='object');
+ // Keep each check's original grid and join the pieces of its calendar
+ // split by label edits. Preserve the edit numbers for actual slots.
+ if(monitor?.checkRevision)monitor={...monitor,revision:monitor.checkRevision};
+ const checks=new Map();
+ for(const edit of edits){
+  const revision=edit.checkRevision??edit.revision,prior=checks.get(revision);
+  if(!prior)checks.set(revision,{...edit,revision,lastEdit:edit.revision});
+  else{
+   prior.start=Math.min(prior.start,edit.start);
+   prior.lastEdit=Math.max(prior.lastEdit,edit.revision);
+   prior.maintenanceIntervals=[...(prior.maintenanceIntervals??[]),...(edit.maintenanceIntervals??[])];
+  }
+ }
+ const known=[...checks.values()];
  const starts=revisionStarts(scheduled,all,monitor,known),spanList=spans(scheduled,all,monitor,now,starts,known);
  const points=all.map(slot=>slotEntry(slot,now,grace));
  for(const span of joinSpans(spanList))points.push({...span,dueAt:span.from,effectiveTime:span.to??Math.max(now,span.from),oldestTime:span.to??Math.max(now,span.from)});

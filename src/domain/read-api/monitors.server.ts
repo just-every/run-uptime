@@ -6,7 +6,7 @@ import {attemptSnapshot} from '../attempt-checkpoint.server.ts'
 import {projectRecentAttempts} from '../attempt-projection.ts'
 import {ReportInputError} from '../reports/period.ts'
 
-type MonitorRow = {id:string;revision:number;definition:string;state:string}
+type MonitorRow = {id:string;revision:number;check_revision:number;definition:string;state:string}
 
 export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:number) {
  const monitors=rows.map(row=>({...row,definition:JSON.parse(row.definition),storedState:JSON.parse(row.state)}))
@@ -14,12 +14,12 @@ export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:numb
  const result=[]
  // Keep the read door free of checkpoint writes and bound in-flight D1 work.
  for(let offset=0;offset<monitors.length;offset+=2)result.push(...await Promise.all(monitors.slice(offset,offset+2).map(async row=>{
-  const snapshot=await attemptSnapshot(env,row.id,row.revision,row.definition,now,undefined,true)
+  const snapshot=await attemptSnapshot(env,row.id,row.check_revision,row.definition,now,undefined,true)
   const projection=projectRecentAttempts(row.definition,snapshot.slots,snapshot.observations,now,snapshot.checkpoint)
   let state=projection.state
   if(row.storedState.notificationOpen&&projection.targetState==='Healthy'&&projection.recoveryStreak<row.definition.recoverSlots&&!projection.maintenance)state='Recovering'
   if(!row.definition.enabled)state='Paused'
-  return {...await flowUsage(env,row.id,row.revision,row.definition,now),id:row.id,name:row.definition.name,type:row.definition.type,revision:row.revision,tags:row.definition.tags??[],enabled:row.definition.enabled,
+  return {...await flowUsage(env,row.id,row.check_revision,row.definition,now),id:row.id,name:row.definition.name,type:row.definition.type,revision:row.revision,tags:row.definition.tags??[],enabled:row.definition.enabled,
    current:{state,lastCheckAt:availability.get(row.id)!.lastCheckAt,
     coverage:{expected:row.definition.probes.length,observed:projection.regions.filter((region:any)=>region.state!=='Unknown').length,
      locations:projection.regions.map((region:any)=>({id:region.probe,state:region.state}))}}}
@@ -35,13 +35,13 @@ export async function monitoringMonitors(env:Bindings, params:URLSearchParams, n
  const filter=credentialMonitorFilter(env),where:string[]=[filter.sql],values:(string|number|null)[]=[...filter.params]
  if(cursor!==null){where.push('id>?');values.push(cursor)}
  if(tag!==null){where.push("EXISTS(SELECT 1 FROM json_each(json_extract(definition,'$.tags')) WHERE value=?)");values.push(tag)}
- const rows=(await env.DB.prepare(`SELECT id,revision,definition,state FROM monitors ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY id LIMIT ?`).bind(...values,limit+1).all<MonitorRow>()).results
+ const rows=(await env.DB.prepare(`SELECT id,edit_revision AS revision,revision AS check_revision,edit_definition AS definition,state FROM checking_monitors monitors ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY id LIMIT ?`).bind(...values,limit+1).all<MonitorRow>()).results
  const page=rows.slice(0,limit)
  return {items:await monitorSummaries(env,page,now),nextCursor:rows.length>limit?page.at(-1)!.id:null,limit,generatedAt:now}
 }
 
 export async function monitoringMonitor(env:Bindings, id:string, now=Date.now()) {
  const filter=credentialMonitorFilter(env)
- const row=await env.DB.prepare(`SELECT id,revision,definition,state FROM monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params).first<MonitorRow>()
+ const row=await env.DB.prepare(`SELECT id,edit_revision AS revision,revision AS check_revision,edit_definition AS definition,state FROM checking_monitors monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params).first<MonitorRow>()
  return row?(await monitorSummaries(env,[row],now))[0]:null
 }

@@ -22,7 +22,7 @@ import {availabilityOverview} from './availability.server.ts'
 import {operatorSession,type AuthBindings} from './operator-auth.server.ts'
 // Server-only Worker control plane. Policy is edition-selected family source.
 // @ts-ignore checked by family policy tests
-import {validateDefinition} from './policy.mjs'
+import {validateDefinition,validateMonitorName} from './policy.mjs'
 // @ts-ignore Edition flow vocabulary is JavaScript shared with the runner.
 import {requirementChange} from './flow.mjs'
 import {CONTACT_FRESHNESS_MS,readContact} from './runner-contact.server.ts'
@@ -42,8 +42,8 @@ export interface Bindings extends AuthBindings {
  readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
 export function grants(env:Bindings){if(!env.UPTIME_SYNTHETIC_PORT)return [];const port=Number(env.UPTIME_SYNTHETIC_PORT),origin=new URL(env.UPTIME_ORIGIN??'http://localhost'),controlPort=Number(origin.port||(origin.protocol==='https:'?443:80));if(!Number.isInteger(port)||port<1||port>65535||port===controlPort)throw Error('Invalid local endpoint grant');return [port]}
 export async function session(env:Bindings,request:Request){return Boolean(await operatorSession(env,request))}
-async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>,now:number,readOnly=false,clock?:OverviewClock){
- const snapshot=await attemptSnapshot(env,m.id,m.revision,m.definition,now,undefined,readOnly);
+async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision?:number},now:number,readOnly=false,clock?:OverviewClock){
+ const snapshot=await attemptSnapshot(env,m.id,m.checkRevision??m.revision,m.definition,now,undefined,readOnly);
  const state:any={...projectRecentAttempts(m.definition,snapshot.slots,snapshot.observations,now,snapshot.checkpoint,clock?.attempts(m.definition,snapshot.slots)),notificationOpen:m.storedState.notificationOpen,incidentKey:m.storedState.incidentKey};
  if(state.notificationOpen&&state.targetState==='Healthy'&&state.recoveryStreak<m.definition.recoverSlots){
   state.targetState=state.underlyingState='Recovering';if(!state.maintenance)state.state='Recovering';state.confirmedFailure=true;
@@ -53,15 +53,15 @@ async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>,
 // The watch needs the same evidence and recovery rules as the overview.
 export async function currentTargetsHealthy(env:Bindings){
  const now=Date.now();
- const {results}=await env.DB.prepare(`SELECT ${monitorColumns} FROM monitors m WHERE ${ordinaryMonitor}`).all<any>();
+ const {results}=await env.DB.prepare(`SELECT ${monitorColumns} FROM checking_monitors m WHERE ${ordinaryMonitor}`).all<any>();
  const enabled=results.map(monitorRow).filter(m=>m.definition.enabled);
  const states=await Promise.all(enabled.map(m=>currentMonitorState(env,m,now)));
  return states.every(state=>state.targetState==='Healthy');
 }
-async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>,now:number,runners:any[],legacy:any,staleMs:number,readOnly:boolean,clock:OverviewClock){
+async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision:number},now:number,runners:any[],legacy:any,staleMs:number,readOnly:boolean,clock:OverviewClock){
  clock.maintenance(m.definition);
  const state=await currentMonitorState(env,m,now,readOnly,clock);
- const changed=m.storedState.notificationOpen?await definitionChange(env,m.id,m.storedState.incidentRevision,m.revision,m.definition):null;if(changed){state.definitionChange=changed;state.reason+=definitionChangeNote(changed)}
+ const changed=m.storedState.notificationOpen?await definitionChange(env,m.id,m.storedState.incidentRevision,m.checkRevision,m.definition):null;if(changed){state.definitionChange=changed;state.reason+=definitionChangeNote(changed)}
  const activeLabels=new Set();
  for(const assignment of Object.values(m.definition.assignments??(legacy?{legacy:{runnerId:legacy.runner_id,networkLabel:legacy.network_label}}:{})) as any[]){
   const runner=runners.find((r:any)=>r.runnerId===assignment.runnerId) as any;
@@ -70,8 +70,9 @@ async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>,now:num
  const checking=checkerStatus(m.definition,runners,now,staleMs);
  const maintenanceEndsAt:number|undefined=activeMaintenance(m.definition,now)?.endsAt;
  const prepared=await env.DB.prepare('SELECT principal FROM uptime_agent_revisions WHERE monitor_id=? AND revision=?').bind(m.id,m.revision).first<{principal:string}>();
- return {...m,checking,...await flowUsage(env,m.id,m.revision,m.definition,now),...(prepared?{preparedBy:JSON.parse(prepared.principal).attribution}:{}),...(maintenanceEndsAt===undefined?{}:{maintenanceEndsAt}),configurationWarning:m.definition.assignments?null:legacyWarning,activeVantages:activeLabels.size,state:m.definition.enabled?state:{...state,state:'Paused',targetState:'Unknown',reason:'Monitor paused; historical observations do not establish current target health.'}};
+ return {...m,checking,...await flowUsage(env,m.id,m.checkRevision,m.definition,now),...(prepared?{preparedBy:JSON.parse(prepared.principal).attribution}:{}),...(maintenanceEndsAt===undefined?{}:{maintenanceEndsAt}),configurationWarning:m.definition.assignments?null:legacyWarning,activeVantages:activeLabels.size,state:m.definition.enabled?state:{...state,state:'Paused',targetState:'Unknown',reason:'Monitor paused; historical observations do not establish current target health.'}};
 }
+const overviewColumns='id,edit_revision AS revision,edit_definition AS definition,revision AS check_revision,next_due,state'
 // A monitor's page reads only its own monitor (`monitorId`): the same projection, its own alerts and no installation-wide
 // notification history, so opening one monitor costs one monitor's reads however many the installation has. Both carry the
 // installation's one time zone (Settings › General), which the console's report, maintenance and job forms start from. Reads that do
@@ -83,7 +84,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  // The first runner rows exist after the first overview; only an installation still missing one writes them, then reads again.
  const present=async()=>{const [runners,legacy]=await Promise.all([listRunners(env),runnerIdentity(env)]);return legacy&&(!hostedInstallation(env)||runners.some((r:any)=>r.hosted))?{runners,legacy}:null};
  const [found,rows,alerts,started,contact,external,notifications,preferences,name]=await Promise.all([present(),
-  (monitorId===undefined?env.DB.prepare(`SELECT ${monitorColumns} FROM monitors ORDER BY rowid`):env.DB.prepare(`SELECT ${monitorColumns} FROM monitors WHERE id=?`).bind(monitorId)).all<any>(),
+  (monitorId===undefined?env.DB.prepare(`SELECT ${overviewColumns} FROM checking_monitors ORDER BY position`):env.DB.prepare(`SELECT ${overviewColumns} FROM checking_monitors WHERE id=?`).bind(monitorId)).all<any>(),
   (monitorId===undefined?env.DB.prepare('SELECT * FROM outbox ORDER BY rowid DESC LIMIT 200'):env.DB.prepare('SELECT * FROM outbox WHERE monitor_id=? ORDER BY rowid DESC LIMIT 200').bind(monitorId)).all<any>(),
   cronStarted(env),readContact(env.DB,now),externalCheck(env),monitorId===undefined&&!readOnly?notificationOverview(env):null,monitorId===undefined&&!readOnly?null:notificationPreferences(env),installationName(env)]);
  const {runners,legacy}=found??(readOnly?{runners:await listRunners(env),legacy:await runnerIdentity(env)}:(await ensureFirstRunner(env),(await present())!));
@@ -92,7 +93,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
   clock.contact(runner.lastContactAt,staleMs);
   if(!runner.hosted&&staleMs!==CONTACT_FRESHNESS_MS)clock.contact(runner.lastContactAt,CONTACT_FRESHNESS_MS);
  }
- const basics=rows.results.map(monitorRow);
+ const basics=rows.results.map(row=>({...monitorRow(row),checkRevision:row.check_revision as number}));
  const [monitors,fullAvailability]=await Promise.all([Promise.all(basics.map(m=>monitorState(env,m,now,runners,legacy,staleMs,readOnly,clock))),list?undefined:availabilityOverview(env.DB,basics,now)]);
  const common={alerts:alerts.results.map(r=>({...r,event:JSON.parse(r.event)})),
   runner:{...runnerRuntime(env,runners),cronStarted:started,identity:'private-runner',version:'uptime-node/0.1.0',independentVantage:new Set(runners.filter((r:any)=>r.revokedAt===null).map((r:any)=>r.networkLabel)).size>1,runners,...(readOnly?{}:{grants:grants(env),contact,externalCheckUrl:external.url})},
@@ -131,6 +132,24 @@ export function dependencyTargets(ids:string[],monitorId:string):[string,unknown
  return ['(SELECT COUNT(*) FROM monitors WHERE id<>? AND id IN (SELECT value FROM json_each(?)))=?',[monitorId,JSON.stringify(ids),ids.length]]
 }
 
+// A name has its own edit version and attribution, but cannot reassign a
+// runner, start a schedule, change dispatch authority or invalidate a claim.
+// Copy only the definition: concurrent results own state and next_due.
+export async function renameRunningMonitor(env:Bindings,old:NonNullable<Awaited<ReturnType<typeof get>>>,name:unknown,actor:AuditActor){
+ if(!actor.delegation?.consent||old.definition.enabled!==true)throw Error('Delegated running monitor required')
+ const {id,revision:version}=old,revision=version+1
+ const data=JSON.stringify({...old.definition,name:validateMonitorName(name)})
+ await env.DB.batch([
+  mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[id,version]),
+  env.DB.prepare(`INSERT INTO uptime_agent_revisions(monitor_id,revision,principal,check_revision)
+   SELECT id,?,?,revision FROM checking_monitors WHERE id=? AND edit_revision=?`)
+   .bind(revision,JSON.stringify(actor.delegation),id,version),
+  env.DB.prepare('INSERT INTO revisions(monitor_id,revision,definition,created_at) VALUES(?,?,?,?)').bind(id,revision,data,Date.now()),
+  env.DB.prepare('UPDATE monitors SET revision=?,definition=? WHERE id=? AND revision=?').bind(revision,data,id,version),
+ ])
+ return {revision}
+}
+
 // The statements that make `definition` the monitor's next immutable revision (or its first). A new revision is due
 // no sooner than the shorter of its old and new intervals after the monitor's previous scheduled check started, so an
 // edit never makes checks run closer together than either cadence, and never delays one by a whole new longer interval. The caller adds its own guards and runs everything in one batch.
@@ -141,7 +160,10 @@ export async function revisionStatements(env:Bindings,definition:any,old:Awaited
  const state=JSON.stringify({state:'Unknown',confirmedFailure:old?.storedState.confirmedFailure??false,notificationOpen:old?.storedState.notificationOpen??false,incidentKey:old?.storedState.incidentKey??null,incidentRevision:old?.storedState.incidentRevision??null});
  return {revision,statements:[
   ...(activeFlow(definition)?[mutationGuard(env,...flowRunnerCheck(definition))]:[]),
-  ...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?').bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
+  ...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),
+  ...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare(`UPDATE heartbeat_authority SET revision=?1
+    WHERE monitor_id=?2 AND revision=COALESCE((SELECT check_revision FROM uptime_agent_revisions WHERE monitor_id=?2 AND revision=?3),?3)`)
+    .bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
 }
 export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={kind:'feature',ref:'cron-maintenance'},expectedRevision?:number,disposableCreator?:{operatorId:string;binding:string}){
  if(disposableCreator&&id!==undefined)throw Error('Disposable ownership requires a new monitor');
@@ -176,7 +198,10 @@ export {completeAttempts as complete} from './attempts.server.ts'
 // when something the earlier revision required is gone, which includes a flow edited into another type), so a quietly weakened
 // flow shows in the history.
 export async function revisions(env:Bindings,id:string){
- const rows=await env.DB.prepare('SELECT revision,definition,created_at FROM revisions WHERE monitor_id=? ORDER BY revision DESC LIMIT 100').bind(id).all<any>(),all=rows.results.map(r=>({revision:r.revision as number,start:r.created_at as number,definition:JSON.parse(r.definition)}))
+ const rows=await env.DB.prepare(`SELECT r.revision,r.definition,r.created_at,a.check_revision FROM revisions r
+  LEFT JOIN uptime_agent_revisions a ON a.monitor_id=r.monitor_id AND a.revision=r.revision
+  WHERE r.monitor_id=? ORDER BY r.revision DESC LIMIT 100`).bind(id).all<any>()
+ const all=rows.results.map(r=>({revision:r.revision as number,...(r.check_revision?{checkRevision:r.check_revision as number}:{}),start:r.created_at as number,definition:JSON.parse(r.definition)}))
  const now=Date.now();for(let index=0;index<all.length;index++){const row=all[index];Object.assign(row,{maintenanceIntervals:maintenanceIntervals(row.definition,row.start,Math.min(now+1,index?all[index-1].start:now+1))})}
  const flowOf=(d:any)=>d?.type==='flow'?d.flow:null
  return all.map((r,i)=>{const before=all[i+1];return r.definition.type==='flow'||before?.definition.type==='flow'?{...r,flowChange:before?requirementChange(flowOf(before.definition),flowOf(r.definition)):null}:r})
