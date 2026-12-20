@@ -52,7 +52,7 @@ function timingForm(m){
 export function flowPanel(m,data){
  const change=m.state?.definitionChange,usage=m.flowUsage;
  const capacity=usage?`<p class="flow-limit">${usage.active?`Enabled. This flow uses one of ${escape(usage.activeLimit)} active slots.`:'Paused. This flow uses no active slot and starts no checks.'}
-  In the last 24 hours, this revision recorded ${escape(usage.recordedAttempts)} flow ${usage.recordedAttempts===1?'attempt':'attempts'} (${escape(seconds(usage.recordedDurationMs))} total).</p>`:'';
+  In the last 24 hours, check revision ${escape(m.checkRevision??m.revision)} recorded ${escape(usage.recordedAttempts)} flow ${usage.recordedAttempts===1?'attempt':'attempts'} (${escape(seconds(usage.recordedDurationMs))} total).</p>`:'';
  return `<section class="ui-card panel flow" aria-labelledby="flow-heading"><h2 id="flow-heading">Browser flow</h2>`
   +`<p class="flow-limit">A pass is evidence of this flow only. It says nothing about pages or steps the flow does not visit.</p>`
   +capacity
