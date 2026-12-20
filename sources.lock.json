@@ -3407,7 +3407,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "ade9fb1bc1374b513beea4e23e65ecfd69a97d223d4557394810a4152d85bf76",
+      "sha256": "53f82873b8afdead5a148928a0fff3e63619bd190a15b5f1913e5927e08b231f",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -9783,7 +9783,7 @@
       "executable": false
     },
     "tests/notify-retry-fixture.mjs": {
-      "sha256": "0a5be6ed2d226e0888bdd9c5a61c8941f6198c5090e7dd8cc42e77b858bad161",
+      "sha256": "5171d3c005becf1a285b9c6ae291cc32e2a35fd3511c8b48b8356a9406bc2620",
       "executable": false
     },
     "tests/operator-browser.mjs": {

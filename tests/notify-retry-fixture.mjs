@@ -82,7 +82,8 @@ export async function proveNotificationRetry(inspect,inspectQuiet=undefined,insp
   }
   await ok('/api/notifications/preferences',{retryPolicy:{maxAttempts:6,windowMs:1000}},'PATCH');
   responses=[{status:429,headers:{'retry-after':'86401'}}];const exhausted=await confirm({fallback:{destinationIds:[email.id],deadlineSeconds:120},contactSettings:{[email.id]:{delayMinutes:1}}});await dispatchNotifications(rpc,edge);
-  const row=(await ok('/api/notifications')).deliveries.find(d=>d.event.monitorId===exhausted.id);assert.equal(row.state,'rejected');assert.equal(row.code,'retry_window_exhausted');assert.equal(row.status,429);assert.equal(row.attempts,1);assert.equal(row.attemptHistory[0].retry_after_seconds,86401,'long Retry-After remains audited');
+  // The delayed fallback may already be queued for this same incident.
+  const row=(await ok('/api/notifications')).deliveries.find(d=>d.event.monitorId===exhausted.id&&d.destinationId===contact.id);assert.equal(row.state,'rejected');assert.equal(row.code,'retry_window_exhausted');assert.equal(row.status,429);assert.equal(row.attempts,1);assert.equal(row.attemptHistory[0].retry_after_seconds,86401,'long Retry-After remains audited');
   await dispatchNotifications(rpc,edge);
   const started=(await ok('/api/notifications')).deliveries.find(d=>d.event.monitorId===exhausted.id&&d.destinationId===email.id);
   assert.deepEqual(started.event.fallbackContext.previous.map(p=>[p.outcome,p.code]),[['failed','retry_window_exhausted']],'an exhausted retry window starts the fallback');
