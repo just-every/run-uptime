@@ -1,6 +1,7 @@
 import {open,writeFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {basename,resolve} from 'node:path';
+import {boundEntries,boundDefinitionText} from '../../src/domain/definitions/format.ts';
 import {translateSuite} from './parse.mjs';
 
 async function input(path) {
@@ -21,7 +22,7 @@ export async function importPlaywright(options) {
  const monitors=translateSuite(basename(options.input),text,fixtures).map(m=>({...m,flow:{...m.flow,source:{files}}}));
  const base=options.base?JSON.parse(await input(options.base)):{format:'uptime.monitors',version:8,monitors:[]};
  if(base.format!=='uptime.monitors'||!Array.isArray(base.monitors))throw Error('--base must be an Uptime monitor file');
- const result={format:'uptime.monitors',version:8,monitors:[...base.monitors,...monitors]};
- await writeFile(resolve(options.output),JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600});
+ const result={format:'uptime.monitors',version:8,monitors:boundEntries([...base.monitors,...monitors])};
+ await writeFile(resolve(options.output),boundDefinitionText(JSON.stringify(result,null,2)+'\n'),{flag:'wx',mode:0o600});
  return {output:options.output,translated:monitors.map(m=>({name:m.name,steps:m.flow.steps,outcomes:m.flow.outcomes})),execution:'closed-flow-only'};
 }

@@ -1,5 +1,6 @@
 import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import type {Bindings} from '../control.server.ts'
+import {flowUsage} from '../flow-capacity.server.ts'
 import {availabilityOverview} from '../availability.server.ts'
 import {attemptSnapshot} from '../attempt-checkpoint.server.ts'
 import {projectRecentAttempts} from '../attempt-projection.ts'
@@ -18,7 +19,7 @@ export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:numb
   let state=projection.state
   if(row.storedState.notificationOpen&&projection.targetState==='Healthy'&&projection.recoveryStreak<row.definition.recoverSlots&&!projection.maintenance)state='Recovering'
   if(!row.definition.enabled)state='Paused'
-  return {id:row.id,name:row.definition.name,type:row.definition.type,revision:row.revision,tags:row.definition.tags??[],enabled:row.definition.enabled,
+  return {...await flowUsage(env,row.id,row.revision,row.definition,now),id:row.id,name:row.definition.name,type:row.definition.type,revision:row.revision,tags:row.definition.tags??[],enabled:row.definition.enabled,
    current:{state,lastCheckAt:availability.get(row.id)!.lastCheckAt,
     coverage:{expected:row.definition.probes.length,observed:projection.regions.filter((region:any)=>region.state!=='Unknown').length,
      locations:projection.regions.map((region:any)=>({id:region.probe,state:region.state}))}}}

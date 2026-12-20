@@ -5,7 +5,8 @@ import {grants,type Bindings} from '../control.server.ts'
 import {publicTarget} from '../public-target.mjs'
 import {keptAssignments} from '../definitions/plan.server.ts'
 import {addInput,bulkInput,csvInterval,metadata} from './input.ts'
-import {assigned,flowCapacity,catalogContext,checkDependencies,digestFor,publicChecks,quota,reason,same,type Context} from './context.server.ts'
+import {activeFlow,activatesFlow,activeFlowLimit,FlowCapacityError} from '../flow-capacity.server.ts'
+import {assigned,catalogContext,checkDependencies,digestFor,publicChecks,quota,reason,same,type Context} from './context.server.ts'
 
 export type CatalogEntry={index:number;label:string;url?:string;action:'create'|'change'|'unchanged'|'duplicate'|'refused';selected?:boolean;name?:string;reason?:string;monitorId?:string;revision?:number;sourceMonitorId?:string;sourceRevision?:number;duplicateIndex?:number;definition?:any;differences:string[];changes?:{field:string;from:any;to:any}[]}
 export type CatalogPlan={source:string;digest:string;context:Context;entries:CatalogEntry[];counts:Record<CatalogEntry['action'],number>&{excluded?:number};unsupported:string[]}
@@ -47,7 +48,7 @@ export async function planCatalogAdd(env:Bindings,input:any){
 }
 export async function planCatalogBulk(env:Bindings,input:any){
  const {ids,action,changes,enabled,unsupported}=bulkInput(input),context=await catalogContext(env),checkPublic=publicChecks(),entries:CatalogEntry[]=[]
- let flowCreates=0
+ let active=context.monitors.filter(m=>activeFlow(m.definition)).length
  for(const [index,id] of ids.entries()){
   const label=`Selection ${index+1}`,current=context.monitors.find(m=>m.id===id)
   if(!current){entries.push({index,label,action:'refused',monitorId:id,reason:'The selected monitor no longer exists.',differences:[]});continue}
@@ -57,15 +58,16 @@ export async function planCatalogBulk(env:Bindings,input:any){
    // Validation covers the whole definition; edits retain all current scheduling and request settings.
    const definition=checked(raw,env)
    checkDependencies(definition,context,clone?undefined:id)
-   const ready=assigned(env,context,definition,{assignments:keptAssignments(source,definition)})
+   const ready=assigned(env,context,definition,{assignments:keptAssignments(source,definition)},source)
    const sourceFields=clone?{sourceMonitorId:id,sourceRevision:current.revision}:{monitorId:id,revision:current.revision}
    if(!clone&&same(source,ready)){entries.push({index,label,name:source.name,action:'unchanged',...sourceFields,differences:[]});continue}
-   if(clone){flowCapacity(context,flowCreates,ready);await checkPublic(ready)}
-   else if(action==='resume')await checkPublic(ready)
+   const activates=activatesFlow(ready,clone?undefined:source)
+   if(activates&&active>=activeFlowLimit)throw new FlowCapacityError()
+   if(clone||action==='resume')await checkPublic(ready)
    const differences=[...unsupported,...(clone?['The source monitor and its revision, evidence and incident history are retained. The clone begins its own history. Maintenance schedules are not copied; plan them explicitly for the clone.',...(source.type==='heartbeat'?['No heartbeat token is copied; issue a new token for the clone.']:[]),...(source.request?['The request credential reference is copied, but its installation-local credential must be explicitly bound to the new monitor before it can check.']:[])]:[])]
    entries.push({index,label,name:ready.name,action:clone?'create':'change',...sourceFields,definition:ready,differences,
     ...(!clone?{changes:Object.keys({...source,...ready}).filter(field=>!same(source[field],ready[field])).map(field=>({field,from:named(context,field,source[field]??null),to:named(context,field,ready[field]??null)}))}:{})})
-   if(clone&&ready.type==='flow')flowCreates++
+   if(activates)active++
   }catch(error){entries.push({index,label,name:current.definition.name,monitorId:id,revision:current.revision,action:'refused',reason:reason(error),differences:[]})}
  }
  return finish(context,input,`catalog.${action}`,entries,unsupported)
@@ -76,7 +78,7 @@ export function catalogView(plan:CatalogPlan){
  for(const entry of plan.entries)if(entry.action==='change')projected.set(entry.monitorId!,entry.definition)
  const creates=plan.entries.filter(e=>e.action==='create'&&e.selected!==false).map(e=>e.definition),all=[...projected.values(),...creates]
  const scheduled=all.reduce((sum,d)=>sum+(d.enabled?checks(d):0),0),configured=all.reduce((sum,d)=>sum+checks(d),0)
- return {kind:'catalog',source:plan.source,digest:plan.digest,counts:plan.counts,unsupported:plan.unsupported,quota:quota(plan.context,plan.counts.create),
+ return {kind:'catalog',source:plan.source,digest:plan.digest,counts:plan.counts,unsupported:plan.unsupported,quota:quota(plan.context,plan.counts.create,all),
   projectedChecksPerDay:scheduled,configuredChecksPerDay:configured,traffic:{scheduledChecksPerDay:scheduled,configuredChecksPerDay:configured,includesRetries:false,includesExternalChecks:false,note:'Scheduled target checks at the configured locations; retries, redirects, external checks and browser subrequests can add traffic.'},
   cost:{currency:'USD',status:'unpriced',amount:null,reason:'Pricing is not published yet, so a USD estimate is unavailable.'},
   entries:plan.entries.map(({definition,...entry})=>({...entry,...(definition?{target:definition}:{})}))}

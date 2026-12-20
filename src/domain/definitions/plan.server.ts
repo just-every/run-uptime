@@ -4,8 +4,7 @@ import {grants,type Bindings} from '../control.server.ts'
 import {assignRunners,staleMs,type Runner} from '../runner-registration.server.ts'
 import {hostedRegions} from '../hosted-runner.ts'
 import {externalCheck,externalCheckMode,type ExternalCheck} from '../external-check.server.ts'
-// @ts-ignore Edition flow vocabulary is JavaScript shared with the runner.
-import {FLOW_LIMITS} from '../flow.mjs'
+import {activeFlow,activatesFlow,activeFlowLimit,capacityMessage} from '../flow-capacity.server.ts'
 import {COMPARED_FIELDS,canonical,sha256,suppliedLeaves,SCHEMA_NOTES,captureOf} from './format.ts'
 // @ts-ignore Shared catalog recognition; edition JavaScript.
 import {followedMappingOf,followedPart} from '../service-catalog/match.mjs'
@@ -62,11 +61,10 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
  const first=state.first??(runners[0]?.runner_id??null)
  const byName=new Map<string,typeof monitors>()
  for(const m of monitors){const name=String(m.definition.name);byName.set(name,[...(byName.get(name)??[]),m])}
- const seen=new Map<string,string>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts);let flowCreates=0
- const flows=monitors.filter(m=>m.definition.type==='flow').length
- // Browser runs cost minutes of runner time, so an installation holds a few flows. The count includes this file's own creates.
- const flowRoom=(definition:any,replacing:boolean)=>definition.type!=='flow'||replacing||flows+flowCreates<FLOW_LIMITS.maxFlowsPerInstallation
- const assign=(definition:any,input:any)=>assignRunners(runners,first!,definition,input,state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted})
+ const seen=new Map<string,string>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts)
+ // New imports are paused. A type change on an enabled monitor keeps its schedule.
+ let active=monitors.filter(m=>activeFlow(m.definition)).length
+ const assign=(definition:any,input:any,previous?:any)=>assignRunners(runners,first!,definition,input,state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted},previous)
  for(const item of items){
   const {index,label,mapping}=item
   const differences=[...('differences' in mapping?mapping.differences??[]:[])]
@@ -84,7 +82,6 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
   if(matches.length>1){entries.push({index,label,name,action:'refused',reason:`${label}: ${matches.length} monitors in this installation are named “${name}”. Rename them in the console first.`,differences});continue}
   if(!matches.length){
    if(!first){entries.push({index,label,name,action:'refused',reason:`${label}: ${NO_RUNNER}`,differences});continue}
-   if(!flowRoom(normalized,false)){entries.push({index,label,name,action:'refused',reason:`${label}: flow monitor limit reached (an installation runs at most ${FLOW_LIMITS.maxFlowsPerInstallation} flows).`,differences});continue}
    let definition
    try{definition=assign(normalized,{})}catch(error){entries.push({index,label,name,action:'refused',reason:`${label}: ${message(error)}`,differences});continue}
    const refused=refusal?.(definition);if(refused){entries.push({index,label,name,action:'refused',reason:`${label}: ${refused}`,differences});continue}
@@ -93,7 +90,7 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
    if(part&&following.has(followedPart(part))){entries.push({index,label,name,action:'refused',reason:`${label}: this installation already follows that catalog part. Review it on its followed service's monitor page.`,differences});continue}
    if(part)following.add(followedPart(part))
    if(input.enabled===true)differences.push('The file marks this monitor enabled; files never enable monitors, so it arrives paused.')
-   if(normalized.type==='flow')flowCreates++;entries.push({index,label,name,action:'create',...(id?{monitorId:id}:{}),differences,definition});continue
+   entries.push({index,label,name,action:'create',...(id?{monitorId:id}:{}),differences,definition});continue
   }
   const current=matches[0],before=storedView(current.definition,local),after=compared(normalized),marker=state.markers.get(current.id)
   if(typeof input.enabled==='boolean'&&input.enabled!==current.definition.enabled)differences.push(`The file marks this monitor ${input.enabled?'enabled':'paused'}; it stays ${current.definition.enabled?'enabled':'paused'} because files never change that.`)
@@ -104,16 +101,18 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
   if(unchanged&&!imported){entries.push({index,label,name,action:'unchanged',monitorId:current.id,revision:current.revision,differences});continue}
   if(!first){entries.push({index,label,name,action:'refused',reason:`${label}: ${NO_RUNNER}`,differences});continue}
   if(marker?.retired){entries.push({index,label,name,action:'refused',reason:`${label}: ${RELEASED}`,differences});continue}
-  if(!flowRoom(normalized,current.definition.type==='flow')){entries.push({index,label,name,action:'refused',reason:`${label}: flow monitor limit reached (an installation runs at most ${FLOW_LIMITS.maxFlowsPerInstallation} flows).`,differences});continue}
   // A file never carries the installation-local external check: the monitor keeps following Settings, or keeps its own URL.
   const mode=externalCheckMode(current.definition,state.external.legacyUrl)
   const kept={...normalized,enabled:current.definition.enabled,maintenanceUntil:current.definition.maintenanceUntil??0,...(current.definition.maintenanceWindows?{maintenanceWindows:current.definition.maintenanceWindows}:{}),...(mode?{externalCheck:mode}:{})}
   const token=tokenNote(current.definition,kept,state.tokens.has(current.id)).trim();if(token)differences.push(token)
   let definition
-  try{definition=assign(kept,{assignments:keptAssignments(current.definition,kept)})}catch(error){entries.push({index,label,name,action:'refused',reason:`${label}: ${message(error)}`,differences});continue}
+  try{definition=assign(kept,{assignments:keptAssignments(current.definition,kept)},current.definition)}catch(error){entries.push({index,label,name,action:'refused',reason:`${label}: ${message(error)}`,differences});continue}
   const refused=refusal?.(definition);if(refused){entries.push({index,label,name,action:'refused',reason:`${label}: ${refused}`,differences});continue}
   if(followedMappingOf(definition)&&!state.followed.monitors.has(current.id))differences.push('This changes an existing monitor, which stays an ordinary monitor and does not become a followed service. Follow the provider from the catalog to receive dependency notices.')
-  if(normalized.type==='flow'&&current.definition.type!=='flow')flowCreates++
+  if(activatesFlow(definition,current.definition)){
+   if(active>=activeFlowLimit){entries.push({index,label,name,action:'refused',reason:`${label}: ${capacityMessage}`,differences});continue}
+   active++
+  }
   entries.push({index,label,name,action:unchanged?'unchanged':'change',monitorId:current.id,revision:current.revision,
    expectedRevision:marker&&marker.native_revision===current.revision?marker.kit_revision:`native:${current.revision}`,differences,definition,
    changes:COMPARED_FIELDS.filter(k=>!same(before[k],after[k])).map(field=>({field,from:before[field],to:after[field]}))})

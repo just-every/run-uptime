@@ -6,8 +6,7 @@ import {dnsCache,ProbeError} from '../worker-dns.server.ts'
 import {SubrequestBudget} from '../worker-budget.ts'
 // @ts-ignore Shared destination and flow validation.
 import {publicTarget} from '../public-target.mjs'
-// @ts-ignore Shared flow capacity.
-import {FLOW_LIMITS} from '../flow.mjs'
+import {activeFlow,activeFlowLimit} from '../flow-capacity.server.ts'
 import {MONITOR_SELECTION_LIMIT} from '../monitor-cap.ts'
 import {canonical,sha256} from '../definitions/format.ts'
 
@@ -27,10 +26,10 @@ export function checkDependencies(definition:any,context:Context,id?:string){
  }
 }
 // Assignment checks are pure in preview. An uninitialised installation is refused, never represented by a fake runner.
-export function assigned(env:Bindings,context:Context,definition:any,input:any={}){
+export function assigned(env:Bindings,context:Context,definition:any,input:any={},previous?:any){
  const first=context.runners.find(r=>r.legacy_key)
  if(!first)throw Error('No location is set up. Open Locations before adding monitors.')
- return assignRunners(context.runners,first.runner_id,definition,input,context.external,env.RER_DEMO!=='1',env.UPTIME_ORIGIN)
+ return assignRunners(context.runners,first.runner_id,definition,input,context.external,env.RER_DEMO!=='1',env.UPTIME_ORIGIN,undefined,previous)
 }
 export function publicChecks(){
  const resolve=dnsCache(),budget=new SubrequestBudget(40),allowance=budget.reserve(40)!
@@ -45,9 +44,10 @@ export function publicChecks(){
   }
  }
 }
-export function quota(context:Context,creates:number){return {limit:null,used:context.monitors.length,available:null,creates,after:context.monitors.length+creates,inputRowLimit:MONITOR_SELECTION_LIMIT,flowLimit:FLOW_LIMITS.maxFlowsPerInstallation}}
-export function flowCapacity(context:Context,flowCreates:number,definition:any){
- if(definition.type==='flow'&&context.monitors.filter(m=>m.definition.type==='flow').length+flowCreates>=FLOW_LIMITS.maxFlowsPerInstallation)throw Error('Flow monitor quota reached.')
+export function quota(context:Context,creates:number,projected:any[]){
+ const flows=projected.filter(d=>d.type==='flow')
+ return {limit:null,used:context.monitors.length,available:null,creates,after:projected.length,inputRowLimit:MONITOR_SELECTION_LIMIT,
+  savedFlows:flows.length,activeFlows:flows.filter(activeFlow).length,activeFlowLimit}
 }
 export const reason=(error:unknown)=>error instanceof Error?error.message:'Invalid monitor.'
 export const same=(a:any,b:any)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b))

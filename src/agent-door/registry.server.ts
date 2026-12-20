@@ -17,6 +17,10 @@ import {startDrill} from '../domain/alert-drills.server.ts'
 import {mutationGuard} from '../domain/audit.server.ts'
 import {delegation} from './work.server.ts'
 import {agentActorRef} from '../domain/agent-actor.ts'
+import {monitorDatabase} from './flow-authority.server.ts'
+import {FlowCapacityError} from '../domain/flow-capacity.server.ts'
+import {checkerStatus} from '../domain/checker-status.ts'
+import {listRunners,staleMs} from '../domain/runner-registration.server.ts'
 import {claimAdmittedAttempt} from '../domain/attempt-claims.server.ts'
 import {nativeProof} from './proof.server.ts'
 import {requestNeedsStepUp} from '../domain/mfa/policy.server.ts'
@@ -57,7 +61,9 @@ const actor=(ctx:ToolContext)=>({kind:'feature' as const,ref:agentActorRef(ctx.a
 async function current(env:Bindings,ctx:ToolContext,id:string){await authority(env,ctx,'read',[id]);const row=await get(env,id);if(!row)throw unavailable();return row}
 // Native HTTP responses serialize optional fields away. The tool boundary
 // returns that same JSON value before Base validates its output schema.
-function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number};throw new ToolRefusal(e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused')}
+function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;
+ if(error instanceof FlowCapacityError)throw new ToolRefusal('active_flow_limit',error.message)
+ if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number};throw new ToolRefusal(e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused')}
 function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record<string,unknown>,c:ToolContext)=>{try{return {result:JSON.parse(JSON.stringify(await run(a,c)))}}catch(error){return nativeRefusal(error)}}}
 function summaryItems(value:any,prefix=''):string[]{
  if(Array.isArray(value))return value.flatMap((item,index)=>summaryItems(item,`${prefix} ${index+1}`))
@@ -111,7 +117,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  }
  const pageLimit={type:'integer',minimum:1,maximum:100}
  const inventory=schema({limit:{...pageLimit,default:50},cursor:{...string,description:'Pass nextCursor for the next page of visible monitors in ID order.'}},[])
- read('monitors.list','List visible monitors in ID order until nextCursor is null',inventory,['READAPI-001'],(a,c)=>reads.monitorList(env,c,a))
+ read('monitors.list','List visible monitors in ID order until nextCursor is null. For flows, flowUsage shows active capacity and recorded attempts and duration for this revision over the last 24 hours',inventory,['READAPI-001'],(a,c)=>reads.monitorList(env,c,a))
  read('monitors.read','Read one monitor',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
  const attemptCursor=schema({dueAt:{...integer,maximum:Number.MAX_SAFE_INTEGER},slotId:string,probe:{type:['string','null']},attempt:{type:['integer','null'],minimum:0}})
  read('monitors.history','Page retained attempts newest first, or read scheduled evidence and incidents for a UTC interval',
@@ -164,12 +170,18 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  }
 
 
- const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=authorizedDatabase(env,access),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);await db.batch([mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,a.version]),env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) VALUES(?,?,?,?,'queued',?,'unclaimed',0,0,1)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition)),env.DB.prepare('INSERT INTO uptime_agent_manual(slot_id,principal) VALUES(?,?)').bind(id,JSON.stringify(delegation(c))),...(binding?[disposableActivity(env,m.id,'manual',id,binding)]:[])]);c.emit('monitor.check.queued',`uptime://monitors/${m.id}`);return {queued:true,slotId:id,policyAdvanced:false}},async(a,c,completed)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);if(completed)return [...completed];const effects=await manualCheckEffects(env,m);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'}),...(effects?.live?[facts('live',{service:'monitor:'+m.id})]:[])]})
+ const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=monitorDatabase(env,c,access,m.definition),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);
+  const flow=m.definition.type==='flow'
+  if(flow&&!checkerStatus(m.definition,await listRunners(env),Date.now(),staleMs(env)).reporting)throw new ToolRefusal('no_reporting_location')
+  await db.batch([
+   mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[m.id,a.version]),
+   ...(flow?[mutationGuard(env,"NOT EXISTS(SELECT 1 FROM slots WHERE monitor_id=? AND revision=? AND manual=1 AND status='queued')",[m.id,a.version])]:[]),
+   env.DB.prepare("INSERT INTO slots(id,monitor_id,revision,due_at,status,definition,lease_owner,lease_until,missed_count,manual) VALUES(?,?,?,?,'queued',?,'unclaimed',0,0,1)").bind(id,m.id,m.revision,Date.now(),JSON.stringify(m.definition)),env.DB.prepare('INSERT INTO uptime_agent_manual(slot_id,principal) VALUES(?,?)').bind(id,JSON.stringify(delegation(c))),...(binding?[disposableActivity(env,m.id,'manual',id,binding)]:[])]);c.emit('monitor.check.queued',`uptime://monitors/${m.id}`);return {queued:true,slotId:id,policyAdvanced:false}},async(a,c,completed)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);if(completed)return [...completed];const effects=await manualCheckEffects(env,m);return [facts('external',{measure:m.definition.probes.length,counterparty:m.definition.network==='public'?'public':'known'}),...(effects?.live?[facts('live',{service:'monitor:'+m.id})]:[])]})
  manual.summary=async(a,c)=>{const m=await current(env,c,String(a.id));await authority(env,c,'respond',[String(a.id)]);const summary=await actionSummary(env,'checks.run',manual.title,a),effects=await manualCheckEffects(env,m);return {...summary,items:[...summary.items,...(effects?manualDebtSummary(effects):[])]}}
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer,scheduled_due:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
   const {monitor,access}=await dispatchMonitor(env,c,a.id,'respond');if(monitor.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const task=await claimAdmittedAttempt({...env,DB:authorizedDatabase(env,access,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[a.id,a.version])])},a.runner_id,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
+  const task=await claimAdmittedAttempt({...env,DB:monitorDatabase(env,c,access,monitor.definition,[mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[a.id,a.version])])},a.runner_id,c.operationId,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
  },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
  dispatch.target=async(a,c)=>{
@@ -198,13 +210,13 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
   intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
   freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])
- const createSchema=schema({definition:{type:'object',description:'For a public HTTP monitor supply name, url and enabled:false to start paused. Type defaults to http. Omitting enabled starts checks. Use native probe assignments and an independent external check for a single network.'},lifecycle:{const:'creator_managed'}},['definition'])
+ const createSchema=schema({definition:{type:'object',description:'For a public HTTP monitor supply name, url and enabled:false to start paused. Type defaults to http. Omitting enabled starts checks. For type flow, save with enabled:false without using active capacity. Enabling or resuming needs room. Flow writes require fresh native proof. Use native probe assignments and an independent external check for a single network.'},lifecycle:{const:'creator_managed'}},['definition'])
  createSchema.oneOf=[{not:{required:['lifecycle']}},{required:['lifecycle'],properties:{definition:disposableDefinition}}]
  const create=mutation('monitors.create','Create a native monitor, optionally with creator-bound cleanup',createSchema,
   ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
    if(a.lifecycle==='creator_managed')return createDisposable(env,c,a.definition)
    const access=await authority(env,c,'check_write',[],a.definition,true)
-   const result=await save({...env,DB:authorizedDatabase(env,access)},a.definition,undefined,actor(c))
+   const result=await save({...env,DB:monitorDatabase(env,c,access,a.definition)},a.definition,undefined,actor(c))
    c.emit('monitor.created',`uptime://monitors/${result!.id}`)
    return reads.monitorRead(env,c,result!.id)
   },async(a,c)=>{
@@ -226,12 +238,12 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  const monitorSchema=schema({id:string,version:{...integer,description:'Current revision returned by uptime.monitors.read.'},
   definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved.'}})
  const update=mutation('monitors.update','Update a native monitor definition',monitorSchema,['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{
-  const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=authorizedDatabase(env,access)
+  const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=monitorDatabase(env,c,access,next)
   // The exact native revision is also fenced in save's transaction.
   const result=await save({...env,DB:db},next,a.id,actor(c),a.version);c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision});return reads.monitorRead(env,c,a.id)
  },async(a,c)=>{const old=await current(env,c,String(a.id)),next={...old.definition,...a.definition as object};await authority(env,c,'check_write',[String(a.id)],next);return monitorUpdateEffects(old.definition,a.definition as Record<string,unknown>)},monitorRevision)
  update.authority=async(a,c)=>{const old=(await current(env,c,String(a.id))).definition,next={...old,...a.definition as object};return {subject:`monitor:${a.id}`,widens:next.network!==old.network||next.privateGrantRef!==old.privateGrantRef||JSON.stringify(next.request)!==JSON.stringify(old.request)||JSON.stringify(next.tlsTrust)!==JSON.stringify(old.tlsTrust)}}
- for(const [verb,enabled] of [['pause',false],['resume',true]] as const)mutation('monitors.'+verb,(enabled?'Resume':'Pause')+' native monitor scheduling',schema({id:string,version:integer}),['live'],['MONITOR-001'],async(a,c)=>{const old=await current(env,c,a.id),access=await authority(env,c,'check_write',[a.id],old.definition);const result=await save({...env,DB:authorizedDatabase(env,access)},{...old.definition,enabled},a.id,actor(c),a.version);c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision});return reads.monitorRead(env,c,a.id)},async(a,c)=>{const old=await current(env,c,String(a.id));await authority(env,c,'check_write',[String(a.id)],old.definition);return [facts('live',{service:old.definition.service??'monitoring'})]},monitorRevision)
+ for(const [verb,enabled] of [['pause',false],['resume',true]] as const)mutation('monitors.'+verb,(enabled?'Resume':'Pause')+' native monitor scheduling',schema({id:string,version:integer}),['live'],['MONITOR-001'],async(a,c)=>{const old=await current(env,c,a.id),access=await authority(env,c,'check_write',[a.id],old.definition);const result=await save({...env,DB:monitorDatabase(env,c,access,old.definition)},{...old.definition,enabled},a.id,actor(c),a.version);c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision});return reads.monitorRead(env,c,a.id)},async(a,c)=>{const old=await current(env,c,String(a.id));await authority(env,c,'check_write',[String(a.id)],old.definition);return [facts('live',{service:old.definition.service??'monitoring'})]},monitorRevision)
  const incidentVersion=async(a:any,c:ToolContext)=>{const read=await reads.incidentRead(env,c,a.id);return read.version}
  for(const kind of ['assign','acknowledge'] as const)mutation('incidents.'+kind,kind==='assign'?'Assign an eligible native responder':'Acknowledge an incident without asserting recovery',schema({id:string,version:integer,...(kind==='assign'?{owner_id:{type:['string','null']}}:{})}),['standard'],['FOLLOWUP-001'],async(a,c)=>{
   const incident=await findIncident(env,a.id),access=await authority(env,c,'respond',[incident.monitor_id]);if(access.kind==='credential')throw new ToolRefusal('insufficient_scope')

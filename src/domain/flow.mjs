@@ -13,7 +13,7 @@ export const FLOW_LIMITS = Object.freeze({
   defaultIntervalMs: 300000,   // and every 5 minutes unless its interval says otherwise
   slowIntervalMs: 300000,      // a flow that runs more often than this has the shorter hard deadline below
   scheduledWallMs: 45000,      // hard whole-run deadline of a journey that runs more often than every 5 minutes
-  maxFlowsPerInstallation: 5,  // flow monitors in one installation
+  maxActiveFlowsPerInstallation: 5, // enabled schedules, independent of saved definitions
   wallMs: 60000,               // wall time of one run, browser start included
   minTimeoutMs: 10000,
   maxSteps: 20,

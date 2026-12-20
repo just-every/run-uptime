@@ -1,4 +1,5 @@
-import {flowCapGuard,revisionStatements,withinFlowCap,type Bindings} from '../control.server.ts'
+import {revisionStatements,type Bindings} from '../control.server.ts'
+import {activatesFlow,commitRevisions} from '../flow-capacity.server.ts'
 import {assignDefinition} from '../runner-registration.server.ts'
 import {mutationGuard,type AuditActor} from '../audit.server.ts'
 import {STALE_PLAN} from '../definitions/apply.server.ts'
@@ -21,21 +22,20 @@ export async function applyCatalogPlan(env:Bindings,plan:CatalogPlan,digest:unkn
  for(const runner of context.runners)statements.push(mutationGuard(env,'EXISTS(SELECT 1 FROM runners WHERE runner_id=? AND network_label=? AND revoked_at IS ?)',[runner.runner_id,runner.network_label,runner.revoked_at]))
  statements.push(context.external.url===null?mutationGuard(env,'NOT EXISTS(SELECT 1 FROM external_check WHERE id=1)'):mutationGuard(env,'EXISTS(SELECT 1 FROM external_check WHERE id=1 AND url=?)',[context.external.url]))
  const written:{monitorId:string;action:'create'|'change';revision:number;previous:number|null}[]=[]
- let addsFlows=0
+ let activations=0
  for(const entry of accepted){
   const old=entry.action==='change'?context.monitors.find(m=>m.id===entry.monitorId)!:null,key=old?.id??crypto.randomUUID()
   // A successful preview requires the real first runner already registered. assignDefinition's idempotent runner
   // setup consequently adds nothing here. The actual definitions, revisions and batch entries commit together.
-  const definition=await assignDefinition(env,entry.definition,{assignments:entry.definition.assignments})
+  const definition=await assignDefinition(env,entry.definition,{assignments:entry.definition.assignments},old?.definition??context.monitors.find(m=>m.id===entry.sourceMonitorId)?.definition)
   if(!same(definition,entry.definition))throw stale()
-  if(definition.type==='flow'&&old?.definition.type!=='flow')addsFlows++
+  if(activatesFlow(definition,old?.definition))activations++
   const revision=await revisionStatements(env,definition,old,key,now,actor,{keepHeartbeatToken:true})
   statements.push(...revision.statements)
   written.push({monitorId:key,action:entry.action as 'create'|'change',revision:revision.revision,previous:old?.revision??null})
  }
  statements.push(env.DB.prepare('INSERT INTO definition_batches(id,created_at,actor_kind,actor_ref,source,plan_digest,counts) VALUES(?,?,?,?,?,?,?)').bind(batchId,now,actor.kind,actor.ref,plan.source,plan.digest,JSON.stringify(plan.counts)))
  for(const row of written)statements.push(env.DB.prepare('INSERT INTO definition_batch_entries(batch_id,monitor_id,action,revision,previous_revision) VALUES(?,?,?,?,?)').bind(batchId,row.monitorId,row.action,row.revision,row.previous))
- if(addsFlows)statements.push(flowCapGuard(env))
- try{await withinFlowCap(env,addsFlows,env.DB.batch(statements))}catch(error){if(classifyStorage(error)?.class==='guard_conflict')throw stale();throw error}
+ try{await commitRevisions(env,statements,activations)}catch(error){if(classifyStorage(error)?.class==='guard_conflict')throw stale();throw error}
  return {batchId,created:written.filter(w=>w.action==='create').map(w=>w.monitorId),changed:written.filter(w=>w.action==='change').map(w=>w.monitorId),counts:plan.counts}
 }

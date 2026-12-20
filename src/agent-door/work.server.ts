@@ -1,6 +1,8 @@
 import type {Bindings} from '../domain/control.server.ts'
 import {cronErrorClass,type CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
+import {flowAdmission} from './flow-authority.server.ts'
+import {accessFence} from '../domain/access.server.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
 import {HOSTED_RUNNER_ID,usesHostedMinuteGrid} from '../domain/hosted-runner.ts'
 import {CRON_MINUTE,hostedMinuteClaim} from '../domain/schedule.ts'
@@ -80,18 +82,26 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    // Re-read native admission even when the Base outcome is a completed replay.
    // Base separately checks current Pause, policy, scopes and consent at invoke.
    const invoke=async ()=>{
-    await dispatchMonitor(env,who,pending.monitor_id,'respond')
-    return (await agentDoor(env,trace,claim)).invoke('uptime.checks.dispatch',args,who)
+    const {access}=await dispatchMonitor(env,who,pending.monitor_id,'respond')
+    return {access,outcome:await (await agentDoor(env,trace,claim)).invoke('uptime.checks.dispatch',args,who)}
    };
-   const outcome=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
+   const {access,outcome}=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
    if(outcome.outcome==='pending')return skip('approval_pending');
    // A competing invocation may still be committing this immutable handoff.
    // Its caller must be able to mark delivery after the native claim succeeds.
    if(outcome.code==='call_in_progress'||outcome.code==='decision_busy')return skip(outcome.code);
-   const mark=await env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id).all()
+   const task=(outcome.result as any)?.task
+   const consume=env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id)
+   // A completed admission can replay. Consume stale handoffs too, but never
+   // release a browser task after a pause, replacement, Stop or revocation.
+   if(task?.definition.type==='flow'){
+    const native=accessFence(access),policy=flowAdmission(env,who,{revision:outcome.decision?.revision??null})
+    const [mark,live]=await env.DB.batch([consume,env.DB.prepare(`SELECT 1 FROM monitors m JOIN runners r ON r.runner_id=?
+     WHERE m.id=? AND m.revision=? AND json_extract(m.definition,'$.enabled')=1 AND r.revoked_at IS NULL
+     AND (${native.sql}) AND (${policy.sql})`).bind(runnerId,pending.monitor_id,pending.revision,...native.params,...policy.params)])
+    if(!live.results.length||!mark.results.length)return skip('handoff_unavailable')
+   }else if(!(await consume.all()).results.length)return skip('handoff_already_delivered')
    if(outcome.outcome!=='done')return skip(outcome.code??'agent_refused');
-   if(!mark.results.length)return skip('handoff_already_delivered');
-   const task=(outcome.result as any)?.task;
    if(task&&trace?.claim)trace.claim.outcome='claimed';
    return task??skip('agent_no_claim');
   }catch(error){return skip(cronErrorClass(error))}

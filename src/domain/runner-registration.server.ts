@@ -131,9 +131,9 @@ export async function listRunners(env:Bindings){
  return describeRunners(rows.results,Date.now(),staleMs(env),probes&&hostedRegionView(probes.results))
 }
 export const staleMs=(env:Bindings)=>Number(env.UPTIME_RUNNER_STALE_MS??CHECKER_FRESH_MS)
-export async function assignDefinition(env:Bindings,definition:any,input:any){
+export async function assignDefinition(env:Bindings,definition:any,input:any,previous?:any){
  const first=await ensureFirstRunner(env),rows=(await env.DB.prepare(`SELECT * FROM runners ORDER BY ${runnerOrder}`).all<Runner>()).results;
- return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)});
+ return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)},previous);
 }
 // The pure assignment step, shared by saving and by a definition-file preview that must not write. `external` is the
 // installation's External check setting: an enabled public monitor or local HTTP practice monitor on one network with no
@@ -144,7 +144,7 @@ export async function assignDefinition(env:Bindings,definition:any,input:any){
 function sameSiteRefusal(url:string,own:boolean){
  return Error(`The external check URL ${url} is the same site as this monitor, so an outage there could never be confirmed. ${own?'Choose an external check URL on a different site for this monitor.':'Choose a different external check URL in Settings, or set one for this monitor.'}`)
 }
-export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,input:any,external:ExternalCheck|null=null,syntheticCanary=true,appOrigin?:string,capacity:Capacity={now:Date.now(),staleMs:CHECKER_FRESH_MS}){
+export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,input:any,external:ExternalCheck|null=null,syntheticCanary=true,appOrigin?:string,capacity:Capacity={now:Date.now(),staleMs:CHECKER_FRESH_MS},previous?:any){
  const assignments:Record<string,any>={},following=followsSettings(definition,external?.legacyUrl??null);
  let available=rows.filter(r=>r.revoked_at===null&&(r.runner_id!==HOSTED_RUNNER_ID||hostedHttp(definition)));
  // A heartbeat stays with a private runner that has reported in. With none, the hosted Worker judges it, never a runner
@@ -157,14 +157,18 @@ export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,
  for(const [i,probe] of definition.probes.entries()){
   const given=input.assignments?.[probe],requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
   if(runnerId===HOSTED_RUNNER_ID&&definition.type==='ping')throw Error('Cloudflare Workers cannot send ICMP echo requests. Choose a private runner for ping checks');
-  const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&!workerEligible(definition))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');if(!row||(definition.enabled&&row.revoked_at!==null))throw Error('Probe requires an active assigned runner');
-  if(definition.enabled&&definition.network==='private'&&runnerCapabilities(row.capabilities).privateNetwork!==true)throw Error('Private checks require an enrolled runner with private-network grants. Update and restart that runner, then save again');
+  const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&!workerEligible(definition))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');
+  // An archive keeps its original assignment but carries no runner authority.
+  // Keep that label on paused edits only. Never select a substitute on resume.
+  const retained=definition.type==='flow'&&!definition.enabled&&previous?.type==='flow'?previous.assignments?.[probe]:undefined;
+  if(row?definition.enabled&&row.revoked_at!==null:retained?.runnerId!==runnerId)throw Error('Probe requires an active assigned runner');
+  if(definition.enabled&&definition.network==='private'&&runnerCapabilities(row?.capabilities).privateNetwork!==true)throw Error('Private checks require an enrolled runner with private-network grants. Update and restart that runner, then save again');
   if(definition.enabled&&runnerId===HOSTED_RUNNER_ID&&ownOrigin(definition.url,appOrigin))throw Error(SELF_CHECK_REFUSAL);
   const canaryUrl=(following?undefined:requested?.canaryUrl)??input.canaryUrl;
   const href=canaryUrl?publicTarget(canaryUrl).href:null;
   if(href&&definition.enabled&&definition.url&&sameSite(href,definition.url))throw sameSiteRefusal(href,true);
   // A regional probe is named for its region, which is fixed, so renaming or duplicating a location's name never merges two regional views.
-  assignments[probe]={runnerId,networkLabel:regional?regionLabel(regional[probe].region):row.network_label,...(regional?{region:regional[probe].region}:{}),...(href?{canaryUrl:href}:{})};
+  assignments[probe]={runnerId,networkLabel:regional?regionLabel(regional[probe].region):row?.network_label??retained.networkLabel,...(regional?{region:regional[probe].region}:{}),...(href?{canaryUrl:href}:{})};
  }
  const labels=new Set(Object.values(assignments).map((a:any)=>a.networkLabel));
  // A heartbeat reads its own receipts: no network vantage can fail it, so it takes no external check.

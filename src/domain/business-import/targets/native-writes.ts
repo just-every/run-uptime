@@ -2,8 +2,7 @@ import type {D1Sql} from '../../../base/modules/import-kit/src/d1/types.ts'
 import type {TargetRow} from '../../../base/modules/import-kit/src/types.ts'
 import {canonicalJson} from '../../../base/modules/import-kit/src/provenance/identity.ts'
 import {dependencyTargets} from '../../control.server.ts'
-// @ts-ignore Edition flow vocabulary is JavaScript shared with the runner.
-import {FLOW_LIMITS} from '../../flow.mjs'
+import {activatesFlow,withinActiveLimit,activeFlowLimit} from '../../flow-capacity.server.ts'
 // @ts-ignore Shared catalog recognition.
 import {followedMappingOf} from '../../service-catalog/match.mjs'
 import {markerTable,markerPredicate,nativePredicate,sql,together,type Snapshot} from './snapshots.ts'
@@ -41,7 +40,10 @@ export function revisionWrites(row:TargetRow,snapshot:Snapshot,ownerId:string):D
  const statements:D1Sql[]=[assert(together(nativePredicate(old,row.targetId),markerPredicate(marker,row.targetId)))]
  // The reviewed plan matched each entry to one monitor by name; a monitor given that name since refuses the apply.
  if(!restore)statements.push(assert(sql("NOT EXISTS(SELECT 1 FROM monitors WHERE id<>? AND json_extract(definition,'$.name')=?)",row.targetId,String(definition.name))))
- if(definition.type==='flow'&&previous?.type!=='flow')statements.push(assert(sql("(SELECT COUNT(*) FROM monitors WHERE json_extract(definition,'$.type')='flow')<?",FLOW_LIMITS.maxFlowsPerInstallation)))
+ if(activatesFlow(definition,previous)){
+  // The import adapter already checks the complete assignment snapshot.
+  immutable.finalChecks=[...(immutable.finalChecks??[]),sql(withinActiveLimit,activeFlowLimit)]
+ }
  statements.push(old?
   sql('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?',revision,data,nextDue,state,row.targetId,old.revision):
   sql('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)',row.targetId,revision,data,nextDue,state),

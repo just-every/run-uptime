@@ -18,7 +18,11 @@ export async function withDrillInstallation(prove,edge){
  const bindings={...testAuthBindings,...edge?.bindings,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify({[kid]:publicKey}),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,keys:{[kid]:publicKey}})};
  let worker;
  try{
-  ({worker}=await migratedWorker({port,persist:join(directory,'worker'),bindings,outboundService:edge?.outbound}));
+  const restart=async()=>{
+   await worker?.dispose();
+   ({worker}=await migratedWorker({port,persist:join(directory,'worker'),bindings,outboundService:edge?.outbound}));
+  };
+  await restart();
   const call=authRequest(origin),iat=seconds(),sign=(typ,payload)=>signJws(pair.privateKey,kid,typ,{v:1,iss:issuer,aud:origin,jti:randomUUID(),iat,exp:iat+300,...payload});
   let cookie=sessionCookie(await call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId,email:bindings.OWNER_EMAIL}),displayName:'Route owner',returnTo:'/app'}));
   assert.equal((await call('/api/rer/business-settings',{settings:await sign('rer-business-settings+jwt',{sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,rev:1,values:{},logo:null,team:null})})).status,200);
@@ -30,7 +34,11 @@ export async function withDrillInstallation(prove,edge){
   const native=async(path,body,method=body===undefined?'GET':'POST')=>{const response=await fetch(origin+path,{method,redirect:'manual',headers:{origin,cookie,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});assert.ok(response.ok,path+' HTTP '+response.status);return response.json()};
   const db=await worker.getD1Database('DB'),sponsor=await db.prepare('SELECT id FROM oa_operators WHERE email=?').bind(bindings.OWNER_EMAIL).first();
   const freshSignIn=async()=>{cookie=await emailSignIn(origin,{bindings});c.person.cookie=cookie;return cookie};
-  await prove({c,native,worker,db,origin,cookie,sponsorId:sponsor.id,directory,bindings,freshSignIn,edge});
+  const stopBusiness=async()=>{
+   const settings=await sign('rer-business-settings+jwt',{sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,rev:2,values:{},logo:null,team:null,detached:true});
+   assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
+  };
+  await prove({c,native,worker,db,restart,stopBusiness,origin,cookie,sponsorId:sponsor.id,directory,bindings,freshSignIn,edge});
   assert.ok(c.points.every(point=>point.ok));
  }finally{await worker?.dispose();await cleanupDirectory(directory)}
 }

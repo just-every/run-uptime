@@ -24,7 +24,7 @@ import {operatorSession,type AuthBindings} from './operator-auth.server.ts'
 // @ts-ignore checked by family policy tests
 import {validateDefinition} from './policy.mjs'
 // @ts-ignore Edition flow vocabulary is JavaScript shared with the runner.
-import {FLOW_LIMITS,requirementChange} from './flow.mjs'
+import {requirementChange} from './flow.mjs'
 import {CONTACT_FRESHNESS_MS,readContact} from './runner-contact.server.ts'
 import {overviewClock,type OverviewClock} from './overview-refresh.server.ts'
 import {monitorListValidator} from './overview-etag.server.ts'
@@ -35,7 +35,7 @@ import {legacyWarning} from './legacy-monitoring.server.ts'
 import {definitionChange,definitionChangeNote} from './flow-changes.server.ts'
 import {projectRecentAttempts} from './attempt-projection.ts'
 import {acceptanceMs} from './schedule.ts'
-import {classifyStorage} from './storage-error.ts'
+import {activeFlow,activatesFlow,commitRevisions,flowRunnerCheck,flowUsage} from './flow-capacity.server.ts'
 export interface Bindings extends AuthBindings {
  MONITOR_CHECKS_0?:Queue<MonitorCheckMessage>;MONITOR_CHECKS_1?:Queue<MonitorCheckMessage>;MONITOR_CHECKS_2?:Queue<MonitorCheckMessage>;MONITOR_CHECKS_3?:Queue<MonitorCheckMessage>;
  REGION_PROBE?:DurableObjectNamespace;
@@ -70,7 +70,7 @@ async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>,now:num
  const checking=checkerStatus(m.definition,runners,now,staleMs);
  const maintenanceEndsAt:number|undefined=activeMaintenance(m.definition,now)?.endsAt;
  const prepared=await env.DB.prepare('SELECT principal FROM uptime_agent_revisions WHERE monitor_id=? AND revision=?').bind(m.id,m.revision).first<{principal:string}>();
- return {...m,checking,...(prepared?{preparedBy:JSON.parse(prepared.principal).attribution}:{}),...(maintenanceEndsAt===undefined?{}:{maintenanceEndsAt}),configurationWarning:m.definition.assignments?null:legacyWarning,activeVantages:activeLabels.size,state:m.definition.enabled?state:{...state,state:'Paused',targetState:'Unknown',reason:'Monitor paused; historical observations do not establish current target health.'}};
+ return {...m,checking,...await flowUsage(env,m.id,m.revision,m.definition,now),...(prepared?{preparedBy:JSON.parse(prepared.principal).attribution}:{}),...(maintenanceEndsAt===undefined?{}:{maintenanceEndsAt}),configurationWarning:m.definition.assignments?null:legacyWarning,activeVantages:activeLabels.size,state:m.definition.enabled?state:{...state,state:'Paused',targetState:'Unknown',reason:'Monitor paused; historical observations do not establish current target health.'}};
 }
 // A monitor's page reads only its own monitor (`monitorId`): the same projection, its own alerts and no installation-wide
 // notification history, so opening one monitor costs one monitor's reads however many the installation has. Both carry the
@@ -101,7 +101,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  // Match the list's status, failing locations and checker warnings. Probe
  // timestamps and confirmation counters belong to the detail view.
  const validator=list?await monitorListValidator(env,list.key,list.tag,[
-  monitors.map(m=>[m.id,m.revision,m.definition,m.configurationWarning,m.maintenanceEndsAt,
+  monitors.map(m=>[m.id,m.revision,m.definition,m.flowUsage,m.configurationWarning,m.maintenanceEndsAt,
    m.state.state,m.state.notificationOpen,m.state.incidentKey,
    m.state.regions?.map(({probe,state}:any)=>[probe,state]),m.checking.reporting,
    m.checking.missing.map(({name,thisComputer})=>[name,thisComputer])]),
@@ -139,7 +139,9 @@ export function dependencyTargets(ids:string[],monitorId:string):[string,unknown
 export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=false}={}){
  const revision=(old?.revision??0)+1,data=JSON.stringify(definition),started=old?await lastScheduledStart(env,key):null,nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,old!.definition.intervalMs));
  const state=JSON.stringify({state:'Unknown',confirmedFailure:old?.storedState.confirmedFailure??false,notificationOpen:old?.storedState.notificationOpen??false,incidentKey:old?.storedState.incidentKey??null,incidentRevision:old?.storedState.incidentRevision??null});
- return {revision,statements:[...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?').bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
+ return {revision,statements:[
+  ...(activeFlow(definition)?[mutationGuard(env,...flowRunnerCheck(definition))]:[]),
+  ...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?').bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
 }
 export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={kind:'feature',ref:'cron-maintenance'},expectedRevision?:number,disposableCreator?:{operatorId:string;binding:string}){
  if(disposableCreator&&id!==undefined)throw Error('Disposable ownership requires a new monitor');
@@ -151,10 +153,9 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
  const valid=validateDefinition(source,grants(env));
  // A regional monitor saved without its assignments keeps the locations it already checks from while they still qualify (PROBE-001).
  const given=valid.regions&&input.assignments===undefined&&old?.definition.assignments?{...input,assignments:old.definition.assignments}:input;
- const definition=await assignDefinition(env,valid,given),now=Date.now(),key=id??crypto.randomUUID();
+ const definition=await assignDefinition(env,valid,given,old?.definition),now=Date.now(),key=id??crypto.randomUUID();
  if(definition.dependencies?.length){if(id&&definition.dependencies.includes(id))throw Error('A monitor cannot depend on itself');const found=await env.DB.prepare('SELECT id FROM monitors WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(definition.dependencies)).all<{id:string}>();if(found.results.length!==definition.dependencies.length)throw Error('Every dependency must name an existing monitor');}
- await assertFlowCapacity(env,definition,id);
- const statements=(await revisionStatements(env,definition,old,key,now,actor)).statements,addsFlow=Number(definition.type==='flow'&&old?.definition.type!=='flow');
+ const statements=(await revisionStatements(env,definition,old,key,now,actor)).statements;
  if(disposableCreator)statements.push(env.DB.prepare('INSERT INTO uptime_agent_disposable_monitors(monitor_id,operator_id,creator_binding) VALUES(?,?,?)').bind(key,disposableCreator.operatorId,disposableCreator.binding));
  if(JSON.stringify(old?.definition.maintenanceWindows??[])!==JSON.stringify(definition.maintenanceWindows??[]))statements.push(auditStatement(env,actor,definition.maintenanceWindows?.length?'maintenance_apply':'maintenance_cancel','monitor',crypto.randomUUID(),'1',[],now));
  // A delegated monitor can complete first run once it watches the supplied
@@ -165,7 +166,7 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
    SELECT 1,? WHERE EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')
    ON CONFLICT(id) DO NOTHING`).bind(now,actor.delegation.person.id))
  }
- if(addsFlow)statements.push(flowCapGuard(env));await withinFlowCap(env,addsFlow,env.DB.batch(statements));return get(env,key)
+ await commitRevisions(env,statements,Number(activatesFlow(definition,old?.definition)));return get(env,key)
 }
 export {claimAttempt as claim} from './attempt-claims.server.ts'
 export {completeAttempts as complete} from './attempts.server.ts'
@@ -179,22 +180,6 @@ export async function revisions(env:Bindings,id:string){
  const now=Date.now();for(let index=0;index<all.length;index++){const row=all[index];Object.assign(row,{maintenanceIntervals:maintenanceIntervals(row.definition,row.start,Math.min(now+1,index?all[index-1].start:now+1))})}
  const flowOf=(d:any)=>d?.type==='flow'?d.flow:null
  return all.map((r,i)=>{const before=all[i+1];return r.definition.type==='flow'||before?.definition.type==='flow'?{...r,flowChange:before?requirementChange(flowOf(before.definition),flowOf(r.definition)):null}:r})
-}
-// An installation runs at most FLOW_LIMITS.maxFlowsPerInstallation flow monitors (browser runs cost minutes of runner time).
-const flowLimitReached=()=>Error(`Flow monitor limit reached (an installation runs at most ${FLOW_LIMITS.maxFlowsPerInstallation} flows)`)
-export async function assertFlowCapacity(env:Bindings,definition:any,excludeId?:string){
- if(definition.type!=='flow')return
- const n=Number((await env.DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.type')='flow' AND id<>?").bind(excludeId??'').first<any>())?.n)
- if(n>=FLOW_LIMITS.maxFlowsPerInstallation)throw flowLimitReached()
-}
-// The same bound inside the batch that adds a flow, after its writes: concurrent saves that each counted room cannot all commit.
-export const flowCapGuard=(env:Bindings)=>mutationGuard(env,"(SELECT COUNT(*) FROM monitors WHERE json_extract(definition,'$.type')='flow')<=?",[FLOW_LIMITS.maxFlowsPerInstallation])
-// A batch that adds `adding` flows and is refused by its guards answers with the flow limit when a racing save took the room.
-export async function withinFlowCap<T>(env:Bindings,adding:number,batch:Promise<T>):Promise<T>{
- try{return await batch}catch(error){
-  if(adding&&classifyStorage(error)?.class==='guard_conflict'&&Number((await env.DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.type')='flow'").first<any>())?.n)+adding>FLOW_LIMITS.maxFlowsPerInstallation)throw flowLimitReached()
-  throw error
- }
 }
 export {history} from './history.server.ts'
 export {archive,restore} from './archive.server.ts'

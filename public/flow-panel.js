@@ -50,10 +50,13 @@ function timingForm(m){
   +`<button type="submit" id="save-flow-timing">Save time budgets</button><p id="flow-timing-feedback" role="status"></p></form>`;
 }
 export function flowPanel(m,data){
- const change=m.state?.definitionChange;
+ const change=m.state?.definitionChange,usage=m.flowUsage;
+ const capacity=usage?`<p class="flow-limit">${usage.active?`Enabled. This flow uses one of ${escape(usage.activeLimit)} active slots.`:'Paused. This flow uses no active slot and starts no checks.'}
+  In the last 24 hours, this revision recorded ${escape(usage.recordedAttempts)} flow ${usage.recordedAttempts===1?'attempt':'attempts'} (${escape(seconds(usage.recordedDurationMs))} total).</p>`:'';
  return `<section class="ui-card panel flow" aria-labelledby="flow-heading"><h2 id="flow-heading">Browser flow</h2>`
   +`<p class="flow-limit">A pass is evidence of this flow only. It says nothing about pages or steps the flow does not visit.</p>`
-  +`<dl class="detail-metrics ui-dl"><div><dt>Revision running</dt><dd id="flow-revision">${escape(m.revision)}</dd></div><div><dt>Browser and device</dt><dd id="flow-selected-profile">${escape(profileText(m.definition.flow))}</dd></div></dl>`
+  +capacity
+  +`<dl class="detail-metrics ui-dl"><div><dt>Saved revision</dt><dd id="flow-revision">${escape(m.revision)}</dd></div><div><dt>Browser and device</dt><dd id="flow-selected-profile">${escape(profileText(m.definition.flow))}</dd></div></dl>`
   +`<p>Each monitor checks one browser and device combination. Create separate monitors for other combinations; each keeps its own health, incidents and report. <a href="/docs/browser-flows">Browser journey instructions</a></p>`
   +`<form id="flow-profile-settings" data-owned="${escape(m.id)}:${m.revision}" aria-describedby="flow-profile-help"><p><label for="flow-browser">Browser</label><select id="flow-browser" name="browser">${Object.entries(browsers).map(([value,label])=>`<option value="${value}" ${value===(m.definition.flow.browser??'chromium')?'selected':''}>${label}</option>`).join('')}</select></p><p><label for="flow-device">Device profile</label><select id="flow-device" name="device">${Object.entries(devices).map(([value,label])=>`<option value="${value}" ${value===(m.definition.flow.device??'desktop')?'selected':''}>${label}</option>`).join('')}</select></p><p id="flow-profile-help">Saving creates a new revision. A pass with another profile does not prove the earlier profile recovered. Mobile is a browser viewport and touch profile, not a native device test.</p><button type="submit" id="save-flow-profile">Save browser and device</button><p id="flow-profile-feedback" role="status"></p></form>`
   +(change?`<p class="ui-callout" id="flow-changed" data-state="degraded">Changed definition: revision ${escape(change.toRevision)} no longer requires ${escape(change.removed.join('; '))}, which revision ${escape(change.fromRevision)} required when this incident began. A pass now does not show the original flow works.</p>`:'')

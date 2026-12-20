@@ -302,6 +302,14 @@ Once the company has paired Uptime and authorized the agent, use Business `app.a
 
 For retained attempts across all dates, omit both time bounds on `uptime.monitors.history`. Pages include manual checks, newest first, up to 200 rows. Pass the returned `nextCursor` as `cursor` with the same ID until null. Use the same paging convention separately for monitors, redacted definitions, revisions and incidents, up to 100 entries per page. A cursor carries no authority. Respect Stop, access changes and expiry on every request.
 
+### Browser flows through MCP
+
+Use `uptime.monitors.create` with `type: "flow"` and `enabled: false` in the [definition](/docs/browser-flows). Only an authorized owner or admin can change flows. Each change, including pause or resume, needs the person’s fresh native step-up proof for that agent, tool and exact arguments (`proof_reference`). Company policy still applies. A paused save can require approval.
+
+Keep the approved definition. To restore earlier steps, use `uptime.monitors.update` with the current version, the complete earlier `flow` object and `enabled: false`. Check the new revision before requesting a separate resume. Agent reads redact the steps. Installation archive restore and file apply stay with their authorized native operators.
+
+`uptime.monitors.list` and `uptime.monitors.read` return `flowUsage` for each visible flow. `active` shows whether it occupies one of the installation’s five enabled slots (`activeLimit`). `recordedAttempts` and `recordedDurationMs` cover reported flow attempts on this revision for checks due in the last 24 hours. List pages can omit monitors outside your grant. An `active_flow_limit` refusal leaves the revision unchanged. Keep it paused until capacity is available. `uptime.checks.run` also requires an enabled flow and a reporting location.
+
 ## Disposable checks for an incident drill
 
 Use the paired installation's Business manager. Call Business `app.access` with `{"seed":"uptime","installation_id":"<paired installation>","scopes":["uptime:read","uptime:operate"]}`. Send the returned bearer to the returned `resource` with MCP `tools/call`. Business verifies the connected computer and its standing setup authority. Uptime requires an active workspace-wide native owner as sponsor for creator-managed checks and applies the signed company policy to each action. Generate an `idempotency_key` for each mutation and reuse it with identical arguments if its response is lost.

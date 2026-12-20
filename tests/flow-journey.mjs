@@ -90,6 +90,8 @@ try {
       if (id === account) assert.ok(o.flow.trace.filter(step => step.url && !step.url.endsWith('/login')).every(step => step.url.includes('[credential]')) && o.flow.finalUrl.includes('[credential]'), 'every signed-in page put the address in its URL, and each stored URL shows it removed');
     }
     assert.equal(state(id).state, 'Healthy');
+    const usage = overview.monitors.find(m => m.id === id).flowUsage;
+    assert.ok(usage.recordedAttempts >= 2 && usage.recordedDurationMs > 0);
   }
   for (const o of await observations(bad)) {
     assert.equal(o.outcome, 'target_failure');
@@ -145,12 +147,14 @@ try {
   await waitFor(async () => !(await runs(flowDirs[1])).length, 'the next start removed the profile a power loss left', 30000)
     .catch(async error => { throw Error(`${error.message}: ${await left(flowDirs[1], live[1])}`); });
 
-  // The flow limit holds under concurrency: of ten simultaneous creates, exactly the room left succeeds and the rest name the limit.
-  const flows = Number((await DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.type')='flow'").first()).n);
-  const results = await Promise.all(Array.from({length: 10}, (_, i) => api('/api/monitors', 'POST', {name: `Concurrent flow ${i}`, type: 'flow', url: `${fixture.origin}/s/healthy/login`, network: 'synthetic', probes: ['local-a', 'local-b'], intervalMs: 300000, enabled: false, flow: flow('healthy', 'login-password')})));
-  assert.equal(results.filter(r => r.status === 201).length, FLOW_LIMITS.maxFlowsPerInstallation - flows, 'exactly the room left was created');
+  const paused = await Promise.all(Array.from({length: 10}, (_, i) => api('/api/monitors', 'POST', {name: `Paused flow ${i}`, type: 'flow', url: `${fixture.origin}/s/healthy/login`, network: 'synthetic', probes: ['local-a', 'local-b'], intervalMs: 300000, enabled: false, flow: flow('healthy', 'login-password')})));
+  assert.ok(paused.every(r => r.status === 201 && !r.data.definition.enabled));
+  // The active flow limit holds under concurrency: of ten simultaneous creates, exactly the room left succeeds and the rest name the limit.
+  const flows = Number((await DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.type')='flow' AND json_extract(definition,'$.enabled')=1").first()).n);
+  const results = await Promise.all(Array.from({length: 10}, (_, i) => api('/api/monitors', 'POST', {name: `Concurrent flow ${i}`, type: 'flow', url: `${fixture.origin}/s/healthy/login`, network: 'synthetic', probes: ['local-a', 'local-b'], intervalMs: 300000, enabled: true, flow: flow('healthy', 'login-password')})));
+  assert.equal(results.filter(r => r.status === 201).length, FLOW_LIMITS.maxActiveFlowsPerInstallation - flows, 'exactly the room left was created');
   assert.ok(results.filter(r => r.status !== 201).every(r => r.status === 400 && /limit/.test(r.data.error)), 'every refused create names the limit');
-  assert.equal(Number((await DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.type')='flow'").first()).n), FLOW_LIMITS.maxFlowsPerInstallation);
+  assert.equal(Number((await DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.type')='flow' AND json_extract(definition,'$.enabled')=1").first()).n), FLOW_LIMITS.maxActiveFlowsPerInstallation);
   console.log('FLOW-001 passed: browser flow through the production runner and Worker; healthy traces keep no query or credential, also with the account in the URL path; wrong password failed at its step and sent an incident email; a type change recovered only as a changed definition; hard stops left no profile; concurrent creates kept the flow limit; a tunnel to the fixture port failed as a custody violation.');
   console.log('PERF-001 passed: mobile and desktop page-speed checks retained DNS/connect/TTFB with TLS absent on plain HTTP, the waterfall, vitals and the mobile browser error; the slow mobile checkout breached its budgets and opened an incident with its email while desktop passed and the health endpoint stayed Healthy; the consented beacon counted real browser phone-profile and desktop visitors, separate US/CA checkout denominators, measured phone-profile CLS and an actual HTTP 500 phone-profile visit reported unavailable, with owner sampling and exclusions, sent nothing without consent, with GPC, from a bot, outside the sample or on an excluded path, kept no identifier, query or address, and its report kept its own denominator beside the synthetic one; the console showed both at 1440.');
 } finally {

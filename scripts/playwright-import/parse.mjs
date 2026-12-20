@@ -1,7 +1,7 @@
 // Parse syntax only. No import, eval, VM, test runner or buyer callback is executed.
 import ts from 'typescript';
 import {sourceReader} from './values.mjs';
-import {FLOW_LIMITS} from '../../src/domain/flow.mjs';
+import {DEFINITION_MONITORS} from '../../src/domain/definitions/format.ts';
 
 export function translateSuite(name, text, fixtures) {
  const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -16,7 +16,7 @@ export function translateSuite(name, text, fixtures) {
    refuse(statement, 'unsupported import; only test/expect and ./fixtures.json are read');
   }
   if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression) || !ts.isIdentifier(statement.expression.expression) || statement.expression.expression.text !== 'test') refuse(statement, 'unsupported top-level construct');
-  if (tests.length >= FLOW_LIMITS.maxFlowsPerInstallation) refuse(statement, 'suite exceeds the flow-monitor limit; split and review its intended coverage');
+  if (tests.length >= DEFINITION_MONITORS) refuse(statement, 'suite exceeds the definition file limit; split and review its intended coverage');
   const test = statement.expression, [title, callback] = test.arguments;
   if (test.arguments.length !== 2 || !ts.isStringLiteral(title) || !ts.isArrowFunction(callback) || !callback.modifiers?.some(m=>m.kind===ts.SyntaxKind.AsyncKeyword) || !ts.isBlock(callback.body) || callback.parameters.length !== 1 || callback.typeParameters || callback.type) refuse(test, 'test needs a literal name and async ({page}) callback');
   const parameter = callback.parameters[0];

@@ -51,8 +51,9 @@ export function businessTargets(env:Bindings,ownerId:string):D1TargetAdapter{
    supported(row.targetKind)
    if(row.attachment)throw Error('BUSINESS_IMPORT_ATTACHMENTS_UNSUPPORTED')
    if(!runners)throw Error('BUSINESS_IMPORT_NATIVE_READ_REQUIRED')
-   const policy=assignmentGuard(env,row.value,runners)
-   return [{sql:`SELECT CASE WHEN (${policy.sql}) THEN 1 ELSE json('BUSINESS_IMPORT_RUNNER_CHANGED') END`,params:policy.params},...revisionWrites(row,need(row.targetId),ownerId)]
+   const snapshot=need(row.targetId)
+   const policy=assignmentGuard(env,row.value,runners,snapshot.native?JSON.parse(snapshot.native.definition):undefined)
+   return [{sql:`SELECT CASE WHEN (${policy.sql}) THEN 1 ELSE json('BUSINESS_IMPORT_RUNNER_CHANGED') END`,params:policy.params},...revisionWrites(row,snapshot,ownerId)]
   },
   remove(_destination,kind,id){supported(kind);return retirementWrites(id,need(id),ownerId)},
   // One read for the whole imported set, however many monitors it holds. Each row's

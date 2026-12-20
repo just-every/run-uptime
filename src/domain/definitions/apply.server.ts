@@ -1,6 +1,7 @@
 // @ts-ignore checked by family policy tests
 import {validateDefinition} from '../policy.mjs'
-import {get,grants,revisionStatements,flowCapGuard,withinFlowCap,type Bindings} from '../control.server.ts'
+import {get,grants,revisionStatements,type Bindings} from '../control.server.ts'
+import {activatesFlow,commitRevisions} from '../flow-capacity.server.ts'
 import {assignDefinition} from '../runner-registration.server.ts'
 import {mutationGuard,type AuditActor} from '../audit.server.ts'
 import {keptAssignments,liveHeartbeatTokens,tokenNote} from './plan.server.ts'
@@ -21,7 +22,7 @@ export async function undoBatch(env:Bindings,batchId:string,actor:AuditActor){
  const catalog=['catalog.add.urls','catalog.add.csv','catalog.edit','catalog.pause','catalog.resume','catalog.clone'].includes(batch.source)
  const entries=(await env.DB.prepare('SELECT * FROM definition_batch_entries WHERE batch_id=? ORDER BY rowid').bind(batchId).all<any>()).results
  const now=Date.now(),tokens=await liveHeartbeatTokens(env),statements:D1PreparedStatement[]=[mutationGuard(env,'EXISTS(SELECT 1 FROM definition_batches WHERE id=? AND undone_at IS NULL)',[batchId])],outcomes=[]
- let addsFlows=0
+ let activations=0
  for(const e of entries){
   const current=await get(env,e.monitor_id)
   let outcome:string,reason:string
@@ -39,8 +40,8 @@ export async function undoBatch(env:Bindings,batchId:string,actor:AuditActor){
     const previousDefinition=JSON.parse(previous.definition)
     const restoredInput={...previousDefinition,enabled:catalog&&['catalog.pause','catalog.resume'].includes(batch.source)?previousDefinition.enabled:current.definition.enabled,maintenanceUntil:current.definition.maintenanceUntil??0,...(current.definition.maintenanceWindows?{maintenanceWindows:current.definition.maintenanceWindows}:{})}
     const restored={...validateDefinition(restoredInput,grants(env)),...(catalog?validateMonitorMetadata(restoredInput):{})}
-    const definition=await assignDefinition(env,restored,{assignments:keptAssignments(current.definition,restored)})
-    if(definition.type==='flow'&&current.definition.type!=='flow')addsFlows++
+    const definition=await assignDefinition(env,restored,{assignments:keptAssignments(current.definition,restored)},current.definition)
+    if(activatesFlow(definition,current.definition))activations++
     statements.push(...(await revisionStatements(env,definition,current,current.id,now,actor,{keepHeartbeatToken:true})).statements)
     outcome='restored';reason=`Restored to its settings before the import as a new revision.${tokenNote(current.definition,definition,tokens.has(current.id))}`
    }
@@ -49,8 +50,7 @@ export async function undoBatch(env:Bindings,batchId:string,actor:AuditActor){
   outcomes.push({monitorId:e.monitor_id,name:current?.definition.name??null,action:e.action,outcome,reason})
  }
  statements.push(env.DB.prepare('UPDATE definition_batches SET undone_at=? WHERE id=? AND undone_at IS NULL').bind(now,batchId))
- if(addsFlows)statements.push(flowCapGuard(env))
- await withinFlowCap(env,addsFlows,env.DB.batch(statements))
+ await commitRevisions(env,statements,activations)
  return {batchId,undoneAt:now,outcomes}
 }
 

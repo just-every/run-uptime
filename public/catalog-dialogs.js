@@ -45,7 +45,8 @@ function readMetadata(form, edit) {
 }
 function trafficMarkup(plan) {
     const q = plan.quota, cost = plan.cost, t = plan.traffic;
-    return `<dl class="catalog-estimates"><div><dt>Scheduled checks / day after apply</dt><dd>${escape(t.scheduledChecksPerDay.toLocaleString(undefined, { maximumFractionDigits: 2 }))}</dd></div><div><dt>Configured checks / day (including paused)</dt><dd>${escape(t.configuredChecksPerDay.toLocaleString(undefined, { maximumFractionDigits: 2 }))}</dd></div><div><dt>Monitors after apply</dt><dd>${escape(q.after)} (${escape(q.used)} now)</dd></div>${cost.status === 'unpriced' ? '' : `<div><dt>Estimated cost (${escape(cost.currency)})</dt><dd>${escape(cost.amount)}</dd></div>`}</dl><p class="ui-helper">${escape(t.note)}</p>`;
+    const flows = q.savedFlows ? `<div><dt>Browser flows after apply</dt><dd>${escape(q.savedFlows)} saved · ${escape(q.activeFlows)} of ${escape(q.activeFlowLimit)} active</dd></div>` : '';
+    return `<dl class="catalog-estimates">${flows}<div><dt>Scheduled checks / day after apply</dt><dd>${escape(t.scheduledChecksPerDay.toLocaleString(undefined, { maximumFractionDigits: 2 }))}</dd></div><div><dt>Configured checks / day (including paused)</dt><dd>${escape(t.configuredChecksPerDay.toLocaleString(undefined, { maximumFractionDigits: 2 }))}</dd></div><div><dt>Monitors after apply</dt><dd>${escape(q.after)} (${escape(q.used)} now)</dd></div>${cost.status === 'unpriced' ? '' : `<div><dt>Estimated cost (${escape(cost.currency)})</dt><dd>${escape(cost.amount)}</dd></div>`}</dl><p class="ui-helper">${escape(t.note)}</p>`;
 }
 const display = value => Array.isArray(value) ? value.map(display).join(', ') : value === null ? 'None' : typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key}: ${display(item)}`).join('; ') : String(value);
 const every = ms => ms % 60000 === 0 ? `${ms / 60000} min` : `${ms / 1000} s`;

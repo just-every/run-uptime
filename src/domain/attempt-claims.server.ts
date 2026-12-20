@@ -31,13 +31,13 @@ export const newest=(slot:string)=>`NOT EXISTS(SELECT 1 FROM slots c JOIN slots 
 export type RunnerClaim={region?:string|null;onShared?:(monitorId:string,revision:number)=>void};
 export async function claimAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;trace?:CronTrace}&RunnerClaim={}){
  const delegated=await agentRunnerTask(env,runnerId,monitorId,dueThrough,trace,{region,onShared});if(delegated)return delegated;
- return nativeClaimAttempt(env,runnerId,monitorId,false,dueThrough,undefined,undefined,region,onShared)
+ return nativeClaimAttempt(env,runnerId,monitorId,null,dueThrough,undefined,undefined,region,onShared)
 }
 // Trusted shared-door executor only; public runner protocols never choose this.
-export async function claimAdmittedAttempt(env:Bindings,runnerId:string,{monitorId=null,dueThrough,scheduledDue,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}&RunnerClaim={}){
- return nativeClaimAttempt(env,runnerId,monitorId,true,dueThrough,scheduledDue,trace,region,onShared)
+export async function claimAdmittedAttempt(env:Bindings,runnerId:string,operationId:string,{monitorId=null,dueThrough,scheduledDue,trace,region,onShared}:{monitorId?:string|null;dueThrough?:number;scheduledDue?:number;trace?:CronTrace}&RunnerClaim={}){
+ return nativeClaimAttempt(env,runnerId,monitorId,operationId,dueThrough,scheduledDue,trace,region,onShared)
 }
-async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,admitted:boolean,dueThrough?:number,scheduledDue?:number,trace?:CronTrace,region?:string|null,onShared?:(monitorId:string,revision:number)=>void){
+async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|null,operationId:string|null,dueThrough?:number,scheduledDue?:number,trace?:CronTrace,region?:string|null,onShared?:(monitorId:string,revision:number)=>void){
  const now=Date.now(),through=dueThrough??now,measure=cronMeasure(trace),claim=trace?.claim;
  const target=monitorId===null?'':'AND id=?3';
  const bindings=monitorId===null?[through,runnerId]:[through,runnerId,monitorId];
@@ -45,12 +45,22 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  if(claim)claim.dueThrough=through;
  const [,pendingResult,queuedResult,dueResult]=await measure('nativeClaimRead',()=>env.DB.batch<any>([
   expireCheckLeases(env.DB,now),
-  env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND (?5 IS NULL OR s.manual=1 OR s.due_at=?5) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId,scheduledDue??null),
+  env.DB.prepare(`SELECT s.*,m.definition AS current_definition FROM slots s JOIN monitors m ON m.id=s.monitor_id JOIN runner_assignments a ON a.slot_id=s.id WHERE a.runner_id=?2 AND a.delivered_at IS NULL AND s.status='running' AND s.hosted IS NULL AND (json_extract(s.definition,'$.type')<>'flow' OR (m.revision=s.revision AND json_extract(m.definition,'$.enabled')=1)) AND s.lease_until>?3 AND (?4 IS NULL OR s.monitor_id=?4) AND (?5 IS NULL OR s.manual=1 OR s.due_at=?5) AND ${newest('s.id')} ORDER BY s.manual,s.due_at`).bind(null,runnerId,now,monitorId,scheduledDue??null),
   env.DB.prepare("SELECT s.*,m.definition AS current_definition,m.revision AS current_revision FROM slots s JOIN monitors m ON m.id=s.monitor_id WHERE s.status='queued' AND s.manual=1 AND (? IS NULL OR s.monitor_id=?) AND (json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(json_extract(s.definition,'$.assignments')) a WHERE json_extract(a.value,'$.runnerId')=?)) ORDER BY s.due_at").bind(monitorId,monitorId,runnerId),
   ...(scheduledDue===undefined?[]:[dueStatement]),
  ]));
  const pendingRows=pendingResult.results
- const allowed=async(row:any)=>admitted||!await env.DB.prepare('SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=? AND revision=? UNION ALL SELECT 1 FROM uptime_agent_manual WHERE slot_id=?').bind(row.monitor_id??row.id,row.current_revision??row.revision,row.id).first();
+ const allowed=async(row:any)=>{
+  if(operationId===null)return !await env.DB.prepare('SELECT 1 FROM uptime_agent_revisions WHERE monitor_id=? AND revision=? UNION ALL SELECT 1 FROM uptime_agent_manual WHERE slot_id=?').bind(row.monitor_id??row.id,row.current_revision??row.revision,row.id).first()
+  if(JSON.parse(row.definition).type!=='flow')return true
+  // A manual check can race a scheduled admission for the same flow. Only
+  // the operation that prepared this particular work can dispatch it.
+  const owner=await env.DB.prepare(`SELECT COALESCE(
+   (SELECT principal FROM uptime_agent_manual WHERE slot_id=?),
+   (SELECT principal FROM uptime_agent_revisions WHERE monitor_id=? AND revision=?)) AS principal`)
+   .bind(row.id,row.monitor_id??row.id,row.revision).first<{principal:string|null}>()
+  return !!owner?.principal&&JSON.parse(owner.principal).operationId===operationId
+ }
  const admittedPending=[];for(const row of pendingRows)if(await allowed(row))admittedPending.push(row);
  const pending=admittedPending.find(row=>activeMaintenance(JSON.parse(row.current_definition),now)?.mode!=='pause');
  let slot=pending,created=false;
@@ -99,13 +109,17 @@ async function nativeClaimAttempt(env:Bindings,runnerId:string,monitorId:string|
  // Record delivery at the transaction, not request entry: a claim delayed past
  // an older slot's classification deadline must not retroactively skip it.
  const current=await get(env,slot.monitor_id);if(!current||activeMaintenance(current.definition,Date.now())?.mode==='pause')return null;
+ // A flow's old lease must not start a browser after a pause, replacement or
+ // resume. The delivery transaction below fences this exact current revision.
+ if(definition.type==='flow'&&(!current.definition.enabled||current.revision!==slot.revision))return null;
  const pauseRanges=intervals({...current.definition,maintenanceUntil:0,maintenanceWindows:(current.definition.maintenanceWindows??[]).filter((window:any)=>window.mode==='pause')},now,until);
  // A revision that follows Settings checks the External check URL Settings holds now, not the copy it was saved with; each
  // delivered part records the URL it was handed, so its history says what was checked.
  const task=Object.values(assignments).some((a:any)=>a.canaryUrl)?liveExternalCheck({...definition,assignments},await externalCheck(env)):{...definition,assignments};
  const deliveryTime="MAX(?3,CAST(ROUND((julianday('now')-2440587.5)*86400000) AS INTEGER))";
+ const runnerGuard=definition.type==='flow'?' AND EXISTS(SELECT 1 FROM runners WHERE runner_id=?2 AND revoked_at IS NULL)':'';
  const maintenanceGuard=`EXISTS(SELECT 1 FROM monitors WHERE id=?5 AND revision=?6) AND NOT EXISTS(SELECT 1 FROM json_each(?7) w WHERE ${deliveryTime}>=json_extract(w.value,'$.startsAt') AND ${deliveryTime}<json_extract(w.value,'$.endsAt'))`;
- const changes=await measure('nativeClaimDelivery',()=>env.DB.batch([...mine.map((p:string)=>env.DB.prepare(`UPDATE runner_assignments SET delivered_at=${deliveryTime},external_check_url=?8 WHERE slot_id=?1 AND probe=?4 AND runner_id=?2 AND delivered_at IS NULL AND ${newest('?1')} AND EXISTS(SELECT 1 FROM slots WHERE id=?1 AND lease_until>${deliveryTime}) AND ${maintenanceGuard}`).bind(slot.id,runnerId,now,p,current.id,current.revision,JSON.stringify(pauseRanges),task.assignments[p].canaryUrl??null)),
+ const changes=await measure('nativeClaimDelivery',()=>env.DB.batch([...mine.map((p:string)=>env.DB.prepare(`UPDATE runner_assignments SET delivered_at=${deliveryTime},external_check_url=?8 WHERE slot_id=?1 AND probe=?4 AND runner_id=?2 AND delivered_at IS NULL AND ${newest('?1')} AND EXISTS(SELECT 1 FROM slots WHERE id=?1 AND lease_until>${deliveryTime}) AND ${maintenanceGuard}${runnerGuard}`).bind(slot.id,runnerId,now,p,current.id,current.revision,JSON.stringify(pauseRanges),task.assignments[p].canaryUrl??null)),
   // New delivery resolves older undelivered classifications. Fence snapshots
   // in the same transaction so a concurrent checkpoint cannot freeze an old
   // missing classification after this runner has demonstrably advanced.

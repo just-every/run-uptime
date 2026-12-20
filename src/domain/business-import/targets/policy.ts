@@ -20,13 +20,13 @@ export async function assignmentPolicy(database:D1Database){
 }
 /** Validate retained values against current real runners. No lifecycle writes or
  * implicit creation is permitted while an import is being reviewed/applied. */
-export function assignmentGuard(env:Bindings,definition:any,{rows,external}:Awaited<ReturnType<typeof assignmentPolicy>>):D1Sql{
+export function assignmentGuard(env:Bindings,definition:any,{rows,external}:Awaited<ReturnType<typeof assignmentPolicy>>,previous?:any):D1Sql{
  if(!definition||typeof definition!=='object')throw Error('BUSINESS_IMPORT_UNSUPPORTED_DEFINITION')
  if(!rows.length)throw Error('BUSINESS_IMPORT_RUNNER_NOT_CONFIGURED')
  const runners:Runner[]=rows.map(row=>({...row,key_ciphertext:null,last_contact_at:null}))
  const first=rows.find(row=>row.legacy_key)?.runner_id??rows[0].runner_id
  const normalized=validateDefinition(definition,grants(env))
- const assigned=assignRunners(runners,first,normalized,{assignments:definition.assignments},external,env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)})
+ const assigned=assignRunners(runners,first,normalized,{assignments:definition.assignments},external,env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)},previous)
  // A follower's copies, and the mode an older revision does not state, are not assignment changes: an undo restores such a
  // revision as it was, and its checks follow Settings or keep their own URL as before.
  if(canonicalJson(actingExternalCheck(assigned,external.legacyUrl))!==canonicalJson(actingExternalCheck(definition,external.legacyUrl)))throw Error('BUSINESS_IMPORT_ASSIGNMENTS_CHANGED_REVIEW_AGAIN')

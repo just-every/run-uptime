@@ -66,10 +66,18 @@ export async function saveExternalCheck(env:Bindings,text:string){
  const url=checkedUrl(input.url),now=Date.now()
  if(ownOrigin(url,env.UPTIME_ORIGIN))throw Error('That is this Uptime’s own address. Choose a site you do not run.')
  const {legacyUrl}=await externalCheck(env)
- const monitors=(await env.DB.prepare('SELECT definition FROM monitors ORDER BY rowid').all<{definition:string}>()).results.map(row=>JSON.parse(row.definition))
+ const rows=(await env.DB.prepare('SELECT id,revision,definition FROM monitors ORDER BY rowid').all<{id:string;revision:number;definition:string}>()).results
+ const monitors=rows.map(row=>JSON.parse(row.definition))
  const following=monitors.filter(definition=>followsSettings(definition,legacyUrl))
  const clash=following.find(definition=>definition.enabled&&definition.url&&sameSite(url,definition.url))
  if(clash)throw Error(`${url} is the same site as “${clash.name}”, so an outage there could never be confirmed. Choose a site you do not run.`)
- await env.DB.prepare('INSERT INTO external_check(id,url,updated_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET url=excluded.url,updated_at=excluded.updated_at').bind(url,now).run()
+ // A concurrent activation also checks this setting. If it committed first,
+ // repeat the site check against the new revision before changing the URL.
+ const checked=rows.flatMap(({id,revision},i)=>monitors[i].type==='flow'&&monitors[i].enabled?[{id,revision}]:[])
+ const saved=await env.DB.prepare(`INSERT INTO external_check(id,url,updated_at) SELECT 1,?,? WHERE NOT EXISTS(
+   SELECT 1 FROM monitors m WHERE json_extract(m.definition,'$.type')='flow' AND json_extract(m.definition,'$.enabled')=1
+   AND NOT EXISTS(SELECT 1 FROM json_each(?) f WHERE json_extract(f.value,'$.id')=m.id AND json_extract(f.value,'$.revision')=m.revision))
+  ON CONFLICT(id) DO UPDATE SET url=excluded.url,updated_at=excluded.updated_at`).bind(url,now,JSON.stringify(checked)).run()
+ if(!saved.meta.changes)throw Error('An enabled flow changed. Review the external check URL and try again.')
  return {url,updatedAt:now,own:monitors.filter(definition=>!followsSettings(definition,legacyUrl)&&canaries(definition).some(Boolean)).length}
 }
