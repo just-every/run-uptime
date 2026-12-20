@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.86 — 2026-12-20
+
+Agents can manage more than 500 monitors and page through the monitors, redacted definitions, revisions and retained attempts they may read. Pass each nextCursor back as cursor until it is null. UTC history windows still use nextOffset. A late HTTP 200 leaves earlier gaps Unknown.
+
+For a paused public HTTP check, supply name, url and enabled set to false. Native defaults now receive the same policy decision as explicit settings. Omitting enabled still starts checks. Existing approval holds, Stop, scheduling, browser and archive safeguards still apply. No new grants or migrations are required.
+
+Vite moves to 8.2.6 and Babel's semver 6 dependencies move to 6.3.2. The rer pin stays at 0.2.257.
+
+For undo, stop writers and keep the same stores, migrations, approvals and delivery history. Above 500 monitors, use a forward patch restoring the prior admission and agent behavior while keeping this release's whole-archive validation and transfer bounds. Stock v0.5.85 rejects larger archives. Never trim records, restore an older snapshot or replay checks or deliveries.
+
 ## 0.5.85 — 2026-12-20
 
 Support agents with read access to a monitor can call `uptime.monitors.history` with its ID and a UTC interval of up to 24 hours. It returns scheduled attempts, recorded timeouts, incident and recovery confirmations, maintenance, pauses and gaps. Coverage starts at completion. A late result cannot fill an earlier gap. Missing evidence stays Unknown. These records establish neither individual impact nor subscriber receipt.

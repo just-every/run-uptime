@@ -39,6 +39,24 @@ await withDrillInstallation(async({c,cookie,native})=>{
  await freshFactor({request:fetch,origin:c.origin,cookie});
  const archive=await native('/api/archive');
  assert.deepEqual(archive.payload.tables.monitors.map(m=>m.id).sort(),listed);
+ await withDrillInstallation(async receiving=>{
+  await freshFactor({request:fetch,origin:receiving.origin,cookie:receiving.cookie});
+  await receiving.native('/api/restore',archive);
+  const restored=(await receiving.native('/api/archive')).payload.tables;
+  assert.deepEqual(restored.monitors.map(m=>m.id).sort(),listed);
+  assert.ok(restored.monitors.every(m=>JSON.parse(m.definition).enabled===false));
+  assert.deepEqual(restored.revisions,archive.payload.tables.revisions);
+ });
+ const selected=[listed[1],listed.at(-2)];
+ const viewer=await native('/api/credentials',{name:'Two endpoints',scopes:['monitoring:read'],expiresAt:Date.now()+3600000,
+  resources:{mode:'selection',monitorIds:selected,tags:[]}});
+ const scoped=async cursor=>(await call('list',{limit:1,cursor},{token:viewer.token})).result.structuredContent;
+ const first=await scoped(),last=await scoped(first.nextCursor);
+ assert.deepEqual([...first.items,...last.items].map(m=>m.id),selected);
+ assert.equal(last.nextCursor,null);
+ assert.deepEqual((await scoped(listed.at(-3))).items.map(m=>m.id),selected.slice(1));
+ await native('/api/credentials/'+viewer.credential.id,undefined,'DELETE');
+ assert.equal((await call('list',{cursor:first.nextCursor},{token:viewer.token})).status,401);
  const id=created.at(-1),initial=await ok('read',{id});
  const edit={id,version:initial.revision,definition:{name:'Revised'}};
  const token=await longBearer(c,lifetime,adopted,{scope:'uptime:read'});
@@ -65,5 +83,5 @@ await withDrillInstallation(async({c,cookie,native})=>{
  assert.equal((await call('list',{cursor:listed[0]})).status,401);
  assert.equal((await call('revisions',next)).status,401);
  assert.equal((await call('resume',{id,version})).status,401);
- console.log('PASS MCP monitor creation beyond 500, inventory, review, approval hold and revoked consent');
+ console.log('PASS MCP monitor creation beyond 500, scoped inventory, inactive restore, review, approval hold and revoked consent');
 },{outbound:()=>{throw Error('Unexpected network request')}});

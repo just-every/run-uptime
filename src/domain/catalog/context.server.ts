@@ -8,6 +8,7 @@ import {SubrequestBudget} from '../worker-budget.ts'
 import {publicTarget} from '../public-target.mjs'
 // @ts-ignore Shared flow capacity.
 import {FLOW_LIMITS} from '../flow.mjs'
+import {MONITOR_SELECTION_LIMIT} from '../monitor-cap.ts'
 import {canonical,sha256} from '../definitions/format.ts'
 
 export type Monitor={id:string;revision:number;definition:any;nextDue:number;storedState:any}
@@ -44,7 +45,7 @@ export function publicChecks(){
   }
  }
 }
-export function quota(context:Context,creates:number){return {limit:null,used:context.monitors.length,available:null,creates,after:context.monitors.length+creates,inputRowLimit:500,flowLimit:FLOW_LIMITS.maxFlowsPerInstallation}}
+export function quota(context:Context,creates:number){return {limit:null,used:context.monitors.length,available:null,creates,after:context.monitors.length+creates,inputRowLimit:MONITOR_SELECTION_LIMIT,flowLimit:FLOW_LIMITS.maxFlowsPerInstallation}}
 export function flowCapacity(context:Context,flowCreates:number,definition:any){
  if(definition.type==='flow'&&context.monitors.filter(m=>m.definition.type==='flow').length+flowCreates>=FLOW_LIMITS.maxFlowsPerInstallation)throw Error('Flow monitor quota reached.')
 }

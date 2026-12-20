@@ -1316,7 +1316,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 **Not tools, and why.** The owner console and its accessibility are a person's screen (INTERFACE-001); native iOS and Android clients and their push permission run on a device (MOBILE-001); migration from an incumbent and its sourced history go through the import door (HEARTBEAT-004, MIGRATE-001, MIGRATE-002, MIGRATE-003, MIGRATE-004, MIGRATE-005, HISTORY-001). Scoped door authority (AUTHORITY-001), pinned transport (NETWORK-001), storage custody (RETENTION-001), send semantics and honest delivery claims (BOUNDARY-001), the app origin and its docs (PUBLIC-001), declared public paths (PUBLIC-002), configuration diagnostics (STARTUP-001) and published probe addresses (PROBE-002) are installation facts.
 
-**Limits.** Request rate per public-path class and per key (PUBLIC-002, READAPI-001), body, archive and flow sizes and the number of monitors per installation protect the installation; business limits, thresholds and spend caps are the company's policy.
+**Limits.** Request rate per public-path class and per key (PUBLIC-002, READAPI-001), body, archive and flow sizes, batch sizes and the number of checks dispatched per tick protect the installation. The company sets business limits, thresholds and spend caps.
 
 **Handoffs.** Listens for Oncall acknowledgment and responder status and for Lamp publication outcomes. Emits `incident.confirmed`, `incident.recovered` and `dependency.notice` for the Oncall and Lamp specialists.
 

@@ -26,7 +26,7 @@ export function addInput(input:any){
  const format=input.format==='auto'?((text.split(/\r?\n/).find(line=>line.trim())??'').split(',').some(cell=>/^\s*"?url"?\s*$/.test(cell))?'csv':'urls'):input.format
  const rows=format==='urls'?text.split(/\r?\n/).map((url:string)=>url.trim()).filter(Boolean).map((url:string)=>({url})):csvRows(text)
  if(!rows.length)fail('Add at least one URL.')
- if(rows.length>500)fail(`The input lists ${rows.length} rows; at most 500 rows are accepted.`)
+ if(rows.length>MONITOR_SELECTION_LIMIT)fail(`The input lists ${rows.length} rows; at most ${MONITOR_SELECTION_LIMIT} rows are accepted.`)
  if(input.selectedIndexes!==undefined&&(!Array.isArray(input.selectedIndexes)||input.selectedIndexes.some((index:any)=>!Number.isInteger(index)||index<0||index>=rows.length)||new Set(input.selectedIndexes).size!==input.selectedIndexes.length))fail('selectedIndexes must list distinct row indexes from this input.')
  return {format,base,rows,selected:input.selectedIndexes===undefined?null:new Set<number>(input.selectedIndexes),enabled:enabledFlag(input),unsupported:input.alertRoute!==undefined||defaults.alertRoute!==undefined?['Alert routes are unsupported. These monitors use the installation-wide notification destinations; no per-monitor route will be saved.']:[]}
 }
@@ -44,7 +44,7 @@ export function bulkInput(input:any){
 function csvRows(text:string):Record<string,string|number|string[]>[]{
  const records:string[][]=[];let row:string[]=[],value='',quoted=false,closed=false
  const cell=()=>{row.push(value);value='';closed=false}
- const record=()=>{cell();if(row.some(v=>v!==''))records.push(row);row=[];if(records.length>501)fail('CSV accepts at most 500 data rows.')}
+ const record=()=>{cell();if(row.some(v=>v!==''))records.push(row);row=[];if(records.length>MONITOR_SELECTION_LIMIT+1)fail(`CSV accepts at most ${MONITOR_SELECTION_LIMIT} data rows.`)}
  for(let i=0;i<text.length;i++){
   const c=text[i]
   if(quoted){if(c==='"'){if(text[i+1]==='"'){value+='"';i++}else{quoted=false;closed=true}}else value+=c;continue}

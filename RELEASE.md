@@ -1,8 +1,12 @@
-# Release Uptime 0.5.85
+# Release Uptime 0.5.86
 
-Support agents with read access to a monitor can call `uptime.monitors.history` with its ID and a UTC interval of up to 24 hours. It returns scheduled attempts, recorded timeouts, incident and recovery confirmations, maintenance, pauses and gaps. Coverage starts at completion. A late result cannot fill an earlier gap. Missing evidence stays Unknown. These records establish neither individual impact nor subscriber receipt.
+Agents can manage more than 500 monitors and page through the monitors, redacted definitions, revisions and retained attempts they may read. Pass each nextCursor back as cursor until it is null. UTC history windows still use nextOffset. A late HTTP 200 leaves earlier gaps Unknown.
 
-No migration or new grant is required. To undo, return the Worker to v0.5.84 on the same database. Keep the migrations, checks and delivery history. The previous history tool can ignore interval bounds, so use only its recent-history form after rollback.
+For a paused public HTTP check, supply name, url and enabled set to false. Native defaults now receive the same policy decision as explicit settings. Omitting enabled still starts checks. Existing approval holds, Stop, scheduling, browser and archive safeguards still apply. No new grants or migrations are required.
+
+Vite moves to 8.2.6 and Babel's semver 6 dependencies move to 6.3.2. The rer pin stays at 0.2.257.
+
+For undo, stop writers and keep the same stores, migrations, approvals and delivery history. Above 500 monitors, use a forward patch restoring the prior admission and agent behavior while keeping this release's whole-archive validation and transfer bounds. Stock v0.5.85 rejects larger archives. Never trim records, restore an older snapshot or replay checks or deliveries.
 
 Earlier limits still apply. During maintenance, a failed lookup still uses an attempt and a long window can exhaust retries. A fast runner clock near a window boundary can leave delivery uncertain. A notice already starting within about a tenth of a second of the acknowledgement may still send. Suspension can extend that interval.
 
@@ -16,7 +20,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.84, the source is `9ccb9ab0ffe4200ac48287f02aff606679c8f2f8`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.85, the source is `54da9e5d299817bbe9f8c22d2b9f563eea0b5a06`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
