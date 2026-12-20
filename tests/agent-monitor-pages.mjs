@@ -49,7 +49,20 @@ await withDrillInstallation(async({c,cookie,native})=>{
   const restored=(await exported.json()).payload.tables;
   assert.deepEqual(restored.monitors.map(m=>m.id).sort(),listed);
   assert.ok(restored.monitors.every(m=>JSON.parse(m.definition).enabled===false));
-  assert.deepEqual(restored.revisions,archive.payload.tables.revisions);
+  // Restore preserves every immutable original and appends the receiving installation's inactive revision.
+  const originals=archive.payload.tables.revisions;
+  assert.deepEqual(restored.revisions.slice(0,originals.length),originals);
+  const inactive=restored.revisions.slice(originals.length);
+  assert.equal(inactive.length,listed.length);
+  const current=new Map(restored.monitors.map(m=>[m.id,m]));
+  for(const [i,row] of inactive.entries()){
+   const original=originals[i],monitor=current.get(original.monitor_id);
+   assert.equal(row.monitor_id,monitor.id);
+   assert.equal(row.revision,original.revision+1);
+   assert.equal(row.revision,monitor.revision);
+   assert.equal(row.definition,original.definition);
+   assert.equal(row.definition,monitor.definition);
+  }
  });
  const selected=[listed[1],listed.at(-2)];
  const viewer=await native('/api/credentials',{name:'Two endpoints',scopes:['monitoring:read'],expiresAt:Date.now()+3600000,

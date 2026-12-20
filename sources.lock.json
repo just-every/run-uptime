@@ -8319,7 +8319,7 @@
       "executable": false
     },
     "tests/agent-monitor-pages.mjs": {
-      "sha256": "4f345a719afc6ca2544e3d189760fd5d49a0a1dcf7ec5f190a1a2e36bb557dca",
+      "sha256": "4e4d6cd7ee5f648b3c240dd2d296eaa92723f583c18e62dcb8d7bc334db36a53",
       "executable": false
     },
     "tests/agent-monitor-state-support.mjs": {
