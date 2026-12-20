@@ -35,6 +35,7 @@ import {applyMaintenance,previewMaintenance} from '../domain/planned-maintenance
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
+import {historyWindow} from './history-window.server.ts'
 import {listIncidents} from './incident-list.server.ts'
 import * as reads from './reads.server.ts'
 import {preparedRead} from './prepared-read.ts'
@@ -101,14 +102,29 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
 }
 export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
- function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard']){
+ function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard'],outputSchema:JsonSchemaObject={type:'object'}){
   // Classifying reads the record, so a call the caller may not see is refused before policy; its run takes that read.
   const shared=preparedRead(safeCall(run))
-  definitions.push({name:'uptime.'+name,title,description:title+'. Uses current native role, scope and redacted records.',scope:name==='definitions.preview'?'definitions:preview':classes.includes('sensitive')?'uptime:evidence':'uptime:read',readOnly:true,inputSchema:input,outputSchema:{type:'object'},classes,clauses,untrusted:true,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c)=>{await shared.prepare(a,c);return classes.map(cls=>facts(cls,cls==='sensitive'?{kind:'failure-evidence'}:{}))},run:shared.take})
+  definitions.push({name:'uptime.'+name,title,description:title+'. Uses current native role, scope and redacted records.',scope:name==='definitions.preview'?'definitions:preview':classes.includes('sensitive')?'uptime:evidence':'uptime:read',readOnly:true,inputSchema:input,outputSchema,classes,clauses,untrusted:true,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c)=>{await shared.prepare(a,c);return classes.map(cls=>facts(cls,cls==='sensitive'?{kind:'failure-evidence'}:{}))},run:shared.take})
  }
  read('monitors.list','List visible monitors',schema({}),['READAPI-001'],(_,c)=>reads.monitorList(env,c))
  read('monitors.read','Read one monitor',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
- read('monitors.history','Read immutable check observations',idSchema,['READAPI-001'],(a,c)=>reads.historyRead(env,c,a.id))
+ read('monitors.history','Read recent observations or scheduled evidence and incidents for a UTC interval',
+  {...schema({id:string,
+    from:{...integer,description:'Inclusive UTC epoch milliseconds. Supply both bounds for a window of up to 24 hours.'},
+    to:{...integer,description:'Exclusive UTC epoch milliseconds, no later than now.'},
+    offset:{...integer,maximum:Number.MAX_SAFE_INTEGER,description:'Repeat the same window with nextOffset for more checks and gaps.'},
+    limit:{type:'integer',minimum:1,maximum:100,default:50}},['id']),
+   oneOf:[{maxProperties:1},{required:['from','to']}]},
+  ['READAPI-001'],(a,c)=>a.from===undefined?reads.historyRead(env,c,a.id):historyWindow(env,c,a),['standard'],
+  {type:'object',oneOf:[
+    schema({id:string,items:{type:'array',maxItems:200}}),
+    schema({id:string,from:integer,to:integer,timeZone:{const:'UTC'},availability:{type:'object'},exclusions:{type:'array'},
+      items:{type:'array',maxItems:100,description:'Scheduled checks with slot, revision, attempts and observed spans outside exclusions.'},
+      totalChecks:integer,gaps:{type:'array',maxItems:100,description:'Unknown spans, including expired evidence where available.'},
+      totalGaps:integer,nextOffset:{type:['integer','null']},limits:{type:'string'},
+      incidents:{type:'object',description:'Overlapping confirmations. Use uptime.incidents.list with the same monitorId, bounds and nextCursor as cursor to continue.'}})
+  ]})
  read('monitors.revisions','Read immutable monitor revisions',idSchema,['MONITOR-001'],(a,c)=>reads.revisionRead(env,c,a.id))
  read('incidents.list','List Uptime incidents overlapping [from, to) in epoch milliseconds, including restored history',
   schema({monitorId:string,from:integer,to:integer,limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',minLength:1,maxLength:1024}},['monitorId','from','to']),

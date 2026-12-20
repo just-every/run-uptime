@@ -1,6 +1,7 @@
 import { maintenanceReportSnapshots } from './planned-maintenance/report.server.ts'
 
-import { dayMs, hydrateAvailabilityDays, utcDay } from './availability-backfill.server.ts'
+import { dayMs, hydrateAvailabilityDays, missingAvailabilityDays, utcDay } from './availability-backfill.server.ts'
+import { ReportInputError } from './reports/period.ts'
 import { newestQuiet } from './quiet-checks.ts'
 type Span = { startsAt:number; endsAt:number }
 type Revision = Span & { revision:number; definition:{enabled:boolean; intervalMs:number; probes:string[]; retries:number; timeoutMs:number}; maintenance:Span[] }
@@ -51,25 +52,26 @@ const bucketCaches=new WeakMap<D1Database,BucketCache>()
 type LatestSlot={id:string;due_at:number}
 type StoredBucket={starts_at:number;version:string|null;payload:string|null}
 
-async function readMonitorBuckets(db:D1Database,id:string,from:number,to:number,revisions:Revision[],includeLatest:boolean){
+async function readMonitorBuckets(db:D1Database,id:string,from:number,to:number,revisions:Revision[],includeLatest:boolean,readOnly=false){
   const reach=revisions.reduce((max,{definition:d})=>Math.max(max,d.intervalMs+
     Math.max(30000,d.probes.length*(d.retries+2)*d.timeoutMs+10000)+1000),0)
-  const lower=from-reach
+  const lower=readOnly?Math.max(from-reach,revisions[0]?.startsAt??from):from-reach
   // Reading from the newest slot row before the window is enough even when a quiet check (quiet-checks.ts) is
   // newer: a check due before the window's reach covers none of it, so the extra records add nothing.
   // The newest complete check is a slot row or a quiet check, whichever is later.
   const complete=`SELECT id,due_at FROM slots INDEXED BY slots_monitor
       WHERE monitor_id=?1 AND manual=0 AND status='complete' AND due_at<=?2 ORDER BY due_at DESC,rowid DESC LIMIT 1`
-  const [floorRow,latestRow]=await db.batch([
+  const [floorRow,latestRow]=readOnly?[]:await db.batch([
     db.prepare('SELECT due_at FROM slots INDEXED BY slots_monitor WHERE monitor_id=? AND manual=0 AND due_at<? ORDER BY due_at DESC LIMIT 1').bind(id,lower),
     ...(includeLatest?[db.prepare(`SELECT id,due_at FROM (SELECT id,due_at,0 AS quiet FROM (${complete})
       UNION ALL SELECT id,due_at,1 FROM (${newestQuiet('?1','?2',`COALESCE((SELECT due_at FROM (${complete})),0)`)}))
       ORDER BY due_at DESC,quiet LIMIT 1`).bind(id,to)]:[]),
   ])
-  const floor=Number((floorRow.results[0] as {due_at:number}|undefined)?.due_at??lower)
+  const floor=Number((floorRow?.results[0] as {due_at:number}|undefined)?.due_at??lower)
   const latest=latestRow?.results[0] as LatestSlot|undefined
   const anchors=[floor,...(latest?[latest.due_at]:[])]
-  await hydrateAvailabilityDays(db,id,lower,to,anchors)
+  const missing=readOnly?await missingAvailabilityDays(db,id,lower,to,anchors):[]
+  if(!readOnly)await hydrateAvailabilityDays(db,id,lower,to,anchors)
   // Dense or explicitly long periods are folded a few days at a time,
   // keeping D1 response size and Worker memory bounded.
   const interval=revisions.reduce((min,{definition})=>Math.min(min,definition.intervalMs),dayMs)
@@ -100,6 +102,19 @@ async function readMonitorBuckets(db:D1Database,id:string,from:number,to:number,
       if(row.version!==null)continue
       const slot=JSON.parse(row.payload!) as SlotRollup
       pending.set(slot[0],slot)
+    }
+    // A support read cannot populate the historical cache. Use the same
+    // projection as backfill in memory, with pending records taking priority.
+    for(const day of missing){
+      if(day<start||day>end||day+dayMs<=floor)continue
+      const {results}=await db.prepare(`SELECT json(record) AS record FROM availability_bucket_slots
+        WHERE monitor_id=? AND due_at>=? AND due_at<? LIMIT 2001`)
+        .bind(id,Math.max(day,floor),Math.min(day+dayMs,end+1)).all<{record:string}>()
+      if(results.length>2000)throw new ReportInputError('Choose a shorter period','window_too_dense')
+      for(const {record} of results){
+        const slot=JSON.parse(record) as SlotRollup
+        if(!pending.has(slot[0]))pending.set(slot[0],slot)
+      }
     }
     const slots:SlotRollup[]=[]
     const inRange=(slot:SlotRollup)=>(slot[1]>=floor&&slot[1]<=to)||slot[0]===latest?.id
@@ -142,3 +157,10 @@ export async function availabilityBucketReports<T>(
   return result
 }
 export type AvailabilityBuckets = Awaited<ReturnType<typeof readMonitorBuckets>>
+
+/** Read a single bounded interval without creating historical projections. */
+export async function windowBuckets(db:D1Database,id:string,from:number,to:number){
+  const snapshots=await maintenanceReportSnapshots(db,[id],from,to,64)
+  const revisions=JSON.parse(snapshots.get(id)!) as Revision[]
+  return readMonitorBuckets(db,id,from,to-1,revisions,false,true)
+}

@@ -13,18 +13,22 @@ async function cutoff(db:D1Database){
   return row.day
 }
 
-export async function hydrateAvailabilityDays(db:D1Database,id:string,from:number,to:number,anchors:number[]){
+export async function missingAvailabilityDays(db:D1Database,id:string,from:number,to:number,anchors:number[]){
   const first=await cutoff(db),lower=Math.max(0,utcDay(from))
-  if(lower>=first&&anchors.every(at=>at>=first))return
+  if(lower>=first&&anchors.every(at=>at>=first))return []
   const days=new Set(anchors.filter(at=>at>=0&&at<first).map(utcDay))
   for(let day=lower;day<=to&&day<first;day+=dayMs)days.add(day)
-  if(!days.size)return
+  if(!days.size)return []
   const {results}=await db.prepare(`SELECT day FROM availability_bucket_history
     WHERE monitor_id=? AND day IN (SELECT value FROM json_each(?))`).bind(id,JSON.stringify([...days])).all<{day:number}>()
   for(const {day}of results)days.delete(day)
+  return [...days]
+}
+
+export async function hydrateAvailabilityDays(db:D1Database,id:string,from:number,to:number,anchors:number[]){
+  const missing=await missingAvailabilityDays(db,id,from,to,anchors)
   // Write the rebuilt projection and its marker together. Concurrent requests
   // may find the same missing day; the guarded batch does the expensive work once.
-  const missing=[...days]
   for(let offset=0;offset<missing.length;offset+=4){
     const statements=missing.slice(offset,offset+4).flatMap(day=>[
       db.prepare(`INSERT INTO availability_buckets(monitor_id,starts_at,slots)

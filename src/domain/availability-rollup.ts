@@ -42,8 +42,13 @@ const overlap=(start:number,end:number,spans:Span[])=>{
   return total
 }
 
+export type ScheduledCheck={
+  slotId:string; revision:number; dueAt:number; completedAt:number|null; intervalMs:number
+  result:'passing'|'not_passing'|'unknown'; expiresAt:number|null; coverage:Span|null
+}
+
 /** `sample`, in metrics mode, receives each response time the latency statistics count. */
-export async function summarizeAvailability(buckets:AvailabilityBuckets,from:number,to:number,mode:'overview'|'day'|'metrics',sample?:(value:LatencySample)=>void){
+export async function summarizeAvailability(buckets:AvailabilityBuckets,from:number,to:number,mode:'overview'|'day'|'metrics',sample?:(value:LatencySample)=>void,check?:(value:ScheduledCheck)=>void){
   const recent=mode!=='metrics'
   const starts=mode==='overview'?[to-DAY,from]:[from]
   const totals=starts.map(()=>({up:0,notPassing:0,paused:0,maintenance:0}))
@@ -65,10 +70,20 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
     }
     const activeFrom=enabled!==0?revision.startsAt:revision.endsAt
     const coverageStart=Math.max(completion,activeFrom)
-    const coverageEnd=Math.min(to,revision.endsAt,completion+interval,nextCompleted,expiresAt??Infinity,passing?heartbeatExpires??Infinity:Infinity)
+    const expiry=Math.min(completion+interval,expiresAt??Infinity,passing?heartbeatExpires??Infinity:Infinity)
+    const coverageEnd=Math.min(to,revision.endsAt,nextCompleted,expiry)
     if(completedAt!==null)nextCompleted=Math.min(nextCompleted,completion)
     // Intake validates the canary against the claim. Coverage begins at actual completion,
     // so evidence from a late claim still leaves its preceding gap Unknown.
+    if(check&&dueAt<to){
+      const usable=valid&&status==='complete'&&completion<to
+      const startsAt=Math.max(from,coverageStart)
+      check({slotId:id,revision:revisionNumber,dueAt,intervalMs:interval,
+        completedAt:completion<to?completedAt:null,
+        result:usable?(passing?'passing':'not_passing'):'unknown',
+        expiresAt:usable?expiry:null,
+        coverage:usable&&coverageEnd>startsAt?{startsAt,endsAt:coverageEnd}:null})
+    }
     if(!valid||status!=='complete')continue
     if(coverageEnd>coverageStart){
       for(const [index,start]of starts.entries()){

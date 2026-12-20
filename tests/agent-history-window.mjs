@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+import {autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
+import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
+import {prepareIncident} from './agent-conformance/incident.mjs';
+import {withDrillInstallation} from './agent-drill-journey.mjs';
+import {drillTarget} from './disposable-check-target.mjs';
+
+// A real scheduled checkout failure and recovery through the signed runner.
+// Only the target's DNS, TLS and HTTP responses are supplied by the fixture.
+await withDrillInstallation(async({c,cookie,directory,db})=>{
+ const client={request:fetch,origin:c.origin,cookie},http=nativeHttp(client);
+ await freshFactor(client);
+ const foreign=await prepareIncident(http);
+ const target=await drillTarget(http,directory);
+ try{
+  const from=Date.now();
+  const definition={...target.definition,tags:['checkout'],enabled:true,intervalMs:9000,freshnessMs:5000};
+  const monitor=await http.json('/api/monitors',definition);
+  const {token}=await http.json('/api/credentials',{name:'Checkout support',scopes:['monitoring:read'],
+   expiresAt:from+3600000,resources:{mode:'selection',monitorIds:[],tags:['checkout']}});
+  const name='uptime.monitors.history';
+  const tool=(await c.mcp('tools/list',{}, {token})).result.tools.find(t=>t.name===name);
+  assert.ok(tool.annotations.readOnlyHint&&tool.inputSchema.properties.from&&tool.inputSchema.properties.to);
+  const call=args=>c.tool(name,args,{token});
+  const read=async args=>{
+   const response=await call(args);
+   assert.equal(response.result?.isError,false,errorCode(response)??'missing MCP result');
+   return response.result.structuredContent;
+  };
+  const listed=(await c.tool('uptime.monitors.list',{},{token})).result.structuredContent.items;
+  assert.deepEqual(listed.map(m=>m.id),[monitor.id]);
+  const [{id}]=listed;
+  await target.check(id,'timeout');
+  await delay(30);
+  const during=Date.now();
+  const open=await read({id,from,to:during});
+  assert.equal(open.incidents.items.length,1);
+  const [trigger]=open.incidents.items;
+  assert.equal(trigger.endedAt,null);
+  assert.equal(trigger.recoveryId,null);
+  assert.equal(open.items[0].result,'not_passing');
+  assert.equal(open.items[0].attempts[0].status,null);
+  assert.equal(open.items[0].attempts[0].timeoutRecorded,true);
+  assert.equal(open.items[0].attempts[0].outcome,'target_failure');
+  assert.ok(open.availability.notPassingMs>0);
+  await target.check(id,200);
+  const change=patch=>http.json('/api/monitors/'+id,{...definition,...patch},{method:'PATCH'});
+  await change({maintenanceUntil:Date.now()+60000});
+  await target.check(id,503);
+  await change({enabled:false});
+  await delay(30);
+  const to=Date.now(),range={id,from,to};
+  const snapshot=async()=>Promise.all(['monitors','revisions','slots','observations','outbox','availability_bucket_history','notification_jobs']
+    .map(async table=>(await db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all()).results));
+  const before=await snapshot();
+  const first=await read({...range,limit:1});
+  assert.equal(first.totalChecks,3);
+  assert.equal(first.nextOffset,1);
+  assert.equal(first.items[0].slotId,open.items[0].slotId);
+  const next={...range,limit:1,offset:first.nextOffset};
+  const second=await read(next);
+  assert.equal(second.nextOffset,2);
+  const suppressed=await read({...next,offset:second.nextOffset});
+  assert.equal(suppressed.items[0].attempts[0].status,503);
+  assert.equal(suppressed.items[0].attempts[0].timeoutRecorded,false);
+  assert.deepEqual(suppressed.items[0].observed,[],'maintenance preserves the attempt outside the denominator');
+  assert.equal(suppressed.nextOffset,null);
+  assert.equal(first.incidents.items.length,1,'suppressed failure did not open another incident');
+  assert.equal(second.items[0].attempts[0].status,200);
+  assert.equal(second.items[0].result,'passing');
+  assert.deepEqual(second.availability,first.availability);
+  const a=first.availability;
+  assert.ok(a.pausedMs>0&&a.maintenanceMs>0&&a.upMs>0&&a.notPassingMs>0&&a.unknownMs>0);
+  assert.equal(a.observedMs+a.pausedMs+a.maintenanceMs+a.unknownMs,to-from);
+  assert.deepEqual(first.exclusions.map(e=>e.kind),['maintenance','paused']);
+  const [incident]=first.incidents.items;
+  assert.equal(incident.triggerId,trigger.triggerId);
+  assert.ok(incident.recoveryId&&incident.endedAt>during);
+  const overlap=await read({id,from:during,to:incident.endedAt});
+  assert.equal(overlap.incidents.items[0].startedBeforeWindow,true);
+  assert.equal(overlap.incidents.items[0].overlapFrom,during);
+  assert.equal(overlap.items[0].observed[0].startsAt,during);
+  assert.equal(overlap.items[0].observed[0].endsAt,open.items[0].expiresAt);
+  assert.equal(overlap.gaps[0].expired.slotId,open.items[0].slotId);
+  assert.equal(overlap.gaps[0].startsAt,open.items[0].expiresAt);
+  assert.ok(overlap.availability.unknownMs>0,'expired failure cannot cover the wait for recovery');
+  assert.equal((await read({id,from:incident.endedAt,to})).incidents.items.length,0);
+  assert.equal((await read({id,from,to:trigger.startedAt})).incidents.items.length,0);
+  assert.equal((await read({id})).items.length,3,'recent history is still available');
+  const empty=await read({id,from:0,to:1000});
+  assert.deepEqual(empty.items,[]);
+  assert.deepEqual(empty.incidents.items,[]);
+  assert.deepEqual(empty.gaps,[{startsAt:0,endsAt:1000,expired:null}]);
+  assert.equal(empty.availability.unknownMs,1000);
+  assert.equal(empty.availability.uptimePercent,null);
+  assert.ok(!JSON.stringify(first).includes(foreign.incident.id));
+  assert.doesNotMatch(JSON.stringify(first),/example\.test|destination|handoff|transport|webhook|snapshot/i);
+  assert.deepEqual(await snapshot(),before);
+  const native=await http.json('/api/v1/monitors/'+id+'/uptime?'+new URLSearchParams({from,to,timeZone:'UTC'}));
+  assert.deepEqual(a,native.availability);
+  const stale=await read({id,from:open.items[0].expiresAt,to:open.items[0].expiresAt+1});
+  assert.equal(stale.availability.unknownMs,1);
+  assert.equal(stale.gaps[0].expired.slotId,open.items[0].slotId);
+  assert.equal(stale.incidents.items[0].startedBeforeWindow,true);
+  for(const args of [{id,from},{id,to},{...range,limit:0},{...range,from:0},{...range,to:from},{...range,to:Date.now()+60000}]){
+   assert.ok(['invalid_range','invalid_arguments'].includes(errorCode(await call(args))));
+  }
+  for(const other of [foreign.observedMonitor.id,'missing'])assert.equal(errorCode(await call({...range,id:other})),'not_found');
+  const blocked=autonomousPolicy();blocked.rules.unshift({id:'deny',class:'standard',do:'blocked'});
+  await c.adopt(blocked);
+  assert.equal(errorCode(await call(next)),'policy_blocked');
+  await c.adopt(autonomousPolicy(),{paused:true});
+  assert.equal(errorCode(await call(next)),'agents_paused');
+  await c.adopt(autonomousPolicy());
+  await change({enabled:false,tags:[]});
+  assert.equal(errorCode(await call(next)),'not_found','losing the selected tag closes later pages');
+  console.log('PASS MCP checkout window, scheduled coverage, incident boundaries, read selection, policy and Stop');
+ }finally{await target.close()}
+});

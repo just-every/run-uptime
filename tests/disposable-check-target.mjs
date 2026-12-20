@@ -10,6 +10,7 @@ export async function drillTarget(http,directory){
  const certs=await certificates(directory);
  let status=503;
  const server=https.createServer(certs.server,(req,res)=>{
+  if(req.url==='/checkout'&&status===undefined)return; // Let the real probe deadline expire.
   res.writeHead(req.url==='/canary'?200:status);res.end();
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -29,7 +30,7 @@ export async function drillTarget(http,directory){
    probes:['local-a'],assignments:{'local-a':{runnerId:runner.runnerId,canaryUrl}},assertions:{status:200},
    intervalMs:6000,timeoutMs:2000,retries:0,confirmSlots:1,recoverSlots:1,failureQuorum:1};
   async function check(id,nextStatus){
-   status=nextStatus;
+   status=nextStatus==='timeout'?undefined:nextStatus;
    const deadline=Date.now()+20000;
    let task;
    do{
@@ -40,6 +41,7 @@ export async function drillTarget(http,directory){
    assert.equal(Boolean(task.manual),false);
    const probe=task.probes[0],observation=await executeTaskProbe(task,probe,{});
    assert.equal(observation.status,status);
+   if(nextStatus==='timeout')assert.equal(observation.checks[0].assertion,'timeout');
    assert.equal(task.definition.assignments[probe].canaryUrl,canaryUrl);
    const canary=await executeTaskProbe({...task,definition:{...task.definition,url:canaryUrl}},probe,{statusOnly:true});
    assert.equal(canary.outcome,'pass');

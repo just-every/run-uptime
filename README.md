@@ -261,6 +261,23 @@ Before browser verification, install the browser matching the checkout’s pinne
 
 See [CONTRACT.md](CONTRACT.md) for guarantees, [BASELINE.md](BASELINE.md) for shared baseline evidence, [ACCEPTANCE.md](ACCEPTANCE.md) for validation requirements, [OPERATIONS.md](OPERATIONS.md) for setup and delivery operations. `~/.local/bin/rer verify` runs local build, type, and runtime checks; those checks alone do not establish hosted operation or recipient acceptance.
 
+## Check a reported UTC interval through MCP
+
+With `uptime:read`, call `uptime.monitors.list` and select the visible checkout monitor. Use its ID in `uptime.monitors.history`. For example, this call covers 19 December 2026 from 14:00 up to 14:30 UTC.
+
+```json
+{"method":"tools/call","params":{"name":"uptime.monitors.history","arguments":{"id":"<monitor ID>","from":1797688800000,"to":1797690600000,"limit":50}}}
+```
+
+Supply both bounds in epoch milliseconds, with `0 <= from < to <= now` and at most 24 hours per request. With only `id` the tool still returns up to 200 recent attempt rows, including manual checks. The interval view uses retained scheduled Uptime evidence. It excludes manual checks and separate imported provider reports.
+
+- Cite `items[].slotId`, revision, probe, attempt and actual completion time. Check status and `timeoutRecorded` before describing a timeout. A 503 alone does not prove one. `not_passing` can include a failed attempt followed by a passing retry.
+- `observed` gives the spans credited to each check. A prior check can cover the left edge. Coverage ends by the next completion, revision, interval or freshness limit. `exclusions` separates maintenance and disabled periods. Suppressed checks can still have attempts. Only observed time counts toward `availability.uptimePercent`, which is null without coverage.
+- `gaps` are Unknown. An `expired` reference identifies a prior slot and its expiry when available. A null reference gives no reason for the missing coverage. Never infer service health from silence.
+- `incidents.items` gives trigger and recovery references and actual confirmation times, even outside the interval. Use `startedBeforeWindow` and `overlapFrom` / `overlapTo` for the portion inside it. A null recovery means none is retained. An open incident can outlast coverage. Keep restored records separate. These observations establish neither individual impact nor subscriber delivery.
+
+Repeat with `nextOffset` as `offset` until null. Checks and gaps page independently at the same offset, oldest first, with 1–100 entries each (default 50). Totals and exclusions cover the whole interval. For more than 50 incidents, pass `incidents.nextCursor` to the incident list below with the same monitor and bounds. Split the interval on `window_too_dense` (over 64 revisions or over 2,000 scheduled rows in an unprojected UTC day including lookback). Pages reflect current records, scope, policy and Stop. Restart if history changes or access is refused.
+
 ## Find historical incidents through a paired agent
 
 With `uptime:read`, take one visible monitor ID from `uptime.monitors.list` and call `uptime.incidents.list`. For example, to look at January 2026 UTC, replace the monitor ID in this input.
