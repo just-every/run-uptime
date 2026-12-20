@@ -60,7 +60,7 @@ Some things never go in the file:
 - **Installation authority.** Runner assignments, canary URLs, heartbeat tokens and notification destinations stay with the installation.
 - **On and off.** `enabled` and `maintenanceUntil` are written when you export, so you can read them, but a file never changes them. New monitors always arrive paused, and an existing monitor keeps its current state.
 
-A file may be at most 2 MiB and list at most 500 monitors, and its evaluated form must be UTF-8 JSON. The CLI also accepts a trusted local TypeScript module as described below; the Worker receives only its evaluated definition file. An unknown field, including one inside a header or JSON assertion, or a duplicate name refuses that entry, and the reason names it. An installation still holds at most {{monitorLimit}} monitors.
+A file may be at most 2 MiB and list at most 500 monitors, and its evaluated form must be UTF-8 JSON. The CLI also accepts a trusted local TypeScript module as described below; the Worker receives only its evaluated definition file. An unknown field, including one inside a header or JSON assertion, or a duplicate name refuses that entry, and the reason names it. Each file has its own entry limit regardless of how many monitors are already saved.
 
 ## Preview, then apply
 
@@ -108,7 +108,7 @@ Moving from UptimeRobot uses the same preview and apply. See [Moving from Uptime
 
 ## Saved incumbent definitions
 
-The same bounded preview/apply/undo engine also accepts the saved source formats below. File size remains 2 MiB and at most 500 entries; the installation's {{monitorLimit}}-monitor limit still applies. New entries stay paused, and importing never authorizes credentials, enables traffic, sends alerts or rewrites current monitoring evidence.
+The same bounded preview/apply/undo engine also accepts the saved source formats below. Each file may contain up to 500 entries and 2 MiB. New entries stay paused, and importing never authorizes credentials, enables traffic, sends alerts or rewrites current monitoring evidence.
 
 ### Third-party service monitors
 

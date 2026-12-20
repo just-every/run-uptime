@@ -1,4 +1,4 @@
-import {MONITOR_LIMIT} from '../monitor-cap.ts'
+import {MONITOR_SELECTION_LIMIT} from '../monitor-cap.ts'
 import {boundDefinitionText,DefinitionFileError} from '../definitions/format.ts'
 // @ts-ignore Shared definition metadata vocabulary.
 import {MONITOR_METADATA_FIELDS,validateMonitorMetadata} from '../monitor-metadata.mjs'
@@ -26,13 +26,13 @@ export function addInput(input:any){
  const format=input.format==='auto'?((text.split(/\r?\n/).find(line=>line.trim())??'').split(',').some(cell=>/^\s*"?url"?\s*$/.test(cell))?'csv':'urls'):input.format
  const rows=format==='urls'?text.split(/\r?\n/).map((url:string)=>url.trim()).filter(Boolean).map((url:string)=>({url})):csvRows(text)
  if(!rows.length)fail('Add at least one URL.')
- if(rows.length>500)fail(`The input lists ${rows.length} rows; at most 500 rows are accepted. The installation monitor limit still applies.`)
+ if(rows.length>500)fail(`The input lists ${rows.length} rows; at most 500 rows are accepted.`)
  if(input.selectedIndexes!==undefined&&(!Array.isArray(input.selectedIndexes)||input.selectedIndexes.some((index:any)=>!Number.isInteger(index)||index<0||index>=rows.length)||new Set(input.selectedIndexes).size!==input.selectedIndexes.length))fail('selectedIndexes must list distinct row indexes from this input.')
  return {format,base,rows,selected:input.selectedIndexes===undefined?null:new Set<number>(input.selectedIndexes),enabled:enabledFlag(input),unsupported:input.alertRoute!==undefined||defaults.alertRoute!==undefined?['Alert routes are unsupported. These monitors use the installation-wide notification destinations; no per-monitor route will be saved.']:[]}
 }
 export function bulkInput(input:any){
  fields(input,['monitorIds','action','changes','enableAfterCreate','alertRoute'],'catalog bulk')
- if(!Array.isArray(input.monitorIds)||!input.monitorIds.length||input.monitorIds.length>MONITOR_LIMIT||input.monitorIds.some((id:any)=>typeof id!=='string'||!id||id.length>512||/[\x00-\x1f\x7f]/.test(id))||new Set(input.monitorIds).size!==input.monitorIds.length)fail(`Select between 1 and ${MONITOR_LIMIT} distinct monitor IDs.`)
+ if(!Array.isArray(input.monitorIds)||!input.monitorIds.length||input.monitorIds.length>MONITOR_SELECTION_LIMIT||input.monitorIds.some((id:any)=>typeof id!=='string'||!id||id.length>512||/[\x00-\x1f\x7f]/.test(id))||new Set(input.monitorIds).size!==input.monitorIds.length)fail(`Select between 1 and ${MONITOR_SELECTION_LIMIT} distinct monitor IDs.`)
  if(!['edit','pause','resume','clone'].includes(input.action))fail('Choose edit, pause, resume or clone.')
  const changes=fields(input.changes??{},metadataFields,'catalog change')
  if(!['edit','clone'].includes(input.action)&&Object.keys(changes).length)fail('Metadata changes require edit or clone.')

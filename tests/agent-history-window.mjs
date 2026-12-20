@@ -13,6 +13,12 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
  const client={request:fetch,origin:c.origin,cookie},http=nativeHttp(client);
  await freshFactor(client);
  const foreign=await prepareIncident(http);
+ // A page can end between two locations on the same scheduled slot.
+ const vantage=async cursor=>(await c.tool('uptime.monitors.history',{id:foreign.observedMonitor.id,limit:1,cursor})).result.structuredContent;
+ const east=await vantage(),west=await vantage(east.nextCursor);
+ assert.equal(east.items[0].id,west.items[0].id);
+ assert.deepEqual([east.items[0].probe,west.items[0].probe],['local-a','local-b']);
+ assert.equal(west.nextCursor,null);
  const target=await drillTarget(http,directory);
  try{
   const from=Date.now();
@@ -100,6 +106,16 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.equal((await read({id,from:incident.endedAt,to})).incidents.items.length,0);
   assert.equal((await read({id,from,to:trigger.startedAt})).incidents.items.length,0);
   assert.equal((await read({id})).items.length,3,'recent history is still available');
+  const newest=await read({id,limit:1});
+  assert.equal(newest.items.length,1);
+  assert.equal(newest.items[0].observation.status,503);
+  const older={id,limit:1,cursor:newest.nextCursor};
+  const recovered=await read(older);
+  assert.equal(recovered.items[0].id,recovery.slotId);
+  const oldest=await read({...older,cursor:recovered.nextCursor});
+  assert.equal(oldest.items[0].id,open.items[0].slotId);
+  assert.equal(oldest.nextCursor,null);
+  assert.equal(errorCode(await call({...range,cursor:newest.nextCursor})),'invalid_arguments');
   const empty=await read({id,from:0,to:1000});
   assert.deepEqual(empty.items,[]);
   assert.deepEqual(empty.incidents.items,[]);
@@ -127,6 +143,7 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   await c.adopt(autonomousPolicy());
   await change({enabled:false,tags:[]});
   assert.equal(errorCode(await call(next)),'not_found','losing the selected tag closes later pages');
+  assert.equal(errorCode(await call(older)),'not_found');
   await change({enabled:false,tags:['checkout']});
   assert.equal((await read(next)).items[0].slotId,recovery.slotId);
   await http.json('/api/credentials/'+credential.id,undefined,{method:'DELETE'});

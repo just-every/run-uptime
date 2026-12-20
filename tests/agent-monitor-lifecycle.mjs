@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {autonomousPolicy,heldPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
+import {withDrillInstallation} from './agent-drill-journey.mjs';
+import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
+import {drillTarget} from './disposable-check-target.mjs';
+import {observeFailure,observeRecovery} from './disposable-check-recovery.mjs';
+
+await withDrillInstallation(async({c,cookie,directory})=>{
+ const client={request:fetch,origin:c.origin,cookie};
+ await freshFactor(client);
+ const target=await drillTarget(nativeHttp(client),directory);
+ try{
+  const tools=(await c.mcp('tools/list')).result.tools;
+  const call=(name,args)=>{
+   const tool=tools.find(t=>t.name==='uptime.'+name);
+   assert.ok(tool,name);
+   return c.tool(tool.name,args);
+  };
+  const ok=async(name,args)=>{
+   const answer=await call(name,args);
+   assert.equal(answer.result?.isError,false,name+' '+errorCode(answer));
+   return answer.result.structuredContent;
+  };
+  await c.adopt(heldPolicy());
+  const paused=await call('monitors.create',{definition:{...target.definition,enabled:false}});
+  assert.equal(paused.decision.disposition,'review','native public HTTP defaults still describe a paused monitor');
+  const {id,revision}=paused.result.structuredContent;
+  const edit={id,version:revision,definition:{enabled:true,intervalMs:7000}};
+  const hold=await call('monitors.update',edit);
+  assert.equal(hold.decision.disposition,'approval');
+  assert.equal((await ok('monitors.read',{id})).enabled,false);
+  assert.equal((await c.decideApproval(hold,'reject')).body.approval.state,'rejected');
+  const blocked=autonomousPolicy();
+  blocked.rules.push({id:'hold-live',class:'live',do:'blocked'});
+  await c.adopt(blocked);
+  assert.equal(errorCode(await call('monitors.update',edit)),'policy_blocked');
+  assert.equal((await ok('monitors.read',{id})).revision,revision);
+  await c.adopt(autonomousPolicy());
+  const running=await ok('monitors.update',edit);
+  assert.equal(running.current.state,'Unknown');
+  assert.equal((await ok('monitors.read',{id})).definition.intervalMs,7000);
+  const open=await observeFailure(ok,target,id);
+  await ok('incidents.acknowledge',{id:open.id,version:open.version});
+  assert.equal((await ok('incidents.read',{id:open.id})).machineState,'open');
+  await observeRecovery(ok,target,id,open);
+  // Leave manual requests unclaimed. They must neither imply health nor hide the
+  // signed scheduled attempts beyond the first page of retained history.
+  for(let i=0;i<200;i++)await ok('checks.run',{id,version:running.revision});
+  const recent=await ok('monitors.history',{id});
+  assert.equal(recent.items.length,200);
+  assert.ok(recent.items.every(row=>row.manual&&row.observation===null));
+  const older=await ok('monitors.history',{id,cursor:recent.nextCursor});
+  assert.deepEqual(older.items.map(row=>row.observation.status),[200,503]);
+  assert.equal(older.nextCursor,null);
+  await ok('monitors.pause',{id,version:running.revision});
+  assert.equal((await ok('monitors.read',{id})).current.state,'Paused');
+  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment and verified recovery');
+ }finally{await target.close()}
+});

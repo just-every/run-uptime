@@ -1,4 +1,4 @@
-import {type Bindings, MONITOR_LIMIT, revisionStatements} from '../control.server.ts'
+import {type Bindings, revisionStatements} from '../control.server.ts'
 import {type AuditActor, auditStatement, mutationGuard} from '../audit.server.ts'
 import {canonical, sha256} from '../definitions/format.ts'
 import {planState} from '../definitions/plan.server.ts'
@@ -120,7 +120,6 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
    if(s.status==='down')counts.outages++
   }
  }
- if(state.monitors.length+ids.length>MONITOR_LIMIT)fail('Monitor limit exceeded')
  // Hash the actual assignments and independent canary settings too; their authority stays installation-local.
  const runnerSnapshot=state.runners.map(r=>[r.runner_id,r.network_label,r.revoked_at,r.capabilities])
  const digest=await sha256(JSON.stringify(canonical({sourceDigest,runnerSnapshot,external:state.external,alreadyWatched})))

@@ -1,4 +1,4 @@
-import {MONITOR_LIMIT} from './monitor-cap.ts'
+import {MONITOR_SELECTION_LIMIT} from './monitor-cap.ts'
 import {checkInput,InputError} from './request-boundary.ts'
 import {credentialFence,CredentialError,type CredentialAuthority} from './api-keys/model.server.ts'
 export {credentialPermission} from './api-keys/auth.server.ts'
@@ -52,7 +52,7 @@ export async function permission(env:AuthBindings,request:Request,input?:unknown
   if(secretBearing(definition)||current&&secretBearing(JSON.parse(current.definition)))throw new AccessError()
  }
  if(scopes.length&&!wanted.workspace&&wanted.action==='maintenance_write'&&!ids.length)throw new AccessError()
- if(ids.some((id:unknown)=>typeof id!=='string'||!id||id.length>512)||ids.length>MONITOR_LIMIT)throw new AccessError()
+ if(ids.some((id:unknown)=>typeof id!=='string'||!id||id.length>512)||ids.length>MONITOR_SELECTION_LIMIT)throw new AccessError()
  if(scopes.length){
   if(!ids.length&&!['read','receive'].includes(wanted.action))throw new AccessError()
   for(const id of ids){const row=await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(id).first<{definition:string}>();if(!row||!inScope(JSON.parse(row.definition),scopes))throw new AccessError()}

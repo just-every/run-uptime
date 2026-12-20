@@ -1,5 +1,5 @@
 import {fenceCaptureWrites} from './disposable-transfer-write.server.ts'
-import {MONITOR_LIMIT} from './monitor-cap.ts'
+import {MONITOR_SELECTION_LIMIT} from './monitor-cap.ts'
 import {TABLES} from './archive-schema.ts'
 import {TRANSFER_BYTES,TRANSFER_ROWS,CHUNK_BYTES} from './archive-transfer-limits.ts'
 import {archiveSelection} from './archive-selection.server.ts'
@@ -42,7 +42,7 @@ export async function archiveTransfer(env:Bindings,request:Request){
  };
  if(collection==='exports'&&request.method==='GET'&&!id){
   const counts=await env.DB.batch(TABLES.map(name=>env.DB.prepare(`SELECT COUNT(*) n FROM ${name}`)));
-  return json({bounds:{monitors:MONITOR_LIMIT,workingSetBytes:TRANSFER_BYTES,rowsPerTable:TRANSFER_ROWS,chunkBytes:CHUNK_BYTES,manifestBytes:CHUNK_BYTES},counts:Object.fromEntries(TABLES.map((name,i)=>[name,(counts[i].results[0] as any).n]))});
+  return json({bounds:{monitors:TRANSFER_ROWS,selectedMonitors:MONITOR_SELECTION_LIMIT,workingSetBytes:TRANSFER_BYTES,rowsPerTable:TRANSFER_ROWS,chunkBytes:CHUNK_BYTES,manifestBytes:CHUNK_BYTES},counts:Object.fromEntries(TABLES.map((name,i)=>[name,(counts[i].results[0] as any).n]))});
  }
  const db=authorizedDatabase(env,access),policy=archiveTransferPolicy({...env,DB:db},()=>jobId,()=>({manifest,laterJournal,actor:{kind:'operator',ref:actor}}),authorize,()=>selection);
  if(collection==='exports')policy.partBytes=128*1024;

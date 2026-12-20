@@ -5,7 +5,7 @@ import {grants,type Bindings} from '../control.server.ts'
 import {publicTarget} from '../public-target.mjs'
 import {keptAssignments} from '../definitions/plan.server.ts'
 import {addInput,bulkInput,csvInterval,metadata} from './input.ts'
-import {assigned,capacity,catalogContext,checkDependencies,digestFor,publicChecks,quota,reason,same,type Context} from './context.server.ts'
+import {assigned,flowCapacity,catalogContext,checkDependencies,digestFor,publicChecks,quota,reason,same,type Context} from './context.server.ts'
 
 export type CatalogEntry={index:number;label:string;url?:string;action:'create'|'change'|'unchanged'|'duplicate'|'refused';selected?:boolean;name?:string;reason?:string;monitorId?:string;revision?:number;sourceMonitorId?:string;sourceRevision?:number;duplicateIndex?:number;definition?:any;differences:string[];changes?:{field:string;from:any;to:any}[]}
 export type CatalogPlan={source:string;digest:string;context:Context;entries:CatalogEntry[];counts:Record<CatalogEntry['action'],number>&{excluded?:number};unsupported:string[]}
@@ -23,8 +23,7 @@ export async function planCatalogAdd(env:Bindings,input:any){
  const {format,rows,base,selected,enabled,unsupported}=addInput(input),context=await catalogContext(env),checkPublic=publicChecks(),entries:CatalogEntry[]=[]
  const urls=new Map<string,{monitorId?:string;index?:number;name:string}>()
  for(const monitor of context.monitors)if(monitor.definition.url&&['http','keyword','flow'].includes(monitor.definition.type))urls.set(canonicalUrl(monitor.definition.url),{monitorId:monitor.id,name:monitor.definition.name})
- let creates=0
- // Verify the selected rows first so an excluded row cannot consume their public-DNS allowance or quota.
+ // Verify the selected rows first so an excluded row cannot consume their public-DNS allowance.
  const ordered=[...rows.entries()].sort(([a],[b])=>Number(selected!==null&&!selected.has(a))-Number(selected!==null&&!selected.has(b)))
  for(const [index,row] of ordered){
   const label=`Row ${index+1}`
@@ -38,18 +37,17 @@ export async function planCatalogAdd(env:Bindings,input:any){
    checkDependencies(definition,context)
    const key=canonicalUrl(definition.url),duplicate=urls.get(key)
    if(duplicate){entries.push({index,label,name:definition.name,action:'duplicate',selected:false,...(duplicate.monitorId?{monitorId:duplicate.monitorId}:{duplicateIndex:duplicate.index}),reason:duplicate.monitorId?'This canonical URL already has a monitor.':'This canonical URL is already selected in this input.',differences:[]});continue}
-   if(chosen)capacity(context,creates,0,definition)
    const ready=assigned(env,context,definition,{assignments:definition.assignments})
    await checkPublic(ready)
    entries.push({index,label,name:definition.name,action:'create',selected:chosen,definition:ready,differences:[...unsupported]})
-   if(chosen){urls.set(key,{index,name:definition.name});creates++}
+   if(chosen)urls.set(key,{index,name:definition.name})
   }catch(error){entries.push({index,label,action:'refused',selected:false,reason:reason(error),differences:[],...(typeof row.url==='string'&&row.url.trim()?{url:row.url.trim().slice(0,300)}:{})})}
  }
  return finish(context,input,`catalog.add.${format}`,entries.sort((a,b)=>a.index-b.index),unsupported)
 }
 export async function planCatalogBulk(env:Bindings,input:any){
  const {ids,action,changes,enabled,unsupported}=bulkInput(input),context=await catalogContext(env),checkPublic=publicChecks(),entries:CatalogEntry[]=[]
- let creates=0,flowCreates=0
+ let flowCreates=0
  for(const [index,id] of ids.entries()){
   const label=`Selection ${index+1}`,current=context.monitors.find(m=>m.id===id)
   if(!current){entries.push({index,label,action:'refused',monitorId:id,reason:'The selected monitor no longer exists.',differences:[]});continue}
@@ -62,12 +60,12 @@ export async function planCatalogBulk(env:Bindings,input:any){
    const ready=assigned(env,context,definition,{assignments:keptAssignments(source,definition)})
    const sourceFields=clone?{sourceMonitorId:id,sourceRevision:current.revision}:{monitorId:id,revision:current.revision}
    if(!clone&&same(source,ready)){entries.push({index,label,name:source.name,action:'unchanged',...sourceFields,differences:[]});continue}
-   if(clone){capacity(context,creates,flowCreates,ready);await checkPublic(ready)}
+   if(clone){flowCapacity(context,flowCreates,ready);await checkPublic(ready)}
    else if(action==='resume')await checkPublic(ready)
    const differences=[...unsupported,...(clone?['The source monitor and its revision, evidence and incident history are retained. The clone begins its own history. Maintenance schedules are not copied; plan them explicitly for the clone.',...(source.type==='heartbeat'?['No heartbeat token is copied; issue a new token for the clone.']:[]),...(source.request?['The request credential reference is copied, but its installation-local credential must be explicitly bound to the new monitor before it can check.']:[])]:[])]
    entries.push({index,label,name:ready.name,action:clone?'create':'change',...sourceFields,definition:ready,differences,
     ...(!clone?{changes:Object.keys({...source,...ready}).filter(field=>!same(source[field],ready[field])).map(field=>({field,from:named(context,field,source[field]??null),to:named(context,field,ready[field]??null)}))}:{})})
-   if(clone){creates++;if(ready.type==='flow')flowCreates++}
+   if(clone&&ready.type==='flow')flowCreates++
   }catch(error){entries.push({index,label,name:current.definition.name,monitorId:id,revision:current.revision,action:'refused',reason:reason(error),differences:[]})}
  }
  return finish(context,input,`catalog.${action}`,entries,unsupported)

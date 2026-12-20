@@ -25,7 +25,9 @@ import {erase} from '../domain/erasure.server.ts'
 import {recogniseFile,exportDefinitions} from '../domain/definitions/index.server.ts'
 import {ToolRefusal,type ToolDefinition,type ToolContext,type ClassAndFacts,type ClassId,type JsonSchemaObject} from '../base/modules/agent-door/index.ts'
 import type {Bindings} from '../domain/control.server.ts'
-import {save,get} from '../domain/control.server.ts'
+import {save,get,grants} from '../domain/control.server.ts'
+// @ts-ignore Native monitor validation is JavaScript shared with the runner.
+import {validateDefinition} from '../domain/policy.mjs'
 import {sha} from '../domain/runner-crypto.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {incidentAction} from '../domain/incident-work/actions.server.ts'
@@ -107,25 +109,32 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
   const shared=preparedRead(safeCall(run))
   definitions.push({name:'uptime.'+name,title,description:title+'. Uses current native role, scope and redacted records.',scope:name==='definitions.preview'?'definitions:preview':classes.includes('sensitive')?'uptime:evidence':'uptime:read',readOnly:true,inputSchema:input,outputSchema,classes,clauses,untrusted:true,target:(a,c)=>recordTarget(env,name,a,c),classify:async(a,c)=>{await shared.prepare(a,c);return classes.map(cls=>facts(cls,cls==='sensitive'?{kind:'failure-evidence'}:{}))},run:shared.take})
  }
- read('monitors.list','List visible monitors',schema({}),['READAPI-001'],(_,c)=>reads.monitorList(env,c))
+ const pageLimit={type:'integer',minimum:1,maximum:100}
+ const inventory=schema({limit:{...pageLimit,default:50},cursor:{...string,description:'Pass nextCursor for the next page of visible monitors in ID order.'}},[])
+ read('monitors.list','List visible monitors in ID order until nextCursor is null',inventory,['READAPI-001'],(a,c)=>reads.monitorList(env,c,a))
  read('monitors.read','Read one monitor',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
- read('monitors.history','Read recent observations or scheduled evidence and incidents for a UTC interval',
+ const attemptCursor=schema({dueAt:{...integer,maximum:Number.MAX_SAFE_INTEGER},slotId:string,probe:{type:['string','null']},attempt:{type:['integer','null'],minimum:0}})
+ read('monitors.history','Page retained attempts newest first, or read scheduled evidence and incidents for a UTC interval',
   {...schema({id:string,
     from:{...integer,description:'Inclusive UTC epoch milliseconds. Supply both bounds for a window of up to 24 hours.'},
     to:{...integer,description:'Exclusive UTC epoch milliseconds, no later than now.'},
     offset:{...integer,maximum:Number.MAX_SAFE_INTEGER,description:'Repeat the same window with nextOffset for more checks and gaps.'},
-    limit:{type:'integer',minimum:1,maximum:100,default:50}},['id']),
-   oneOf:[{maxProperties:1},{required:['from','to']}]},
-  ['READAPI-001'],(a,c)=>a.from===undefined?reads.historyRead(env,c,a.id):historyWindow(env,c,a),['standard'],
+    cursor:{...attemptCursor,description:'Without time bounds, pass nextCursor to continue through scheduled and manual attempts until null.'},
+    limit:{...pageLimit,maximum:200,description:'Up to 200 attempts (default 200), or 100 checks and gaps per window page (default 50).'}},['id']),
+   oneOf:[{not:{anyOf:[{required:['from']},{required:['to']},{required:['offset']}]}},
+    {required:['from','to'],not:{required:['cursor']},properties:{limit:pageLimit}}]},
+  ['READAPI-001'],(a,c)=>a.from===undefined?reads.historyRead(env,c,a.id,a):historyWindow(env,c,a),['standard'],
   {type:'object',oneOf:[
-    schema({id:string,items:{type:'array',maxItems:200}}),
+    schema({id:string,items:{type:'array',maxItems:200},nextCursor:{oneOf:[attemptCursor,{type:'null'}]}}),
     schema({id:string,from:integer,to:integer,timeZone:{const:'UTC'},availability:{type:'object'},exclusions:{type:'array'},
       items:{type:'array',maxItems:100,description:'Scheduled checks with slot, revision, attempts and observed spans outside exclusions.'},
       totalChecks:integer,gaps:{type:'array',maxItems:100,description:'Unknown spans, including expired evidence where available.'},
       totalGaps:integer,nextOffset:{type:['integer','null']},limits:{type:'string'},
       incidents:{type:'object',description:'Overlapping confirmations. Use uptime.incidents.list with the same monitorId, bounds and nextCursor as cursor to continue.'}})
   ]})
- read('monitors.revisions','Read immutable monitor revisions',idSchema,['MONITOR-001'],(a,c)=>reads.revisionRead(env,c,a.id))
+ read('monitors.revisions','Read immutable revisions newest first until nextCursor is null',
+  schema({id:string,limit:{...pageLimit,default:100},cursor:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER,description:'Pass nextCursor to read earlier revisions.'}},['id']),
+  ['MONITOR-001'],(a,c)=>reads.revisionRead(env,c,a.id,a))
  read('incidents.list','List Uptime incidents overlapping [from, to) in epoch milliseconds, including restored history',
   schema({monitorId:string,from:integer,to:integer,limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',minLength:1,maxLength:1024}},['monitorId','from','to']),
   ['READAPI-003'],(a,c)=>listIncidents(env,c,a))
@@ -189,7 +198,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
   intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
   freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])
- const createSchema=schema({definition:{type:'object'},lifecycle:{const:'creator_managed'}},['definition'])
+ const createSchema=schema({definition:{type:'object',description:'For a public HTTP monitor supply name, url and enabled:false to start paused. Type defaults to http. Omitting enabled starts checks. Use native probe assignments and an independent external check for a single network.'},lifecycle:{const:'creator_managed'}},['definition'])
  createSchema.oneOf=[{not:{required:['lifecycle']}},{required:['lifecycle'],properties:{definition:disposableDefinition}}]
  const create=mutation('monitors.create','Create a native monitor, optionally with creator-bound cleanup',createSchema,
   ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
@@ -204,7 +213,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
     return [facts('access',{direction:'widens'}),facts('destructive')]
    }
    await authority(env,c,'check_write',[],a.definition,true)
-   return monitorCreateEffects(a.definition)
+   // Classify the same defaults save will apply, including the inferred network.
+   return monitorCreateEffects(validateDefinition(a.definition,grants(env)))
   })
  create.authority=async a=>({subject:'monitor:new',widens:a.lifecycle==='creator_managed'||Boolean((a.definition as any)?.privateGrantRef||(a.definition as any)?.request?.credentialRef)})
  const disposal=mutation('monitors.dispose','Remove your paused disposable check and its check history',schema({id:string,version:integer}),['destructive'],['MONITOR-001'],
@@ -213,7 +223,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
    await disposableSelection(env,c,String(a.id));return [facts('destructive')]
   },monitorRevision)
  disposal.committedResult=(a,c)=>committedDisposal(env,c,String(a.id),Number(a.version))
- const monitorSchema=schema({id:string,version:integer,definition:{type:'object',minProperties:1}})
+ const monitorSchema=schema({id:string,version:{...integer,description:'Current revision returned by uptime.monitors.read.'},
+  definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved.'}})
  const update=mutation('monitors.update','Update a native monitor definition',monitorSchema,['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{
   const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=authorizedDatabase(env,access)
   // The exact native revision is also fenced in save's transaction.
@@ -240,7 +251,11 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  grant.proof='native';grant.proofKind='step_up'
  grant.authority=async(a)=>({subject:String(a.operator_id),widens:a.granted===true})
 
- read('definitions.read','Read redacted native definitions',schema({}),['CODE-001'],async(_,c)=>{await authority(env,c,'export',[],undefined,true);return {monitors:(await reads.monitorList(env,c)).items}})
+ read('definitions.read','Read redacted native definitions until nextCursor is null',inventory,['CODE-001'],async(a,c)=>{
+  await authority(env,c,'export',[],undefined,true)
+  const {items,nextCursor}=await reads.monitorList(env,c,a)
+  return {monitors:items,nextCursor}
+ })
  read('definitions.preview','Recognize a native definition file without applying it',schema({text:{type:'string',maxLength:2097152}}),['CODE-001'],async(a,c)=>{const access=await authority(env,c,'read');if(access.kind==='credential'){if(!access.tokenScopes.includes('definitions:preview'))throw new ToolRefusal('insufficient_scope');await assertCiFile(env,access,a.text)}return recogniseFile(a.text,'uptime.monitors')})
  const privacy=mutation('privacy.erase','Erase a native monitor and dependent records',schema({id:string,confirmation:string}),['destructive'],['ERASURE-001'],async(a,c)=>{const access=await authority(env,c,'owner',[a.id],undefined,true);if(access.kind!=='agent')throw unavailable();const result=await erase({...env,DB:authorizedDatabase(env,access)},'monitor',a.id,actor(c),a.confirmation,undefined,access.operatorId);c.emit('monitor.erased',`uptime://erasures/${result.receipt.id}`);return result},async(a,c,completed)=>{
   // A completed deletion has no live monitor to resolve. Base supplies the

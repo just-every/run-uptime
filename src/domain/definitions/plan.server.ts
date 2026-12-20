@@ -1,6 +1,6 @@
 // @ts-ignore checked by family policy tests
 import {validateDefinition} from '../policy.mjs'
-import {grants,MONITOR_LIMIT,type Bindings} from '../control.server.ts'
+import {grants,type Bindings} from '../control.server.ts'
 import {assignRunners,staleMs,type Runner} from '../runner-registration.server.ts'
 import {hostedRegions} from '../hosted-runner.ts'
 import {externalCheck,externalCheckMode,type ExternalCheck} from '../external-check.server.ts'
@@ -62,7 +62,7 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
  const first=state.first??(runners[0]?.runner_id??null)
  const byName=new Map<string,typeof monitors>()
  for(const m of monitors){const name=String(m.definition.name);byName.set(name,[...(byName.get(name)??[]),m])}
- const seen=new Map<string,string>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts);let creates=0,flowCreates=0
+ const seen=new Map<string,string>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts);let flowCreates=0
  const flows=monitors.filter(m=>m.definition.type==='flow').length
  // Browser runs cost minutes of runner time, so an installation holds a few flows. The count includes this file's own creates.
  const flowRoom=(definition:any,replacing:boolean)=>definition.type!=='flow'||replacing||flows+flowCreates<FLOW_LIMITS.maxFlowsPerInstallation
@@ -84,7 +84,6 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
   if(matches.length>1){entries.push({index,label,name,action:'refused',reason:`${label}: ${matches.length} monitors in this installation are named “${name}”. Rename them in the console first.`,differences});continue}
   if(!matches.length){
    if(!first){entries.push({index,label,name,action:'refused',reason:`${label}: ${NO_RUNNER}`,differences});continue}
-   if(monitors.length+creates>=MONITOR_LIMIT){entries.push({index,label,name,action:'refused',reason:`${label}: monitor limit reached (an installation holds at most ${MONITOR_LIMIT} monitors).`,differences});continue}
    if(!flowRoom(normalized,false)){entries.push({index,label,name,action:'refused',reason:`${label}: flow monitor limit reached (an installation runs at most ${FLOW_LIMITS.maxFlowsPerInstallation} flows).`,differences});continue}
    let definition
    try{definition=assign(normalized,{})}catch(error){entries.push({index,label,name,action:'refused',reason:`${label}: ${message(error)}`,differences});continue}
@@ -94,7 +93,7 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
    if(part&&following.has(followedPart(part))){entries.push({index,label,name,action:'refused',reason:`${label}: this installation already follows that catalog part. Review it on its followed service's monitor page.`,differences});continue}
    if(part)following.add(followedPart(part))
    if(input.enabled===true)differences.push('The file marks this monitor enabled; files never enable monitors, so it arrives paused.')
-   creates++;if(normalized.type==='flow')flowCreates++;entries.push({index,label,name,action:'create',...(id?{monitorId:id}:{}),differences,definition});continue
+   if(normalized.type==='flow')flowCreates++;entries.push({index,label,name,action:'create',...(id?{monitorId:id}:{}),differences,definition});continue
   }
   const current=matches[0],before=storedView(current.definition,local),after=compared(normalized),marker=state.markers.get(current.id)
   if(typeof input.enabled==='boolean'&&input.enabled!==current.definition.enabled)differences.push(`The file marks this monitor ${input.enabled?'enabled':'paused'}; it stays ${current.definition.enabled?'enabled':'paused'} because files never change that.`)

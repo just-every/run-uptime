@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import type { DocsBody, DocsSection } from '../types.ts';
 import { docsDirectory, manifestPath, readManifest } from './manifest.ts';
 import { renderMarkdown } from './render.ts';
-import { MONITOR_LIMIT } from '../../../domain/monitor-cap.ts';
 
 // The whole docs site from the tree as it is: every page in docs/site.json rendered, every link to another docs page and
 // every anchor checked, and nothing that names a build machine's paths. Any problem fails the build with the full list.
@@ -17,7 +16,7 @@ const machinePath = /(?<![\w.@~-])\/(?:Users|home|private|tmp|var|Volumes|root)\
 
 export function buildDocs(root: string): DocsSite {
   // Read the actual editor choices, so the docs include exactly what an owner
-  // can select. Watch the template and admission policy alongside the Markdown.
+  // can select. Watch the template alongside the Markdown.
   const editorFile = join(root, 'src/ui/editor.html');
   const editor = readFileSync(editorFile, 'utf8');
   const choices = /<select\b[^>]*name="checkType"[^>]*>([\s\S]*?)<\/select>/.exec(editor)?.[1];
@@ -25,13 +24,12 @@ export function buildDocs(root: string): DocsSite {
   if (!kinds.length) throw new Error('Docs: monitor editor choices are missing');
   const productValues = (text: string) => text
     .replaceAll('{{monitorKindCount}}', String(kinds.length))
-    .replaceAll('{{monitorKinds}}', kinds.join(', '))
-    .replaceAll('{{monitorLimit}}', String(MONITOR_LIMIT));
+    .replaceAll('{{monitorKinds}}', kinds.join(', '));
   const sections = readManifest(root).map(section => ({ ...section,
     pages: section.pages.map(page => ({ ...page, summary: productValues(page.summary) })),
   }));
   const pages = sections.flatMap(section => section.pages);
-  const files = [join(root, manifestPath), editorFile, join(root, 'src/domain/monitor-cap.ts')];
+  const files = [join(root, manifestPath), editorFile];
   const rendered = new Map(pages.map(page => {
     const file = join(root, docsDirectory, page.file);
     files.push(file);

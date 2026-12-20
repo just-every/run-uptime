@@ -1,4 +1,4 @@
-import {MONITOR_LIMIT,type Bindings} from '../control.server.ts'
+import type {Bindings} from '../control.server.ts'
 import {monitorColumns} from '../monitor-row.server.ts'
 import {assignRunners,type Runner} from '../runner-registration.server.ts'
 import {externalCheck} from '../external-check.server.ts'
@@ -44,9 +44,8 @@ export function publicChecks(){
   }
  }
 }
-export function quota(context:Context,creates:number){return {limit:MONITOR_LIMIT,used:context.monitors.length,available:Math.max(0,MONITOR_LIMIT-context.monitors.length),creates,after:context.monitors.length+creates,inputRowLimit:500,flowLimit:FLOW_LIMITS.maxFlowsPerInstallation}}
-export function capacity(context:Context,creates:number,flowCreates:number,definition:any){
- if(context.monitors.length+creates>=MONITOR_LIMIT)throw Error(`Monitor quota reached: this installation holds at most ${MONITOR_LIMIT} monitors.`)
+export function quota(context:Context,creates:number){return {limit:null,used:context.monitors.length,available:null,creates,after:context.monitors.length+creates,inputRowLimit:500,flowLimit:FLOW_LIMITS.maxFlowsPerInstallation}}
+export function flowCapacity(context:Context,flowCreates:number,definition:any){
  if(definition.type==='flow'&&context.monitors.filter(m=>m.definition.type==='flow').length+flowCreates>=FLOW_LIMITS.maxFlowsPerInstallation)throw Error('Flow monitor quota reached.')
 }
 export const reason=(error:unknown)=>error instanceof Error?error.message:'Invalid monitor.'

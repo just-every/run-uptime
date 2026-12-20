@@ -5,7 +5,6 @@ export {get} from './monitor-row.server.ts'
 import {observationsAt,assignmentsAt} from './check-evidence-query.ts'
 import {recentQuietSlots} from './quiet-checks.ts'
 import {checkerStatus} from './checker-status.ts'
-import {MONITOR_LIMIT} from './monitor-cap.ts'
 import {definitionTimeline} from './incident-work/definition-timeline.server.ts'
 import type {CredentialAuthority} from './api-keys/model.server.ts'
 // @ts-ignore Shared monitor metadata vocabulary.
@@ -114,14 +113,6 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  const snapshot={...common,monitors:monitors.map(m=>({...m,availability:availability.get(m.id),externalCheck:externalCheckOf(m.definition,external)}))};
  return {snapshot,headers:validator?.headers,...interval};
 }
-export {MONITOR_LIMIT} from './monitor-cap.ts'
-// The revision guard runs in the write transaction. A racing create returns the same useful capacity error as preflight.
-export async function withinMonitorCap<T>(env:Bindings,adding:number,batch:Promise<T>):Promise<T>{
- try{return await batch}catch(error){
-  if(adding&&classifyStorage(error)?.class==='guard_conflict'&&Number((await env.DB.prepare('SELECT COUNT(*) n FROM monitors').first<any>())?.n)+adding>MONITOR_LIMIT)throw Error('Monitor limit reached')
-  throw error
- }
-}
 // When the monitor's previous scheduled check last started at any vantage: the claim time (a scheduled slot's lease runs exactly
 // one acceptance window from its claim), the latest delivery of its part to a vantage, or the latest reported start of a vantage's
 // first attempt, whichever is latest. Slots restored from an archive ran elsewhere and never set this installation's schedule.
@@ -148,7 +139,7 @@ export function dependencyTargets(ids:string[],monitorId:string):[string,unknown
 export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=false}={}){
  const revision=(old?.revision??0)+1,data=JSON.stringify(definition),started=old?await lastScheduledStart(env,key):null,nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,old!.definition.intervalMs));
  const state=JSON.stringify({state:'Unknown',confirmedFailure:old?.storedState.confirmedFailure??false,notificationOpen:old?.storedState.notificationOpen??false,incidentKey:old?.storedState.incidentKey??null,incidentRevision:old?.storedState.incidentRevision??null});
- return {revision,statements:[...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[mutationGuard(env,'(SELECT COUNT(*) FROM monitors)<?',[MONITOR_LIMIT])]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?').bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
+ return {revision,statements:[...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?').bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
 }
 export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={kind:'feature',ref:'cron-maintenance'},expectedRevision?:number,disposableCreator?:{operatorId:string;binding:string}){
  if(disposableCreator&&id!==undefined)throw Error('Disposable ownership requires a new monitor');
@@ -161,7 +152,6 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
  // A regional monitor saved without its assignments keeps the locations it already checks from while they still qualify (PROBE-001).
  const given=valid.regions&&input.assignments===undefined&&old?.definition.assignments?{...input,assignments:old.definition.assignments}:input;
  const definition=await assignDefinition(env,valid,given),now=Date.now(),key=id??crypto.randomUUID();
- if(!old&&Number((await env.DB.prepare('SELECT COUNT(*) n FROM monitors').first<any>())?.n)>=MONITOR_LIMIT)throw Error('Monitor limit reached');
  if(definition.dependencies?.length){if(id&&definition.dependencies.includes(id))throw Error('A monitor cannot depend on itself');const found=await env.DB.prepare('SELECT id FROM monitors WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(definition.dependencies)).all<{id:string}>();if(found.results.length!==definition.dependencies.length)throw Error('Every dependency must name an existing monitor');}
  await assertFlowCapacity(env,definition,id);
  const statements=(await revisionStatements(env,definition,old,key,now,actor)).statements,addsFlow=Number(definition.type==='flow'&&old?.definition.type!=='flow');
@@ -175,7 +165,7 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
    SELECT 1,? WHERE EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')
    ON CONFLICT(id) DO NOTHING`).bind(now,actor.delegation.person.id))
  }
- if(addsFlow)statements.push(flowCapGuard(env));await withinMonitorCap(env,Number(!old),withinFlowCap(env,addsFlow,env.DB.batch(statements)));return get(env,key)
+ if(addsFlow)statements.push(flowCapGuard(env));await withinFlowCap(env,addsFlow,env.DB.batch(statements));return get(env,key)
 }
 export {claimAttempt as claim} from './attempt-claims.server.ts'
 export {completeAttempts as complete} from './attempts.server.ts'

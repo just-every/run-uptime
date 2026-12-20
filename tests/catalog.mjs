@@ -110,12 +110,20 @@ test('MONITOR-001 catalog adds, metadata, lifecycle and undo keep reviewed revis
   const selectedMonitor=await monitor(selectedApply.data.created[0]);assert.equal(selectedMonitor.definition.url,'https://93.184.216.34/selected');assert.equal(selectedMonitor.definition.enabled,false);
   assert.equal((await DB.prepare("SELECT COUNT(*) n FROM monitors WHERE json_extract(definition,'$.url')='https://93.184.216.34/excluded'").first()).n,0);
   const currentQuota=(await preview({format:'urls',text:'https://93.184.216.34/capacity-preview'},true)).quota;
-  const room=currentQuota.available;
+  // The per-input limit does not shrink as the installation grows.
+  const room=currentQuota.inputRowLimit;
+  assert.equal(currentQuota.available,null);
   assert.ok(room>100,'the installation accepts the contract-scale batch beyond the former installation cap');
   const fill={format:'urls',text:Array.from({length:room},(_,i)=>`https://93.184.216.34/quota/${i}`).join('\n')};
   const fillPlan=await preview(fill,true);assert.equal(fillPlan.counts.create,room);assert.equal((await apply(fill,fillPlan.digest,true)).status,201);
-  const quota=await unchanged(()=>preview({format:'urls',text:'https://93.184.216.34/no-room\nhttps://93.184.216.34/no-room-either'},true));
-  assert.equal(quota.counts.refused,2);assert.equal(quota.quota.available,0);
-  assert.ok(quota.entries.every(e=>/quota/.test(e.reason)));
+  const extra={format:'urls',text:'https://93.184.216.34/more\nhttps://93.184.216.34/another'};
+  const planAfter=await unchanged(()=>preview(extra,true));
+  assert.equal(planAfter.counts.create,2);
+  assert.equal(planAfter.quota.used,currentQuota.used+room);
+  assert.ok(planAfter.entries.every(e=>e.action==='create'&&!e.target.enabled));
+  assert.equal((await apply(extra,planAfter.digest,true)).data.created.length,2);
+  const oversized=await unchanged(()=>request('/api/catalog/add/preview',{...fill,text:fill.text+'\n'+extra.text}));
+  assert.equal(oversized.status,400);
+  assert.match(oversized.data.error,/at most 500 rows/);
  }finally{http.request=originalRequest;await worker?.dispose();if(edge){edge.closeAllConnections();await new Promise(resolve=>edge.close(resolve))}await cleanupDirectory(directory)}
 });

@@ -1,4 +1,4 @@
-import {flowCapGuard,revisionStatements,withinFlowCap,withinMonitorCap,type Bindings} from '../control.server.ts'
+import {flowCapGuard,revisionStatements,withinFlowCap,type Bindings} from '../control.server.ts'
 import {assignDefinition} from '../runner-registration.server.ts'
 import {mutationGuard,type AuditActor} from '../audit.server.ts'
 import {STALE_PLAN} from '../definitions/apply.server.ts'
@@ -36,6 +36,6 @@ export async function applyCatalogPlan(env:Bindings,plan:CatalogPlan,digest:unkn
  statements.push(env.DB.prepare('INSERT INTO definition_batches(id,created_at,actor_kind,actor_ref,source,plan_digest,counts) VALUES(?,?,?,?,?,?,?)').bind(batchId,now,actor.kind,actor.ref,plan.source,plan.digest,JSON.stringify(plan.counts)))
  for(const row of written)statements.push(env.DB.prepare('INSERT INTO definition_batch_entries(batch_id,monitor_id,action,revision,previous_revision) VALUES(?,?,?,?,?)').bind(batchId,row.monitorId,row.action,row.revision,row.previous))
  if(addsFlows)statements.push(flowCapGuard(env))
- try{await withinMonitorCap(env,plan.counts.create,withinFlowCap(env,addsFlows,env.DB.batch(statements)))}catch(error){if(classifyStorage(error)?.class==='guard_conflict')throw stale();throw error}
+ try{await withinFlowCap(env,addsFlows,env.DB.batch(statements))}catch(error){if(classifyStorage(error)?.class==='guard_conflict')throw stale();throw error}
  return {batchId,created:written.filter(w=>w.action==='create').map(w=>w.monitorId),changed:written.filter(w=>w.action==='change').map(w=>w.monitorId),counts:plan.counts}
 }

@@ -7,7 +7,7 @@ import {ReportInputError} from '../reports/period.ts'
 
 type MonitorRow = {id:string;revision:number;definition:string;state:string}
 
-async function summaries(env:Bindings, rows:MonitorRow[], now:number) {
+export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:number) {
  const monitors=rows.map(row=>({...row,definition:JSON.parse(row.definition),storedState:JSON.parse(row.state)}))
  const availability=await availabilityOverview(env.DB,monitors,now)
  const result=[]
@@ -36,11 +36,11 @@ export async function monitoringMonitors(env:Bindings, params:URLSearchParams, n
  if(tag!==null){where.push("EXISTS(SELECT 1 FROM json_each(json_extract(definition,'$.tags')) WHERE value=?)");values.push(tag)}
  const rows=(await env.DB.prepare(`SELECT id,revision,definition,state FROM monitors ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY id LIMIT ?`).bind(...values,limit+1).all<MonitorRow>()).results
  const page=rows.slice(0,limit)
- return {items:await summaries(env,page,now),nextCursor:rows.length>limit?page.at(-1)!.id:null,limit,generatedAt:now}
+ return {items:await monitorSummaries(env,page,now),nextCursor:rows.length>limit?page.at(-1)!.id:null,limit,generatedAt:now}
 }
 
 export async function monitoringMonitor(env:Bindings, id:string, now=Date.now()) {
  const filter=credentialMonitorFilter(env)
  const row=await env.DB.prepare(`SELECT id,revision,definition,state FROM monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params).first<MonitorRow>()
- return row?(await summaries(env,[row],now))[0]:null
+ return row?(await monitorSummaries(env,[row],now))[0]:null
 }

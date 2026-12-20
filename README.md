@@ -261,6 +261,12 @@ Before browser verification, install the browser matching the checkout’s pinne
 
 See [CONTRACT.md](CONTRACT.md) for guarantees, [BASELINE.md](BASELINE.md) for shared baseline evidence, [ACCEPTANCE.md](ACCEPTANCE.md) for validation requirements, [OPERATIONS.md](OPERATIONS.md) for setup and delivery operations. `~/.local/bin/rer verify` runs local build, type, and runtime checks; those checks alone do not establish hosted operation or recipient acceptance.
 
+## Delegate monitoring through MCP
+
+After pairing and authorization, use the resource and scopes Business issued. Discover the available actions with `tools/list`. For a monitor operator, request `uptime:read` and `uptime:operate`. A monitoring read key cannot make changes. The [monitor guide](docs/monitors.md#operate-monitors-through-mcp) covers setup, revision checks, review and recovery.
+
+Use `uptime.monitors.list` to page through visible monitors in ID order. For immutable definitions call `uptime.monitors.revisions` with the monitor ID. Both accept a `limit` of 1–100, defaulting to 50 monitors or 100 revisions. Pass each `nextCursor` unchanged as `cursor` to the same tool until null. Revisions run newest first. Each page uses current authority. Reload after a scope or inventory change.
+
 ## Check a reported UTC interval through MCP
 
 With `uptime:read`, call `uptime.monitors.list` and select the visible checkout monitor. Use its ID in `uptime.monitors.history`. For example, this call covers 19 December 2026 from 14:00 up to 14:30 UTC.
@@ -269,7 +275,7 @@ With `uptime:read`, call `uptime.monitors.list` and select the visible checkout 
 {"method":"tools/call","params":{"name":"uptime.monitors.history","arguments":{"id":"<monitor ID>","from":1797688800000,"to":1797690600000,"limit":50}}}
 ```
 
-Supply both bounds in epoch milliseconds, with `0 <= from < to <= now` and at most 24 hours per request. With only `id` the tool still returns up to 200 recent attempt rows, including manual checks. The interval view uses retained scheduled Uptime evidence. It excludes manual checks and separate imported provider reports.
+Supply both bounds in epoch milliseconds, with `0 <= from < to <= now` and at most 24 hours per request. Without bounds, `id` returns retained attempts newest first, including manual checks and slots awaiting results. Pass `nextCursor` as `cursor` until null, with an optional `limit` of 1–200 (default 200). Keep the same monitor ID. The cursor can resume inside a slot. A pending slot has no observation. The interval view uses retained scheduled Uptime evidence. It excludes manual checks and separate imported provider reports.
 
 - Cite `items[].slotId`, revision, probe, attempt and actual completion time. A due time only identifies a scheduled slot. A check due inside the window that finishes at or after `to` has no result in this window. An earlier completion can still contribute coverage at `from`. Check status and `timeoutRecorded` before describing a timeout. A 503 alone does not prove one. `not_passing` can include a failed attempt followed by a passing retry.
 - `observed` gives the spans credited to each check. Coverage ends by the next completion, revision, interval or freshness limit. `exclusions` separates maintenance and disabled periods. Suppressed checks can still have attempts. Only observed time counts toward `availability.uptimePercent`, which is null without coverage.

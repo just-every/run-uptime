@@ -1,5 +1,5 @@
 import {observationsAt} from './check-evidence-query.ts'
-import {MONITOR_LIMIT,get,grants,revisionStatements,save,withinMonitorCap,type Bindings} from './control.server.ts'
+import {get,grants,revisionStatements,save,type Bindings} from './control.server.ts'
 // @ts-ignore Shared reviewed Auth0 source-check validation.
 import {validateCatalogCheck} from './service-catalog/source-check.mjs'
 import {assignDefinition} from './runner-registration.server.ts'
@@ -92,7 +92,6 @@ export async function followServices(env:Bindings,text:string,actor:AuditActor){
   const taken=await env.DB.prepare('SELECT 1 AS found FROM followed_services WHERE entry_id=? AND scope=? AND COALESCE(component_key,\'\')=?').bind(entry.id,target.scope,target.component?.key??'').first()
   if(taken)throw refuse(`${entry.name}${target.component?` ${target.component.name}`:''} is already followed.`)
  }
- if(Number((await env.DB.prepare('SELECT COUNT(*) n FROM monitors').first<any>())?.n)+targets.length>MONITOR_LIMIT)throw Error('Monitor limit reached')
  const statements:D1PreparedStatement[]=[],created:any[]=[]
  for(const [index,target] of targets.entries()){
   const definition=await assignDefinition(env,validateDefinition(definitionFor(entry,target,result.targets[index]),grants(env)),{}),key=crypto.randomUUID()
@@ -100,7 +99,7 @@ export async function followServices(env:Bindings,text:string,actor:AuditActor){
    env.DB.prepare('INSERT INTO followed_services(monitor_id,entry_id,catalog_version,scope,component_key,followed_at,checked_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM monitors WHERE id=?)').bind(key,entry.id,CATALOG_VERSION,target.scope,target.component?.key??null,now,checkedAt,key))
   created.push({monitorId:key,name:definition.name,...viewOf(entry,target)})
  }
- await withinMonitorCap(env,targets.length,env.DB.batch(statements))
+ await env.DB.batch(statements)
  return {followed:created,version:CATALOG_VERSION}
 }
 // The owner reviews a followed service after the catalog moved on or its source failed: the live check passes again, the

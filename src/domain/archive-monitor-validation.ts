@@ -4,7 +4,6 @@ import {validateIncidentContext} from './notification-context.ts'
 import {validateDependencyEvent} from './dependency-archive.ts'
 import {validateEvidence} from './evidence.server.ts'
 import {validateWebhookContext} from './notification-webhook-context.ts'
-import {MONITOR_LIMIT} from './monitor-cap.ts'
 import {clock,identity,object,unique,type Tables} from './archive-schema.ts'
 /** A historical synthetic address is a definition, never a receiving grant. */
 export function historicalDefinition(text:any){
@@ -23,7 +22,6 @@ export function validateMonitorTables(t:Tables,now:number){
  const definitions=new Map<string,any>();
  const definitionOf=(text:any)=>{if(typeof text!=='string')throw Error('Invalid archive definition');if(!definitions.has(text))definitions.set(text,historicalDefinition(text));return definitions.get(text)};
  const monitors=unique(t.monitors,r=>r.id,'monitor'),revisions=unique(t.revisions,r=>`${r.monitor_id}:${r.revision}`,'revision'),slots=unique(t.slots,r=>r.id,'slot');
- if(monitors.size>MONITOR_LIMIT)throw Error(`Archive monitor bound exceeded: ${monitors.size} monitors, limit ${MONITOR_LIMIT}`);
  for(const r of t.migrations){if(![1,2,3].includes(r.version))throw Error('Unsupported migration');clock(r.applied_at,'migration')}
  unique(t.migrations,r=>String(r.version),'migration');
  for(const r of t.revisions){identity(r.monitor_id,'revision monitor');if(!monitors.has(r.monitor_id)||!Number.isSafeInteger(r.revision)||r.revision<1||r.revision>=Number.MAX_SAFE_INTEGER)throw Error('Invalid revision reference');definitionOf(r.definition);clock(r.created_at,'revision')}

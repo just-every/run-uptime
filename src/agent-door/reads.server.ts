@@ -2,9 +2,10 @@ import type {Bindings} from '../domain/control.server.ts'
 import {recentQuietSlots} from '../domain/quiet-checks.ts'
 import type {Context} from './authority.server.ts'
 import {authority,evidenceAuthority,visibleIds,unavailable} from './authority.server.ts'
-import {monitoringMonitor} from '../domain/read-api/monitors.server.ts'
+import {accessFence} from '../domain/access.server.ts'
+import {credentialMonitorFilter,memberMonitorScope} from '../domain/api-keys/model.server.ts'
+import {monitorSummaries} from '../domain/read-api/monitors.server.ts'
 import {monitorReport} from '../domain/reports/index.server.ts'
-import {get,revisions} from '../domain/control.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {incidentDetail} from '../domain/incident-work/read.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
@@ -19,16 +20,47 @@ import {effectGrants} from '../domain/effect-grants.server.ts'
 export function definitionView(d:any){
  return Object.fromEntries(['name','type','enabled','intervalMs','timeoutMs','retries','probes','regions','alarm','failureQuorum','confirmSlots','recoverSlots','freshnessMs','maintenanceUntil','maintenanceWindows','service','group','tags','outcome','dependencies'].filter(key=>Object.hasOwn(d,key)).map(key=>[key,d[key]]))
 }
+type Page={cursor?:string;limit?:number}
 export async function monitorRead(env:Bindings,ctx:Context,id:string){
- await authority(env,ctx,'read',[id]);const row=await monitoringMonitor(env,id);if(!row)throw unavailable()
- const native=await get(env,id);const source=await env.DB.prepare('SELECT principal FROM uptime_agent_revisions WHERE monitor_id=? AND revision=?').bind(id,row.revision).first<{principal:string}>();return {...row,definition:definitionView(native!.definition),...(source?{preparedBy:JSON.parse(source.principal).attribution}: {})}
+ const {items}=await monitorPage(env,ctx,{limit:1},id)
+ if(!items.length)throw unavailable()
+ return items[0]
 }
-export async function monitorList(env:Bindings,ctx:Context){const ids=await visibleIds(env,ctx);return {items:await Promise.all(ids.map(id=>monitorRead(env,ctx,id)))}}
-export async function historyRead(env:Bindings,ctx:Context,id:string){
+export function monitorList(env:Bindings,ctx:Context,page:Page={}){
+ return monitorPage(env,ctx,page)
+}
+async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id?:string){
+ const access=await authority(env,ctx,'read',id===undefined?[]:[id])
+ const filter=access.kind==='credential'?credentialMonitorFilter({...env,readCredential:access},'m'):accessFence(access)
+ const scope=access.kind==='agent'?{sql:memberMonitorScope('m'),params:[access.operatorId]}:{sql:'1',params:[]}
+ // Apply both native and credential selection before the lookahead. Project the same revision we selected.
+ const rows=(await env.DB.prepare(`SELECT m.id,m.revision,m.definition,m.state,r.principal FROM monitors m
+  LEFT JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
+  WHERE ${filter.sql} AND ${scope.sql} AND m.id${id===undefined?'>':'='}? ORDER BY m.id LIMIT ?`)
+  .bind(...filter.params,...scope.params,id??cursor,limit+1)
+  .all<{id:string;revision:number;definition:string;state:string;principal:string|null}>()).results
+ const page=rows.slice(0,limit)
+ const summaries=await monitorSummaries(env,page,Date.now())
+ const items=page.map((row,i)=>({...summaries[i],definition:definitionView(JSON.parse(row.definition)),
+  ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
+ return {items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
+}
+type AttemptCursor={dueAt:number;slotId:string;probe:string|null;attempt:number|null}
+type AttemptPosition={id:string;due_at:number;probe:string|null;attempt:number|null}
+type AttemptRow=AttemptPosition&{revision:number;manual:number;status:string;evidence:string|null}
+const compare=(a:string,b:string)=>a<b?-1:a>b?1:0
+function attemptOrder(a:AttemptPosition,b:AttemptPosition){
+ return b.due_at-a.due_at||compare(a.id,b.id)||compare(a.probe??'',b.probe??'')||(a.attempt??-1)-(b.attempt??-1)
+}
+export async function historyRead(env:Bindings,ctx:Context,id:string,{cursor,limit=200}:{cursor?:AttemptCursor;limit?:number}={}){
  await authority(env,ctx,'read',[id])
- // Stored attempts of the newest slot rows, then the monitor's quiet checks (quiet-checks.ts) in the same order.
+ const through=cursor?.dueAt??Number.MAX_SAFE_INTEGER
+ // A page can split one slot's probes and retries. Include the anchor slot plus one lookahead,
+ // then apply the same strict attempt boundary to stored and compact Worker results.
+ const size=limit+1
  const stored=(await env.DB.prepare(`WITH recent AS (
-  SELECT id,revision,due_at,manual,status,hosted FROM slots WHERE monitor_id=? ORDER BY due_at DESC,id LIMIT 200
+  SELECT id,revision,due_at,manual,status,hosted FROM slots WHERE monitor_id=?1 AND due_at<=?2
+   AND (due_at<?2 OR id>=?3) ORDER BY due_at DESC,id LIMIT ?4
  ), attempts AS (
   SELECT o.slot_id,o.probe,o.attempt,o.evidence FROM recent s CROSS JOIN observations o ON o.slot_id=s.id
   UNION ALL
@@ -36,14 +68,26 @@ export async function historyRead(env:Bindings,ctx:Context,id:string){
   FROM recent s CROSS JOIN json_each(s.hosted,'$.attempts') o
  )
  SELECT s.id,s.revision,s.due_at,s.manual,s.status,o.probe,o.attempt,o.evidence FROM recent s LEFT JOIN attempts o ON o.slot_id=s.id
- ORDER BY s.due_at DESC,s.id,o.probe,o.attempt LIMIT 200`).bind(id).all<any>()).results
- const quiet=(await recentQuietSlots(env.DB,id,200,{after:stored.length>=200?stored[199].due_at-1:-1})).flatMap(slot=>
+ WHERE s.due_at<?2 OR (s.id,coalesce(o.probe,''),coalesce(o.attempt,-1))>(?3,?5,?6)
+ ORDER BY s.due_at DESC,s.id,o.probe,o.attempt LIMIT ?7`)
+  .bind(id,through,cursor?.slotId??'',size+1,cursor?.probe??'',cursor?.attempt??-1,size).all<AttemptRow>()).results
+ const after=stored.length===size?stored[size-1].due_at-1:-1
+ const quiet:AttemptRow[]=(await recentQuietSlots(env.DB,id,size+1,{through,after})).flatMap(slot=>
   JSON.parse(slot.hosted).attempts.map((o:any)=>({id:slot.id,revision:slot.revision,due_at:slot.due_at,manual:slot.manual,status:slot.status,probe:o.probe,attempt:o.attempt,evidence:JSON.stringify(o)})))
- const order=(a:any,b:any)=>b.due_at-a.due_at||(a.id<b.id?-1:a.id>b.id?1:0)||(a.probe<b.probe?-1:a.probe>b.probe?1:0)||a.attempt-b.attempt
- const rows={results:quiet.length?[...stored,...quiet].sort(order).slice(0,200):stored}
- return {id,items:rows.results.map(({evidence,...row})=>{const e=evidence?JSON.parse(evidence):null;return {...row,observation:e?Object.fromEntries(['id','probe','attempt','startedAt','completedAt','durationMs','outcome','finishedAt','classification','ok','status','elapsedMs','reason','verdict'].filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])):null}})}
+ const anchor=cursor&&{due_at:through,id:cursor.slotId,probe:cursor.probe,attempt:cursor.attempt}
+ const rows=[...stored,...quiet.filter(row=>!anchor||attemptOrder(row,anchor)>0)].sort(attemptOrder)
+ const last=rows[limit-1]
+ const nextCursor=rows.length>limit?{dueAt:last.due_at,slotId:last.id,probe:last.probe,attempt:last.attempt}:null
+ return {id,nextCursor,items:rows.slice(0,limit).map(({evidence,...row})=>{const e=evidence?JSON.parse(evidence):null;return {...row,observation:e?Object.fromEntries(['id','probe','attempt','startedAt','completedAt','durationMs','outcome','finishedAt','classification','ok','status','elapsedMs','reason','verdict'].filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])):null}})}
 }
-export async function revisionRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'read',[id]);return {id,items:(await revisions(env,id)).map((row:any)=>({revision:row.revision,start:row.start,definition:definitionView(row.definition)}))}}
+export async function revisionRead(env:Bindings,ctx:Context,id:string,{cursor,limit=100}:{cursor?:number;limit?:number}={}){
+ await authority(env,ctx,'read',[id])
+ const rows=(await env.DB.prepare(`SELECT revision,created_at,definition FROM revisions
+  WHERE monitor_id=? AND revision<? ORDER BY revision DESC LIMIT ?`)
+  .bind(id,cursor??Number.MAX_SAFE_INTEGER,limit+1).all<{revision:number;created_at:number;definition:string}>()).results
+ const items=rows.slice(0,limit).map(row=>({revision:row.revision,start:row.created_at,definition:definitionView(JSON.parse(row.definition))}))
+ return {id,items,nextCursor:rows.length>limit?items.at(-1)!.revision:null}
+}
 export async function incidentRead(env:Bindings,ctx:Context,id:string){
  const incident=await findIncident(env,id).catch(()=>{throw unavailable()});const access=await authority(env,ctx,'read',[incident.monitor_id]);
  const read=await incidentDetail({...env,...(access.kind==='credential'?{readCredential:access}:{})},id,access,{agentProjection:true})

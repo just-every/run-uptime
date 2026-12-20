@@ -1,5 +1,5 @@
 import {dispatchMonitorChecks,monitorQueues} from './monitor-check-dispatch.server.ts'
-import {MONITOR_LIMIT} from './monitor-cap.ts'
+import {QUEUED_CHECKS_PER_TICK} from './monitor-cap.ts'
 import type {MinuteWork} from './minute-work.server.ts'
 import type {Bindings} from './control.server.ts'
 import {validateWorkerBindings,WORKER_ADMITTED,WORKER_NOT_ADMITTED} from './startup-config.mjs'
@@ -26,7 +26,7 @@ export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork,
  // Its 32-invocation chain fits Cron, background and 15 check/result pairs.
  const queues=monitorQueues(env);
  try{
-  await measure('checks',()=>scheduledPublicChecks(env,checks,work,{scheduledAt,limit:queues?MONITOR_LIMIT:15,trace,
+  await measure('checks',()=>scheduledPublicChecks(env,checks,work,{scheduledAt,limit:queues?QUEUED_CHECKS_PER_TICK:15,trace,
    dispatch:queues?(rows,through)=>dispatchMonitorChecks(queues,rows,through,scheduledAt,invocationId,trace):undefined,contact:at=>{contactAt=at},
    housekeeping:results=>{
     if(!trace)return;
