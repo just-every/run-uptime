@@ -75,12 +75,14 @@
     "miniflare": "5.20260926.1-alpha",
     "playwright": "1.64.1",
     "typescript": "5.9.3",
-    "vite": "8.2.4",
+    "vite": "8.2.6",
     "wrangler": "4.144.0"
   },
   "packageManager": "pnpm@10.12.4",
   "pnpm": {
     "overrides": {
+      "@babel/core>semver@6": "6.3.2",
+      "@babel/helper-compilation-targets>semver@6": "6.3.2",
       "miniflare@5.20260926.1-alpha>sharp": "0.35.5",
       "undici": "7.30.1"
     },

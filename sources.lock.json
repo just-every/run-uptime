@@ -1271,7 +1271,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "a06d71564b91801cefdce3a5f9660bc3679547b1b5cb62efb06dd098059576e4",
+      "sha256": "48e8e2590094a5c7af954d63ad28b238a67216e325172415833184ef4d791259",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1283,7 +1283,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "9098d4f133e3c9c64ec63c71c80e3b88db103ff2b9f1d54b1f3a9194445b45a4",
+      "sha256": "d65a60defb135e573083945efdd6302120988053a903f0976dad4dd7bae9ec21",
       "executable": false
     },
     "public/action-feedback.mjs": {
@@ -8291,7 +8291,7 @@
       "executable": false
     },
     "tests/agent-history-window.mjs": {
-      "sha256": "cac8d457b421a2a17a4da4d899dd45c862ce0bf5dd612861a9e814875d141c99",
+      "sha256": "4d7dcf4c0cbfbf2c4395f5788735cc0490f9caf34298ea8297aaf0add556dfea",
       "executable": false
     },
     "tests/agent-isolated-drill-support.mjs": {

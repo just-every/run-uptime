@@ -18,7 +18,7 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   const from=Date.now();
   const definition={...target.definition,tags:['checkout'],enabled:true,intervalMs:9000,freshnessMs:5000};
   const monitor=await http.json('/api/monitors',definition);
-  const {token}=await http.json('/api/credentials',{name:'Checkout support',scopes:['monitoring:read'],
+  const {token,credential}=await http.json('/api/credentials',{name:'Checkout support',scopes:['monitoring:read'],
    expiresAt:from+3600000,resources:{mode:'selection',monitorIds:[],tags:['checkout']}});
   const name='uptime.monitors.history';
   const tool=(await c.mcp('tools/list',{}, {token})).result.tools.find(t=>t.name===name);
@@ -45,6 +45,8 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.equal(open.items[0].attempts[0].timeoutRecorded,true);
   assert.equal(open.items[0].attempts[0].outcome,'target_failure');
   assert.ok(open.availability.notPassingMs>0);
+  // Claim the recovery slot late so its due time and HTTP completion are distinct.
+  await delay(open.items[0].dueAt+definition.intervalMs+250-Date.now());
   await target.check(id,200);
   const change=patch=>http.json('/api/monitors/'+id,{...definition,...patch},{method:'PATCH'});
   await change({maintenanceUntil:Date.now()+60000});
@@ -70,6 +72,15 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.equal(first.incidents.items.length,1,'suppressed failure did not open another incident');
   assert.equal(second.items[0].attempts[0].status,200);
   assert.equal(second.items[0].result,'passing');
+  const recovery=second.items[0],cutoff=recovery.attempts[0].completedAt;
+  assert.ok(cutoff>recovery.dueAt);
+  assert.equal(recovery.observed[0].startsAt,recovery.completedAt);
+  const gap=await read({id,from:open.items[0].expiresAt,to:cutoff});
+  assert.equal(gap.items[0].slotId,recovery.slotId);
+  assert.equal(gap.items[0].result,'unknown');
+  assert.deepEqual(gap.items[0].attempts,[],'the 200 at the exclusive end is outside this window');
+  assert.equal(gap.availability.unknownMs,cutoff-gap.from);
+  assert.equal(gap.availability.uptimePercent,null);
   assert.deepEqual(second.availability,first.availability);
   const a=first.availability;
   assert.ok(a.pausedMs>0&&a.maintenanceMs>0&&a.upMs>0&&a.notPassingMs>0&&a.unknownMs>0);
@@ -116,6 +127,12 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   await c.adopt(autonomousPolicy());
   await change({enabled:false,tags:[]});
   assert.equal(errorCode(await call(next)),'not_found','losing the selected tag closes later pages');
-  console.log('PASS MCP checkout window, scheduled coverage, incident boundaries, read selection, policy and Stop');
+  await change({enabled:false,tags:['checkout']});
+  assert.equal((await read(next)).items[0].slotId,recovery.slotId);
+  await http.json('/api/credentials/'+credential.id,undefined,{method:'DELETE'});
+  const revoked=await call(next);
+  assert.equal(revoked.status,401);
+  assert.equal(revoked.result?.structuredContent,undefined);
+  console.log('PASS MCP checkout window, expired coverage, late 200, incident boundaries, read selection, policy, Stop and revocation');
  }finally{await target.close()}
 });
