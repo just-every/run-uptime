@@ -11,7 +11,7 @@ import {ownersLampDestination} from './lamp-destination.server.ts'
 // @ts-ignore Edition role vocabulary is shared with command helpers.
 import {baseRole,permitted,requestPermission} from './role-permissions.mjs'
 export type Scope={kind:'service'|'team';value:string}
-export type Access={session:NonNullable<Awaited<ReturnType<typeof authenticatedSession>>>;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[];fresh?:boolean;stepUpExempt?:'owner_address'|'oncall_handoff'|'declared_heartbeat'|'lamp_destination'}
+export type Access={session:NonNullable<Awaited<ReturnType<typeof authenticatedSession>>>;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[];monitorRevision?:number;fresh?:boolean;stepUpExempt?:'owner_address'|'oncall_handoff'|'declared_heartbeat'|'lamp_destination'}
 // A delegated person has native account authority, never a manufactured browser session.
 export type AgentAccess={proofReference?:string;kind:'agent';operatorId:string;operatorVersion:number;nativeRole:string;role:string;revision:number;scopes:Scope[];action:string;monitorIds:string[]}
 export class AccessError extends Error {status:number;constructor(status=403,message?:string){super(message??(status===401?'Owner session required':'Product permission required'));this.status=status}}
@@ -45,9 +45,13 @@ export async function permission(env:AuthBindings,request:Request,input?:unknown
  }
  if(!(wanted.action==='evidence'||permitted(row.role,wanted.action))||(scopes.length&&wanted.workspace))throw new AccessError(403,row.role==='read-only'?'You have read-only access.':undefined)
  const ids=[...(wanted.monitorIds??[])]
+ // A replacement can remove the flow fields. Authorize against both sides
+ // and bind the write to the revision whose permissions were checked.
+ const prior=wanted.action==='check_write'&&ids.length===1&&request.method==='PATCH'
+  ?await env.DB.prepare('SELECT definition,revision FROM monitors WHERE id=?').bind(ids[0]).first<{definition:string;revision:number}>():null
  if(!['owner','admin'].includes(row.role)&&wanted.action==='check_write'){
   const definition=(wanted as any).definition
-  const current=ids[0]?await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(ids[0]).first<{definition:string}>():null
+  const current=prior??(ids[0]?await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(ids[0]).first<{definition:string}>():null)
   const secretBearing=(value:any)=>value&&(['private','synthetic'].includes(value.network)||['flow','api','mail'].includes(value.type)||value.privateGrantRef||value.request?.credentialRef)
   if(secretBearing(definition)||current&&secretBearing(JSON.parse(current.definition)))throw new AccessError()
  }
@@ -66,12 +70,12 @@ export async function permission(env:AuthBindings,request:Request,input?:unknown
    for(const id of dependencies){const target=await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(id).first<{definition:string}>();if(!target||!inScope(JSON.parse(target.definition),scopes))throw new AccessError();if(!ids.includes(id))ids.push(id)}
   }
  }
- const needsStepUp=requestNeedsStepUp(request,input)
+ const needsStepUp=requestNeedsStepUp(request,input)||!!prior&&JSON.parse(prior.definition).type==='flow'
  const stepUpExempt=!needsStepUp?undefined:await ownersOwnAlert(env,request,input)?'owner_address' as const:ownersOncallHandoff(env,request,input,session.operator.role,row.role)?'oncall_handoff' as const
   :await ownersDeclaredHeartbeat(env,request,session.operator.id,session.operator.role,row.role)?'declared_heartbeat' as const
   :await ownersLampDestination(env,request,input,session.operator.id,session.operator.role,row.role)?'lamp_destination' as const:undefined
  const fresh=needsStepUp&&!stepUpExempt;if(fresh)await checkSecondFactor(env,session,true)
- return {session,role:row.role,revision:row.revision,scopes,action:wanted.action,monitorIds:ids,fresh,...(stepUpExempt?{stepUpExempt}:{})}
+ return {session,role:row.role,revision:row.revision,scopes,...(prior?{monitorRevision:prior.revision}:{}),action:wanted.action,monitorIds:ids,fresh,...(stepUpExempt?{stepUpExempt}:{})}
 }
 export function inScope(definition:any,scopes:Scope[]){
  // Team scope uses the existing monitor group label. Different scope kinds

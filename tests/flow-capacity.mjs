@@ -72,11 +72,19 @@ try{
   assert.equal(afterUndo.find(m=>m.id===other.id).definition.enabled,true);
   await apply({action:'pause',monitorIds:[waiting.id]});
   assert.equal((await json(undo,{})).outcomes[0].outcome,'restored');
+  // Restoring the paused schedule competes with a direct activation for the last slot.
+  const again=await apply({action:'pause',monitorIds:clone.monitorIds});
+  const restore='/api/definitions/batches/'+again.batchId+'/undo';
+  const contenders=await Promise.all([send(restore,{}),enable(waiting)]);
+  assert.deepEqual(contenders.map(r=>r.status).sort(),[200,400]);
+  const winner=(await list()).find(m=>[waiting.id,...clone.monitorIds].includes(m.id)&&m.definition.enabled);
+  assert.equal(winner.id,contenders[0].ok?clone.monitorIds[0]:waiting.id);
   const backup=await json('/api/archive');
+  assert.equal(backup.payload.tables.monitors.filter(m=>{const d=JSON.parse(m.definition);return d.type==='flow'&&d.enabled}).length,5);
   assert.equal(backup.payload.tables.slots.length,0);
 
   // Only one of these writes is safe. A follower cannot confirm its own outage.
-  await apply({action:'pause',monitorIds:clone.monitorIds});
+  await apply({action:'pause',monitorIds:[winner.id]});
   const site='https://flow.example.test/',settings='/api/external-check';
   await json(settings,{url:'https://independent.example.org/'});
   const follower=await json('/api/monitors',{type:'flow',name:'Follower',url:site,enabled:false,
@@ -99,8 +107,10 @@ try{
   // them, but no runner in the new installation inherits authority.
   const row=restored.monitors.find(m=>JSON.parse(m.definition).type==='flow');
   const path='/api/monitors/'+row.id,prior=JSON.parse(row.definition);
-  const edit=await json(path,{...prior,name:'Restored draft'},{method:'PATCH'});
-  assert.deepEqual(edit.definition.assignments,prior.assignments);
+  const {assignments,...draft}=prior;
+  const edit=await json(path,{...draft,name:'Restored draft'},{method:'PATCH'});
+  assert.deepEqual(edit.definition.assignments,assignments);
+  assert.equal((await send(path,{...draft,enabled:true},{method:'PATCH'})).status,400);
   assert.equal((await send(path,{...edit.definition,enabled:true},{method:'PATCH'})).status,400);
   assert.equal((await json(path+'/revisions'))[0].definition.enabled,false);
  });

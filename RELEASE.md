@@ -1,12 +1,12 @@
-# Release Uptime 0.5.86
+# Release Uptime 0.5.87
 
-Agents can manage more than 500 monitors and page through the monitors, redacted definitions, revisions and retained attempts they may read. Pass each nextCursor back as cursor until it is null. UTC history windows still use nextOffset. A late HTTP 200 leaves earlier gaps Unknown.
+Save and revise paused browser flows even when all five enabled slots are occupied. Catalog previews show saved and enabled totals. Restores leave flows paused. Check location assignments before resuming. Activation and undo compete for the same slots.
 
-For a paused public HTTP check, supply name, url and enabled set to false. Native defaults now receive the same policy decision as explicit settings. Omitting enabled still starts checks. Existing approval holds, Stop, scheduling, browser and archive safeguards still apply. No new grants or migrations are required.
+The browser flow panel and the flowUsage field in uptime.monitors.list and uptime.monitors.read show recorded attempts and duration for this revision, for checks due in the last 24 hours. Retries count separately. These figures do not establish billing. An attempt already handed to a runner may finish after a pause.
 
-Vite moves to 8.2.6 and Babel's semver 6 dependencies move to 6.3.2. The rer pin stays at 0.2.257.
+Agent edits respect current company policy and native access at the write. Flow changes require fresh personal proof. No new grants or migrations are required.
 
-For undo, stop writers and keep the same stores, migrations, approvals and delivery history. Above 500 monitors, use a forward patch restoring the prior admission and agent behavior while keeping this release's whole-archive validation and transfer bounds. Stock v0.5.85 rejects larger archives. Never trim records, restore an older snapshot or replay checks or deliveries.
+For undo, stop writers and keep the current stores, revisions, approvals and delivery history. Publish forward with the earlier presentation while retaining active-only capacity checks, assignment and authority safeguards and large-inventory support. Stock v0.5.86 can block edits when more than five flows are saved. Never rewind the database or replay work.
 
 Earlier limits still apply. During maintenance, a failed lookup still uses an attempt and a long window can exhaust retries. A fast runner clock near a window boundary can leave delivery uncertain. A notice already starting within about a tenth of a second of the acknowledgement may still send. Suspension can extend that interval.
 
@@ -20,7 +20,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.85, the source is `54da9e5d299817bbe9f8c22d2b9f563eea0b5a06`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.86, the source is `f2990653c55b5973e6cb17502dea7d54d2f85094`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

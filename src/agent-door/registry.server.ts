@@ -17,7 +17,7 @@ import {startDrill} from '../domain/alert-drills.server.ts'
 import {mutationGuard} from '../domain/audit.server.ts'
 import {delegation} from './work.server.ts'
 import {agentActorRef} from '../domain/agent-actor.ts'
-import {monitorDatabase} from './flow-authority.server.ts'
+import {monitorDatabase} from './monitor-authority.server.ts'
 import {FlowCapacityError} from '../domain/flow-capacity.server.ts'
 import {checkerStatus} from '../domain/checker-status.ts'
 import {listRunners,staleMs} from '../domain/runner-registration.server.ts'
@@ -108,7 +108,7 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
  const record=await current(env,ctx,id)
  return {kind:'monitor',id:record.id}
 }
-export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefinition[]{
+export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Request):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
  function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard'],outputSchema:JsonSchemaObject={type:'object'}){
   // Classifying reads the record, so a call the caller may not see is refused before policy; its run takes that read.
@@ -163,14 +163,14 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
   }
   const guarded=async(a:any,c:ToolContext)=>{const {proof_reference,...args}=a;let execution=c;
    checkCredential(a,c)
-   if(name.startsWith('monitors.')){const old=args.id?await get(env,args.id):null,next={...(old?.definition??{}),...(args.definition??{})};if(requestNeedsStepUp(new Request(new URL('/api/monitors/'+(args.id??''),c.origin),{method:'PATCH'}),next)){
+   if(name.startsWith('monitors.')){const old=args.id?await get(env,args.id):null,next={...(old?.definition??{}),...(args.definition??{})};if(old?.definition.type==='flow'||requestNeedsStepUp(new Request(new URL('/api/monitors/'+(args.id??''),c.origin),{method:'PATCH'}),next)){
     if(typeof proof_reference!=='string'||!await nativeProof(env).verify({kind:'step_up',tool:'uptime.'+name,args,principal:{person:c.person,agent:c.agent,scopes:[...c.scopes],clientId:c.clientId},reference:proof_reference}))throw new ToolRefusal('native_proof_required','Complete native step-up',{kind:'step_up',handoff:new URL('/app/settings',c.origin).href});execution={...c,nativeProof:{kind:'step_up',reference:proof_reference}}
    }}return run(args,execution)}
   const tool:ToolDefinition={name:'uptime.'+name,title,description:title+'. Native validation and immutable revisions remain authoritative.',scope:'uptime:operate',readOnly:false,inputSchema:input,outputSchema:{type:'object'},classes,clauses,target:(a,c)=>{checkCredential(a,c);return recordTarget(env,name,a,c)},classify:async(a,c,completed)=>{try{checkCredential(a,c);return await classify(a,c,completed)}catch(error){return nativeRefusal(error)}},run:safeCall(guarded),summary:async(a)=>actionSummary(env,name,title,a),...(revision?{revision}:{})};definitions.push(tool);return tool
  }
 
 
- const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=monitorDatabase(env,c,access,m.definition),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);
+ const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=await monitorDatabase(env,mcp,c,access,m.definition),id=`${m.id}:${m.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);
   const flow=m.definition.type==='flow'
   if(flow&&!checkerStatus(m.definition,await listRunners(env),Date.now(),staleMs(env)).reporting)throw new ToolRefusal('no_reporting_location')
   await db.batch([
@@ -181,7 +181,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer,scheduled_due:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
   const {monitor,access}=await dispatchMonitor(env,c,a.id,'respond');if(monitor.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const task=await claimAdmittedAttempt({...env,DB:monitorDatabase(env,c,access,monitor.definition,[mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[a.id,a.version])])},a.runner_id,c.operationId,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
+  const task=await claimAdmittedAttempt({...env,DB:await monitorDatabase(env,mcp,c,access,monitor.definition,[mutationGuard(env,"EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[a.id,a.version])])},a.runner_id,c.operationId,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
  },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
  dispatch.target=async(a,c)=>{
@@ -216,7 +216,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
   ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
    if(a.lifecycle==='creator_managed')return createDisposable(env,c,a.definition)
    const access=await authority(env,c,'check_write',[],a.definition,true)
-   const result=await save({...env,DB:monitorDatabase(env,c,access,a.definition)},a.definition,undefined,actor(c))
+   const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,a.definition)},a.definition,undefined,actor(c))
    c.emit('monitor.created',`uptime://monitors/${result!.id}`)
    return reads.monitorRead(env,c,result!.id)
   },async(a,c)=>{
@@ -238,12 +238,12 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):ToolDefi
  const monitorSchema=schema({id:string,version:{...integer,description:'Current revision returned by uptime.monitors.read.'},
   definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved.'}})
  const update=mutation('monitors.update','Update a native monitor definition',monitorSchema,['standard','live','external','security'],['MONITOR-001'],async(a,c)=>{
-  const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=monitorDatabase(env,c,access,next)
+  const old=await current(env,c,a.id),next={...old.definition,...a.definition},access=await authority(env,c,'check_write',[a.id],next),db=await monitorDatabase(env,mcp,c,access,old.definition.type==='flow'?old.definition:next)
   // The exact native revision is also fenced in save's transaction.
   const result=await save({...env,DB:db},next,a.id,actor(c),a.version);c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision});return reads.monitorRead(env,c,a.id)
  },async(a,c)=>{const old=await current(env,c,String(a.id)),next={...old.definition,...a.definition as object};await authority(env,c,'check_write',[String(a.id)],next);return monitorUpdateEffects(old.definition,a.definition as Record<string,unknown>)},monitorRevision)
  update.authority=async(a,c)=>{const old=(await current(env,c,String(a.id))).definition,next={...old,...a.definition as object};return {subject:`monitor:${a.id}`,widens:next.network!==old.network||next.privateGrantRef!==old.privateGrantRef||JSON.stringify(next.request)!==JSON.stringify(old.request)||JSON.stringify(next.tlsTrust)!==JSON.stringify(old.tlsTrust)}}
- for(const [verb,enabled] of [['pause',false],['resume',true]] as const)mutation('monitors.'+verb,(enabled?'Resume':'Pause')+' native monitor scheduling',schema({id:string,version:integer}),['live'],['MONITOR-001'],async(a,c)=>{const old=await current(env,c,a.id),access=await authority(env,c,'check_write',[a.id],old.definition);const result=await save({...env,DB:monitorDatabase(env,c,access,old.definition)},{...old.definition,enabled},a.id,actor(c),a.version);c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision});return reads.monitorRead(env,c,a.id)},async(a,c)=>{const old=await current(env,c,String(a.id));await authority(env,c,'check_write',[String(a.id)],old.definition);return [facts('live',{service:old.definition.service??'monitoring'})]},monitorRevision)
+ for(const [verb,enabled] of [['pause',false],['resume',true]] as const)mutation('monitors.'+verb,(enabled?'Resume':'Pause')+' native monitor scheduling',schema({id:string,version:integer}),['live'],['MONITOR-001'],async(a,c)=>{const old=await current(env,c,a.id),access=await authority(env,c,'check_write',[a.id],old.definition);const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,old.definition)},{...old.definition,enabled},a.id,actor(c),a.version);c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision});return reads.monitorRead(env,c,a.id)},async(a,c)=>{const old=await current(env,c,String(a.id));await authority(env,c,'check_write',[String(a.id)],old.definition);return [facts('live',{service:old.definition.service??'monitoring'})]},monitorRevision)
  const incidentVersion=async(a:any,c:ToolContext)=>{const read=await reads.incidentRead(env,c,a.id);return read.version}
  for(const kind of ['assign','acknowledge'] as const)mutation('incidents.'+kind,kind==='assign'?'Assign an eligible native responder':'Acknowledge an incident without asserting recovery',schema({id:string,version:integer,...(kind==='assign'?{owner_id:{type:['string','null']}}:{})}),['standard'],['FOLLOWUP-001'],async(a,c)=>{
   const incident=await findIncident(env,a.id),access=await authority(env,c,'respond',[incident.monitor_id]);if(access.kind==='credential')throw new ToolRefusal('insufficient_scope')

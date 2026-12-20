@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.87 — 2026-12-20
+
+Save and revise paused browser flows even when all five enabled slots are occupied. Catalog previews show saved and enabled totals. Restores leave flows paused. Check location assignments before resuming. Activation and undo compete for the same slots.
+
+The browser flow panel and the flowUsage field in uptime.monitors.list and uptime.monitors.read show recorded attempts and duration for this revision, for checks due in the last 24 hours. Retries count separately. These figures do not establish billing. An attempt already handed to a runner may finish after a pause.
+
+Agent edits respect current company policy and native access at the write. Flow changes require fresh personal proof. No new grants or migrations are required.
+
+For undo, stop writers and keep the current stores, revisions, approvals and delivery history. Publish forward with the earlier presentation while retaining active-only capacity checks, assignment and authority safeguards and large-inventory support. Stock v0.5.86 can block edits when more than five flows are saved. Never rewind the database or replay work.
+
 ## 0.5.86 — 2026-12-20
 
 Agents can manage more than 500 monitors and page through the monitors, redacted definitions, revisions and retained attempts they may read. Pass each nextCursor back as cursor until it is null. UTC history windows still use nextOffset. A late HTTP 200 leaves earlier gaps Unknown.

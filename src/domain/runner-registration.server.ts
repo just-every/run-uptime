@@ -155,7 +155,7 @@ export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,
  if(input.assignments!==undefined&&(!input.assignments||Array.isArray(input.assignments)||!definition.regions&&Object.keys(input.assignments).some(k=>!definition.probes.includes(k))))throw Error('Invalid probe assignments');
  const regional=definition.regions?regionalAssignments(rows,definition,input.assignments,capacity):null
  for(const [i,probe] of definition.probes.entries()){
-  const given=input.assignments?.[probe],requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
+  const given=input.assignments?.[probe]??(definition.type==='flow'&&previous?.type==='flow'?previous.assignments?.[probe]:undefined),requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
   if(runnerId===HOSTED_RUNNER_ID&&definition.type==='ping')throw Error('Cloudflare Workers cannot send ICMP echo requests. Choose a private runner for ping checks');
   const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&!workerEligible(definition))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');
   // An archive keeps its original assignment but carries no runner authority.

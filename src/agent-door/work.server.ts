@@ -1,7 +1,7 @@
 import type {Bindings} from '../domain/control.server.ts'
 import {cronErrorClass,type CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
-import {flowAdmission} from './flow-authority.server.ts'
+import {monitorAdmission} from './monitor-authority.server.ts'
 import {accessFence} from '../domain/access.server.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
 import {HOSTED_RUNNER_ID,usesHostedMinuteGrid} from '../domain/hosted-runner.ts'
@@ -95,7 +95,7 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    // A completed admission can replay. Consume stale handoffs too, but never
    // release a browser task after a pause, replacement, Stop or revocation.
    if(task?.definition.type==='flow'){
-    const native=accessFence(access),policy=flowAdmission(env,who,{revision:outcome.decision?.revision??null})
+    const native=accessFence(access),policy=monitorAdmission(env,who,true,{revision:outcome.decision?.revision??null})
     const [mark,live]=await env.DB.batch([consume,env.DB.prepare(`SELECT 1 FROM monitors m JOIN runners r ON r.runner_id=?
      WHERE m.id=? AND m.revision=? AND json_extract(m.definition,'$.enabled')=1 AND r.revoked_at IS NULL
      AND (${native.sql}) AND (${policy.sql})`).bind(runnerId,pending.monitor_id,pending.revision,...native.params,...policy.params)])

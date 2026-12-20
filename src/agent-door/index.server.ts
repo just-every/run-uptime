@@ -46,9 +46,9 @@ export function resourceDefinitions(env:Bindings):ResourceDefinition[]{
   try{return {json:await read(ctx,decodeURIComponent(match[1])),untrusted:true}}catch(error){if(error instanceof Error&&'code' in error&&['not_found','native_permission_required','insufficient_scope','sponsor_unavailable','credential_revoked','native_proof_required'].includes(String(error.code)))return null;throw error}
  }}))
 }
-function agentOptions(env:Bindings,trace?:CronTrace,claim?:RunnerClaim):AgentDoorOptions{
+function agentOptions(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Request):AgentDoorOptions{
  const people=peopleAdapter(env)
- const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env,trace,claim),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
+ const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env,trace,claim,mcp),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
  prompts:[{name:'monitoring-shift',title:'Investigate evidence and coordinate a bounded repair',description:'Read immutable scoped evidence, keep target/network/check hypotheses distinct, coordinate the incident, preview the smallest native change, and inspect independent scheduled evidence. Acknowledgment does not establish recovery.',clauses:['AGENT-002','FOLLOWUP-001'],messages:()=>[{role:'user',content:{type:'text',text:'Page uptime.monitors.list with nextCursor as cursor until null. For setup use uptime.monitors.create with enabled:false in definition to start paused. For browser flows, check flowUsage for active capacity and recorded attempts. Paused flows use no slot. Flow changes need personal step-up proof. Read uptime.monitors.read and pass its revision as version with changed definition fields to uptime.monitors.update. Use one idempotency_key per change. Respect company review and approval, then read back the saved revision. For a reported interval call uptime.monitors.history with id, from and to in UTC epoch milliseconds (up to 24 hours). Page windows with nextOffset as offset. Without time bounds, page retained attempts using nextCursor as cursor. Cite slot IDs and confirmation times. Separate coverage gaps, pauses and maintenance from measured failures. Never infer individual impact or delivery. Consider target, network and check hypotheses. Coordinate the incident without asserting recovery. Preview a minimal monitor or alert-route change; respect current native authority, exact revisions and company policy. After an allowed change inspect independently observed scheduled evidence. Missing evidence remains Unknown. Private evidence requires its separate native grant. No remediation, paging, SMS, voice, arbitrary payment or budget enforcement is provided.'}}]}],
  erasure:{secret:env.SESSION_SECRET!,async fenced(_name,_args,ctx){
   return !!ctx.operationId&&!!await env.DB.prepare("SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL").bind(ctx.operationId).first()
@@ -97,6 +97,7 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
    }
    return settings
   }
+  if(path==='/mcp')return await createAgentDoor(agentOptions(env,undefined,undefined,request)).handle(request)
   return await uptimeAgentDoor(env).handle(request)
  }catch(error){
   if(isD1Overloaded(error))return d1OverloadedResponse()
