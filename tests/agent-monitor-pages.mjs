@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {hostRequest} from './auth-test-support.mjs';
 import {freshFactor} from './agent-conformance/http.mjs';
 import {advertisedLifetime,longBearer} from '../src/base/modules/agent-door/conformance/day-bearer.mjs';
 import {autonomousPolicy,heldPolicy,seconds} from '../src/base/modules/agent-door/conformance/crypto.mjs';
@@ -42,7 +43,10 @@ await withDrillInstallation(async({c,cookie,native})=>{
  await withDrillInstallation(async receiving=>{
   await freshFactor({request:fetch,origin:receiving.origin,cookie:receiving.cookie});
   await receiving.native('/api/restore',archive);
-  const restored=(await receiving.native('/api/archive')).payload.tables;
+  // Read back on a fresh connection after the large restore transaction.
+  const exported=await hostRequest(receiving.origin,'/api/archive',new URL(receiving.origin).host,{cookie:receiving.cookie,connection:'close'});
+  assert.equal(exported.status,200);
+  const restored=(await exported.json()).payload.tables;
   assert.deepEqual(restored.monitors.map(m=>m.id).sort(),listed);
   assert.ok(restored.monitors.every(m=>JSON.parse(m.definition).enabled===false));
   assert.deepEqual(restored.revisions,archive.payload.tables.revisions);

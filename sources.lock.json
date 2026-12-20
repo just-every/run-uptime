@@ -8319,7 +8319,7 @@
       "executable": false
     },
     "tests/agent-monitor-pages.mjs": {
-      "sha256": "454475a49f1630705ca146208067a368fd015d7385449c68dc2dacc39bd5a54a",
+      "sha256": "4f345a719afc6ca2544e3d189760fd5d49a0a1dcf7ec5f190a1a2e36bb557dca",
       "executable": false
     },
     "tests/agent-monitor-state-support.mjs": {
@@ -8475,7 +8475,7 @@
       "executable": false
     },
     "tests/catalog.mjs": {
-      "sha256": "896951a152268fe70bdc75b9ac5f0dc97d78fc9a7867bb73f96d585bb85e5479",
+      "sha256": "a2234fe644da2c2e6548be0ad64b541d482109d7fcd76205428c7de51de6755e",
       "executable": false
     },
     "tests/combined-alarm.mjs": {

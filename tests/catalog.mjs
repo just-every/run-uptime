@@ -27,7 +27,8 @@ test('MONITOR-001 catalog adds, metadata, lifecycle and undo keep reviewed revis
   const ok=async(path,body,options)=>{const result=await request(path,body,options);assert.ok(result.status>=200&&result.status<300,`${path}: ${result.status} ${JSON.stringify(result.data)}`);return result.data};
   const scan=async()=>{
    const names=(await DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'_cf_METADATA' ORDER BY name").all()).results.map(r=>r.name);
-   return Object.fromEntries(await Promise.all(names.map(async name=>[name,(await DB.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()).results])));
+   const rows=await DB.batch(names.map(name=>DB.prepare(`SELECT * FROM "${name}" ORDER BY rowid`)));
+   return Object.fromEntries(names.map((name,i)=>[name,rows[i].results]));
   };
   const unchanged=async run=>{const before=await scan(),result=await run();assert.deepEqual(await scan(),before);return result};
   const preview=(input,add=false)=>ok(`/api/catalog/${add?'add/':''}preview`,input);
