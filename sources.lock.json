@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "202aa3b07a3acbac11dd4a1504abcc9ce8bbfcc4c8a606bdf718a81ca734823d",
+      "sha256": "08166a8ad429033b884b7940261a01eddbc04e998e975201ed282704684d987d",
       "executable": false
     },
     "CLAUDE.md": {
@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "18a15931789f1b40e000ebd5193c1df3cf5acb9830f9707356d2295d4954eac7",
+      "sha256": "7b7936c687887ce5b0fbd3d528828c87ddff056bdd55b47f642e875e207bc7c6",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -1271,7 +1271,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "86ce7f6afe5dcee50c14eff55f2e9ab379b8dd5cbd27ef102d94ffe39c3120df",
+      "sha256": "2cae8f616f78799e33abc4c6bcf5c8577264e0fa0ac520f06d3d7a3a272d71b8",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1815,11 +1815,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "10f0e1a9cb37e69ca5e3f57403caf948b3b934c83b15b9107513c5deb2b7b5f4",
+      "sha256": "7cbabb033c857e2a3b7d86a0422131667246a118ba88f27aee42b01d7eb36c25",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "ee60ebb007a5b173b17bffa0ad858eea61de58b7a1b1a5a0d3cb79a6fa61ac97",
+      "sha256": "e1bc86b22927ed2e7968af078507ef109811038839ecff4d0949528530326297",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3295,7 +3295,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "4558e74c8955607174c9ea0517c50716ffcf5b5ec8d7530329bf209935ac26f3",
+      "sha256": "747d424a3937cc12e2cd03dd77784933fcccb866e373960dc1bc99dfedf4571e",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {
@@ -3379,11 +3379,11 @@
       "executable": false
     },
     "src/agent-door/monitor-create-effects.server.ts": {
-      "sha256": "3b704716e55b7bb471a9aea577d12fef7c029cd1325708e9e21f86c511d261a7",
+      "sha256": "126f2a796860813e6e6c0128834435c79da403471d3b2a7403b3c5ccc0593629",
       "executable": false
     },
     "src/agent-door/monitor-update-effects.server.ts": {
-      "sha256": "42ea762091a7e3459de7a3f9f55abacd0f416a74c284135cbf6c48a1f224c0b3",
+      "sha256": "660ade8576a95302813d592acd3e0dd0894d8fe954f3404f3c309c31cdbba216",
       "executable": false
     },
     "src/agent-door/people.server.ts": {
@@ -3407,7 +3407,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "58c34249a8ae10e21066d05deec275b4359ab5d24d82c4686595eafdb0b54294",
+      "sha256": "e5e6b42a89d444def95011dc1b78b60aafe4c0c099340a1bbcde4adf64610a70",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {

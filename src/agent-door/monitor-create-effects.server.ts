@@ -8,10 +8,20 @@ export function hasMonitorCredential(d:any):boolean{
   d.flow?.steps.some((step:any)=>step.kind==='fill'||step.credentialRef!==undefined)===true
 }
 
+// The public network setting constrains the runner. It cannot turn a local
+// name into a public destination. Inspect all saved targets without DNS.
+function publicName(url:string){
+ const host=new URL(url).hostname.replace(/\.$/,'')
+ return (host.includes('.')||host.includes(':'))&&!/(^|\.)(localhost|local|internal)$/.test(host)
+}
+
 export function ordinaryPublicFlow(d:any){
  return d.type==='flow'&&d.network==='public'&&d.privateGrantRef===undefined&&
   d.tlsTrust===undefined&&d.slow===undefined&&!hasMonitorCredential(d)&&
-  d.flow.fixtures===undefined&&d.flow.source===undefined
+  d.flow.fixtures===undefined&&d.flow.source===undefined&&publicName(d.url)&&
+  d.flow.steps.every((step:any)=>step.kind!=='goto'||publicName(step.url))&&
+  (!d.canaryUrl||publicName(d.canaryUrl))&&
+  Object.values(d.assignments??{}).every((a:any)=>!a.canaryUrl||publicName(a.canaryUrl))
 }
 
 export function monitorCreateEffects(next:any):ClassAndFacts[]{

@@ -155,6 +155,12 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   {...schema({id:string,receipt_id:string},[]),oneOf:[{required:['id']},{required:['receipt_id']}]},['ONCALL-001'],
   (a,c)=>a.receipt_id?retainedDrill(env,c,a.receipt_id):inspectDrill(env,c,a.id))
  read('evidence.witness','Read native monitoring change witness',schema({}),['MONITOR-001','FOLLOWUP-001'],(_,c)=>reads.witnessRead(env,c))
+ // save reads the optional external check separately when assigning
+ // locations. Keep it visible to both classification and personal step-up.
+ function proposal(input:any){
+  const next=validateDefinition(input,grants(env))
+  return next.type==='flow'&&input.canaryUrl?{...next,canaryUrl:input.canaryUrl}:next
+ }
  function mutation(name:string,title:string,input:JsonSchemaObject,classes:ClassId[],clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classify:ToolDefinition['classify'],revision?:ToolDefinition['revision']){
   if(!name.startsWith('drills.'))input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}
   const checkCredential=(a:Record<string,unknown>,c:ToolContext)=>{
@@ -167,7 +173,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    const old=args.id?await current(env,c,args.id):null
    if(old&&old.revision!==args.version)throw new ToolRefusal('revision_conflict')
    const change=name==='monitors.pause'?{enabled:false}:name==='monitors.resume'?{enabled:true}:args.definition
-   const next=name==='monitors.dispose'?old!.definition:validateDefinition({...old?.definition,...change},grants(env))
+   const next=name==='monitors.dispose'?old!.definition:proposal({...old?.definition,...change})
    const execution=await monitorProof(env,c,name,args,proof_reference,old?.definition,next)
    return run(args,execution)
   }
@@ -231,7 +237,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    }
    await authority(env,c,'check_write',[],a.definition,true)
    // Classify the same defaults save will apply, including the inferred network.
-   return monitorCreateEffects(validateDefinition(a.definition,grants(env)))
+   return monitorCreateEffects(proposal(a.definition))
   })
  create.authority=async a=>({subject:'monitor:new',widens:a.lifecycle==='creator_managed'||Boolean((a.definition as any)?.privateGrantRef||(a.definition as any)?.request?.credentialRef)})
  const disposal=mutation('monitors.dispose','Remove your paused disposable check and its check history',schema({id:string,version:integer}),['destructive'],['MONITOR-001'],
@@ -259,7 +265,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    await authority(env,c,'check_write',[old.id],old.definition)
    if(completed)return [...completed]
    if(old.revision!==a.version)throw new ToolRefusal('revision_conflict')
-   const next=validateDefinition({...old.definition,...a.definition as object},grants(env))
+   const next=proposal({...old.definition,...a.definition as object})
    await authority(env,c,'check_write',[old.id],next)
    return monitorUpdateEffects(old.definition,next)
   },monitorRevision)

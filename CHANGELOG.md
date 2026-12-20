@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.88 — 2026-12-20
+
+An agent sponsored by an authorized owner or admin can save and revise an ordinary public browser flow with enabled set to false under the company’s standard policy. Paused saves use no active slot and start no checks. The company can require review or approval, or block the change.
+
+Pause a running flow separately under live policy. Scheduling stops, but a check already handed off may still finish. Read the new revision before editing. Starting a flow, rewriting a running flow and changing sensitive definitions still require fresh personal proof. Uptime checks both the saved and proposed definitions. The five enabled slots are unchanged.
+
+No new grants or migrations are required. To undo, stop writers and return to v0.5.87 on the same stores. Keep all revisions, approvals, queues and history. Paused edits then require personal proof again. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.87 — 2026-12-20
 
 Save and revise paused browser flows even when all five enabled slots are occupied. Catalog previews show saved and enabled totals. Restores leave flows paused. Check location assignments before resuming. Activation and undo compete for the same slots.

@@ -1,8 +1,8 @@
 {
-  "version": "0.5.87",
-  "publicReleaseNotes": "Save and revise paused browser flows even when all five enabled slots are occupied. Catalog previews show saved and enabled totals. Restores leave flows paused. Check location assignments before resuming. Activation and undo compete for the same slots.\n\nThe browser flow panel and the flowUsage field in uptime.monitors.list and uptime.monitors.read show recorded attempts and duration for this revision, for checks due in the last 24 hours. Retries count separately. These figures do not establish billing. An attempt already handed to a runner may finish after a pause.\n\nAgent edits respect current company policy and native access at the write. Flow changes require fresh personal proof. No new grants or migrations are required.\n\nFor undo, stop writers and keep the current stores, revisions, approvals and delivery history. Publish forward with the earlier presentation while retaining active-only capacity checks, assignment and authority safeguards and large-inventory support. Stock v0.5.86 can block edits when more than five flows are saved. Never rewind the database or replay work.",
+  "version": "0.5.88",
+  "publicReleaseNotes": "An agent sponsored by an authorized owner or admin can save and revise an ordinary public browser flow with enabled set to false under the company’s standard policy. Paused saves use no active slot and start no checks. The company can require review or approval, or block the change.\n\nPause a running flow separately under live policy. Scheduling stops, but a check already handed off may still finish. Read the new revision before editing. Starting a flow, rewriting a running flow and changing sensitive definitions still require fresh personal proof. Uptime checks both the saved and proposed definitions. The five enabled slots are unchanged.\n\nNo new grants or migrations are required. To undo, stop writers and return to v0.5.87 on the same stores. Keep all revisions, approvals, queues and history. Paused edits then require personal proof again. Never rewind data or replay checks, approvals or deliveries.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.86",
+  "previousVersion": "0.5.87",
   "rer": "0.2.257",
   "migrations": []
 }

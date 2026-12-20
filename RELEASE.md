@@ -1,12 +1,10 @@
-# Release Uptime 0.5.87
+# Release Uptime 0.5.88
 
-Save and revise paused browser flows even when all five enabled slots are occupied. Catalog previews show saved and enabled totals. Restores leave flows paused. Check location assignments before resuming. Activation and undo compete for the same slots.
+An agent sponsored by an authorized owner or admin can save and revise an ordinary public browser flow with enabled set to false under the company’s standard policy. Paused saves use no active slot and start no checks. The company can require review or approval, or block the change.
 
-The browser flow panel and the flowUsage field in uptime.monitors.list and uptime.monitors.read show recorded attempts and duration for this revision, for checks due in the last 24 hours. Retries count separately. These figures do not establish billing. An attempt already handed to a runner may finish after a pause.
+Pause a running flow separately under live policy. Scheduling stops, but a check already handed off may still finish. Read the new revision before editing. Starting a flow, rewriting a running flow and changing sensitive definitions still require fresh personal proof. Uptime checks both the saved and proposed definitions. The five enabled slots are unchanged.
 
-Agent edits respect current company policy and native access at the write. Flow changes require fresh personal proof. No new grants or migrations are required.
-
-For undo, stop writers and keep the current stores, revisions, approvals and delivery history. Publish forward with the earlier presentation while retaining active-only capacity checks, assignment and authority safeguards and large-inventory support. Stock v0.5.86 can block edits when more than five flows are saved. Never rewind the database or replay work.
+No new grants or migrations are required. To undo, stop writers and return to v0.5.87 on the same stores. Keep all revisions, approvals, queues and history. Paused edits then require personal proof again. Never rewind data or replay checks, approvals or deliveries.
 
 Earlier limits still apply. During maintenance, a failed lookup still uses an attempt and a long window can exhaust retries. A fast runner clock near a window boundary can leave delivery uncertain. A notice already starting within about a tenth of a second of the acknowledgement may still send. Suspension can extend that interval.
 
@@ -20,7 +18,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.86, the source is `f2990653c55b5973e6cb17502dea7d54d2f85094`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.87, the source is `9d585f85d81ca33a7fe31d81e955839a15ca369f`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
