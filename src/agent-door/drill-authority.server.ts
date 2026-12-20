@@ -42,7 +42,7 @@ export function drillDeliveryFence(env:Bindings,monitorId:string){
  return {sql:`EXISTS(SELECT 1 ${admissions}
   JOIN uptime_monitor_drills drill ON drill.bind_decision_id=a.id
   JOIN uptime_agent_disposable_monitors grantRow ON grantRow.monitor_id=drill.monitor_id AND grantRow.operator_id=o.id
-  JOIN monitors m ON m.id=grantRow.monitor_id
+  JOIN checking_monitors m ON m.id=grantRow.monitor_id
   JOIN notification_destinations parent ON parent.credential_id=drill.parent_credential_id
   JOIN notification_credentials c ON c.id=parent.credential_id AND c.destination_id=parent.id
   WHERE (${liveAdmission}) AND (drill.monitor_id=? AND drill.route_id IS NOT NULL AND drill.origin=?)

@@ -150,6 +150,11 @@ export async function renameRunningMonitor(env:Bindings,old:NonNullable<Awaited<
  return {revision}
 }
 
+// Imports that retain a heartbeat key move it from the previous check,
+// even when its latest edit was a rename. The monitor row has already advanced.
+export const carryHeartbeatTokenSql=`UPDATE heartbeat_authority SET revision=?1
+    WHERE monitor_id=?2 AND revision=COALESCE((SELECT check_revision FROM uptime_agent_revisions WHERE monitor_id=?2 AND revision=?3),?3)`
+
 // The statements that make `definition` the monitor's next immutable revision (or its first). A new revision is due
 // no sooner than the shorter of its old and new intervals after the monitor's previous scheduled check started, so an
 // edit never makes checks run closer together than either cadence, and never delays one by a whole new longer interval. The caller adds its own guards and runs everything in one batch.
@@ -161,8 +166,7 @@ export async function revisionStatements(env:Bindings,definition:any,old:Awaited
  return {revision,statements:[
   ...(activeFlow(definition)?[mutationGuard(env,...flowRunnerCheck(definition))]:[]),
   ...(definition.dependencies?.length?[mutationGuard(env,...dependencyTargets(definition.dependencies,key))]:[]),...(actor.delegation?[env.DB.prepare('INSERT INTO uptime_agent_revisions(monitor_id,revision,principal) VALUES(?,?,?)').bind(key,revision,JSON.stringify(actor.delegation))]:[]),...definitionTimeline(env,key,old?.definition,definition,revision,now,actor),...(old?[mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[key,old.revision])]:[]),old?env.DB.prepare('UPDATE monitors SET revision=?,definition=?,next_due=?,state=? WHERE id=? AND revision=?').bind(revision,data,nextDue,state,key,old.revision):env.DB.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(key,revision,data,nextDue,state),env.DB.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(key,revision,data,now),env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)').bind(key),
-  ...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare(`UPDATE heartbeat_authority SET revision=?1
-    WHERE monitor_id=?2 AND revision=COALESCE((SELECT check_revision FROM uptime_agent_revisions WHERE monitor_id=?2 AND revision=?3),?3)`)
+  ...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare(carryHeartbeatTokenSql)
     .bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
 }
 export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={kind:'feature',ref:'cron-maintenance'},expectedRevision?:number,disposableCreator?:{operatorId:string;binding:string}){

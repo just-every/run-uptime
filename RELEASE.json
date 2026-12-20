@@ -1,8 +1,10 @@
 {
-  "version": "0.5.88",
-  "publicReleaseNotes": "An agent sponsored by an authorized owner or admin can save and revise an ordinary public browser flow with enabled set to false under the company’s standard policy. Paused saves use no active slot and start no checks. The company can require review or approval, or block the change.\n\nPause a running flow separately under live policy. Scheduling stops, but a check already handed off may still finish. Read the new revision before editing. Starting a flow, rewriting a running flow and changing sensitive definitions still require fresh personal proof. Uptime checks both the saved and proposed definitions. The five enabled slots are unchanged.\n\nNo new grants or migrations are required. To undo, stop writers and return to v0.5.87 on the same stores. Keep all revisions, approvals, queues and history. Paused edits then require personal proof again. Never rewind data or replay checks, approvals or deliveries.",
+  "version": "0.5.89",
+  "publicReleaseNotes": "An authorized agent can rename a running monitor under company policy without personal step-up. Read the latest revision and pass it as version and expected_revision to uptime.monitors.update with a fresh idempotency key. Send only the new name in definition. Live review, approval, credential protections and Stop still apply. Other fields make this a definition edit with the usual proof requirements.\n\nThe edit records its own author and revision. The check keeps its original authority, schedule, active slot, health, heartbeat key and in-flight results. History can show a check finishing on an earlier revision. To change the name back, submit the old name alone against the latest revision with a new key.\n\nApply additive migration 0117_monitor_names.sql before serving this version. For code undo, pause new admissions, scheduling and delivery, drain handed-off work and stop writers. Keep the current stores, migration ledger, approvals, evidence and queues. Release forward with new delegated renames refused and all operational revision handling retained. Stock v0.5.88 treats renamed rows as new checks and can lose health, change dispatch authority and reject heartbeat keys. Never rewind data or replay checks, decisions or deliveries.",
   "sourceRepository": "https://github.com/just-every/run-uptime",
-  "previousVersion": "0.5.87",
+  "previousVersion": "0.5.88",
   "rer": "0.2.257",
-  "migrations": []
+  "migrations": [
+    "0117_monitor_names.sql"
+  ]
 }

@@ -130,7 +130,7 @@ export async function planDigest(source:string,monitorCount:number,entries:PlanE
   entries:entries.map(e=>({index:e.index,sourceId:e.sourceId??null,action:e.action,monitorId:e.action==='create'?null:e.monitorId??null,revision:e.revision??null,definition:e.definition?compared(e.definition):null,enabled:e.definition?.enabled??null,reason:e.reason??null}))})))
 }
 // Monitors whose heartbeat token is live: issued for the monitor's current revision.
-export async function liveHeartbeatTokens(env:Bindings){return new Set((await env.DB.prepare('SELECT a.monitor_id FROM heartbeat_authority a JOIN monitors m ON m.id=a.monitor_id AND m.revision=a.revision').all<any>()).results.map(r=>r.monitor_id as string))}
+export async function liveHeartbeatTokens(env:Bindings){return new Set((await env.DB.prepare('SELECT a.monitor_id FROM heartbeat_authority a JOIN checking_monitors m ON m.id=a.monitor_id AND m.revision=a.revision').all<any>()).results.map(r=>r.monitor_id as string))}
 // A file never carries or rotates a heartbeat token, so a heartbeat that stays a heartbeat keeps it. A token changes only
 // with the monitor's type: leaving heartbeat retires it, becoming one needs a new one.
 export function tokenNote(current:any,next:any,live:boolean){

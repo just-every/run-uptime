@@ -1,7 +1,7 @@
 import type {D1Sql} from '../../../base/modules/import-kit/src/d1/types.ts'
 import type {TargetRow} from '../../../base/modules/import-kit/src/types.ts'
 import {canonicalJson} from '../../../base/modules/import-kit/src/provenance/identity.ts'
-import {dependencyTargets} from '../../control.server.ts'
+import {carryHeartbeatTokenSql,dependencyTargets} from '../../control.server.ts'
 import {activatesFlow,withinActiveLimit,activeFlowLimit} from '../../flow-capacity.server.ts'
 // @ts-ignore Shared catalog recognition.
 import {followedMappingOf} from '../../service-catalog/match.mjs'
@@ -50,7 +50,7 @@ export function revisionWrites(row:TargetRow,snapshot:Snapshot,ownerId:string):D
   immutable,
   sql('INSERT OR IGNORE INTO evidence_generation(monitor_id) VALUES(?)',row.targetId))
  if(previous?.type==='heartbeat'&&definition.type==='heartbeat'){
-  statements.push(sql('UPDATE heartbeat_authority SET revision=? WHERE monitor_id=? AND revision=?',revision,row.targetId,old!.revision))
+  statements.push(sql(carryHeartbeatTokenSql,revision,row.targetId,old!.revision))
  }else if(previous?.type==='heartbeat'||definition.type==='heartbeat'){
   statements.push(sql(`INSERT INTO uptime_audit(id,actor_kind,actor_ref,occurred_at,action,subject_kind,subject_ref)
    SELECT ?,'feature',?,?,'credential_retire','credential',? WHERE EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)`,

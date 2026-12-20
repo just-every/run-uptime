@@ -1,10 +1,12 @@
-# Release Uptime 0.5.88
+# Release Uptime 0.5.89
 
-An agent sponsored by an authorized owner or admin can save and revise an ordinary public browser flow with enabled set to false under the company’s standard policy. Paused saves use no active slot and start no checks. The company can require review or approval, or block the change.
+An authorized agent can rename a running monitor under company policy without personal step-up. Read the latest revision and pass it as version and expected_revision to uptime.monitors.update with a fresh idempotency key. Send only the new name in definition. Live review, approval, credential protections and Stop still apply. Other fields make this a definition edit with the usual proof requirements.
 
-Pause a running flow separately under live policy. Scheduling stops, but a check already handed off may still finish. Read the new revision before editing. Starting a flow, rewriting a running flow and changing sensitive definitions still require fresh personal proof. Uptime checks both the saved and proposed definitions. The five enabled slots are unchanged.
+The edit records its own author and revision. The check keeps its original authority, schedule, active slot, health, heartbeat key and in-flight results. History can show a check finishing on an earlier revision. To change the name back, submit the old name alone against the latest revision with a new key.
 
-No new grants or migrations are required. To undo, stop writers and return to v0.5.87 on the same stores. Keep all revisions, approvals, queues and history. Paused edits then require personal proof again. Never rewind data or replay checks, approvals or deliveries.
+Apply additive migration 0117_monitor_names.sql before serving this version. For code undo, pause new admissions, scheduling and delivery, drain handed-off work and stop writers. Keep the current stores, migration ledger, approvals, evidence and queues. Release forward with new delegated renames refused and all operational revision handling retained. Stock v0.5.88 treats renamed rows as new checks and can lose health, change dispatch authority and reject heartbeat keys. Never rewind data or replay checks, decisions or deliveries.
+
+Before changing code, take a matched backup. Pause producers and new handoffs at the service boundary, including Cron, console kicks, agent and native writes, private claims, queue consumers and new heartbeat submissions. Leave completion intake open for outstanding work. Drain leases and reconcile uncertain deliveries before stopping the remaining writers. Do not pause each monitor individually. That would change its operational revision. Check the latest names, original assignment and sponsor, next due times, incident state and heartbeat sequences before reopening intake and scheduling. Resume normal work once.
 
 Earlier limits still apply. During maintenance, a failed lookup still uses an attempt and a long window can exhaust retries. A fast runner clock near a window boundary can leave delivery uncertain. A notice already starting within about a tenth of a second of the acknowledgement may still send. Suspension can extend that interval.
 
@@ -18,7 +20,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.87, the source is `9d585f85d81ca33a7fe31d81e955839a15ca369f`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.88, the source is `b769ae9bda99b841cdfe77161daf89293b1b2fbd`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
