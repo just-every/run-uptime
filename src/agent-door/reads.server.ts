@@ -5,6 +5,7 @@ import {authority,evidenceAuthority,visibleIds,unavailable} from './authority.se
 import {accessFence} from '../domain/access.server.ts'
 import {credentialMonitorFilter,memberMonitorScope} from '../domain/api-keys/model.server.ts'
 import {monitorSummaries} from '../domain/read-api/monitors.server.ts'
+import {openSlowEvents} from '../domain/slow-config.server.ts'
 import {monitorReport} from '../domain/reports/index.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {incidentDetail} from '../domain/incident-work/read.server.ts'
@@ -18,7 +19,7 @@ import {effectGrants} from '../domain/effect-grants.server.ts'
 // target bodies, headers, signing material and provider endpoint URLs never
 // enter ordinary reads. Protected snapshots use the separate evidence grant.
 export function definitionView(d:any){
- return Object.fromEntries(['name','type','enabled','intervalMs','timeoutMs','retries','probes','regions','alarm','failureQuorum','confirmSlots','recoverSlots','freshnessMs','maintenanceUntil','maintenanceWindows','service','group','tags','outcome','dependencies'].filter(key=>Object.hasOwn(d,key)).map(key=>[key,d[key]]))
+ return Object.fromEntries(['name','type','enabled','intervalMs','timeoutMs','retries','probes','regions','alarm','failureQuorum','confirmSlots','recoverSlots','freshnessMs','maintenanceUntil','maintenanceWindows','service','group','tags','outcome','dependencies','slow'].filter(key=>Object.hasOwn(d,key)).map(key=>[key,d[key]]))
 }
 type Page={cursor?:string;limit?:number}
 export async function monitorRead(env:Bindings,ctx:Context,id:string){
@@ -40,8 +41,8 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
   .bind(...filter.params,...scope.params,id??cursor,limit+1)
   .all<{id:string;revision:number;definition:string;state:string;check_revision:number;principal:string|null}>()).results
  const page=rows.slice(0,limit)
- const summaries=await monitorSummaries(env,page,Date.now())
- const items=page.map((row,i)=>({...summaries[i],definition:definitionView(JSON.parse(row.definition)),
+ const [summaries,slow]=await Promise.all([monitorSummaries(env,page,Date.now()),openSlowEvents(env,page.map(row=>row.id))])
+ const items=page.map((row,i)=>({...summaries[i],current:{...summaries[i].current,slow:slow.get(row.id)??null},definition:definitionView(JSON.parse(row.definition)),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
  return {items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }

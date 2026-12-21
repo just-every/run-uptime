@@ -37,7 +37,15 @@ await withDrillInstallation(async({c,cookie,directory})=>{
   assert.equal(errorCode(await call('monitors.update',edit)),'policy_blocked');
   assert.equal((await ok('monitors.read',{id})).revision,revision);
   await c.adopt(autonomousPolicy());
+  // A setting Uptime does not know must never look saved.
+  const wrong=await call('monitors.update',{id,version:revision,definition:{slowPolicy:{thresholdMs:1500}}});
+  assert.equal(errorCode(wrong),'native_operation_refused');
+  assert.ok(wrong.result._meta['com.runeditrun/error'].reason.includes('slowPolicy'));
+  assert.equal((await ok('monitors.read',{id})).revision,revision);
+  edit.definition.slow={thresholdMs:1500,mode:'consecutive',slots:2};
   const running=await ok('monitors.update',edit);
+  assert.equal(running.definition.slow.thresholdMs,1500);
+  assert.equal(running.current.slow,null);
   assert.equal(running.current.state,'Unknown');
   assert.equal((await ok('monitors.read',{id})).definition.intervalMs,7000);
   const open=await observeFailure(ok,target,id);

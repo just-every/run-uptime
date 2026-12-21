@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "edb630a81c8bd6ece82caa15ccfb80a4da08aa98fdc36b04ffaec49133027851",
+      "sha256": "66a95d80c4cdf756f322c736f8f35cc8be36953186b1486711a2e6609dc9550c",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -3386,6 +3386,10 @@
       "sha256": "126f2a796860813e6e6c0128834435c79da403471d3b2a7403b3c5ccc0593629",
       "executable": false
     },
+    "src/agent-door/monitor-definition.server.ts": {
+      "sha256": "03304da651c99ef5d37c4670eea1a3179d82cb6543e2ddc941523f6d4ba43395",
+      "executable": false
+    },
     "src/agent-door/monitor-update-effects.server.ts": {
       "sha256": "b99daca7260c7401612561176c17a4e71e3f51b2a7dd079e0329cbff5ab231b8",
       "executable": false
@@ -3407,11 +3411,11 @@
       "executable": false
     },
     "src/agent-door/reads.server.ts": {
-      "sha256": "9f04f80fcac9c1ad25ac0cb503d7d64dacaa329acf96bc62726a946efd81b7e8",
+      "sha256": "2b8a4962bdf306d04f229db57748a6d0d5809a36740f94bbbfccf1bc16453105",
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "6b16d222a8261471640d34e3e3f7fce6c8202098d7eb7caa5a86d79b5393c7c6",
+      "sha256": "c4dcf67a93dc0f40dc8a24840a8ffd81f874f05166a82105ce0a2e579f0bc48e",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -7431,7 +7435,7 @@
       "executable": false
     },
     "src/domain/slow-config.server.ts": {
-      "sha256": "988ca8a4f21917ae3590c3020ce473692296186f1846264437ead0c008ce0959",
+      "sha256": "227cca081be8628e7c8efd097ab63772400b5f2a7153f6a8f88e1f6f29d4fa75",
       "executable": false
     },
     "src/domain/slow-evaluation.mjs": {
@@ -7447,7 +7451,7 @@
       "executable": false
     },
     "src/domain/slow-policy.mjs": {
-      "sha256": "622efa7fd9a55bcecce49891d2bcfdb9e0c1a6d13ec74b549c3c5445d58d6db7",
+      "sha256": "197c691bc66c0aeb9138be389c139a1df29d3c44d3fe8a0c2a57d2af94fa8398",
       "executable": false
     },
     "src/domain/snapshot-policy.server.ts": {
@@ -8271,7 +8275,7 @@
       "executable": false
     },
     "tests/agent-disposable-monitors.mjs": {
-      "sha256": "a2be1eb1eb4b31b2a0339ee39e62de02dcbafc36a8006af3de87e484cc06ff89",
+      "sha256": "dfd3e43aa67db21550fa0e82b86b8dc79cf35626c28b52355e16b68189d19dc5",
       "executable": false
     },
     "tests/agent-door-browser.mjs": {
@@ -8295,7 +8299,7 @@
       "executable": false
     },
     "tests/agent-flow-capacity.mjs": {
-      "sha256": "b80a90081833bb63e7baab672d591337556d436280eb60913dc9ba5d209f6eca",
+      "sha256": "279a9c010ca1d2caa442e4c68a3ff105173d9fc0488832f4de632152b13c6239",
       "executable": false
     },
     "tests/agent-form-accept-support.mjs": {
@@ -8331,7 +8335,7 @@
       "executable": false
     },
     "tests/agent-monitor-lifecycle.mjs": {
-      "sha256": "00a2e24a04142c0a986b1873f832c18e2f14981fb33bebd6e01cc2426d7d3eef",
+      "sha256": "c1246bd73093fa950e0923e617a1e90e5ba0b84c55402a5ba1d56341c853b382",
       "executable": false
     },
     "tests/agent-monitor-pages.mjs": {

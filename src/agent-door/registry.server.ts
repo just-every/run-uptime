@@ -31,7 +31,7 @@ import type {Bindings} from '../domain/control.server.ts'
 import {getCheck} from '../domain/monitor-row.server.ts'
 import {save,get,grants,renameRunningMonitor} from '../domain/control.server.ts'
 // @ts-ignore Native monitor validation is JavaScript shared with the runner.
-import {validateDefinition,validateMonitorName} from '../domain/policy.mjs'
+import {validateMonitorName} from '../domain/policy.mjs'
 import {sha} from '../domain/runner-crypto.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {incidentAction} from '../domain/incident-work/actions.server.ts'
@@ -50,6 +50,7 @@ import {monitorUpdateEffects,runningNameEdit} from './monitor-update-effects.ser
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
 import {retainedDrill,committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
+import {checkedDefinition} from './monitor-definition.server.ts'
 import {connectLamp,connectLampClasses,connectLampInput,connectLampSummary} from './lamp-join.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
 const schema=(properties:Record<string,any>,required=Object.keys(properties)):JsonSchemaObject=>({type:'object',properties,required,additionalProperties:false})
@@ -158,12 +159,12 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  read('evidence.witness','Read native monitoring change witness',schema({}),['MONITOR-001','FOLLOWUP-001'],(_,c)=>reads.witnessRead(env,c))
  // save reads the optional external check separately when assigning
  // locations. Keep it visible to both classification and personal step-up.
- function proposal(input:any){
-  const next=validateDefinition(input,grants(env))
+ function proposal(input:any,before?:any,submitted=input){
+  const next=checkedDefinition(input,grants(env),submitted,before)
   return next.type==='flow'&&input.canaryUrl?{...next,canaryUrl:input.canaryUrl}:next
  }
  function updateProposal(before:any,patch:any){
-  return runningNameEdit(before,patch)?{...before,name:validateMonitorName(patch.name)}:proposal({...before,...patch})
+  return runningNameEdit(before,patch)?{...before,name:validateMonitorName(patch.name)}:proposal({...before,...patch},before,patch)
  }
  function mutation(name:string,title:string,input:JsonSchemaObject,classes:ClassId[],clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classify:ToolDefinition['classify'],revision?:ToolDefinition['revision']){
   if(!name.startsWith('drills.'))input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}
@@ -225,10 +226,11 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   ['live','external'],['ONCALL-001'],(a,c)=>bindDrill(env,c,a.id,a.version,a.route_id),async(a,c)=>{
    await drillEffects(env,c,String(a.id),Number(a.version));return [facts('live',{service:'alert-routing'}),facts('external',{counterparty:'known'})]
   },monitorRevision)
+ const slowHelp='For slow responses set slow:{thresholdMs,mode:"consecutive",slots}. Uptime refuses a field it does not know and says why.'
  const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
   intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
   freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])
- const createSchema=schema({definition:{type:'object',description:'For a public HTTP monitor supply name, url and enabled:false to start paused. Type defaults to http. Omitting enabled starts checks. For type flow, save with enabled:false without using active capacity. Enabling or resuming needs room. Company authority can cover ordinary paused public flows without credentials. Activation and sensitive changes need fresh native proof. Use native probe assignments and an independent external check for a single network.'},lifecycle:{const:'creator_managed'}},['definition'])
+ const createSchema=schema({definition:{type:'object',description:'For a public HTTP monitor supply name, url and enabled:false to start paused. Type defaults to http. Omitting enabled starts checks. For type flow, save with enabled:false without using active capacity. Enabling or resuming needs room. Company authority can cover ordinary paused public flows without credentials. Activation and sensitive changes need fresh native proof. Use native probe assignments and an independent external check for a single network. '+slowHelp},lifecycle:{const:'creator_managed'}},['definition'])
  createSchema.oneOf=[{not:{required:['lifecycle']}},{required:['lifecycle'],properties:{definition:disposableDefinition}}]
  const create=mutation('monitors.create','Create a native monitor, optionally with creator-bound cleanup',createSchema,
   ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
@@ -254,7 +256,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   },monitorRevision)
  disposal.committedResult=(a,c)=>committedDisposal(env,c,String(a.id),Number(a.version))
  const monitorSchema=schema({id:string,version:{...integer,description:'Current revision returned by uptime.monitors.read.'},
-  definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved. To rename a running check under company policy, send only {"name":"New name"}. This live edit preserves the check and needs no personal proof. Pause ordinary public flows separately before rewriting them.'}})
+  definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved. To rename a running check under company policy, send only {"name":"New name"}. This live edit preserves the check and needs no personal proof. Pause ordinary public flows separately before rewriting them. '+slowHelp}})
  async function reviseMonitor(a:any,c:ToolContext,change:Record<string,unknown>){
   const old=await current(env,c,a.id),next={...old.definition,...change}
   if(old.revision!==a.version)throw new ToolRefusal('revision_conflict')

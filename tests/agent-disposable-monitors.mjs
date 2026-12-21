@@ -78,7 +78,8 @@ try{
  const m=await ok(create,args),id=m.id;
  assert.equal(m.current.state,'Paused');assert.deepEqual(await ok(create,args),m);
  assert.equal((await ok('monitors.list')).items.length,2);
- const changed=await ok('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name,disposable:true}});
+ assert.equal(errorCode(await invoke('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name,disposable:true}})),'native_operation_refused');
+ const changed=await ok('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name}});
  assert.equal(errorCode(await invoke(dispose,{id:ordinary.id,version:changed.revision})),'not_found');
  assert.equal(errorCode(await invoke('privacy.erase',{id:ordinary.id,confirmation:m.name})),'native_proof_required');
  const cleanup={id,version:m.revision};

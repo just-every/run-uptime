@@ -147,11 +147,12 @@ await withDrillInstallation(async({c,cookie,native,origin,restart,db,sponsorId})
  assert.deepEqual(classes(reroute),['external','live']);
  assert.equal(errorCode(reroute),'native_proof_required');
  for(const definition of [{enabled:false,name:'Also rewrite'},{name:'Mixed',enabled:true},{name:'Mixed',intervalMs:300000},
-  {name:'Mixed',unknown:true},{name:'Mixed',flow},{name:'Mixed',tags:['production']}]){
+  {name:'Mixed',flow},{name:'Mixed',tags:['production']}]){
   const answer=await call('update',{...pause,definition});
   assert.deepEqual(classes(answer),['live']);
   assert.equal(errorCode(answer),'native_proof_required');
  }
+ assert.equal(errorCode(await call('update',{...pause,definition:{name:'Mixed',unknown:true}})),'native_operation_refused','an unknown field is no name-only edit');
  const edited=await runningFlowRename({c,db,sponsorId,native},active[0]);
  pause.version=edited.revision;
  await noWork(db);
