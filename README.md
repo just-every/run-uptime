@@ -265,6 +265,8 @@ See [CONTRACT.md](CONTRACT.md) for guarantees, [BASELINE.md](BASELINE.md) for sh
 
 After pairing and authorization, use the resource and scopes Business issued. Discover the available actions with `tools/list`. For a monitor operator, request `uptime:read` and `uptime:operate`. A monitoring read key cannot make changes. The [monitor guide](docs/monitors.md#operate-monitors-through-mcp) covers setup, revision checks, review and recovery.
 
+If `uptime.monitors.create` or `uptime.monitors.update` gets a field Uptime does not know, it saves nothing and names the field in the `reason`. Correct the field and send the change again with a fresh `idempotency_key`. To watch for slow responses, [set a `slow` policy](docs/slow-responses.md#set-and-read-the-policy-through-mcp) and check `current.slow` in the monitor list. The monitor's state stays the same while it is slow.
+
 Use `uptime.monitors.list` to page through visible monitors in ID order. For immutable definitions call `uptime.monitors.revisions` with the monitor ID. Both accept a `limit` of 1–100, defaulting to 50 monitors or 100 revisions. Pass each `nextCursor` unchanged as `cursor` to the same tool until null. Revisions run newest first. Each page uses current authority. Reload after a scope or inventory change.
 
 ## Check a reported UTC interval through MCP

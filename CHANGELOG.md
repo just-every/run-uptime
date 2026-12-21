@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.91 — 2026-12-22
+
+An agent that gets a monitor setting wrong is now told. uptime.monitors.create and uptime.monitors.update refuse a field Uptime does not know, save nothing and name the field in the reason. Before this version the unknown field was dropped silently and the call succeeded. An agent that sends extra fields today will start getting refusals. Remove or correct the named field and send the change again with a fresh idempotency key. A value Uptime cannot accept is also refused with its reason, unless that reason would repeat a saved address.
+
+An agent can also see when something is slow. uptime.monitors.list and uptime.monitors.read return the saved slow-response policy in definition.slow. While a Slow event is open, current.slow gives its start and an explanation. Otherwise it is null. The monitor's state does not change, because slow is not an outage.
+
+Only the agent tools changed. The owner API still ignores fields it does not know. API keys behave as before. They cannot save a monitor directly, and a definition file sent with a key already refuses an entry with an unknown field.
+
+No new migrations, permissions or dependencies are required. To undo, return the code to v0.5.90 on the same stores. Keep the database, migrations, revisions, approvals and queues. Saved slow-response policies keep working. Unknown fields sent by an agent are then dropped silently again, and agent reads no longer show the policy or an open Slow event. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.90 — 2026-12-20
 
 New Managed project copies use the delivery workflow selected by the controller. Setup uses the pinned Node runtime already supplied by the workflow and installs the project's pinned pnpm locally. Existing copies keep their own workflow. Full verification, private setup inputs and native owner bootstrap are unchanged.

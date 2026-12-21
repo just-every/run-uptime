@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "63540dd1c1b1af6b6b6b9f7b3a387ba7a7300747d00f323eb188fc1245060d57",
+      "sha256": "61a78d3b3b4b15480d9b100b6dbb857e45e32f42c4e1698c8b786a9fde26acda",
       "executable": false
     },
     "CLAUDE.md": {
@@ -763,7 +763,7 @@
       "executable": false
     },
     "docs/slow-responses.md": {
-      "sha256": "6572188724e7310748323d6ad1c294f57cf72215ccc17c44e76c1faada517c1e",
+      "sha256": "2eb767bef5ddc90b6f411dcc406ef134c8b03d13b6dd6a2ae80cda51436d9078",
       "executable": false
     },
     "docs/typescript-definitions.md": {
@@ -1275,7 +1275,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d4d422786d7f64169996f2e07bfd9719183cd616466c2ed9b0e00fd38548e8c4",
+      "sha256": "b80f1d7f291e6a84e2a10de6a7c5be6c7a942f8e5d1ea53a3a30ad7642fd72b2",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1815,15 +1815,15 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0d99b5417c73cc40b4a2023d38d1e7c24ab6e2ea80b3a7b3c9f17f95b41ab423",
+      "sha256": "1780e97847e2e1322c622f841e80ac9314fdeb5eb81844bf8b40b6ec9f012670",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "cb325d0d2beae99484e135031afff993ec895267f0b74e87dbfd40608b4afbe6",
+      "sha256": "01ee17ec7385d5a702ef2a6c80dc131ba71e4751fd64df9fd584887624d83774",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "023a508a5e5c6a03e4dcb96374f3f5ddbe8cdfc7b4431255633f2fe6612f9e74",
+      "sha256": "f90f159214ffbcee77da56baddb82fdadec86f16b26964cbe7a78c4c8262992a",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3299,7 +3299,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "2115b98ff93f4461eabc73129701496e97112fad2a605def2181ace92ae09e28",
+      "sha256": "4eef8dfb3f4ac539c5799fb0e75611b33b3de532449d564bec5b2c480962fb3a",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {

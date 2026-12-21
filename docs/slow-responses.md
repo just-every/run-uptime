@@ -16,6 +16,18 @@ The policy is available for HTTP, keyword, TCP, DNS, TLS, domain and browser-flo
 
 Saving creates a monitor revision. If someone changes the monitor while the dialog is open, saving is refused; close and reopen the dialog to read the current settings. New current-revision scheduled evidence is needed after a change. Manual **Run now** checks do not confirm Slow or its recovery.
 
+## Set and read the policy through MCP
+
+An authorized agent can set the same policy with `slow` in the `definition` of `uptime.monitors.create` or `uptime.monitors.update`. For example, this confirms Slow after two scheduled slots in a row over 2,000 ms:
+
+```json
+{"slow":{"thresholdMs":2000,"mode":"consecutive","slots":2}}
+```
+
+For a percentile window, use `"mode":"percentile"` with `slots` and a `percentile` of 50, 95 or 99. `locations`, `destinationIds` and `contactSettings` are optional. A supplied `slow` object replaces the whole saved policy, and `"slow":null` turns it off.
+
+Uptime saves nothing if it does not know a field or cannot accept a value, and gives the `reason`. After saving, read the policy back in `definition.slow`. While a Slow event is open, `current.slow` in `uptime.monitors.list` and `uptime.monitors.read` gives its `since` time in epoch milliseconds and an `explanation`. Otherwise `current.slow` is null. See [Operate monitors through MCP](/docs/monitors#operate-monitors-through-mcp) for revisions, approvals and proof.
+
 ## Choose how to evaluate response time
 
 **Consecutive slow slots** requires every slot in the selected window to contain a response above the threshold at at least one selected location. It need not be the same location in each slot. For example, a 2,000 ms threshold over three slots confirms Slow when each of those three scheduled slots contains a passing response above 2,000 ms at a selected location. Set the check timeout above the response time you want to observe.

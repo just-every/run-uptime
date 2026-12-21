@@ -1,8 +1,14 @@
-# Release Uptime 0.5.90
+# Release Uptime 0.5.91
 
-New Managed project copies use the delivery workflow selected by the controller. Setup uses the pinned Node runtime already supplied by the workflow and installs the project's pinned pnpm locally. Existing copies keep their own workflow. Full verification, private setup inputs and native owner bootstrap are unchanged.
+An agent that gets a monitor setting wrong is now told. uptime.monitors.create and uptime.monitors.update refuse a field Uptime does not know, save nothing and name the field in the reason. Before this version the unknown field was dropped silently and the call succeeded. An agent that sends extra fields today will start getting refusals. Remove or correct the named field and send the change again with a fresh idempotency key. A value Uptime cannot accept is also refused with its reason, unless that reason would repeat a saved address.
 
-No new migrations or grants are required. To undo this publisher change, stop new builds and retain existing repositories, plans and preparation history. The v0.5.89 caller cannot prepare new builds on this controller. For a serving installation, verify the predecessor and secret inheritance before a code-only return to v0.5.89 on the current stores. Keep migration 0117, check revisions, approvals and queues. Never return to v0.5.88 after a delegated rename or replay checks, approvals or deliveries.
+An agent can also see when something is slow. uptime.monitors.list and uptime.monitors.read return the saved slow-response policy in definition.slow. While a Slow event is open, current.slow gives its start and an explanation. Otherwise it is null. The monitor's state does not change, because slow is not an outage.
+
+Only the agent tools changed. The owner API still ignores fields it does not know. API keys behave as before. They cannot save a monitor directly, and a definition file sent with a key already refuses an entry with an unknown field.
+
+No new migrations, permissions or dependencies are required. To undo, return the code to v0.5.90 on the same stores. Keep the database, migrations, revisions, approvals and queues. Saved slow-response policies keep working. Unknown fields sent by an agent are then dropped silently again, and agent reads no longer show the policy or an open Slow event. Never rewind data or replay checks, approvals or deliveries.
+
+Never return to v0.5.88 or earlier after an agent has renamed a running monitor.
 
 Before changing code, take a matched backup. Pause producers and new handoffs at the service boundary, including Cron, console kicks, agent and native writes, private claims, queue consumers and new heartbeat submissions. Leave completion intake open for outstanding work. Drain leases and reconcile uncertain deliveries before stopping the remaining writers. Do not pause each monitor individually. That would change its operational revision. Check the latest names, original assignment and sponsor, next due times, incident state and heartbeat sequences before reopening intake and scheduling. Resume normal work once.
 
@@ -18,7 +24,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.89, the source is `1a86f1d02b9d0f863a5f313bba7505da30a0ffb2`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.90, the source is `e9cc8dca3b696b127761a3bf01f282d34c54bf07`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
