@@ -1,22 +1,18 @@
-# Release Uptime 0.5.93
+# Release Uptime 0.5.94
 
-An agent can now go from a web address to a proven alert, plan maintenance and ask once what is broken.
+An error while clearing old records no longer stops your monitoring.
 
-Alert the owner. uptime.destinations.connect_owner adds the owner's own sign-in address as an email destination, so alerts reach somebody before anyone opens Settings. It takes no address, sends nowhere else and works only for the owner's own agent. If that destination already exists, it is returned as the owner left it. A person still adds any other address, Slack or webhook. Send uptime.destinations.drill, then read latestDrill and proof with uptime.destinations.read. Accepted means only that the mail provider took the message. It is not received until the owner opens the message and confirms the drill.
+What was wrong. In v0.5.93 and earlier, each scheduled run cleared expired records and looked up the due monitors in a single database transaction. If one clean-up statement failed, the whole run failed. The hosted Worker then checked no monitor and sent no alert that minute, and the same happened every minute until the cause was gone.
 
-Plan maintenance. uptime.maintenance.preview and uptime.maintenance.update now describe the window they take, one-off or weekly. A refused window gives its reason, and uptime.maintenance.read shows what was saved.
+What changes. A run now checks the due monitors and sends alerts first, and clears expired records afterwards. If one part of the clean-up fails, the other parts still run and the failing part is tried again every minute. In the same way, a fault in alert drills, runner notices or the weekly healthy digest no longer keeps due alerts from being sent.
 
-Ask what is broken. uptime.incidents.list with no arguments returns every open incident the agent can see and why its monitor is in that state. It also lists running monitors that are failing, degraded, recovering, unknown or slow without an incident. uptime.incidents.root_cause records the cause.
+You can see a failing clean-up. Open Locations: the Cloudflare Worker row says when clearing expired records started to fail, and names each failing part with its error class. GET /api/runners carries the same in the housekeeping field of the hosted row. The Worker's uptime_scheduler_summary log line is logged as an error and lists the parts in housekeepingFailures. All of these clear at the next successful clean-up.
 
-Report on a period. uptime.reports.read takes from and to for exact dates, such as a working week, and returns response times at a readable size. Monitor reads show a certificate or domain registration that is about to expire. uptime.visits.read gives sampled real-user figures.
+Nothing to do after updating. An installation stopped by a failing clean-up starts checking again at its first scheduled run. Missed checks are not filled in, so that time stays Unknown. See Check that monitoring is running in the resilient monitoring guide.
 
-Refusals explain more. An agent that may read a disposable monitor but not remove it now gets owner_removal_required with the reason, instead of not_found. A workspace owner must then remove it. Saving a slow-response policy that would notify nobody returns a warning.
+A Worker without its owner admission still checks nothing and writes nothing. No migration, dependency, permission or setting changes. A healthy scheduled run makes one more database call than before. A run with a failing clean-up makes at most ten more.
 
-No migration, dependency or new kind of grant is added. Reads use uptime:read, and changes use uptime:operate under company policy. uptime.destinations.connect_owner and uptime.visits.read need the agent of an owner who covers the whole workspace. Only that agent sees linked Lamp and Oncall records in uptime.incidents.list. uptime.incidents.root_cause needs permission to respond to incidents and does not accept API keys. Scoped monitoring keys see a monitor's state without the reasons.
-
-This release includes the v0.5.92 fix for scheduled checks and alerts that stop after someone has used a second factor. If you are updating from v0.5.91 or earlier, read the v0.5.92 notes too. They say how to tell if yours stopped.
-
-To undo, return the code to v0.5.92 on the same stores. An owner inbox already added and saved maintenance windows stay and keep working. The new tools are no longer offered, and uptime.incidents.list again needs monitorId, from and to. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+To undo, return the code to v0.5.93 on the same stores. That brings the fault back. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
 
 Never return to v0.5.88 or earlier after an agent has renamed a running monitor.
 
@@ -34,7 +30,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.92, the source is `768dfcb5b24ab5d07b2b17dd511919f4038adc41`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.93, the source is `68f5bca1034c88071fab753d9082f4f2ac8e1c83`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
