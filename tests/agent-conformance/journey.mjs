@@ -73,8 +73,10 @@ export async function afterStep(context) {
  if(step.id==='incident-list'){
   const detail=await nativeHttp(context).json('/api/v1/incidents/'+encodeURIComponent(state.incident.id));
   const {name}=await result(tool,'uptime.monitors.read',{id:state.observedMonitor.id});
-  assert.deepEqual(output.items,[{id:detail.id,monitorId:state.observedMonitor.id,triggerId:detail.id,key:detail.key,
-   startedAt:detail.startedAt,recoveryId:null,endedAt:null,restored:false,name,status:detail.status,version:detail.version,lamp:[],oncall:[]}]);
+  const [{reason,...listed},...others]=output.items;
+  assert.deepEqual([listed,others],[{id:detail.id,monitorId:state.observedMonitor.id,triggerId:detail.id,key:detail.key,
+   startedAt:detail.startedAt,recoveryId:null,endedAt:null,restored:false,name,status:detail.status,version:detail.version,lamp:[],oncall:[]},[]]);
+  assert.ok(reason===null||typeof reason==='string');
   assert.equal(output.nextCursor,null);
  }
  if(step.id==='delete-incident-comment'){
