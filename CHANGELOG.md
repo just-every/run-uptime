@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.95 — 2026-12-23
+
+One call now says what is broken and why. A check that is paused or does not run is never read as healthy, and a notice about slowness no longer shows as an outage.
+
+What an agent can now do. Call uptime.incidents.list with no arguments. Each open incident says what confirmed it in reason, and lampRefused shows when Lamp took no notice from an alert. recovered lists the incidents that passing checks ended in the last 24 hours, with start, end and length. schedule says whether Uptime itself is running, when it last completed a run and what is failing. uptime.monitors.read gives an agent that may change the monitor the address and assertions checked now, in check. Creating a monitor answers with where it is watched from and warns when nobody would hear about an outage. uptime.destinations.propose saves an email address switched off for a person to confirm with a second factor; it needs the grant that changes destinations. uptime.destinations.read shows the answer to the last test. uptime.maintenance.cancel cancels or ends a window this agent planned. uptime.definitions.preview plans a move from another product without creating anything. uptime.reports.read also takes 90d, mtd, qtd, ytd and last-month.
+
+A whole UptimeRobot account can be moved. Port, ping and DNS monitors, certificate reminders, tags and longer timeouts now come across. Importing a file again after this update may show changes and new checks. It has not been tried with a real UptimeRobot export.
+
+When Uptime itself fails. One failing part of the scheduled run, or one broken monitor, no longer stops the rest. After two minutes the owner gets one message, and one more when it works again, at the email and Slack destinations whose recipient confirmed a drill, or else at the sign-in address. While checks do not run, an old result reads Unknown. Public /health gives the last run and the last complete run. Uptime cannot send anything if its schedule never starts or its database is down, so watch those from outside.
+
+Pausing closes the incident. Pausing a monitor now closes its open incident with closedReason monitor_paused. It does not count as recovered, and repeat reminders for it stop. The alert of the outage itself still arrives, through a fallback contact if nobody has accepted it. Nobody is told of the pause. After you resume it and it passes, those who were told of the outage get the recovery. A connected Lamp or Oncall is told nothing at the pause or when a monitor is removed. An incident that a pause made before this update left open closes the same way at the next full hour (UTC), dated at the pause; repeat reminders for it can still arrive until then. The exception is a paused Oncall drill check, whose incident stays open until you resume it and it passes.
+
+Slow notices. Lamp and Oncall take outages only, so Slow notices are no longer sent to them. Saving an email destination without changing its address no longer fails.
+
+No migration, dependency or setting changes, and no new kind of grant. A healthy scheduled run makes one more database call than before, and a run in which something failed up to four more. Nothing needs doing after updating.
+
+To undo, return the code to v0.5.94 on the same stores. An incident that a pause closed, whose monitor has not passed since, shows as open again, without reminders or escalations. One that was resumed and passed shows as recovered. Export and restore keep working. Lamp and Oncall get Slow notices again. A proposed address stays saved and switched off, but switching it on no longer asks for a second factor and agents can test it. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.94 — 2026-12-22
 
 An error while clearing old records no longer stops your monitoring.
