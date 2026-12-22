@@ -80,14 +80,15 @@ export async function proveMemberLifecycle({origin,call,fetcher,DB,cookie,member
  await proveScopedAccess({origin,call,fetcher,DB,cookie,editor,responder,reader,target,invite});
  // Role narrowing and Base removal use live authority. Already authorized
  // results remain available; later operations observe the changed assignment.
- const held=await call(path,undefined,{cookie:editor.cookie});assert.equal(held.status,200);
+ // Start reading at once: Miniflare drops the body of a response that is still unread when garbage collection runs.
+ const held=await call(path,undefined,{cookie:editor.cookie}),heldBody=held.json();assert.equal(held.status,200);
  assert.equal((await call(`/api/access/members/${editor.id}`,{role:'read-only'},{cookie})).status,200);
- assert.equal((await patch(editor,target.definition)).status,403);assert.equal((await held.json()).id,monitor.id);
- const authorized=await call(path,undefined,{cookie:admin.cookie});assert.equal(authorized.status,200);
+ assert.equal((await patch(editor,target.definition)).status,403);assert.equal((await heldBody).id,monitor.id);
+ const authorized=await call(path,undefined,{cookie:admin.cookie}),authorizedBody=authorized.json();assert.equal(authorized.status,200);
  const finishDiscovery=await startMemberDiscoveryProof({origin,call,fetcher,cookie,admin});
  assert.equal((await call('/auth/operator/status',{operatorId:admin.id,status:'inactive'},{cookie})).status,200);
  await finishDiscovery();
- assert.equal((await authorized.json()).id,monitor.id);
+ assert.equal((await authorizedBody).id,monitor.id);
  for(const verb of ['GET','HEAD'])assert.equal((await fetcher(origin+path,{method:verb,headers:{host:new URL(origin).host,origin,cookie:admin.cookie}})).status,401);
  assert.equal((await call(path,undefined,{cookie})).status,200);
  const audits=(await DB.prepare("SELECT actor_kind,actor_ref,action,subject_ref FROM uptime_audit WHERE action LIKE 'access_%'").all()).results;
