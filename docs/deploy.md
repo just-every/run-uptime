@@ -180,6 +180,8 @@ rer run --script scripts/deployment/owner-cli.mjs health --environment NAME
 
 Compare the recorded Worker and D1 identities before and after; an update retains the same resources, owner, monitors, history, destinations and saved private settings while applying additive migrations and the new code. Inspect deployment readback and health, including the deployed-source identity matching the reviewed public commit, then test ordinary email sign-in at `/login`. Unfinished owners should reach `/setup`; completed owners should reach `/app` with their existing monitors and history. Check runner contact and actual results separately. Deployment does not update or supervise the private runner's host.
 
+After an update, call `uptime.incidents.list`. `schedule.state` should be `running`, with a `lastRunAt` later than the update. If it reads `stopped`, wait until `resumesBy` before acting: deploying again can write the schedule again and start the wait over. If it is still `stopped` after that, the checks have really stopped.
+
 ## Remove a deployment
 
 Export a hosted product archive from **Settings › Backup and files** and back up D1 before removal. Keep both backups and the private settings somewhere private. Run this in the checkout that deployed the environment, with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` available. Replace `NAME` with the environment (`production` for the default):

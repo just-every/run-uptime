@@ -37,6 +37,8 @@ export default meteredWorker(app, {checkWorkerTask, completeWorkerCheck, runWork
   ...config.vars, UPTIME_ORIGIN:origin, OWNER_EMAIL:testAuthBindings.OWNER_EMAIL,
   SESSION_SECRET:testAuthBindings.SESSION_SECRET, SETUP_TOKEN:testAuthBindings.SETUP_TOKEN,
   UPTIME_RUNNER_KEY:testAuthBindings.UPTIME_RUNNER_KEY,
+  // A deployed Worker knows its version, so its runs keep a record of it.
+  RER_VERSION:{id:'synthetic-version',tag:'',timestamp:'2026-01-01T00:00:00Z'},
   ...overrides,
   ...(queryLimit ? {D1_METER_QUERY_LIMIT:String(queryLimit)} : {}),
   ...(cronLags ? {D1_METER_CRON_LAGS:JSON.stringify({start:cronStart, lags:cronLags})} : {}),

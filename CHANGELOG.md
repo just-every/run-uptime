@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+Updating Uptime no longer sends the owner a message that Uptime did not run for a while.
+
+What was wrong. A deployment can write the schedule again, and Cloudflare can then miss scheduled runs for up to 15 minutes. v0.5.95 mailed the owner about every gap of more than about five minutes, also when their own agent had just updated Uptime.
+
+What changes. When runs come again within 20 minutes after an update, the gap is recorded and not sent. A gap that lasts longer, that no update explains, or that began well before the update is sent as before. This holds from the first update to this release, from v0.5.94 or v0.5.95.
+
+What an agent can now see. schedule in uptime.incidents.list, uptime.monitors.list and uptime.monitors.read has gaps: the last times nothing was checked, with from, to and cause (update or unknown), up to five of the past seven days. While the schedule stands still after an update, resumesBy and explanation say until when to wait. The time of a gap stays Unknown, never up. After an update, check that state is running before you call it done, and do not deploy again to restart the schedule before resumesBy.
+
+The gap itself comes from the deployment tool, not from Uptime. A rer version that leaves an unchanged schedule alone avoids it.
+
+No migration, dependency or setting changes. A scheduled run reads one more database row and makes no more database calls, except in the first run after an update and the run that ends a gap.
+
+To undo, return the code to v0.5.95 on the same store. It ignores the new record, and mails about every gap again. Keep the database.
+
 ## 0.5.95 — 2026-12-22
 
 One call now says what is broken and why. A check that is paused or does not run is never read as healthy, and a notice about slowness no longer shows as an outage.

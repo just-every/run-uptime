@@ -74,5 +74,29 @@ await withScheduledInstallation(async f=>{
  assert.match((await f.agent('uptime.monitors.read',{id:docs})).data.current.reason,/schedule has not run since/);
  assert.equal(await f.run(),true);await next();await next();
  assert.equal(about(/did not run for a while/).length,1,'the owner learns of the gap once it is over');
+
+ // An agent updates Uptime, and no run comes for a while. It can read that and why, no old pass counts, and the owner is not mailed
+ // unless it lasts or began before the update.
+ const running=async()=>(await f.agent('uptime.incidents.list')).data,mails=()=>about(/did not run for a while/).length;
+ const still=async(minutes,cause,count,message)=>{
+  const from=(await running()).schedule.lastRunAt;f.mail.length=0;f.advance(minutes*minute);
+  assert.equal(await f.run(),true);await next();
+  const {schedule}=await running(),gap=schedule.gaps.at(-1);
+  assert.deepEqual([schedule.state,schedule.resumesBy,gap.from,gap.cause],['running',null,from,cause],message);assert.ok(gap.to-from>=minutes*minute);
+  assert.equal(mails(),count,message);
+ };
+ assert.deepEqual((await running()).schedule.gaps.map(gap=>gap.cause),['unknown']);
+ f.mail.length=0;f.update();await next();await next();
+ assert.deepEqual([mails(),(await running()).schedule.gaps.length],[0,1],'an update without a gap is nothing to tell');
+ f.advance(10*minute);
+ const during=await running();
+ assert.equal(during.schedule.state,'stopped');assert.ok(during.schedule.resumesBy>f.now());assert.match(during.schedule.explanation,/was just updated/);
+ assert.deepEqual(during.withoutIncident.map(row=>row.current.state),['Unknown','Unknown']);
+ await still(0,'update',0,'the schedule stopped after the first run of the new version');
+ await next();f.advance(minute);f.update();await still(9,'update',0,'it stopped before the new version ran');
+ await next();f.update();await next();f.advance(25*minute);
+ assert.equal((await running()).schedule.resumesBy,null);
+ await still(0,'unknown',1,'an update does not explain a gap that lasts');
+ await next();f.advance(15*minute);f.update();await still(3,'unknown',1,'nor one that began long before it');
  console.log('PASS a failing part stops neither checks nor alerts, is told once and once when over, and a stopped schedule leaves nothing green');
 });

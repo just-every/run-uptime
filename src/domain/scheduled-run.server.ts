@@ -13,9 +13,11 @@ import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
 //  run-failing:PART            a part that has not worked since `at`; outcome is the error class, after `told:WAY:` once the owner heard
 //  run-notice:AT:KIND          a message still owed to the owner; `at` is when it may next be sent
 //  run-quiet:PART              when the owner last heard that PART works again
+//  run-history                 outcome is {version,gaps}: the version of this Worker the latest run had, new since `at`, and the last times runs
+//                              stood still. Written only when one of them changes.
 // `monitoring_watch` never travels in an archive, so none of this binds another release.
 const FAILING='run-failing:',NOTICE='run-notice:',QUIET='run-quiet:'
-const COMPLETE='run-complete',PARTIAL='run-partial'
+const COMPLETE='run-complete',PARTIAL='run-partial',HISTORY='run-history'
 const between=(prefix:string,column='id')=>`${column}>='${prefix}' AND ${column}<'${prefix.slice(0,-1)};'`
 const CHECK='check:'
 /** One monitor's check that ended without a result because Uptime itself failed, not its target. */
@@ -39,6 +41,33 @@ function overdueAt(at:number,cron:string){
  if(cron&&(fields.length!==5||fields[4]!=='*'))return null
  try{const settings={cron:cron||'* * * * *',timeZone:'UTC'};return nextHeartbeatOccurrence(settings,nextHeartbeatOccurrence(settings,at))+3*MINUTE as number}
  catch{return null}
+}
+
+// Runs can fail to come after an update: a deployment may write the schedule again, and Cloudflare misses runs until that has reached
+// its whole network, up to 15 minutes by its documentation. The rest is for the steps of a deployment before that and for the first run.
+const UPDATE_SETTLES=20*MINUTE
+const GAPS_KEPT=5,GAPS_SHOWN_FOR=7*24*60*MINUTE
+/** A time in which no run came. `update`: an update of Uptime explains it. */
+type Gap={from:number;to:number;cause:'update'|'unknown'}
+type History={version:string|null;updatedAt:number;gaps:Gap[]}
+function savedHistory(rows:Recorded[]):History|null{
+ const row=rows.find(row=>row.id===HISTORY)
+ return row?{updatedAt:row.at,...JSON.parse(row.outcome) as {version:string|null;gaps:Gap[]}}:null
+}
+/** The latest update as far as this Worker can tell: when Cloudflare made the version that runs now, or else no earlier than the last run. */
+function latestUpdate(env:Pick<Bindings,'RER_VERSION'>,known:History|null,lastRunAt:number,now:number){
+ const version=env.RER_VERSION
+ if(!version)return null
+ if(known?.version===version.id)return {version:version.id,at:known.updatedAt,seenAt:known.updatedAt}
+ const made=Date.parse(version.timestamp??'')
+ // An older version that was put back carries its old time.
+ return made<=now&&made>=(known?.updatedAt??0)?{version:version.id,at:made,seenAt:made}:{version:version.id,at:lastRunAt,seenAt:now}
+}
+/** Until when an update explains that no run came since the last one, or null when it does not: runs were already overdue at the update. */
+function updateSettles(update:ReturnType<typeof latestUpdate>,known:History|null,due:number){
+ if(!update)return null
+ const afterAnother=known!==null&&known.version!==null&&update.at-known.updatedAt<=UPDATE_SETTLES
+ return update.at<=due||afterAnother?update.at+UPDATE_SETTLES:null
 }
 
 type Row={id:string;at:number;outcome:string;name:string|null;interval:number|null;settled:number;gone:number}
@@ -89,8 +118,11 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const rows=parts.size||before.results.some(row=>row.id.startsWith(FAILING))?(await db.prepare(failingRows).all<Row>()).results:[]
  const lastComplete=previous.find(row=>row.id===COMPLETE)?.at??null
  const due=last?overdueAt(last.at,last.outcome):null
- const gap=due!==null&&now>due&&hostedInstallation(env)
- if(!rows.length&&!owed.length&&!gap)return
+ const known=savedHistory(before.results),update=latestUpdate(env,known,last?.at??now,now)
+ const settles=due===null?null:updateSettles(update,known,due)
+ const gap:Gap|null=last&&due!==null&&now>due&&hostedInstallation(env)?{from:last.at,to:now,cause:settles!==null&&now<=settles?'update':'unknown'}:null
+ const updated=update!==null&&update.version!==known?.version
+ if(!rows.length&&!owed.length&&!gap&&!updated)return
 
  const over=(row:Row)=>row.settled&&!parts.has(row.id.slice(FAILING.length))
  const open=rows.filter(row=>!over(row)),closed=rows.filter(over)
@@ -109,8 +141,10 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
   owe(`${NOTICE}${told[0].at}:over`,{kind:'over',way:told[0].outcome.split(':')[1],parts:told.filter(row=>!row.gone).map(item),dropped:told.filter(row=>row.gone).map(row=>item(row).name),still:open.map(row=>item(row).name)})
   each(`INSERT INTO monitoring_watch(id,at,outcome) SELECT '${QUIET}'||value,?,'over' FROM json_each(?) WHERE 1 ON CONFLICT(id) DO UPDATE SET at=excluded.at`,told.map(row=>row.id.slice(FAILING.length)),now)
  }
+ if(gap||updated)statements.push(write(HISTORY,update?.seenAt??known?.updatedAt??now,JSON.stringify({version:update?.version??null,gaps:[...known?.gaps??[],...(gap?[gap]:[])].slice(-GAPS_KEPT)})))
  const way=await ownerWay(env,parts.has('alerts'))
- if(gap&&way)owe(`${NOTICE}${last.at}:gap`,{kind:'gap',way,parts:[],from:last.at,to:now})
+ // The owner's own agent made an update, and it can read of the gap (`gaps`): only one that lasts, or that no update explains, is mailed.
+ if(gap?.cause==='unknown'&&way)owe(`${NOTICE}${gap.from}:gap`,{kind:'gap',way,parts:[],from:gap.from,to:gap.to})
  const heard=new Set(before.results.filter(row=>row.id.startsWith(QUIET)&&row.at>now-QUIET_FOR).map(row=>row.id.slice(QUIET.length)))
  const untold=open.filter(row=>!row.outcome.startsWith('told:')&&!heard.has(row.id.slice(FAILING.length)))
  // One monitor's check is told once its next one has not succeeded either.
@@ -185,27 +219,34 @@ export type ScheduleStatus={
  /** `stopped`: no run when two were due. `failing`: runs happen but `failing` names what does not work. `unknown`: none recorded yet. */
  state:'running'|'failing'|'stopped'|'unknown';lastRunAt:number|null;lastCompleteRunAt:number|null
  failing:{part:string;monitorId?:string;name:string;since:number;errorClass:string}[];explanation:string|null
+ /** While runs stand still because of an update: when they should have started again at the latest. */
+ resumesBy:number|null
+ /** The last times nothing was checked because no run came, of the past seven days. */
+ gaps:Gap[]
 }
-export type Schedule=ScheduleStatus&{staleAt:number|null;checksStopped:boolean}
+type Facts=Pick<Schedule,'failing'|'staleAt'|'settles'|'gaps'|'lastRunAt'|'lastCompleteRunAt'>
+export type Schedule=ScheduleStatus&{staleAt:number|null;settles:number|null;checksStopped:boolean}
 
 /** What the scheduled run last recorded about itself, judged now. */
-export async function readSchedule(env:Pick<Bindings,'DB'|'RER_DEMO'>,now:number):Promise<Schedule>{
+export async function readSchedule(env:Pick<Bindings,'DB'|'RER_DEMO'|'RER_VERSION'>,now:number):Promise<Schedule>{
  const saved=(await env.DB.prepare(recorded).all<Recorded>()).results,rows=latestRuns(saved),last=rows[0]
  const failed=saved.some(row=>row.id.startsWith(FAILING))?(await env.DB.prepare(failingRows).all<Row>()).results:[]
  const failing=failed.filter(row=>!row.settled||!row.id.startsWith(FAILING+CHECK)).map(row=>({...describe(row.id,row.name),since:row.at,errorClass:plainClass(row.outcome)}))
  const staleAt=last&&env.RER_DEMO!=='1'?overdueAt(last.at,last.outcome):null
- return judged({failing,staleAt,lastRunAt:last?.at??null,lastCompleteRunAt:rows.find(row=>row.id===COMPLETE)?.at??null},now)
+ const known=savedHistory(saved),settles=staleAt===null?null:updateSettles(latestUpdate(env,known,last.at,now),known,staleAt)
+ const gaps=(known?.gaps??[]).filter(gap=>gap.to>now-GAPS_SHOWN_FOR)
+ return judged({failing,staleAt,settles,gaps,lastRunAt:last?.at??null,lastCompleteRunAt:rows.find(row=>row.id===COMPLETE)?.at??null},now)
 }
-function judged(facts:Pick<Schedule,'failing'|'staleAt'|'lastRunAt'|'lastCompleteRunAt'>,now:number):Schedule{
- const {failing,lastRunAt,staleAt}=facts,stopped=staleAt!==null&&now>staleAt
+function judged(facts:Facts,now:number):Schedule{
+ const {failing,lastRunAt,staleAt,settles}=facts,stopped=staleAt!==null&&now>staleAt,resumesBy=stopped&&settles!==null&&now<=settles?settles:null
  const state=lastRunAt===null?'unknown':stopped?'stopped':failing.length?'failing':'running'
- const explanation=state==='stopped'?`Uptime's schedule has not run since ${iso(lastRunAt!)}. Nothing is checked and no alert is sent until it runs again.`:
+ const explanation=state==='stopped'?`Uptime's schedule has not run since ${iso(lastRunAt!)}. Nothing is checked and no alert is sent until it runs again.${resumesBy===null?'':` Uptime was just updated, and Cloudflare can take up to 15 minutes to start the schedule again. If it has not run by ${iso(resumesBy)}, the update no longer explains it.`}`:
   state==='failing'?`Not working: ${failing.map(row=>`${row.name} (since ${iso(row.since)})`).join('; ')}.`:null
- return {...facts,state,explanation,checksStopped:stopped||failing.some(row=>row.part==='checks')}
+ return {...facts,state,explanation,resumesBy,checksStopped:stopped||failing.some(row=>row.part==='checks')}
 }
 /** The answer for one reader: checks of monitors they cannot see are left out. */
 export function scheduleFor(schedule:Schedule,now:number,visible:(monitorId:string)=>boolean=()=>true):ScheduleStatus{
- const {staleAt:_edge,checksStopped:_flag,...status}=judged({...schedule,failing:schedule.failing.filter(row=>row.monitorId===undefined||visible(row.monitorId))},now)
+ const {staleAt:_edge,settles:_until,checksStopped:_flag,...status}=judged({...schedule,failing:schedule.failing.filter(row=>row.monitorId===undefined||visible(row.monitorId))},now)
  return status
 }
 /** While a monitor's checks do not run, its last result counts for one interval only: after that nobody knows. */

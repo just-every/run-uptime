@@ -40,7 +40,7 @@ import {activeFlow,activatesFlow,commitRevisions,flowRunnerCheck,flowUsage} from
 export interface Bindings extends AuthBindings {
  MONITOR_CHECKS_0?:Queue<MonitorCheckMessage>;MONITOR_CHECKS_1?:Queue<MonitorCheckMessage>;MONITOR_CHECKS_2?:Queue<MonitorCheckMessage>;MONITOR_CHECKS_3?:Queue<MonitorCheckMessage>;
  REGION_PROBE?:DurableObjectNamespace;
- readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
+ readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string;timestamp?:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
 export function grants(env:Bindings){if(!env.UPTIME_SYNTHETIC_PORT)return [];const port=Number(env.UPTIME_SYNTHETIC_PORT),origin=new URL(env.UPTIME_ORIGIN??'http://localhost'),controlPort=Number(origin.port||(origin.protocol==='https:'?443:80));if(!Number.isInteger(port)||port<1||port>65535||port===controlPort)throw Error('Invalid local endpoint grant');return [port]}
 export async function session(env:Bindings,request:Request){return Boolean(await operatorSession(env,request))}
 async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision?:number},now:number,schedule:Schedule,readOnly=false,clock?:OverviewClock){
@@ -98,6 +98,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  }
  const basics=rows.results.map(row=>({...monitorRow(row),checkRevision:row.check_revision as number}));
  if(schedule.staleAt!==null)clock.at(schedule.staleAt+1);
+ if(schedule.settles!==null)clock.at(schedule.settles+1);
  const running=scheduleFor(schedule,now,id=>basics.some(m=>m.id===id));
  const [monitors,fullAvailability]=await Promise.all([Promise.all(basics.map(m=>monitorState(env,m,now,runners,legacy,staleMs,readOnly,clock,schedule))),list?undefined:availabilityOverview(env.DB,basics,now)]);
  const common={alerts:alerts.results.map(r=>({...r,event:JSON.parse(r.event)})),

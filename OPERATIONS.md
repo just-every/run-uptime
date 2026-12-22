@@ -86,6 +86,8 @@ The next deploy automatically moves legacy `.rer/deploy/production-secrets.json`
 
 Inspect deployment readback and `node scripts/deployment/owner-cli.mjs health --environment NAME` under Node 22.20.0, including the deployed-source identity matching the reviewed public commit, then test ordinary email sign-in at `/login`. An unfinished owner must reach `/setup`; an already completed owner must reach `/app` with existing monitors and history. Confirm the separately supervised runner's contact and real results independently. The CLI does not update or supervise that host for you.
 
+After an update, call `uptime.incidents.list`. `schedule.state` should be `running`, with a `lastRunAt` later than the update. If it reads `stopped`, wait until `resumesBy` before acting: deploying again can write the schedule again and start the wait over. If it is still `stopped` after that, the checks have really stopped.
+
 ### Worker recovery after an upgrade
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.

@@ -25,13 +25,13 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
  const emitted=resolve('dist/server'),config=JSON.parse(await readFile(join(emitted,'wrangler.json'),'utf8')),wrapper=join(directory,'envelope.mjs');
  const entry=JSON.stringify(relative(dirname(wrapper),join(emitted,config.main)));
  await writeFile(wrapper,`import app,{ScheduledWork as Work} from ${entry};
-  const wall=Date.now;let ahead=0;Date.now=()=>wall()+ahead;
+  const wall=Date.now;let ahead=0,version;Date.now=()=>wall()+ahead;
   // The database's own clock moves along: an alert leaves only when both agree.
   const moved=sql=>sql.replaceAll("'now'",()=>"'now','+"+ahead/1000+" seconds'");
-  const clocked=env=>({...env,DB:new Proxy(env.DB,{get(db,key){if(key==='prepare')return sql=>db.prepare(moved(sql));const value=Reflect.get(db,key);return typeof value==='function'?value.bind(db):value}})});
+  const clocked=env=>({...env,RER_VERSION:version,DB:new Proxy(env.DB,{get(db,key){if(key==='prepare')return sql=>db.prepare(moved(sql));const value=Reflect.get(db,key);return typeof value==='function'?value.bind(db):value}})});
   export class ScheduledWork extends Work{constructor(ctx,env){super(ctx,clocked(env))}}
   export default {queue:(batch,env,ctx)=>app.queue(batch,clocked(env),ctx),async fetch(request,env,ctx){
-   const input=await request.json();ahead=input.ahead;env=clocked(env);
+   const input=await request.json();ahead=input.ahead;version=input.version;env=clocked(env);
    if(input.scheduled)try{await app.scheduled({scheduledTime:Math.floor(Date.now()/60000)*60000,cron:'* * * * *'},env,ctx);return new Response('ok')}catch(error){return new Response(String(error?.message),{status:500})}
    return app.fetch(new Request(input.url,{method:input.method,headers:input.headers,...(input.body===undefined?{}:{body:input.body})}),env,ctx)
   }};`);
@@ -54,7 +54,10 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
   },
  }));
  let ahead=0;
- const post=input=>worker.dispatchFetch('http://127.0.0.1/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({ahead,...input})});
+ // What Cloudflare tells a Worker about its own version. `update` is a deployment: the same store, a new version.
+ const update=()=>{version={id:randomUUID(),tag:'',timestamp:new Date(Date.now()+ahead).toISOString()}};
+ let version;update();
+ const post=input=>worker.dispatchFetch('http://127.0.0.1/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({ahead,version,...input})});
  const fetcher=(url,{method='GET',headers={},body}={})=>post({url,method,headers:{host:new URL(origin).host,'cf-connecting-ip':'192.0.2.10',...Object.fromEntries(new Headers(headers))},...(body===undefined?{}:{body:String(body)})});
  try{
   await worker.ready;
@@ -89,7 +92,7 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
   };
   // Start early in a real minute, so one run and what it queued stay inside it.
   const settle=async()=>{const second=Date.now()%minute;if(second>40000)await new Promise(done=>setTimeout(done,minute-second+200))};
-  await prove({db,agent,tools,owner,visitor,run,settle,mail,visits,logs,down,cookie,ownerEmail:bindings.OWNER_EMAIL,advance:ms=>{ahead+=ms},now:()=>Date.now()+ahead,fetcher,c});
+  await prove({db,agent,tools,owner,visitor,run,settle,mail,visits,logs,down,cookie,ownerEmail:bindings.OWNER_EMAIL,advance:ms=>{ahead+=ms},update,now:()=>Date.now()+ahead,fetcher,c});
  }finally{await worker.dispose();await rm(directory,{recursive:true,force:true})}
 }
 
