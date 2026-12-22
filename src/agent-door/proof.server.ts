@@ -28,7 +28,9 @@ export async function monitorProof(env:Bindings,c:ToolContext,tool:string,args:R
  if(!requestNeedsStepUp(request,before)&&!requestNeedsStepUp(request,next))return c
  const principal={person:c.person,agent:c.agent,scopes:[...c.scopes],clientId:c.clientId}
  if(typeof reference!=='string'||!await nativeProof(env).verify({kind:'step_up',tool:'uptime.'+tool,args,principal,reference})){
-  throw new ToolRefusal('native_proof_required','Complete native step-up',{kind:'step_up',handoff:new URL('/app/settings',c.origin).href})
+  // On a saved monitor's own page the person can make this same change, verifying there.
+  const page=typeof args.id==='string'?'/app/monitors/'+encodeURIComponent(args.id):'/app/settings'
+  throw new ToolRefusal('native_proof_required','Complete native step-up',{kind:'step_up',handoff:new URL(page,c.origin).href,...(typeof args.id==='string'?{reason:'This change needs a person with a fresh second factor. They can make it themselves on the monitor page at handoff; then read the monitor again.'}:{})})
  }
  return {...c,nativeProof:{kind:'step_up',reference}}
 }

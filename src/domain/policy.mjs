@@ -103,7 +103,7 @@ export function validateDefinition(input, grants) {
   if(type==='mail'&&input.assertions&&Object.keys(input.assertions).length)throw Error('Mail checks use their saved protocol requirements');
   if(type==='ping'&&input.assertions&&Object.keys(input.assertions).length)throw Error('Ping thresholds belong in ping.maxLossPercent and ping.maxRttMs');
   const assertions = input.assertions ?? (protocol?{}:{ status: 200 });
-  if (!assertions || typeof assertions !== 'object' || Array.isArray(assertions) || Object.keys(assertions).some(k => !Object.hasOwn(HTTP_ASSERTIONS,k))) throw Error('Invalid assertions');
+  if (!assertions || typeof assertions !== 'object' || Array.isArray(assertions) || Object.keys(assertions).some(k => !Object.hasOwn(HTTP_ASSERTIONS,k))) throw Error(`Invalid assertions: use an object with any of ${Object.keys(HTTP_ASSERTIONS).join(', ')}`);
   if(!protocol)validateStatus(assertions.status ?? 200);
   if(type==='keyword'&&![assertions.bodyIncludes,assertions.bodyExcludes].some(value=>typeof value==='string'&&value.length))throw Error('A keyword check needs Page contains or Page does not contain');
   if(type==='heartbeat'&&Object.keys(assertions).some(k=>k!=='status'))throw Error('Heartbeat cannot have HTTP assertions');

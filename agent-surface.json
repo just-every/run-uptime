@@ -72,6 +72,18 @@
       ]
     },
     {
+      "name": "uptime.destinations.connect_owner",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "external",
+        "live"
+      ],
+      "clauses": [
+        "NOTIFY-001"
+      ]
+    },
+    {
       "name": "uptime.destinations.drill",
       "scope": "uptime:operate",
       "readOnly": false,
@@ -1057,6 +1069,30 @@
       "tool": "uptime.destinations.connect_lamp",
       "args": {
         "url": "https://lamp-page.example.com/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "enabled": false
+      },
+      "expect": [
+        {
+          "class": "external",
+          "facts": {
+            "measure": 1,
+            "counterparty": "internal"
+          }
+        },
+        {
+          "class": "live",
+          "facts": {
+            "measure": 1,
+            "service": "alert-delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "connect-owner",
+      "tool": "uptime.destinations.connect_owner",
+      "args": {
+        "name": "Owner inbox",
         "enabled": false
       },
       "expect": [

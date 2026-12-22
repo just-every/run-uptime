@@ -14,6 +14,7 @@ import {incidentArchiveColumns} from '../domain/incident-work/portability.server
 import {evidenceSelection} from '../domain/failure-evidence-access.server.ts'
 import {readAlertRoute} from '../domain/alert-routes.server.ts'
 import {destinations} from '../domain/notification-destinations.server.ts'
+import {drillOverview} from '../domain/alert-drills.server.ts'
 import {effectGrants} from '../domain/effect-grants.server.ts'
 // Agent projections use allowlisted native metadata. Request definitions,
 // target bodies, headers, signing material and provider endpoint URLs never
@@ -100,6 +101,8 @@ export async function reportRead(env:Bindings,ctx:Context,id:string,params:any={
 export async function evidenceRead(env:Bindings,ctx:Context,id:string){await evidenceAuthority(env,ctx,id);return evidenceSelection(env,id)}
 export async function routeRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'settings_write',[id],undefined,true);return readAlertRoute(env,id,{readOnly:true})}
 export async function destinationRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[],undefined,true);const found=(await destinations(env,{readOnly:true})).find(row=>row.id===id);if(!found)throw unavailable();return {id:found.id,name:found.name,kind:found.kind,enabled:found.enabled,credentialsAvailable:found.credentialsAvailable,credentialError:found.credentialError}}
+// The console's own drill record: what the provider answered and what the recipient reported stay separate.
+export async function destinationStatus(env:Bindings,ctx:Context,id:string){const found=await destinationRead(env,ctx,id);return {...found,...(await drillOverview(env))(id)}}
 export async function grantsRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[id],undefined,true);const [effects,evidence]=await Promise.all([effectGrants(env,id),env.DB.prepare('SELECT operator_id,granted_at FROM failure_evidence_grants WHERE monitor_id=? ORDER BY operator_id').bind(id).all()]);return {id,effects:effects.grants,evidence:evidence.results}}
 export async function witnessRead(env:Bindings,ctx:Context){
  const access=await authority(env,ctx),ids=await visibleIds(env,ctx),selection=JSON.stringify(ids),workspace=access.kind!=='credential'&&!access.scopes.length&&['owner','admin'].includes(access.role)

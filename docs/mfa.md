@@ -53,7 +53,10 @@ new verification is needed, separately from **Manage second factors**.
 
 An email alert destination for the owner's own sign-in address is not a sensitive
 action: alerts to it give nobody new access, so it saves without a second factor.
-Any other address or URL still asks for one.
+Any other address or URL still asks for one. The owner's own agent does the same
+with `uptime.destinations.connect_owner`. It takes no address, returns a
+destination already there as the owner left it, and refuses another person's agent
+with `owner_agent_required`.
 
 The same holds for the owner adding the company's own Oncall as an **Oncall handoff**
 destination, when the deployment names that intake in `ONCALL_HANDOFF_URL` and
