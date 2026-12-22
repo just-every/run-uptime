@@ -63,6 +63,18 @@ await withDrillInstallation(async({c,cookie,directory})=>{
   assert.equal(older.nextCursor,null);
   await ok('monitors.pause',{id,version:running.revision});
   assert.equal((await ok('monitors.read',{id})).current.state,'Paused');
-  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment and verified recovery');
+  // Planned work: what the tool lists and its refusals are enough to save a window, then cancel it.
+  const planned={monitorIds:[id],window:{id:'db-upgrade',name:'Database upgrade',timeZone:'UTC',mode:'suppress',startsAt:'2099-02-03T13:00:00Z',endsAt:'2099-02-03T14:00:00Z'}};
+  const shape=tools.find(t=>t.name==='uptime.maintenance.preview').inputSchema.properties.window.properties;
+  assert.ok(Object.keys(planned.window).every(field=>shape[field]));
+  const guessed=await call('maintenance.preview',{...planned,window:{start:planned.window.startsAt,end:planned.window.endsAt}});
+  assert.equal(errorCode(guessed),'native_operation_refused');
+  assert.match(guessed.result._meta['com.runeditrun/error'].reason,/startsAt, endsAt/);
+  const {digest}=await ok('maintenance.preview',planned);
+  await ok('maintenance.update',{...planned,digest});
+  assert.deepEqual((await ok('maintenance.read',{id})).windows.map(window=>window.id),['db-upgrade']);
+  await ok('monitors.update',{id,version:(await ok('monitors.read',{id})).revision,definition:{maintenanceWindows:[]}});
+  assert.deepEqual((await ok('maintenance.read',{id})).windows,[]);
+  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment, verified recovery and planned maintenance');
  }finally{await target.close()}
 });
