@@ -13,8 +13,10 @@ direct connection. An Oncall administrator creates an **Events API** source for
 the service and gives the agent its key. Put planned work in
 [maintenance](/docs/monitors) first, so it opens no incident to carry.
 
-Read `uptime.incidents.list` for the monitor and copy its IDs into the event
-sent to Oncall's `/api/ingress/SOURCE`. Do not make up your own:
+Read `uptime.incidents.list` with the `monitorId` and a `from` time, and copy its
+IDs into the event sent to Oncall's `/api/ingress/SOURCE`. Without a time the list
+holds only what is still open, so it never shows a recovery. Do not make up your
+own IDs:
 
 | Oncall field | Trigger | Recovery |
 | --- | --- | --- |
