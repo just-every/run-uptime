@@ -6,7 +6,10 @@ import {accessFence} from '../domain/access.server.ts'
 import {credentialMonitorFilter,memberMonitorScope} from '../domain/api-keys/model.server.ts'
 import {monitorSummaries} from '../domain/read-api/monitors.server.ts'
 import {openSlowEvents} from '../domain/slow-config.server.ts'
-import {monitorReport} from '../domain/reports/index.server.ts'
+import {openExpiryEvents} from '../domain/expiry-notices.server.ts'
+import {monitorReport,ReportInputError} from '../domain/reports/index.server.ts'
+import {dayMs as DAY} from '../domain/availability-backfill.server.ts'
+import {refusal} from './monitor-definition.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {incidentDetail} from '../domain/incident-work/read.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
@@ -42,8 +45,9 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
   .bind(...filter.params,...scope.params,id??cursor,limit+1)
   .all<{id:string;revision:number;definition:string;state:string;check_revision:number;principal:string|null}>()).results
  const page=rows.slice(0,limit)
- const [summaries,slow]=await Promise.all([monitorSummaries(env,page,Date.now()),openSlowEvents(env,page.map(row=>row.id))])
- const items=page.map((row,i)=>({...summaries[i],current:{...summaries[i].current,slow:slow.get(row.id)??null},definition:definitionView(JSON.parse(row.definition)),
+ const ids=page.map(row=>row.id)
+ const [summaries,slow,expiry]=await Promise.all([monitorSummaries(env,page,Date.now()),openSlowEvents(env,ids),openExpiryEvents(env,ids)])
+ const items=page.map((row,i)=>({...summaries[i],current:{...summaries[i].current,slow:slow.get(row.id)??null,expiry:expiry.get(row.id)??null},definition:definitionView(JSON.parse(row.definition)),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
  return {items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }
@@ -97,7 +101,22 @@ export async function incidentRead(env:Bindings,ctx:Context,id:string){
  // private snapshots and provider payloads remain under their own grant.
  return {id:read.id,monitorId:read.monitorId,version:read.version,status:read.status,machineState:read.machineState,startedAt:read.startedAt,endedAt:read.endedAt,owner:read.owner,acknowledgedAt:read.acknowledgedAt,stopReason:read.stopReason,nextDue:read.nextDue,nextDueKind:read.nextDueKind,transport:read.transport,comments:read.comments.map(({history,...comment}:any)=>comment),timeline:read.timeline.filter((row:any)=>!['sibling_handoff','notification_outcome'].includes(row.kind)).map((row:any)=>({id:row.id,at:row.at,actor:row.actor,kind:row.kind,data:Object.fromEntries(['preparedBy','approvers','version','ownerId','channel','revision'].filter(key=>Object.hasOwn(row.data,key)).map(key=>[key,row.data[key]]))}))}
 }
-export async function reportRead(env:Bindings,ctx:Context,id:string,params:any={}){await authority(env,ctx,'read',[id]);const report=await monitorReport(env,id,new URLSearchParams(Object.entries(params).map(([k,v])=>[k,String(v)])));if(!report)throw unavailable();return report}
+type ReportRange={period?:string;from?:number;to?:number}
+export async function reportRead(env:Bindings,ctx:Context,id:string,{period,from,to}:ReportRange={}){
+ await authority(env,ctx,'read',[id])
+ const exact=from!==undefined||to!==undefined
+ if(exact&&period)throw refusal('Supply from and to without a period')
+ // One response-time point per hour for a day and per day beyond it: at five minutes a week is some 200 KB for each
+ // monitor, more than an agent can read. The period's own statistics count every sample either way.
+ const bucket=(exact?(to??0)-(from??0)<=DAY:!period||period==='24h')?'1h':'1d'
+ const params=new URLSearchParams({bucket,...(period?{period}:{})})
+ for(const [key,at] of Object.entries({from,to}))if(at!==undefined)params.set(key,new Date(at).toISOString())
+ try{
+  const report=await monitorReport(env,id,params)
+  if(!report)throw unavailable()
+  return report
+ }catch(error){if(error instanceof ReportInputError)throw refusal(error.message);throw error}
+}
 export async function evidenceRead(env:Bindings,ctx:Context,id:string){await evidenceAuthority(env,ctx,id);return evidenceSelection(env,id)}
 export async function routeRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'settings_write',[id],undefined,true);return readAlertRoute(env,id,{readOnly:true})}
 export async function destinationRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[],undefined,true);const found=(await destinations(env,{readOnly:true})).find(row=>row.id===id);if(!found)throw unavailable();return {id:found.id,name:found.name,kind:found.kind,enabled:found.enabled,credentialsAvailable:found.credentialsAvailable,credentialError:found.credentialError}}

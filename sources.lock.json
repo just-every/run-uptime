@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "e08024e2340d0e4c5cf21aa9b261ecc741db30f7f271ea8b46d557f63e6ab3c7",
+      "sha256": "9afba57678a19fed7399179090f4c2f5156f9a1073290b7642e6b069eaeca239",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -3387,7 +3387,7 @@
       "executable": false
     },
     "src/agent-door/monitor-definition.server.ts": {
-      "sha256": "95f7771f54e4e5e2588a7cd213edcd972af9bf694fc87a966bcfd8dd1dc0e2e9",
+      "sha256": "649e37ccd90b2b7e5578299d8533c3e481a24c6d3792d479f6e8a89c3e47393a",
       "executable": false
     },
     "src/agent-door/monitor-update-effects.server.ts": {
@@ -3415,11 +3415,11 @@
       "executable": false
     },
     "src/agent-door/reads.server.ts": {
-      "sha256": "98f70e2f926cc5936cbbc46a7e9b1dd03380b73b23969c48552a3b708b5c473d",
+      "sha256": "bbcdff515880a878e4f351cc3affd3bbb8cb8de9c591a14ff75979563ddbf80d",
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "d5ab8b28d526d03fc041fe2e6239bb105833001b0ceda41fe3355c8b3ce5efc5",
+      "sha256": "3e97d5015a414b0211d6ad1a7258d9637faf3869e67c6109615da44039e90348",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -6503,7 +6503,7 @@
       "executable": false
     },
     "src/domain/expiry-notices.server.ts": {
-      "sha256": "0d81191fcaf1db6ee8e67a5e99f4940436619f0f32804ea8414fa6fd4c80a56e",
+      "sha256": "8805eef5b50b5a8373197c94c7cf0d4e60769f3bcdeb1e73dc83f6d2758405a9",
       "executable": false
     },
     "src/domain/external-check.server.ts": {
@@ -8339,7 +8339,7 @@
       "executable": false
     },
     "tests/agent-monitor-lifecycle.mjs": {
-      "sha256": "2413ecddf6ad583c55a40e6f80aec81104fbc6a95036d1f6d190f88e51603144",
+      "sha256": "921cfb5875a41af0addf8e62f14b502956924df398a4d9051d765ccd449dcdee",
       "executable": false
     },
     "tests/agent-monitor-pages.mjs": {
@@ -10076,6 +10076,14 @@
     },
     "tests/service-catalog-sources.mjs": {
       "sha256": "8dd3c8c21b8eb48d9fe413faab5671451f71ec53133437b3b7817be9f1c81a1b",
+      "executable": false
+    },
+    "tests/shop-week-support.mjs": {
+      "sha256": "0731b37620cc4143f1485f678dd1484c2f6f6418eba25bc63831c77ff2faa5e5",
+      "executable": false
+    },
+    "tests/shop-week.mjs": {
+      "sha256": "b93c603ab64318536c7c74bba0aca19a06c6368a810da5444108123bbacbc59d",
       "executable": false
     },
     "tests/signed-runner-child.mjs": {

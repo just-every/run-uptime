@@ -42,6 +42,12 @@ await withDrillInstallation(async({c,cookie,directory})=>{
   assert.equal(errorCode(wrong),'native_operation_refused');
   assert.ok(wrong.result._meta['com.runeditrun/error'].reason.includes('slowPolicy'));
   assert.equal((await ok('monitors.read',{id})).revision,revision);
+  // Planned work an agent cannot book rings people at night, so a refused window says what to correct.
+  const window={id:'upgrade',name:'Upgrade',timeZone:'Europe/London',mode:'suppress',startsAt:'2030-11-04T22:00',endsAt:'2030-11-04T23:00:00Z'};
+  const unbooked=await call('maintenance.preview',{monitorIds:[id],window});
+  assert.equal(errorCode(unbooked),'native_operation_refused');
+  assert.match(unbooked.result._meta['com.runeditrun/error'].reason,/startsAt requires an ISO time with UTC offset/);
+  assert.equal((await ok('maintenance.preview',{monitorIds:[id],window:{...window,startsAt:'2030-11-04T22:00:00Z'}})).occurrences.length,1);
   edit.definition.slow={thresholdMs:1500,mode:'consecutive',slots:2};
   const running=await ok('monitors.update',edit);
   assert.equal(running.definition.slow.thresholdMs,1500);

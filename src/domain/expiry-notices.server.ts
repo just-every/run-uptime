@@ -15,6 +15,18 @@ export async function openExpiryWarnings(env:Bindings,monitorId:string){
   ORDER BY o.rowid`).bind(monitorId).all<{event:string}>()).results.map(r=>JSON.parse(r.event) as NotificationEvent)
  return [...new Map(rows.map(e=>[e.incidentKey!,e])).values()]
 }
+/** The open warning of each listed monitor, for current-state reads. `expiresOn` is a UTC date. */
+export async function openExpiryEvents(env:Pick<Bindings,'DB'>,ids:string[]){
+ const rows=(await env.DB.prepare(`SELECT wanted.value AS id,(SELECT json_object('kind',kind,'event',json(event)) FROM outbox
+   WHERE monitor_id=wanted.value AND kind IN ('expiry','renewal') AND status<>'imported-inactive' ORDER BY rowid DESC LIMIT 1) AS latest
+  FROM json_each(?) wanted`).bind(JSON.stringify(ids)).all<{id:string;latest:string|null}>()).results
+ return new Map(rows.flatMap(row=>{
+  const latest=row.latest?JSON.parse(row.latest) as {kind:string;event:NotificationEvent}:null
+  if(latest?.kind!=='expiry')return []
+  const facts=latest.event.webhookContext as Record<string,unknown>|undefined
+  return [[row.id,{since:latest.event.observedAt,expiresOn:facts?.sslExpiryDate??facts?.domainExpiryDate??null,explanation:latest.event.explanation}] as const]
+ }))
+}
 export function expiryNotices({monitor,slotId,observations,now,open,origin}:{monitor:any;slotId:string;observations:any[];now:number;open:NotificationEvent[];origin?:string}):ExpiryNotice[]{
  const definition=monitor.definition,settings=definition[definition.type],stages:number[]=settings?.warnDays
  if(!stages)return []
