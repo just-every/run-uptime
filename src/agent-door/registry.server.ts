@@ -50,7 +50,7 @@ import {preparedRead} from './prepared-read.ts'
 import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
 import {monitorUpdateEffects,runningNameEdit} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
-import {retainedDrill,committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
+import {retainedDrill,committedDisposal,createDisposable,disposableSelection,disposalSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 import {checkedDefinition,nativeReason} from './monitor-definition.server.ts'
 import {acceptShownIds} from './incident-id.server.ts'
@@ -280,7 +280,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  const disposal=mutation('monitors.dispose','Remove your paused disposable check and its check history',schema({id:string,version:integer}),['destructive'],['MONITOR-001'],
   (a,c)=>dispose(env,c,a.id,a.version),async(a,c,completed)=>{
    if(completed){if(!await committedDisposal(env,c,String(a.id),Number(a.version)))throw unavailable();return [...completed]}
-   await disposableSelection(env,c,String(a.id));return [facts('destructive')]
+   await disposalSelection(env,c,String(a.id));return [facts('destructive')]
   },monitorRevision)
  disposal.committedResult=(a,c)=>committedDisposal(env,c,String(a.id),Number(a.version))
  const monitorSchema=schema({id:string,version:{...integer,description:'Current revision returned by uptime.monitors.read.'},

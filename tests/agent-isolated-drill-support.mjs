@@ -1,3 +1,4 @@
+import {ownerRemoval} from './disposable-custody-support.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -156,7 +157,7 @@ async function exercise({c,native,worker,db,target,edge}){
  const count=edge.calls.length;
  const paused=await ok('monitors.pause',{id,version:running.revision});
  const cleanup={id,version:paused.revision,idempotency_key:randomUUID()};
- assert.equal(errorCode(await invoke('monitors.dispose',{...cleanup,idempotency_key:randomUUID()},outside)),'not_found');
+ ownerRemoval(await invoke('monitors.dispose',{...cleanup,idempotency_key:randomUUID()},outside));
  const removed=await ok('monitors.dispose',cleanup);
  assert.equal(removed.removed,true);
  assert.equal(removed.receipt.counts.incident_work,1);
