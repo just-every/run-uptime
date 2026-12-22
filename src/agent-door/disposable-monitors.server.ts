@@ -6,7 +6,7 @@ import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {mutationGuard} from '../domain/audit.server.ts'
 import {agentActorRef} from '../domain/agent-actor.ts'
 import {get,save,type Bindings} from '../domain/control.server.ts'
-import {DisposableInUse} from '../domain/disposable-cleanup.server.ts'
+import {DisposableInUse,sharedWork} from '../domain/disposable-cleanup.server.ts'
 import {erase} from '../domain/erasure.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {authority,unavailable} from './authority.server.ts'
@@ -59,6 +59,17 @@ export async function disposableSelection(env:Bindings,ctx:ToolContext,id:string
  return {access,binding}
 }
 
+// The caller can read this monitor, so say that it is there, who may remove it and why.
+const ownerRemoves=(why:string)=>new ToolRefusal('owner_removal_required',undefined,{reason:why+' A workspace owner must remove it in Uptime.'})
+export async function disposalSelection(env:Bindings,ctx:ToolContext,id:string){
+ await authority(env,ctx,'owner',[id],undefined,true)
+ const granted=await env.DB.prepare('SELECT operator_id,creator_binding FROM uptime_agent_disposable_monitors WHERE monitor_id=?').bind(id).first<{operator_id:string;creator_binding:string}>()
+ if(!granted)throw ownerRemoves('No agent may remove this monitor. It was not created with lifecycle creator_managed, or an owner has since run a manual check on it.')
+ if(granted.operator_id!==ctx.person.id||granted.creator_binding!==await creatorBinding(env,ctx))
+  throw ownerRemoves('Only the consent that created this monitor may remove it, and this call has another one. A renewed connection can bring a new consent.')
+ return disposableSelection(env,ctx,id)
+}
+
 const receiptBinding=(binding:string,id:string,version:number)=>sha(JSON.stringify([binding,id,version]))
 
 // Only a retained admission can expose an installation-local receipt. The digest
@@ -85,14 +96,17 @@ export async function committedDisposal(env:Bindings,ctx:ToolContext,id:string,v
 }
 
 export async function dispose(env:Bindings,ctx:ToolContext,id:string,version:number){
- const {access,binding}=await disposableSelection(env,ctx,id)
+ const {access,binding}=await disposalSelection(env,ctx,id)
  const monitor=await get(env,id)
  if(!monitor)throw unavailable()
  if(monitor.revision!==version)throw new ToolRefusal('revision_conflict')
  if(monitor.definition.enabled)throw new ToolRefusal('pause_required')
+ const creator={operatorId:ctx.person.id,agentId:ctx.agent.id,clientId:ctx.clientId!,consent:ctx.consent!}
+ const shared=await sharedWork(env,id,creator)
+ if(shared.length)throw ownerRemoves(`Someone other than its creator ${shared.join(' and ')}, so its history is shared.`)
  try{
   const replayBinding=await receiptBinding(binding,id,version)
-  const result=await erase({...env,DB:lifecycleDatabase(env,ctx,access,'uptime.monitors.dispose')},'monitor',id,actor(ctx),monitor.definition.name,{version,binding,operatorId:ctx.person.id,agentId:ctx.agent.id,clientId:ctx.clientId!,consent:ctx.consent!,decisionId:ctx.operationId!,callKey:ctx.idempotencyKey!,replayBinding})
+  const result=await erase({...env,DB:lifecycleDatabase(env,ctx,access,'uptime.monitors.dispose')},'monitor',id,actor(ctx),monitor.definition.name,{version,binding,...creator,decisionId:ctx.operationId!,callKey:ctx.idempotencyKey!,replayBinding})
   ctx.emit('monitor.erased',`uptime://erasures/${result.receipt.id}`)
   return {id,removed:true,receiptId:result.receipt.id,receipt:result.receipt}
  }catch(error){

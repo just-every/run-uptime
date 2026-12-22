@@ -1,7 +1,7 @@
 import {importDependencyIntegrity} from './import-dependency-integrity.mjs';
 import {decide} from './business-monitor-approvals.mjs';
 import {previousInstallation,restoredWithoutGrant} from './disposable-put-back.mjs';
-import {completedExport,interruptDisposal,attachedImport,proveSharedActivity,proveNativeRevocation,interruptedApproval,importArchiveCall} from './disposable-custody-support.mjs';
+import {completedExport,ownerRemoval,interruptDisposal,attachedImport,proveSharedActivity,proveNativeRevocation,interruptedApproval,importArchiveCall} from './disposable-custody-support.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID,webcrypto} from 'node:crypto';
 import {join} from 'node:path';
@@ -80,7 +80,7 @@ try{
  assert.equal((await ok('monitors.list')).items.length,2);
  assert.equal(errorCode(await invoke('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name,disposable:true}})),'native_operation_refused');
  const changed=await ok('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name}});
- assert.equal(errorCode(await invoke(dispose,{id:ordinary.id,version:changed.revision})),'not_found');
+ assert.match(ownerRemoval(await invoke(dispose,{id:ordinary.id,version:changed.revision})),/not created with lifecycle/);
  assert.equal(errorCode(await invoke('privacy.erase',{id:ordinary.id,confirmation:m.name})),'native_proof_required');
  const cleanup={id,version:m.revision};
  // Even the same signed principal and the same persisted monitor/owner IDs
@@ -90,7 +90,7 @@ try{
   signer.installationId=installation;
   await c.adopt(autonomousPolicy());
   assert.equal((await ok('monitors.read',{id})).id,id);
-  if(installation!==installationId)assert.equal(errorCode(await invoke(dispose,cleanup)),'not_found');
+  if(installation!==installationId)ownerRemoval(await invoke(dispose,cleanup));
  }
  const archived=await http.json('/api/archive');
  if(!previous)await restoredWithoutGrant(directory,archived,id);
@@ -101,7 +101,7 @@ try{
  for(const claims of [{act:{sub:randomUUID(),name:'Other manager',specialist:surface.specialist}},{consent:randomUUID()},{client_id:'other-client'}]){
   const token=await accessToken(c,claims);
   assert.equal((await invoke('monitors.read',{id},{token})).result?.structuredContent?.id,id);
-  assert.equal(errorCode(await invoke(dispose,cleanup,{token})),'not_found');
+  assert.match(ownerRemoval(await invoke(dispose,cleanup,{token})),/consent that created/);
  }
  assert.equal(errorCode(await invoke(dispose,cleanup,{token:await accessToken(c,{scope:'uptime:read'})})),'insufficient_scope');
  const blocked=autonomousPolicy();blocked.rules.unshift({id:'retain',class:'destructive',do:'blocked'});
@@ -181,7 +181,7 @@ try{
  const shared=await ok(create,{lifecycle:'creator_managed',definition:target.definition});
  const edited=await invoke('monitors.update',{id:shared.id,version:shared.revision,definition:{name:'Shared check'}},{token:await accessToken(c,{consent:randomUUID()})});
  assert.equal(edited.result.isError,false);
- assert.equal(errorCode(await invoke(dispose,{id:shared.id,version:edited.result.structuredContent.revision})),'revision_conflict');
+ assert.match(ownerRemoval(await invoke(dispose,{id:shared.id,version:edited.result.structuredContent.revision})),/edited the monitor/);
  await proveSharedActivity({definition:target.definition,http,ok,invoke,foreign:await accessToken(c,{consent:randomUUID()}),db});
  await interruptedApproval({definition:target.definition,http,c,db,invoke,ok});
  await proveNativeRevocation({definition:target.definition,http,c,invoke});

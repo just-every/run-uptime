@@ -3,6 +3,14 @@ import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
+/** The caller can read the monitor, so the refusal says who must remove it and why, never that it is missing. */
+export function ownerRemoval(refused){
+ assert.equal(errorCode(refused),'owner_removal_required');
+ const {reason}=refused.result._meta['com.runeditrun/error'];
+ assert.match(reason,/workspace owner must remove it/);
+ return reason;
+}
+
 export async function completedExport(http){
  const base='/api/archive-transfer/exports',created=await http.json(base,{});
  const path=base+'/'+created.id;
@@ -64,7 +72,7 @@ export async function proveSharedActivity({definition,http,ok,invoke,foreign,db}
    const edited=await invoke('routes.update',{id:m.id,route,digest:preview.digest},{token:foreign});
    assert.equal(edited.result?.isError,false);
   }else await http.json('/api/monitors/'+m.id+'/alert-route/apply',{...route,digest:preview.digest});
-  assert.equal(errorCode(await remove(m)),'revision_conflict');
+  assert.match(ownerRemoval(await remove(m)),/edited its alert route/);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM alert_route_changes WHERE scope_kind='monitor' AND scope_value=?").bind(m.id).first('n'),1);
   await ownerErase(m);
  }
@@ -79,7 +87,7 @@ export async function proveSharedActivity({definition,http,ok,invoke,foreign,db}
   const paused=await ok('monitors.pause',{id:m.id,version:running.revision});
   if(source==='creator')assert.equal((await remove(paused)).result.structuredContent.removed,true);
   else{
-   assert.ok(['not_found','revision_conflict'].includes(errorCode(await remove(paused))));
+   assert.match(ownerRemoval(await remove(paused)),/manual check/);
    assert.equal(await db.prepare('SELECT COUNT(*) n FROM slots WHERE monitor_id=? AND manual=1').bind(m.id).first('n'),1);
    await ownerErase(m);
   }

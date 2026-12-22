@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "ce2bf548f7c5fdf6761c9603195ba624eb6b6849808558ca2a6de91181b3f67d",
+      "sha256": "16d9fcff77de369e21584fc92f7c942e6fa93eb5d7519406c4e6b9f8c080e624",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -3319,7 +3319,7 @@
       "executable": false
     },
     "src/agent-door/disposable-monitors.server.ts": {
-      "sha256": "f0d09386dbc5b238951f3511a9a1c0be69a0c4732d6a08aa6572835025e5d23f",
+      "sha256": "ec484563e15cee62ce0be28cd7d421b7a57496a831144cbfd5dbffb9bc48f8ae",
       "executable": false
     },
     "src/agent-door/drill-authority.server.ts": {
@@ -3427,7 +3427,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "a4885f559715f6bd42b4e4d8444fa664c234a8326c935374680b24db2eb45e4f",
+      "sha256": "dffb36e15bddd425d0020ee3a3c88cc05839e2a8fb8fe22be6edc0c83362b297",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -6455,7 +6455,7 @@
       "executable": false
     },
     "src/domain/disposable-cleanup.server.ts": {
-      "sha256": "1700c0b480438e818c5bd170f8e8b9deb24dd6c451ed8c7b9f2870f47f9d1a37",
+      "sha256": "105e81d4d58f2d7f0902ca99892fb9154b3c6afae4650c369329274a844d6e37",
       "executable": false
     },
     "src/domain/disposable-incident.server.ts": {
@@ -8311,7 +8311,7 @@
       "executable": false
     },
     "tests/agent-disposable-monitors.mjs": {
-      "sha256": "dfd3e43aa67db21550fa0e82b86b8dc79cf35626c28b52355e16b68189d19dc5",
+      "sha256": "09056a7feda5cdad69154b0c357f497e09a903468e79525863f26816aadc8795",
       "executable": false
     },
     "tests/agent-door-browser.mjs": {
@@ -8351,7 +8351,7 @@
       "executable": false
     },
     "tests/agent-isolated-drill-support.mjs": {
-      "sha256": "65bf6d23f827833e75b16019590010d1140866b7d11cfb73e85e4679cdafd153",
+      "sha256": "9f7d9df7f44949508c13398dd1d56ab48814c6d19622d9b7884d8cbc7f3975a4",
       "executable": false
     },
     "tests/agent-lamp-handoff.mjs": {
@@ -8671,7 +8671,7 @@
       "executable": false
     },
     "tests/disposable-custody-support.mjs": {
-      "sha256": "26dcee7ef213ee04ed2734952d14990dbf29ed8344e94748522a7c26dbe7a276",
+      "sha256": "d07efed6989ebc6288d96322206333fec52ff43ef1a46e18fb705b8843c9fad9",
       "executable": false
     },
     "tests/disposable-put-back.mjs": {
