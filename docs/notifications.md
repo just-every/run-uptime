@@ -44,6 +44,13 @@ The link holds a random one-time capability. Uptime keeps only a hash of it, plu
 
 A signed JSON webhook drill carries the link as an extra `drill` object (`startedBy`, `startedAt`, `expiresAt`, `confirmUrl`). Incident events never have this field, and their payload and signature are unchanged.
 
+The owner's agent can do the same without opening Settings:
+
+1. `uptime.routes.read` with a monitor's `id` lists its recipients and `readyCount`.
+2. With no ready recipient, `uptime.destinations.connect_owner` sends alerts to the owner's own sign-in address and returns the destination's `id`. A person adds any other address, Slack or webhook in **Settings › Alerts**.
+3. `uptime.destinations.drill` with that `id` sends the drill.
+4. `uptime.destinations.read` shows `latestDrill` and `proof`. `state` is what the provider answered. `confirmation` becomes `confirmed` only when the recipient reports receiving the message. The agent does not open the link for them.
+
 ## Schedule drills with an agent
 
 In a destination’s **Edit** dialog under **Settings › Alerts**, open **Scheduled drills**. A company owner explicitly consents to a finite window, drill interval and count, credential expiry when known, and a confirmation wait followed by a bounded reminder policy. Choose the internal route owner and a USD phone budget. These email, Slack and default JSON webhook drills incur zero phone charge; phone calls and custom webhook templates are unavailable here.

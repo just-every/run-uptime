@@ -238,7 +238,7 @@ rer deploy --set-secret MAIL_PROVIDER --set-secret MAIL_RECIPIENTS --set-secret 
 
 The same inputs in the environment file (`MAIL_PROVIDER`, `MAIL_RECIPIENTS`, `MAIL_FROM`, `SENDGRID_API_KEY`) show in `rer deploy --dry-run` as secret bindings, so the plan can be checked first. Run `--set-secret` and `--dry-run` on separate runs.
 
-First check: sign in as the owner, open **Settings › Alerts**, add an email destination with the owner address (the owner's own sign-in address needs no second factor), choose **Send test**, and read the drill message in the owner's inbox. Adding any other address and testing it must end rejected, with nothing sent.
+First check: sign in as the owner, open **Settings › Alerts**, add an email destination with the owner address (the owner's own sign-in address needs no second factor), choose **Send test**, and read the drill message in the owner's inbox. The owner's agent can do this with `uptime.destinations.connect_owner` and `uptime.destinations.drill`. Adding any other address and testing it must end rejected, with nothing sent.
 
 Switch that SendGrid installation back to the declared mail-off default and remove its sending inputs together:
 

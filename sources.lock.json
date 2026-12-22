@@ -555,7 +555,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "1ec47aacd15e59894070c40ea4cdae9643ae70a1cfa0d4c4ca9e26b1a9b5ba87",
+      "sha256": "c48a116182fab325be7bc589dbdcb242851f33721fef2efb368f5534349ef384",
       "executable": false
     },
     "AGENTS.md": {
@@ -579,7 +579,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "cacc83fb5844d15cacdec65fba902004910b1e18e1d4578f2d44481ec3d4194b",
+      "sha256": "2dd19bbf448a84a8b85873ec3c9f9db13185b500e9e0bb425ab7018a6779e577",
       "executable": false
     },
     "DEMO.md": {
@@ -647,7 +647,7 @@
       "executable": false
     },
     "docs/deploy.md": {
-      "sha256": "db254cbaabbe3d889cfc8f6669ab477304ede62f2a7b52066fad588d3bdd00a4",
+      "sha256": "8d4a881c0a34f51b0384a8ec7d2ee33d908cc94a507a84721b6616d3de58e2f8",
       "executable": false
     },
     "docs/examples/uptime-ratios.mjs": {
@@ -687,7 +687,7 @@
       "executable": false
     },
     "docs/mfa.md": {
-      "sha256": "ba0c14976fb70a5c785d31e414bdd956c26d7b671e62b95b634c850a5999d225",
+      "sha256": "8d3b25cf682ec0216a1ae38fefb10536e9552a19e309756d1302c9fbf8c46573",
       "executable": false
     },
     "docs/migrating-betterstack.md": {
@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "66a95d80c4cdf756f322c736f8f35cc8be36953186b1486711a2e6609dc9550c",
+      "sha256": "ea1d90cc23fd08f77996a59642715e1718a3abebce134efd0753fdf06d7f225a",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -715,7 +715,7 @@
       "executable": false
     },
     "docs/notifications.md": {
-      "sha256": "eff822027e14efb4e28e3e2b202a73e108581b10cb12ecb59b6c9553199da5c7",
+      "sha256": "2353afb96d881d60f746711c64b7a840ead577a73f0b904a5bccc44d320c1b17",
       "executable": false
     },
     "docs/oncall-handoff.md": {
@@ -1275,7 +1275,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "548bb5858f0b71fe7cc4b78178d82c7d0d96f0bd0ac5e21caab4e4c3214ac2f3",
+      "sha256": "e4c5228eac4f7d7544fb7186e8b6b4751366392cfb8b97b4736cef1aa13c01fb",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -3387,11 +3387,15 @@
       "executable": false
     },
     "src/agent-door/monitor-definition.server.ts": {
-      "sha256": "03304da651c99ef5d37c4670eea1a3179d82cb6543e2ddc941523f6d4ba43395",
+      "sha256": "95f7771f54e4e5e2588a7cd213edcd972af9bf694fc87a966bcfd8dd1dc0e2e9",
       "executable": false
     },
     "src/agent-door/monitor-update-effects.server.ts": {
       "sha256": "b99daca7260c7401612561176c17a4e71e3f51b2a7dd079e0329cbff5ab231b8",
+      "executable": false
+    },
+    "src/agent-door/owner-inbox.server.ts": {
+      "sha256": "e1fd5604b22a8b30566834aeeeaa73467790fcc320dc1c3c4ff19c18fd8d8908",
       "executable": false
     },
     "src/agent-door/people.server.ts": {
@@ -3407,15 +3411,15 @@
       "executable": false
     },
     "src/agent-door/proof.server.ts": {
-      "sha256": "ee01dd823ed98ee4f93e41d96a2b9de038d472919c8983760e7da8d26ff569a5",
+      "sha256": "ea3bc823af81f25b8f2945f4bf9896c17de9d3b948d40176baa90cf44ffeeb4a",
       "executable": false
     },
     "src/agent-door/reads.server.ts": {
-      "sha256": "2b8a4962bdf306d04f229db57748a6d0d5809a36740f94bbbfccf1bc16453105",
+      "sha256": "98f70e2f926cc5936cbbc46a7e9b1dd03380b73b23969c48552a3b708b5c473d",
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "c4dcf67a93dc0f40dc8a24840a8ffd81f874f05166a82105ce0a2e579f0bc48e",
+      "sha256": "037d9e82fa52512c269bd1961969bffcff9e373387c1103d3805a7efb90ed114",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -7103,7 +7107,7 @@
       "executable": false
     },
     "src/domain/policy.mjs": {
-      "sha256": "1f414867ef9f294f033dfdb667ea69c748ab8a945e627469071099ada8f33c65",
+      "sha256": "976902f75fd63d885409009d755559417b90247e619ec466f6452353b1958130",
       "executable": false
     },
     "src/domain/private-runner.ts": {
@@ -8356,6 +8360,10 @@
     },
     "tests/agent-oversize-support.mjs": {
       "sha256": "da6b4d37ab58f3962e205794b023184b96c1ecab9f62a7693ed6ce95f037752d",
+      "executable": false
+    },
+    "tests/agent-owner-inbox.mjs": {
+      "sha256": "a822e92c18716ca52e19d2db98775dc18a5d194297a8833d696704824b3d0c57",
       "executable": false
     },
     "tests/agent-paused-create-support.mjs": {
