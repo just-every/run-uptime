@@ -7,7 +7,7 @@ import {classifyStorage} from '../domain/storage-error.ts'
 // A definition file holds every portable field. These belong to the installation.
 const FIELDS=[...FILE_FIELDS,'assignments','externalCheck','canaryUrl']
 
-const refusal=(reason?:string)=>new ToolRefusal('native_operation_refused',reason,reason?{reason:reason.slice(0,1000)}:{})
+export const refusal=(reason?:string)=>new ToolRefusal('native_operation_refused',reason,reason?{reason:reason.slice(0,1000)}:{})
 
 /** Uptime's own words for why it refused, so an agent can correct the call. Storage and program faults stay private, and so
  * does any address in the sentence: reads redact saved ones. */
