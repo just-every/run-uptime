@@ -329,7 +329,7 @@ Call `uptime.incidents.list` with no arguments. The answer covers every monitor 
 - `reason` on each incident says what confirmed it, such as `local-a: HTTP 503.`, and stays after recovery.
 - `withoutIncident` lists other running monitors that are Failing, Degraded, Recovering, Unknown or Slow, with the reason. `moreWithoutIncident` is true when there are more than 50. Paused monitors and planned maintenance are left out.
 
-Pausing a monitor closes its open incident with `closedReason: "monitor_paused"` and no recovery message. It never counts as recovered. Reminders stop, but an outage alert already queued is still sent. If the check still fails after you resume it, a new incident opens. Removing a monitor removes its incidents. A connected Lamp or Oncall is not told of either, so close the notice there yourself.
+Pausing a monitor closes its open incident with `closedReason: "monitor_paused"`. It never counts as recovered. Nobody is told at the pause; reminders and escalations stop, but an outage alert already queued is still sent. Once you resume the monitor and it passes, those who were told of the outage, a connected Lamp or Oncall among them, get the recovery. If it still fails, a new incident opens. Removing a monitor removes its incidents and tells nobody, so close a Lamp or Oncall notice there yourself.
 
 `uptime.monitors.read` also gives `check` to an agent that may change the monitor: the `address` checked now and its `assertions`. Read it before you replace either. `check.redacted` names what is hidden, such as query values; never send `[redacted]` back.
 
@@ -380,7 +380,7 @@ Use the paired installation's Business manager. Call Business `app.access` with 
 
 Do not record a root cause on the drill's incident. Uptime then refuses disposal, because the incident holds someone's account.
 
-Pausing or removing a failing monitor does not generate recovery. In a second isolated drill, disposal while running returned `pause_required`. After pausing, the monitor read `Paused` and the incident still read `open` with no end time. Disposal then removed the monitor and incident. The erasure receipt counted only the trigger. The recovered drill's receipt counted both the trigger and recovery. Both routes produced zero delivery jobs.
+Pausing or removing a failing monitor does not generate recovery; a pause closes the open incident as `monitor_paused`. In a second isolated drill, disposal while running returned `pause_required`. After pausing, the monitor read `Paused`. Disposal then removed the monitor and incident. The erasure receipt counted only the trigger. The recovered drill's receipt counted both the trigger and recovery. Both routes produced zero delivery jobs.
 
 The receipt records the erasure ID, per-table counts and completion time committed with the audit. Retry the original call with the same idempotency key and arguments. Uptime checks current policy and creator authority to recover the result, including after a Worker restart. The door retains completed outcomes for 30 days. The local witness and native erasure receipt can outlive that window. A witness confers no new call or restoration authority.
 

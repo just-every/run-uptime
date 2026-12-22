@@ -11,7 +11,7 @@ Optionally configure `UPTIME_HEARTBEAT_URL` with the public HTTPS capability URL
 
 ### When Uptime itself fails
 
-One failing part of the scheduled run does not stop the others: checks, alerts and their delivery go on when housekeeping fails, and one broken monitor does not hold up the rest. After two minutes the owner gets one message, and one more when it works again. It goes to the email and Slack destinations whose recipient confirmed a drill, or to `OWNER_EMAIL` when there is none or alerts themselves fail. The console, `uptime.incidents.list` and `uptime.monitors.list` show what is failing and since when.
+One failing part of the scheduled run does not stop the others: checks, alerts and their delivery go on when housekeeping fails, and one broken monitor does not hold up the rest. After two minutes the owner gets one message, and one more when it works again. It goes to the email and Slack destinations whose recipient confirmed a drill, or to the owner's sign-in address when there is none or alerts themselves fail. The console, `uptime.incidents.list` and `uptime.monitors.list` show what is failing and since when.
 
 Uptime cannot notice from inside that its schedule never starts, that its database is down or that its configuration is refused. Nothing can send a message then. Two things can be read from outside: the public `/health` answer has `schedule.lastRunAt` and `schedule.lastCompleteRunAt`, and `UPTIME_HEARTBEAT_URL` stops being pinged. Once the schedule runs again, the owner gets one message about the gap.
 
