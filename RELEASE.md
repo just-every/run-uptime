@@ -1,12 +1,20 @@
-# Release Uptime 0.5.91
+# Release Uptime 0.5.92
 
-An agent that gets a monitor setting wrong is now told. uptime.monitors.create and uptime.monitors.update refuse a field Uptime does not know, save nothing and name the field in the reason. Before this version the unknown field was dropped silently and the call succeeded. An agent that sends extra fields today will start getting refusals. Remove or correct the named field and send the change again with a fresh idempotency key. A value Uptime cannot accept is also refused with its reason, unless that reason would repeat a saved address.
+An agent can now go from a web address to a proven alert, plan maintenance and ask once what is broken.
 
-An agent can also see when something is slow. uptime.monitors.list and uptime.monitors.read return the saved slow-response policy in definition.slow. While a Slow event is open, current.slow gives its start and an explanation. Otherwise it is null. The monitor's state does not change, because slow is not an outage.
+Alert the owner. uptime.destinations.connect_owner adds the owner's own sign-in address as an email destination, so alerts reach somebody before anyone opens Settings. It takes no address, sends nowhere else and works only for the owner's own agent. If that destination already exists, it is returned as the owner left it. A person still adds any other address, Slack or webhook. Send uptime.destinations.drill, then read latestDrill and proof with uptime.destinations.read. Accepted means only that the mail provider took the message. It is not received until the owner opens the message and confirms the drill.
 
-Only the agent tools changed. The owner API still ignores fields it does not know. API keys behave as before. They cannot save a monitor directly, and a definition file sent with a key already refuses an entry with an unknown field.
+Plan maintenance. uptime.maintenance.preview and uptime.maintenance.update now describe the window they take, one-off or weekly. A refused window gives its reason, and uptime.maintenance.read shows what was saved.
 
-No new migrations, permissions or dependencies are required. To undo, return the code to v0.5.90 on the same stores. Keep the database, migrations, revisions, approvals and queues. Saved slow-response policies keep working. Unknown fields sent by an agent are then dropped silently again, and agent reads no longer show the policy or an open Slow event. Never rewind data or replay checks, approvals or deliveries.
+Ask what is broken. uptime.incidents.list with no arguments returns every open incident the agent can see and why its monitor is in that state. It also lists running monitors that are failing, degraded, recovering, unknown or slow without an incident. uptime.incidents.root_cause records the cause.
+
+Report on a period. uptime.reports.read takes from and to for exact dates, such as a working week, and returns response times at a readable size. Monitor reads show a certificate or domain registration that is about to expire. uptime.visits.read gives sampled real-user figures.
+
+Refusals explain more. An agent that may read a disposable monitor but not remove it now gets owner_removal_required with the reason, instead of not_found. A workspace owner must then remove it. Saving a slow-response policy that would notify nobody returns a warning.
+
+No migration, dependency or new kind of grant is added. Reads use uptime:read, and changes use uptime:operate under company policy. uptime.destinations.connect_owner and uptime.visits.read need the agent of an owner who covers the whole workspace. Only that agent sees linked Lamp and Oncall records in uptime.incidents.list. uptime.incidents.root_cause needs permission to respond to incidents and does not accept API keys. Scoped monitoring keys see a monitor's state without the reasons.
+
+To undo, return the code to v0.5.91 on the same stores. An owner inbox already added and saved maintenance windows stay and keep working. The new tools are no longer offered, and uptime.incidents.list again needs monitorId, from and to. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
 
 Never return to v0.5.88 or earlier after an agent has renamed a running monitor.
 
@@ -24,7 +32,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.90, the source is `e9cc8dca3b696b127761a3bf01f282d34c54bf07`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.91, the source is `b5c7d3e3e1dc3ce2b27fe13ecef837950982df93`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
