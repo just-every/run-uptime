@@ -265,6 +265,8 @@ See [CONTRACT.md](CONTRACT.md) for guarantees, [BASELINE.md](BASELINE.md) for sh
 
 After pairing and authorization, use the resource and scopes Business issued. Discover the available actions with `tools/list`. For a monitor operator, request `uptime:read` and `uptime:operate`. A monitoring read key cannot make changes. The [monitor guide](docs/monitors.md#operate-monitors-through-mcp) covers setup, revision checks, review and recovery.
 
+To ask what is broken now, call `uptime.incidents.list` with [no arguments](docs/monitors.md#ask-what-is-broken). The owner's own agent can [send alerts to the owner](docs/notifications.md) with `uptime.destinations.connect_owner` and prove they arrive with a drill.
+
 If `uptime.monitors.create` or `uptime.monitors.update` gets a field Uptime does not know, it saves nothing and names the field in the `reason`. Correct the field and send the change again with a fresh `idempotency_key`. To watch for slow responses, [set a `slow` policy](docs/slow-responses.md#set-and-read-the-policy-through-mcp) and check `current.slow` in the monitor list. The monitor's state stays the same while it is slow.
 
 To confirm that scheduled checks are still running, compare `current.lastCheckAt` with `definition.intervalMs` in `uptime.monitors.list`. See [Check that monitoring is running](docs/resilient-monitoring.md#check-that-monitoring-is-running), and update any version from v0.5.0 to v0.5.91 where someone has used a second factor.

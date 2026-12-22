@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.93 — 2026-12-22
+
+An agent can now go from a web address to a proven alert, plan maintenance and ask once what is broken.
+
+Alert the owner. uptime.destinations.connect_owner adds the owner's own sign-in address as an email destination, so alerts reach somebody before anyone opens Settings. It takes no address, sends nowhere else and works only for the owner's own agent. If that destination already exists, it is returned as the owner left it. A person still adds any other address, Slack or webhook. Send uptime.destinations.drill, then read latestDrill and proof with uptime.destinations.read. Accepted means only that the mail provider took the message. It is not received until the owner opens the message and confirms the drill.
+
+Plan maintenance. uptime.maintenance.preview and uptime.maintenance.update now describe the window they take, one-off or weekly. A refused window gives its reason, and uptime.maintenance.read shows what was saved.
+
+Ask what is broken. uptime.incidents.list with no arguments returns every open incident the agent can see and why its monitor is in that state. It also lists running monitors that are failing, degraded, recovering, unknown or slow without an incident. uptime.incidents.root_cause records the cause.
+
+Report on a period. uptime.reports.read takes from and to for exact dates, such as a working week, and returns response times at a readable size. Monitor reads show a certificate or domain registration that is about to expire. uptime.visits.read gives sampled real-user figures.
+
+Refusals explain more. An agent that may read a disposable monitor but not remove it now gets owner_removal_required with the reason, instead of not_found. A workspace owner must then remove it. Saving a slow-response policy that would notify nobody returns a warning.
+
+No migration, dependency or new kind of grant is added. Reads use uptime:read, and changes use uptime:operate under company policy. uptime.destinations.connect_owner and uptime.visits.read need the agent of an owner who covers the whole workspace. Only that agent sees linked Lamp and Oncall records in uptime.incidents.list. uptime.incidents.root_cause needs permission to respond to incidents and does not accept API keys. Scoped monitoring keys see a monitor's state without the reasons.
+
+This release includes the v0.5.92 fix for scheduled checks and alerts that stop after someone has used a second factor. If you are updating from v0.5.91 or earlier, read the v0.5.92 notes too. They say how to tell if yours stopped.
+
+To undo, return the code to v0.5.92 on the same stores. An owner inbox already added and saved maintenance windows stay and keep working. The new tools are no longer offered, and uptime.incidents.list again needs monitorId, from and to. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.92 — 2026-12-22
 
 Update now if anyone has used a second factor on your installation. Scheduled checks and alerts may have stopped without notice.

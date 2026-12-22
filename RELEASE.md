@@ -1,22 +1,22 @@
-# Release Uptime 0.5.92
+# Release Uptime 0.5.93
 
-Update now if anyone has used a second factor on your installation. Scheduled checks and alerts may have stopped without notice.
+An agent can now go from a web address to a proven alert, plan maintenance and ask once what is broken.
 
-Who is affected. Any installation of v0.5.0 to v0.5.91 where someone used a second factor, such as an authenticator app, a passkey or a recovery code. About a week after that person signed in, their session expired. The clean-up at the start of each scheduled run then failed and stopped the whole run. From then on the hosted Worker ran no scheduled checks and sent no alerts, reminders or scheduled reports, and nobody was told.
+Alert the owner. uptime.destinations.connect_owner adds the owner's own sign-in address as an email destination, so alerts reach somebody before anyone opens Settings. It takes no address, sends nowhere else and works only for the owner's own agent. If that destination already exists, it is returned as the owner left it. A person still adds any other address, Slack or webhook. Send uptime.destinations.drill, then read latestDrill and proof with uptime.destinations.read. Accepted means only that the mail provider took the message. It is not received until the owner opens the message and confirms the drill.
 
-What the update does. It fixes the clean-up. A stopped installation recovers at its first scheduled run after the update. You do not need to edit any data. Missed checks are not filled in afterwards, so that time stays Unknown in history and reports, and an outage during it was not recorded.
+Plan maintenance. uptime.maintenance.preview and uptime.maintenance.update now describe the window they take, one-off or weekly. A refused window gives its reason, and uptime.maintenance.read shows what was saved.
 
-How to tell if yours stopped. Before updating, find a monitor that the hosted Worker checks and that is enabled and not paused. If its last check is much older than its interval, scheduled checks have stopped. A stopped monitor does not keep saying it is up. When its last result passes the monitor's Unknown after limit, three minutes by default for a new monitor, its state becomes Unknown. During planned maintenance it shows Maintenance instead. The 24-hour passing figure can still look good for up to a day, because it counts only time with results.
+Ask what is broken. uptime.incidents.list with no arguments returns every open incident the agent can see and why its monitor is in that state. It also lists running monitors that are failing, degraded, recovering, unknown or slow without an incident. uptime.incidents.root_cause records the cause.
 
-In the console, open Monitors. The line under each monitor's name ends with when it was last checked, such as checked 6d ago. The monitor's own page says No recent result. Waiting for the next check. Settings and Locations do not show the fault, and Locations still says Hosted.
+Report on a period. uptime.reports.read takes from and to for exact dates, such as a working week, and returns response times at a readable size. Monitor reads show a certificate or domain registration that is about to expire. uptime.visits.read gives sampled real-user figures.
 
-For an agent, call uptime.monitors.list, or uptime.monitors.read for one monitor. Compare current.lastCheckAt, in epoch milliseconds, with definition.intervalMs where enabled is true. current.state is Unknown.
+Refusals explain more. An agent that may read a disposable monitor but not remove it now gets owner_removal_required with the reason, instead of not_found. A workspace owner must then remove it. Saving a slow-response policy that would notify nobody returns a warning.
 
-For metrics, read uptime_last_check_timestamp_seconds from GET /api/v1/metrics and compare it with the current time. uptime_monitor_state with state="Unknown" is 1. With format=json, read current.lastCheckAt for each monitor. The scrape itself still succeeds.
+No migration, dependency or new kind of grant is added. Reads use uptime:read, and changes use uptime:operate under company policy. uptime.destinations.connect_owner and uptime.visits.read need the agent of an owner who covers the whole workspace. Only that agent sees linked Lamp and Oncall records in uptime.incidents.list. uptime.incidents.root_cause needs permission to respond to incidents and does not accept API keys. Scoped monitoring keys see a monitor's state without the reasons.
 
-Saving a monitor or choosing Run now can start a few due checks on a stopped installation. If you have just done either, wait a few intervals and look again. A private runner can keep checking, so its monitors can look current.
+This release includes the v0.5.92 fix for scheduled checks and alerts that stop after someone has used a second factor. If you are updating from v0.5.91 or earlier, read the v0.5.92 notes too. They say how to tell if yours stopped.
 
-No migration, dependency, permission or setting changes. To undo, return the code to v0.5.91 on the same stores. That brings this fault back. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+To undo, return the code to v0.5.92 on the same stores. An owner inbox already added and saved maintenance windows stay and keep working. The new tools are no longer offered, and uptime.incidents.list again needs monitorId, from and to. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
 
 Never return to v0.5.88 or earlier after an agent has renamed a running monitor.
 
@@ -34,7 +34,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.91, the source is `b5c7d3e3e1dc3ce2b27fe13ecef837950982df93`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.92, the source is `768dfcb5b24ab5d07b2b17dd511919f4038adc41`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
