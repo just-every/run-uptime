@@ -22,8 +22,10 @@ A successful intake can leave a private incident with no public update.
 
 ## Follow the same incident
 
-Use `uptime.incidents.list` with the monitor ID and a time range in epoch
-milliseconds. Pass the trigger ID as `id` to `uptime.incidents.read`.
+Call `uptime.incidents.list` with no arguments for the open incidents. For an
+earlier one, add a time range in epoch milliseconds. The unscoped owner's
+Business agent gets the notice ID in `lamp`. For the delivery details, pass the
+incident's `id` to `uptime.incidents.read`.
 Check `machineState` and `transport.truncated`. Pair trigger and recovery
 jobs by `destinationRef`. A `jobRef` stays the same across attempts.
 

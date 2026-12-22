@@ -317,6 +317,17 @@
       ]
     },
     {
+      "name": "uptime.incidents.root_cause",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "INCIDENT-003"
+      ]
+    },
+    {
       "name": "uptime.maintenance.preview",
       "scope": "uptime:operate",
       "readOnly": false,
@@ -517,6 +528,17 @@
         "ROUTING-001"
       ],
       "sponsorEscalation": false
+    },
+    {
+      "name": "uptime.visits.read",
+      "scope": "uptime:read",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "PERF-001"
+      ]
     }
   ],
   "resources": [

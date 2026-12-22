@@ -1241,9 +1241,10 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.grants.update` | Change a native private-evidence viewer grant | EVIDENCE-001 | access, security | declared; unjudged |
 | `uptime.incidents.acknowledge` | Acknowledge an incident without asserting recovery | FOLLOWUP-001 | standard | declared; unjudged |
 | `uptime.incidents.assign` | Assign an eligible native responder | FOLLOWUP-001 | standard | declared; unjudged |
-| `uptime.incidents.list` | List overlapping Uptime incidents by visible monitor and time range | READAPI-003 | standard | declared; unjudged |
+| `uptime.incidents.list` | List what is open now across visible monitors, or incidents overlapping a time range | READAPI-003 | standard | declared; unjudged |
 | `uptime.incidents.note` | Add or delete an internal incident note | FOLLOWUP-001 | standard, destructive | declared; unjudged |
 | `uptime.incidents.read` | Read incident coordination | FOLLOWUP-001 | standard | declared; unjudged |
+| `uptime.incidents.root_cause` | Record an incident's root cause | INCIDENT-003 | standard | declared; unjudged |
 | `uptime.maintenance.preview` | Preview an exact native maintenance selection | MAINT-001 | standard | declared; unjudged |
 | `uptime.maintenance.read` | Read a monitor maintenance calendar | MAINT-001 | standard | declared; unjudged |
 | `uptime.maintenance.update` | Apply the exact previewed maintenance calendar | MAINT-001 | live | declared; unjudged |
@@ -1261,6 +1262,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.routes.preview` | Preview a native alert route | ROUTING-001 | standard | declared; unjudged |
 | `uptime.routes.read` | Read monitor alert routing | ROUTING-001 | standard | declared; unjudged |
 | `uptime.routes.update` | Apply an exact native alert-route preview | ROUTING-001 | live, external, access | declared; unjudged |
+| `uptime.visits.read` | Read sampled real-user figures as the workspace owner | PERF-001 | standard | declared; unjudged |
 
 **Worker admissions — outside the CORE door contract.** ct ruled at 2026-10-29T14:12Z that these are invoke-only and hidden from MCP. Published Base 0.2.93 carries writer `gr-base-0290-invokeonly-1`: `exposure: 'invoke'` is set on native worker definitions. They are absent from MCP discovery, calls and `agent-surface.json`; the existing public native tools retain their existing classes and clause IDs. Native trusted operation identity and final-admission tests remain required. This closes the exposure dependency formerly recorded against `modules/agent-door/index.ts:32-33,55-62`, `transport.ts:38,45`, `pipeline.ts:33-34`, `registry.ts:10-38`; it does not declare the separate worker lifecycle family complete.
 
@@ -1294,7 +1296,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | Pending native operation | Send a one-time verification code to a recipient's phone number | PHONE-002 | external · money (+ gated) |
 | `uptime.incidents.list`, `uptime.incidents.read`, `uptime.evidence.read` | Read incidents, timelines, next-due follow-up, snapshots, artifacts and diagnostics | FOLLOWUP-001, EVIDENCE-002, DIAG-001, FLOW-003, READAPI-003, AGENT-002 | standard |
 | `uptime.incidents.assign`, `uptime.incidents.acknowledge` | Take or reassign ownership, acknowledge, stop reminders or resolve an incident | FOLLOWUP-001 | standard or destructive (+ live) |
-| `uptime.incidents.note` | Add, edit or delete a comment, mention a member or set a root cause | INCIDENT-001, INCIDENT-002, INCIDENT-003, INCIDENT-005 | standard (+ destructive) |
+| `uptime.incidents.note`, `uptime.incidents.root_cause` | Add, edit or delete a comment, mention a member or set a root cause | INCIDENT-001, INCIDENT-002, INCIDENT-003, INCIDENT-005 | standard (+ destructive) |
 | Pending native operation | Publish a comment or correction to the mapped Lamp or Statuspage incident | INCIDENT-004, LAMP-001, AGENT-005 | external |
 | Pending native operation | Map Lamp or Statuspage components and Oncall, PagerDuty or Splunk On-Call services | LAMP-001, ONCALL-001, BOUNDARY-001, AGENT-005 | live (+ security) (+ external) |
 | `uptime.reports.read` | Read and export uptime, SLA, response-time and slow-time figures and reports | REPORT-001, READAPI-002, METRICS-001 | standard |

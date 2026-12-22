@@ -11,6 +11,8 @@ import {createDiscovery,claimAdmittedDiscovery} from '../domain/discovery.server
 import {assignment,mayAssign,assignments} from '../domain/access-members.server.ts'
 // @ts-ignore Shared native role ceiling.
 import {baseRole} from '../domain/role-permissions.mjs'
+// @ts-ignore Shared beacon rules.
+import {RUM_LIMITS} from '../domain/rum/privacy.mjs'
 import {updateDestination,destinations} from '../domain/notification-destinations.server.ts'
 import {testDestination} from '../domain/notifications.server.ts'
 import {startDrill} from '../domain/alert-drills.server.ts'
@@ -51,6 +53,10 @@ import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.
 import {retainedDrill,committedDisposal,createDisposable,disposableSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 import {checkedDefinition,nativeReason} from './monitor-definition.server.ts'
+import {acceptShownIds} from './incident-id.server.ts'
+import {rootCauseAccess,rootCauseVersion,setRootCause} from './root-cause.server.ts'
+import {slowWarning} from './slow-warning.server.ts'
+import {visitsRead} from './visits.server.ts'
 import {connectLamp,connectLampClasses,connectLampInput,connectLampSummary} from './lamp-join.server.ts'
 import {connectOwner,connectOwnerClasses,connectOwnerInput,connectOwnerSummary} from './owner-inbox.server.ts'
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
@@ -153,10 +159,17 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  read('monitors.revisions','Read immutable revisions newest first until nextCursor is null',
   schema({id:string,limit:{...pageLimit,default:100},cursor:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER,description:'Pass nextCursor to read earlier revisions.'}},['id']),
   ['MONITOR-001'],(a,c)=>reads.revisionRead(env,c,a.id,a))
- read('incidents.list','List Uptime incidents overlapping [from, to) in epoch milliseconds, including restored history',
-  schema({monitorId:string,from:integer,to:integer,limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',minLength:1,maxLength:1024}},['monitorId','from','to']),
+ read('incidents.list','Ask what is broken now: call with no arguments for every open incident you can see, why its monitor is in its state, the matching Lamp notice and Oncall receipt where Uptime holds them, and withoutIncident for other monitors that are Unknown, Degraded, Failing or Slow. With from or to, list incidents overlapping that range, including restored history',
+  schema({monitorId:{...string,description:'Leave out for every monitor you can see.'},
+   from:{...integer,description:'UTC epoch milliseconds. With neither from nor to, the answer is what is open now.'},
+   to:{...integer,description:'Exclusive UTC epoch milliseconds. Leave out to read up to now.'},
+   limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',minLength:1,maxLength:1024,description:'Pass nextCursor with the same monitorId, and the from and to in that answer.'}},[]),
   ['READAPI-003'],(a,c)=>listIncidents(env,c,a))
- read('incidents.read','Read incident coordination',idSchema,['FOLLOWUP-001'],(a,c)=>reads.incidentRead(env,c,a.id))
+ const incidentSchema=schema({id:{...string,description:'The id from uptime.incidents.list. Its key and recoveryId work too.'}})
+ read('visits.read','Read sampled real-user page views, failed loads, errors and page speed. Leave site out for the total of each measured site, or name one for its hours, routes, devices and countries',
+  schema({site:{...string,description:'Site ID or origin, such as https://example.com.'},hours:{type:'integer',minimum:1,maximum:RUM_LIMITS.reportHours,description:'Hours back from now. Default 24.'}},[]),
+  ['PERF-001'],(a,c)=>visitsRead(env,c,a))
+ read('incidents.read','Read incident coordination, deliveries and root cause',incidentSchema,['FOLLOWUP-001'],(a,c)=>reads.incidentRead(env,c,a.id))
  read('reports.read','Read monitor availability report',
   schema({id:string,period:{type:'string',enum:['24h','7d','30d'],description:'Ends now. 24h unless you give from and to.'},
     from:{...integer,maximum:253402300799999,description:'Inclusive UTC epoch milliseconds for an exact range, such as a working week. Supply both bounds and no period.'},
@@ -253,7 +266,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    const access=await authority(env,c,'check_write',[],a.definition,true)
    const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,a.definition)},a.definition,undefined,actor(c))
    c.emit('monitor.created',`uptime://monitors/${result!.id}`)
-   return reads.monitorRead(env,c,result!.id)
+   return {...await reads.monitorRead(env,c,result!.id),...await slowWarning(env,c,result!.id,result!.definition)}
   },async(a,c)=>{
    if(a.lifecycle==='creator_managed'){
     await authority(env,c,'owner',[],undefined,true)
@@ -282,7 +295,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    ?await renameRunningMonitor({...env,DB:db},old,change.name,actor(c))
    :await save({...env,DB:db},next,a.id,actor(c),a.version)
   c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision})
-  const view=await reads.monitorRead(env,c,a.id)
+  const view={...await reads.monitorRead(env,c,a.id),...(change.slow?await slowWarning(env,c,a.id,next):{})}
   if(!view.enabled&&change.enabled===false)return {...view,inFlight:'unknown',notice:'Scheduling paused. A check already handed off may still finish.'}
   return view
  }
@@ -311,6 +324,11 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   const result=await incidentAction({...env,DB:authorizedDatabase(env,access)},a.id,{kind,version,...(kind==='assign'?{ownerId:a.owner_id}:{})},native)
   c.emit('incident.updated',`uptime://incidents/${a.id}`,{version:result.version});return {id:a.id,...result}
  },async(a,c)=>{const incident=await findIncident(env,String(a.id));await authority(env,c,'respond',[incident.monitor_id]);return [facts('standard')]},incidentVersion)
+ mutation('incidents.root_cause','Record the root cause of an incident, during or after it. This replaces the saved one and leaves monitoring as it is',
+  schema({id:incidentSchema.properties!.id,version:{...integer,description:'rootCause.version from uptime.incidents.read. 0 if none is recorded.'},
+   category_id:{type:['string','null'],maxLength:80,description:'An id in rootCauseCategories from uptime.incidents.read, or null.'},text:{type:'string',maxLength:2000}}),
+  ['standard'],['INCIDENT-003'],(a,c)=>setRootCause(env,c,a),async(a,c)=>{await rootCauseAccess(env,c,String(a.id));return [facts('standard')]},
+  async(a,c)=>{await rootCauseAccess(env,c,String(a.id));return rootCauseVersion(env,String(a.id))})
  const notes=incidentNotes(env)
  const note=mutation('incidents.note','Add, edit or delete an internal incident note',incidentNoteSchema,['standard','destructive'],['FOLLOWUP-001'],notes.run,notes.classify,notes.revision)
  note.summary=notes.summary;note.committedResult=notes.committedResult
@@ -389,7 +407,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  },async(a,c)=>{await authority(env,c,'members',[],undefined,true);return [facts('access',{direction:(await memberChange(a)).widens?'widens':'narrows'})]},async(a)=>{const row=await env.DB.prepare('SELECT revision FROM uptime_member_roles WHERE operator_id=?').bind(a.id).first<{revision:number}>();return row?.revision??null})
  members.authority=async(a)=>({subject:String(a.id),widens:(await memberChange(a)).widens});members.proof='native';members.proofKind='step_up'
 
- mutation('discovery.start','Start bounded native read-only website discovery',schema({url:{type:'string',minLength:1,maxLength:2048}}),['external'],['DISCOVERY-001'],async(a,c)=>{const access=await authority(env,c,'discovery_write',[],undefined,true);if(access.kind==='credential')throw new ToolRefusal('insufficient_scope');const db=authorizedDatabase(env,access,statements=>statements.filter(s=>s.sql.startsWith('INSERT INTO discovery_jobs')).map(s=>env.DB.prepare('INSERT INTO uptime_agent_discoveries(id,principal) SELECT id,? FROM discovery_jobs WHERE id=?').bind(JSON.stringify(delegation(c)),s.values[0])));const result=await createDiscovery({...env,DB:db},JSON.stringify({url:a.url}),access);c.emit('discovery.created',`uptime://discoveries/${result.id}`);return result},async(_,c)=>{await authority(env,c,'discovery_write',[],undefined,true);return [facts('external',{counterparty:'public'})]}).description='Start bounded read-only discovery of one public website from its full address, such as https://example.com. A connected private runner does the reading. A hosted installation without one refuses: read the site and its sitemap yourself, then use uptime.monitors.create once for each page worth watching.'
+ mutation('discovery.start','Start bounded native read-only website discovery',schema({url:{type:'string',minLength:1,maxLength:2048}}),['external'],['DISCOVERY-001'],async(a,c)=>{const access=await authority(env,c,'discovery_write',[],undefined,true);if(access.kind==='credential')throw new ToolRefusal('insufficient_scope');const db=authorizedDatabase(env,access,statements=>statements.filter(s=>s.sql.startsWith('INSERT INTO discovery_jobs')).map(s=>env.DB.prepare('INSERT INTO uptime_agent_discoveries(id,principal) SELECT id,? FROM discovery_jobs WHERE id=?').bind(JSON.stringify(delegation(c)),s.values[0])));const result=await createDiscovery({...env,DB:db},JSON.stringify({url:a.url}),access).catch((error:Error&{status?:number})=>{if(error.status===400||error.status===429)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message});throw error});c.emit('discovery.created',`uptime://discoveries/${result.id}`);return result},async(_,c)=>{await authority(env,c,'discovery_write',[],undefined,true);return [facts('external',{counterparty:'public'})]}).description='Start bounded read-only discovery of one public website from its full address, such as https://example.com. A connected private runner does the reading. A hosted installation without one refuses: read the site and its sitemap yourself, then use uptime.monitors.create once for each page worth watching.'
  const discovery=mutation('discovery.dispatch','Admit native discovery to its authenticated runner',schema({id:string,runner_id:string}),['external'],['DISCOVERY-001'],async(a,c)=>{if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required');const access=await authority(env,c,'discovery_write',[],undefined,true);return claimAdmittedDiscovery({...env,DB:authorizedDatabase(env,access)},a.id,a.runner_id)},async(a,c)=>{await reads.discoveryRead(env,c,String(a.id));return [facts('external',{counterparty:'public'})]})
  discovery.exposure='invoke'
  discovery.continuationItem=async(a,c)=>{
@@ -398,5 +416,5 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   const saved=row?JSON.parse(row.principal):null
   return row&&saved?.operationId?{id:row.id,operationId:saved.operationId}:null
  }
- return definitions.sort((a,b)=>a.name.localeCompare(b.name))
+ return definitions.map(tool=>acceptShownIds(env,tool)).sort((a,b)=>a.name.localeCompare(b.name))
 }

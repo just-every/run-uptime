@@ -1,29 +1,76 @@
 import {ToolRefusal} from '../base/modules/agent-door/index.ts'
 import type {Bindings} from '../domain/control.server.ts'
+import type {AgentAccess} from '../domain/access.server.ts'
+import type {CredentialAuthority} from '../domain/api-keys/model.server.ts'
 import {nativeIncidentPage} from '../domain/incident-list.server.ts'
+import {linkedRecords} from '../domain/incident-work/linked-records.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {authority,type Context} from './authority.server.ts'
+import {explainedStates,monitorRows,unhealthyMonitors,type MonitorState} from './monitor-health.server.ts'
 
-type Request = {monitorId:string;from:number;to:number;limit?:number;cursor?:string}
+type Range={monitorId?:string;from:number;to:number;limit?:number;cursor?:string}
+type Access=AgentAccess|CredentialAuthority
 
-export async function listIncidents(env:Bindings,ctx:Context,{monitorId,from,to,limit=50,cursor}:Request){
- const access=await authority(env,ctx,'read',[monitorId])
- const now=Date.now()
- if(from>=to||to>now)throw new ToolRefusal('invalid_range')
- const params=new URLSearchParams({monitor:monitorId,from:String(from),to:String(to),limit:String(limit)})
- // Keep the installation-wide outbox position private. The digest catches a
- // misplaced cursor. It grants no access, even to the anchor itself.
- const continuation=async(id:string)=>await sha(JSON.stringify([ctx.person.id,ctx.agent.id,ctx.clientId,monitorId,from,to,id]))+':'+id
+export function invalidRange(from:number,to:number,now:number){
+ const ahead=Math.ceil((to-now)/1000)
+ return new ToolRefusal('invalid_range',undefined,{reason:from>=to?'from must be before to.':
+  `to is ${ahead} s ahead of Uptime's clock, which reads ${now}. Use a time that has passed.`,now})
+}
+
+// Keep the installation-wide outbox position private. The digest catches a misplaced cursor. It grants no access, even
+// to the anchor itself.
+async function incidentPage(env:Bindings,ctx:Context,access:Access,selection:unknown[],monitorId:string|undefined,params:URLSearchParams,now:number,cursor?:string,open=false){
+ const continuation=async(id:string)=>await sha(JSON.stringify([ctx.person.id,ctx.agent.id,ctx.clientId,...selection,id]))+':'+id
+ if(monitorId!==undefined)params.set('monitor',monitorId)
  if(cursor!==undefined){
+  const invalid=()=>new ToolRefusal('invalid_cursor',undefined,{reason:'A cursor continues one list. Pass the same monitorId as the call that gave it, and the from and to in that answer.'})
   const id=cursor.slice(cursor.indexOf(':')+1)
-  if(!id||cursor!==await continuation(id))throw new ToolRefusal('invalid_cursor')
-  const anchor=await env.DB.prepare("SELECT rowid AS position FROM outbox WHERE id=? AND monitor_id=? AND kind='trigger'")
-   .bind(id,monitorId).first<{position:number}>()
-  if(!anchor)throw new ToolRefusal('invalid_cursor')
+  if(!id||cursor!==await continuation(id))throw invalid()
+  const anchor=await env.DB.prepare(`SELECT rowid AS position FROM outbox WHERE id=? AND kind='trigger'${monitorId===undefined?'':' AND monitor_id=?'}`)
+   .bind(id,...(monitorId===undefined?[]:[monitorId])).first<{position:number}>()
+  if(!anchor)throw invalid()
   params.set('cursor',String(anchor.position))
  }
- const {page,more}=await nativeIncidentPage(env,params,now,access)
- const items=page.map(row=>({monitorId,triggerId:row.id,key:row.incidentKey,startedAt:row.startedAt,
-  recoveryId:row.recoveryId,endedAt:row.endedAt,restored:row.status==='imported-inactive'}))
- return {from,to,limit,items,nextCursor:more?await continuation(items.at(-1)!.triggerId):null}
+ const {page,more}=await nativeIncidentPage(env,params,now,access,open)
+ return {page,nextCursor:more?await continuation(page.at(-1)!.id):null}
+}
+const row=(incident:any)=>({id:incident.id,monitorId:incident.monitorId,triggerId:incident.id,key:incident.incidentKey,startedAt:incident.startedAt,
+ recoveryId:incident.recoveryId,endedAt:incident.endedAt,restored:incident.status==='imported-inactive'})
+
+/** One monitor's incidents overlapping [from, to), or every visible monitor's. */
+export async function incidentRange(env:Bindings,ctx:Context,{monitorId,from,to,limit=50,cursor}:Range){
+ const access=await authority(env,ctx,'read',monitorId===undefined?[]:[monitorId]),now=Date.now()
+ if(from>=to||to>now)throw invalidRange(from,to,now)
+ const params=new URLSearchParams({from:String(from),to:String(to),limit:String(limit)})
+ const {page,nextCursor}=await incidentPage(env,ctx,access,[monitorId,from,to],monitorId,params,now,cursor)
+ return {access,page,answer:{from,to,limit,items:page.map(row),nextCursor}}
+}
+
+// The IDs Lamp and Oncall gave are shown to the owner's own agent, as uptime.incidents.read shows Lamp's.
+async function detailed(env:Bindings,access:Access,page:any[]){
+ const shown=access.kind==='agent'&&access.role==='owner'&&!access.scopes.length
+ const linked=shown?await linkedRecords(env,page.map(incident=>({id:incident.id,monitorId:incident.monitorId,key:incident.incidentKey}))):null
+ return page.map(incident=>({...row(incident),name:incident.name,status:incident.endedAt===null?incident.response:'resolved',version:incident.version,
+  ...(linked?.get(incident.id)??{})}))
+}
+
+const summary=({current:{state,reason,slow}}:MonitorState)=>({state,reason,slow})
+
+async function openNow(env:Bindings,ctx:Context,monitorId:string|undefined,limit:number,cursor?:string){
+ const access=await authority(env,ctx,'read',monitorId===undefined?[]:[monitorId]),now=Date.now()
+ const {page,nextCursor}=await incidentPage(env,ctx,access,['open',monitorId],monitorId,new URLSearchParams({limit:String(limit)}),now,cursor,true)
+ const affected=[...new Set(page.map(incident=>incident.monitorId as string))]
+ const [items,rows,others]=await Promise.all([detailed(env,access,page),
+  monitorRows(env,access,'m.id IN(SELECT value FROM json_each(?))',[JSON.stringify(affected)],affected.length),
+  cursor===undefined?unhealthyMonitors(env,access,monitorId,now,50):null])
+ const states=new Map((await explainedStates(env,access,rows,now)).map(state=>[state.id,summary(state)]))
+ return {asOf:now,limit,items:items.map(item=>({...item,current:states.get(item.monitorId)??null})),nextCursor,
+  ...(others?{withoutIncident:others.items.map(state=>({monitorId:state.id,name:state.name,current:summary(state)})),moreWithoutIncident:others.more}:{})}
+}
+
+/** With no range, what is open now and what else is not Healthy. */
+export async function listIncidents(env:Bindings,ctx:Context,{monitorId,from,to,limit=50,cursor}:Partial<Range>){
+ if(from===undefined&&to===undefined)return openNow(env,ctx,monitorId,limit,cursor)
+ const {access,page,answer}=await incidentRange(env,ctx,{monitorId,from:from??0,to:to??Date.now(),limit,cursor})
+ return {...answer,items:await detailed(env,access,page)}
 }

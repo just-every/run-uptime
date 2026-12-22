@@ -2,11 +2,8 @@ import type {Bindings} from '../domain/control.server.ts'
 import {recentQuietSlots} from '../domain/quiet-checks.ts'
 import type {Context} from './authority.server.ts'
 import {authority,evidenceAuthority,visibleIds,unavailable} from './authority.server.ts'
-import {accessFence} from '../domain/access.server.ts'
-import {credentialMonitorFilter,memberMonitorScope} from '../domain/api-keys/model.server.ts'
-import {monitorSummaries} from '../domain/read-api/monitors.server.ts'
-import {openSlowEvents} from '../domain/slow-config.server.ts'
-import {openExpiryEvents} from '../domain/expiry-notices.server.ts'
+import {explainedStates,monitorRows} from './monitor-health.server.ts'
+import {externalCheckResult} from '../domain/state-reason.ts'
 import {monitorReport,ReportInputError} from '../domain/reports/index.server.ts'
 import {dayMs as DAY} from '../domain/availability-backfill.server.ts'
 import {refusal} from './monitor-definition.server.ts'
@@ -36,18 +33,10 @@ export function monitorList(env:Bindings,ctx:Context,page:Page={}){
 }
 async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id?:string){
  const access=await authority(env,ctx,'read',id===undefined?[]:[id])
- const filter=access.kind==='credential'?credentialMonitorFilter({...env,readCredential:access},'m'):accessFence(access)
- const scope=access.kind==='agent'?{sql:memberMonitorScope('m'),params:[access.operatorId]}:{sql:'1',params:[]}
- // Apply both native and credential selection before the lookahead. Project the same revision we selected.
- const rows=(await env.DB.prepare(`SELECT m.id,m.revision,m.definition,m.state,r.principal,COALESCE(r.check_revision,m.revision) AS check_revision FROM monitors m
-  LEFT JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
-  WHERE ${filter.sql} AND ${scope.sql} AND m.id${id===undefined?'>':'='}? ORDER BY m.id LIMIT ?`)
-  .bind(...filter.params,...scope.params,id??cursor,limit+1)
-  .all<{id:string;revision:number;definition:string;state:string;check_revision:number;principal:string|null}>()).results
- const page=rows.slice(0,limit)
- const ids=page.map(row=>row.id)
- const [summaries,slow,expiry]=await Promise.all([monitorSummaries(env,page,Date.now()),openSlowEvents(env,ids),openExpiryEvents(env,ids)])
- const items=page.map((row,i)=>({...summaries[i],current:{...summaries[i].current,slow:slow.get(row.id)??null,expiry:expiry.get(row.id)??null},definition:definitionView(JSON.parse(row.definition)),
+ // Native and credential selection apply before the lookahead. Project the same revision we selected.
+ const rows=await monitorRows(env,access,`m.id${id===undefined?'>':'='}?`,[id??cursor],limit+1),page=rows.slice(0,limit)
+ const states=await explainedStates(env,access,page,Date.now())
+ const items=page.map((row,i)=>({...states[i],definition:definitionView(JSON.parse(row.definition)),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
  return {items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }
@@ -59,7 +48,7 @@ function attemptOrder(a:AttemptPosition,b:AttemptPosition){
  return b.due_at-a.due_at||compare(a.id,b.id)||compare(a.probe??'',b.probe??'')||(a.attempt??-1)-(b.attempt??-1)
 }
 export async function historyRead(env:Bindings,ctx:Context,id:string,{cursor,limit=200}:{cursor?:AttemptCursor;limit?:number}={}){
- await authority(env,ctx,'read',[id])
+ const explain=(await authority(env,ctx,'read',[id])).kind==='agent'
  const through=cursor?.dueAt??Number.MAX_SAFE_INTEGER
  // A page can split one slot's probes and retries. Include the anchor slot plus one lookahead,
  // then apply the same strict attempt boundary to stored and compact Worker results.
@@ -84,7 +73,7 @@ export async function historyRead(env:Bindings,ctx:Context,id:string,{cursor,lim
  const rows=[...stored,...quiet.filter(row=>!anchor||attemptOrder(row,anchor)>0)].sort(attemptOrder)
  const last=rows[limit-1]
  const nextCursor=rows.length>limit?{dueAt:last.due_at,slotId:last.id,probe:last.probe,attempt:last.attempt}:null
- return {id,nextCursor,items:rows.slice(0,limit).map(({evidence,...row})=>{const e=evidence?JSON.parse(evidence):null;return {...row,observation:e?Object.fromEntries(['id','probe','attempt','startedAt','completedAt','durationMs','outcome','finishedAt','classification','ok','status','elapsedMs','reason','verdict'].filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])):null}})}
+ return {id,nextCursor,items:rows.slice(0,limit).map(({evidence,...row})=>{const e=evidence?JSON.parse(evidence):null;return {...row,observation:e?{...Object.fromEntries(['id','probe','attempt','startedAt','completedAt','durationMs','outcome','finishedAt','classification','ok','status','elapsedMs','reason','verdict'].filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])),...(explain?{externalCheck:e.canary?externalCheckResult(e.canary):null}:{})}:null}})}
 }
 export async function revisionRead(env:Bindings,ctx:Context,id:string,{cursor,limit=100}:{cursor?:number;limit?:number}={}){
  await authority(env,ctx,'read',[id])
@@ -99,7 +88,7 @@ export async function incidentRead(env:Bindings,ctx:Context,id:string){
  const read=await incidentDetail({...env,...(access.kind==='credential'?{readCredential:access}:{})},id,access,{agentProjection:true})
  // The coordination projection retains narratives as untrusted text, while
  // private snapshots and provider payloads remain under their own grant.
- return {id:read.id,monitorId:read.monitorId,version:read.version,status:read.status,machineState:read.machineState,startedAt:read.startedAt,endedAt:read.endedAt,owner:read.owner,acknowledgedAt:read.acknowledgedAt,stopReason:read.stopReason,nextDue:read.nextDue,nextDueKind:read.nextDueKind,transport:read.transport,comments:read.comments.map(({history,...comment}:any)=>comment),timeline:read.timeline.filter((row:any)=>!['sibling_handoff','notification_outcome'].includes(row.kind)).map((row:any)=>({id:row.id,at:row.at,actor:row.actor,kind:row.kind,data:Object.fromEntries(['preparedBy','approvers','version','ownerId','channel','revision'].filter(key=>Object.hasOwn(row.data,key)).map(key=>[key,row.data[key]]))}))}
+ return {id:read.id,key:read.key,monitorId:read.monitorId,version:read.version,status:read.status,machineState:read.machineState,startedAt:read.startedAt,endedAt:read.endedAt,owner:read.owner,acknowledgedAt:read.acknowledgedAt,stopReason:read.stopReason,rootCause:read.rootCause,rootCauseCategories:read.rootCauseCategories,nextDue:read.nextDue,nextDueKind:read.nextDueKind,transport:read.transport,comments:read.comments.map(({history,...comment}:any)=>comment),timeline:read.timeline.filter((row:any)=>!['sibling_handoff','notification_outcome'].includes(row.kind)).map((row:any)=>({id:row.id,at:row.at,actor:row.actor,kind:row.kind,data:Object.fromEntries(['preparedBy','approvers','version','ownerId','channel','revision'].filter(key=>Object.hasOwn(row.data,key)).map(key=>[key,row.data[key]]))}))}
 }
 type ReportRange={period?:string;from?:number;to?:number}
 export async function reportRead(env:Bindings,ctx:Context,id:string,{period,from,to}:ReportRange={}){

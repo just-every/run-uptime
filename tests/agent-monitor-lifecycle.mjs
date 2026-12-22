@@ -6,16 +6,16 @@ import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
 import {drillTarget} from './disposable-check-target.mjs';
 import {observeFailure,observeRecovery} from './disposable-check-recovery.mjs';
 
-await withDrillInstallation(async({c,cookie,directory})=>{
+await withDrillInstallation(async({c,cookie,directory,native})=>{
  const client={request:fetch,origin:c.origin,cookie};
  await freshFactor(client);
  const target=await drillTarget(nativeHttp(client),directory);
  try{
   const tools=(await c.mcp('tools/list')).result.tools;
-  const call=(name,args)=>{
+  const call=(name,args,options)=>{
    const tool=tools.find(t=>t.name==='uptime.'+name);
    assert.ok(tool,name);
-   return c.tool(tool.name,args);
+   return c.tool(tool.name,args,options);
   };
   const ok=async(name,args)=>{
    const answer=await call(name,args);
@@ -53,11 +53,29 @@ await withDrillInstallation(async({c,cookie,directory})=>{
   assert.equal(running.definition.slow.thresholdMs,1500);
   assert.equal(running.current.slow,null);
   assert.equal(running.current.state,'Unknown');
+  assert.ok(running.current.reason);
+  assert.equal(running.warnings.length,1,'no slow notice can reach anyone here');
   assert.equal((await ok('monitors.read',{id})).definition.intervalMs,7000);
   const open=await observeFailure(ok,target,id);
-  await ok('incidents.acknowledge',{id:open.id,version:open.version});
+  // One call says what is broken, and every ID in it works in the next.
+  const [broken]=(await ok('incidents.list',{})).items;
+  assert.equal(broken.id,open.id);assert.equal(broken.monitorId,id);
+  assert.equal(broken.current.state,'Failing');assert.ok(broken.current.reason.includes('503'));
+  assert.equal((await ok('incidents.read',{id:broken.key})).id,open.id);
+  await ok('incidents.acknowledge',{id:broken.key,version:broken.version});
   assert.equal((await ok('incidents.read',{id:open.id})).machineState,'open');
+  const {token}=await native('/api/credentials',{name:'Other monitors',scopes:['monitoring:read'],expiresAt:Date.now()+3600000,
+   resources:{mode:'selection',monitorIds:[],tags:['elsewhere']}});
+  const outside=(await call('incidents.list',{},{token})).result.structuredContent;
+  assert.deepEqual([outside.items,outside.withoutIncident],[[],[]],'a grant for other monitors learns nothing');
+  const future=await call('incidents.list',{from:0,to:Date.now()+60000});
+  assert.equal(errorCode(future),'invalid_range');assert.ok(future.result._meta['com.runeditrun/error'].reason);
   await observeRecovery(ok,target,id,open);
+  assert.deepEqual((await ok('incidents.list',{})).items,[]);
+  const cause={id:open.id,version:0,category_id:'capacity',text:'The database refused connections'};
+  await ok('incidents.root_cause',cause);
+  assert.equal(errorCode(await call('incidents.root_cause',{...cause,text:'Stale'})),'revision_conflict');
+  assert.equal((await ok('incidents.read',{id:open.id})).rootCause.text,cause.text);
   // Leave manual requests unclaimed. They must neither imply health nor hide the
   // signed scheduled attempts beyond the first page of retained history.
   for(let i=0;i<200;i++)await ok('checks.run',{id,version:running.revision});
@@ -81,6 +99,6 @@ await withDrillInstallation(async({c,cookie,directory})=>{
   assert.deepEqual((await ok('maintenance.read',{id})).windows.map(window=>window.id),['db-upgrade']);
   await ok('monitors.update',{id,version:(await ok('monitors.read',{id})).revision,definition:{maintenanceWindows:[]}});
   assert.deepEqual((await ok('maintenance.read',{id})).windows,[]);
-  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment, verified recovery and planned maintenance');
+  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment, verified recovery, planned maintenance and root cause');
  }finally{await target.close()}
 });
