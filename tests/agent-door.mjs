@@ -234,6 +234,16 @@ try{
  await proof.capture('approval-refused',new URL(pausedApproval.result._meta['com.runeditrun/approval'].url).pathname);
  console.log('PASS BASE-AGENT-011.uptime.pause-pending-execution');
  await c.adopt(autonomousPolicy());
+ // A company moving in: its agent plans the saved monitors without creating one, and a wrong file or window names its reason.
+ const monitorsBefore=(await db.prepare('SELECT COUNT(*) n FROM monitors').first()).n,saved=JSON.stringify({nextLink:null,data:[
+  {id:1,friendlyName:'Agent move-in',type:'HTTP',url:'https://move-in.example.test/',interval:300,timeout:30,status:'PAUSED'},
+  {id:2,friendlyName:'Agent nightly job',type:'HEARTBEAT',interval:86400,gracePeriod:300,heartbeatUrl:'https://heartbeat.uptimerobot.com/m2-synthetic0token'}]});
+ const plan=(await c.tool('uptime.definitions.preview',{text:saved})).result.structuredContent;
+ assert.equal(plan.applied,false);assert.equal(plan.counts.create,2);assert.ok(plan.notes.some(({note,entries})=>/^Paused in UptimeRobot/.test(note)&&entries.join()==='0'));
+ assert.ok(!JSON.stringify(plan).includes('synthetic0token'),'the old heartbeat capability stays with the owner');
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM monitors').first()).n,monitorsBefore);
+ const wrongFile=await c.tool('uptime.definitions.preview',{text:'Friendly Name,URL/IP,Type\n'}),wrongWindow=await c.tool('uptime.maintenance.preview',{monitorIds:[monitor.id],window:{id:'sunday',name:'Sunday',timeZone:'Berlin',mode:'suppress'}});
+ assert.match(JSON.stringify(wrongFile.result),/GET \/monitors/);assert.match(JSON.stringify(wrongWindow.result),/IANA time zone/);
  // The combined journey can outlive Base's ten-minute email proof. Renew
  // through the native sign-in and second-factor doors before owner role writes.
  cookie=await emailSignIn(origin,{bindings,secondFactor:false});c.person.cookie=cookie;

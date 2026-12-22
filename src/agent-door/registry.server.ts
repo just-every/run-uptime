@@ -53,6 +53,9 @@ import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.
 import {retainedDrill,committedDisposal,createDisposable,disposableSelection,disposalSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 import {checkedDefinition,nativeReason} from './monitor-definition.server.ts'
+import {previewFile} from './definition-plan.server.ts'
+import {DefinitionFileError} from '../domain/definitions/format.ts'
+import {ReportInputError} from '../domain/reports/period.ts'
 import {acceptShownIds} from './incident-id.server.ts'
 import {rootCauseAccess,rootCauseVersion,setRootCause} from './root-cause.server.ts'
 import {slowWarning} from './slow-warning.server.ts'
@@ -78,6 +81,7 @@ async function current(env:Bindings,ctx:ToolContext,id:string){await authority(e
 // Native HTTP responses serialize optional fields away. The tool boundary
 // returns that same JSON value before Base validates its output schema.
 function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;
+ if(error instanceof DefinitionFileError||error instanceof ReportInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(error instanceof FlowCapacityError)throw new ToolRefusal('active_flow_limit',error.message)
  if(error instanceof MaintenanceInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number},code=e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused'
@@ -170,8 +174,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   schema({site:{...string,description:'Site ID or origin, such as https://example.com.'},hours:{type:'integer',minimum:1,maximum:RUM_LIMITS.reportHours,description:'Hours back from now. Default 24.'}},[]),
   ['PERF-001'],(a,c)=>visitsRead(env,c,a))
  read('incidents.read','Read incident coordination, deliveries and root cause',incidentSchema,['FOLLOWUP-001'],(a,c)=>reads.incidentRead(env,c,a.id))
- read('reports.read','Read monitor availability report',
-  schema({id:string,period:{type:'string',enum:['24h','7d','30d'],description:'Ends now. 24h unless you give from and to.'},
+ read('reports.read','Read monitor availability report. Imported history stays apart from native figures, in sourceHistory',
+  schema({id:string,period:{type:'string',enum:['24h','7d','30d','90d','mtd','qtd','ytd','last-month'],description:'Ends now. 24h unless you give from and to.'},
     from:{...integer,maximum:253402300799999,description:'Inclusive UTC epoch milliseconds for an exact range, such as a working week. Supply both bounds and no period.'},
     to:{...integer,maximum:253402300799999,description:'Exclusive UTC epoch milliseconds, no later than now.'}},['id']),
   ['READAPI-001'],(a,c)=>reads.reportRead(env,c,a.id,a))
@@ -355,7 +359,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   const {items,nextCursor}=await reads.monitorList(env,c,a)
   return {monitors:items,nextCursor}
  })
- read('definitions.preview','Recognize a native definition file without applying it',schema({text:{type:'string',maxLength:2097152}}),['CODE-001'],async(a,c)=>{const access=await authority(env,c,'read');if(access.kind==='credential'){if(!access.tokenScopes.includes('definitions:preview'))throw new ToolRefusal('insufficient_scope');await assertCiFile(env,access,a.text)}return recogniseFile(a.text,'uptime.monitors')})
+ read('definitions.preview','Recognize a native definition file without applying it, or plan the move of another product’s saved monitors (UptimeRobot, Pingdom, Better Stack, Site24x7): what each becomes, what does not come across and why',schema({text:{type:'string',maxLength:2097152,description:'The whole file. For UptimeRobot, the saved GET /v3/monitors pages one after another.'}}),['CODE-001'],async(a,c)=>{const access=await authority(env,c,'read');if(access.kind==='credential'){if(!access.tokenScopes.includes('definitions:preview'))throw new ToolRefusal('insufficient_scope');await assertCiFile(env,access,a.text);return recogniseFile(a.text,'uptime.monitors')}return previewFile(env,c,a.text)})
  const privacy=mutation('privacy.erase','Erase a native monitor and dependent records',schema({id:string,confirmation:string}),['destructive'],['ERASURE-001'],async(a,c)=>{const access=await authority(env,c,'owner',[a.id],undefined,true);if(access.kind!=='agent')throw unavailable();const result=await erase({...env,DB:authorizedDatabase(env,access)},'monitor',a.id,actor(c),a.confirmation,undefined,access.operatorId);c.emit('monitor.erased',`uptime://erasures/${result.receipt.id}`);return result},async(a,c,completed)=>{
   // A completed deletion has no live monitor to resolve. Base supplies the
   // original effect facts only for its retained exact-key outcome; current

@@ -9,7 +9,8 @@
 // - A Gatus configuration is YAML, not JSON; `entries` receives raw text, so an adapter parses its own format.
 export type SourceEntry={index:number;label:string;value:any;version?:number}
 export type Mapping=
- |{definition:Record<string,unknown>;differences:string[]}
+ /** `distinctName` is what a second source record of the same name is called, so neither is lost. */
+ |{definition:Record<string,unknown>;differences:string[];distinctName?:string}
  |{unsupported:string;differences?:string[]}
  |{refused:string}
 export interface Importer{

@@ -40,7 +40,7 @@ A single runner checks from one network position. Monitors can list up to three 
 
 ## What an import does not bring
 
-Importing from UptimeRobot moves HTTP(S), keyword and heartbeat monitors as paused definitions. It does not bring history, alert contacts, status pages, regions, maintenance windows, request secrets or heartbeat URLs, and it has not been tried with a real UptimeRobot export. See [Moving from UptimeRobot](/docs/moving-from-uptimerobot).
+Importing from UptimeRobot moves HTTP(S), keyword, port, ping, DNS and heartbeat monitors and certificate reminders as paused definitions, with their tags. Saved incidents can follow as [separately labelled source history](/docs/definitions#uptimerobot-source-history-api-and-cli). The import does not bring API-assertion monitors, alert contacts, status pages, regions, maintenance windows, request secrets or heartbeat URLs, and it has not been tried with a real UptimeRobot export. See [Moving from UptimeRobot](/docs/moving-from-uptimerobot).
 
 ## What a result does not prove
 

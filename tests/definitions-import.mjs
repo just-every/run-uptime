@@ -138,15 +138,16 @@ try{
 
  // UptimeRobot import: counts first, then exactly the preview, paused, nothing else touched.
  const imported=await unchanged('an UptimeRobot preview',()=>preview(uptimeRobot));
- assert.deepEqual(imported.body.counts,{create:9,unchanged:0,change:0,refused:2,unsupported:6});
- assert.deepEqual(imported.body.outcomes,{importable:0,withDifferences:9,unsupported:6,refused:2});
- const before=await scan(),applied=await apply(imported.body);assert.equal(applied.status,200);assert.equal(applied.body.created.length,9);
+ assert.deepEqual(imported.body.counts,{create:11,unchanged:0,change:0,refused:2,unsupported:4});
+ assert.deepEqual(imported.body.outcomes,{importable:0,withDifferences:11,unsupported:4,refused:2});
+ const before=await scan(),applied=await apply(imported.body);assert.equal(applied.status,200);assert.equal(applied.body.created.length,11);
  assert.equal(applied.body.report.ok,true,'the installation holds exactly the reviewed plan');assert.equal(applied.body.report.fingerprint,imported.body.digest,'apply uses the reviewed plan');
  const after=await scan();
  for(const table of ['notification_destinations','notification_credentials','notification_jobs','outbox','slots','observations','heartbeat_authority','integration_deliveries'])assert.deepEqual(after[table],before[table],`import does not touch ${table}`);
  const created=after.monitors.filter(m=>applied.body.created.includes(m.id)).map(m=>JSON.parse(m.definition));
- assert.equal(created.length,9);assert.ok(created.every(d=>d.enabled===false),'imported monitors arrive paused');
+ assert.equal(created.length,11);assert.ok(created.every(d=>d.enabled===false),'imported monitors arrive paused');
  assert.equal(created.find(d=>d.name==='Partner API').request.credentialRef,'uptimerobot-9000009');assert.equal(created.find(d=>d.name==='Nightly backup').type,'heartbeat');
+ assert.deepEqual(created.find(d=>d.name==='Database port').tcp,{host:'db.example.com',port:5432});assert.equal(created.find(d=>d.name==='Mail server ping').type,'ping');assert.deepEqual(created.find(d=>d.name==='Docs').tags,['prod']);
  const expectedAssertions={
   'Shop home':{status:200},
   'Docs':{status:['2xx','3xx']},
@@ -166,13 +167,27 @@ try{
  }
  for(const name of ['Checkout keyword','Case-insensitive absence'])assert.ok(imported.body.entries.find(entry=>entry.name===name).differences.some(d=>/ignoring case/.test(d)),'case-insensitive conditions name their semantic difference');
  const currentPreview=await unchanged('the same source after apply',()=>preview(uptimeRobot));
- assert.equal(currentPreview.body.counts.unchanged,9,'the same source previews as unchanged after apply');
+ assert.equal(currentPreview.body.counts.unchanged,11,'the same source previews as unchanged after apply');
  const changedSource=Buffer.from(uptimeRobot.toString().replace('206-208','206-209'));
  const changedCodes=await unchanged('a changed status-range preview',()=>preview(changedSource));
  assert.equal(changedCodes.body.counts.change,1,'changing the accepted set is a real monitor change');
  assert.notEqual(changedCodes.body.digest,currentPreview.body.digest,'accepted status ranges contribute to the review digest');
  await unchanged('a fingerprint with changed status semantics',async()=>assert.equal((await apply(changedCodes.body,currentPreview.body.digest)).status,403));
  await unchanged('a second apply of the same preview',async()=>{const again=await apply(imported.body);assert.equal(again.status,200);assert.equal(again.body.job.id,applied.body.job.id,'it answers the completed import and writes nothing')});
+ // Nothing a company set in UptimeRobot goes missing without a word: a shared name, a paused check, its Sunday window, a certificate reminder and a DNS check.
+ {
+  const site=(id,friendlyName,extra={})=>({...robotMonitor,id,friendlyName,...extra}),window={id:1,name:'Sunday',interval:'weekly',days:[7],time:'02:00:00',duration:120,status:'active'};
+  const agency=(await unchanged('an agency preview',()=>preview(JSON.stringify({nextLink:null,data:[
+   site(1,'Landing page',{maintenanceWindows:[window],assignedAlertContacts:[{alertContactId:7,threshold:10,recurrence:60}]}),site(2,'Landing page',{status:'PAUSED'}),
+   site(3,'Shop',{url:'https://shop-3.example.test/',timeout:45,sslExpirationReminder:true,config:{sslExpirationPeriodDays:[0,3,21]}}),
+   {...site(4,'Records',{type:'DNS',url:'records.example.test',interval:3600,config:{dnsRecords:{A:['192.0.2.4'],TXT:['v=spf1 -all']}}})},{id:5,friendlyName:'Weekly invoices',type:'HEARTBEAT',interval:604800,gracePeriod:3600}]})))).body;
+  assert.deepEqual(agency.counts,{create:7,unchanged:0,change:0,refused:0,unsupported:0},JSON.stringify(agency.entries.map(e=>e.reason)));
+  const [first,second,,,weekly]=agency.entries,says=(entry,pattern)=>assert.ok(entry.differences.some(d=>pattern.test(d)),`${entry.name}: ${pattern}`);
+  assert.equal(second.name,'Landing page (2)');says(second,/same address.*alerts twice/);says(second,/^Paused in UptimeRobot/);assert.ok(!first.differences.some(d=>/^Paused/.test(d)));
+  says(first,/“Sunday”.*every Sunday at 02:00 for 120 minutes, active.*time zone/);says(first,/contact 7 was told after 10 minutes and again every 60 minutes/);
+  assert.deepEqual(weekly.target.heartbeat.maxAgeMs,604800000);assert.equal(weekly.target.intervalMs,60000,'a missed run is found at its deadline, not a week later');
+  says(agency.entries.find(e=>e.target.type==='tls'),/warns 21, 3 days before/);assert.deepEqual(agency.entries.filter(e=>e.target.type==='dns').map(e=>e.target.url),['dns://records.example.test/A','dns://records.example.test/TXT']);
+ }
  // Daily heartbeat migration preserves the expected period and grace as separate settings.
  const daily=await unchanged('a daily UptimeRobot heartbeat preview',()=>preview(JSON.stringify({data:[{id:1,friendlyName:'Daily export',type:'HEARTBEAT',interval:86400,gracePeriod:300}],nextLink:null})));
  assert.equal(daily.body.entries[0].action,'create');assert.deepEqual(daily.body.entries[0].target.heartbeat,{maxAgeMs:86400000,graceMs:300000,maxRunDurationMs:0,outputMasks:[]},'the preview preserves the whole period and grace');
@@ -193,10 +208,10 @@ try{
 
  // Export round-trips: the exported file previews as all unchanged.
  const exported=await json(await send('/api/definitions/export',undefined,{method:'GET'}));
- assert.equal(exported.status,200);assert.equal(exported.body.monitors.length,10);
+ assert.equal(exported.status,200);assert.equal(exported.body.monitors.length,12);
  for(const [name,assertions] of Object.entries(expectedAssertions))assert.deepEqual(exported.body.monitors.find(m=>m.name===name).assertions,assertions,'export preserves migrated assertions');
  const roundTrip=await unchanged('previewing the exported file',()=>preview(JSON.stringify(exported.body)));
- assert.deepEqual(roundTrip.body.counts,{create:0,unchanged:10,change:0,refused:0,unsupported:0});
+ assert.deepEqual(roundTrip.body.counts,{create:0,unchanged:12,change:0,refused:0,unsupported:0});
 
  // A change keeps the monitor's paused state and history; undo restores the earlier settings, history intact.
  const fixtureMonitor=(await DB.prepare("SELECT definition FROM monitors WHERE id='monitor'").first()).definition;
@@ -204,7 +219,7 @@ try{
  const history=async()=>Object.fromEntries(await Promise.all(['slots','observations','outbox','archive_history'].map(async t=>[t,(await DB.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()).results])));
  const historyBefore=await history();
  const edited=structuredClone(exported.body);edited.monitors.find(m=>m.name==='Archive health').url='https://example.test/moved';edited.monitors.find(m=>m.name==='Archive health').enabled=true;
- const changePreview=await preview(JSON.stringify(edited));assert.deepEqual(changePreview.body.counts,{create:0,unchanged:9,change:1,refused:0,unsupported:0});
+ const changePreview=await preview(JSON.stringify(edited));assert.deepEqual(changePreview.body.counts,{create:0,unchanged:11,change:1,refused:0,unsupported:0});
  const change=changePreview.body.entries.find(e=>e.action==='change');assert.deepEqual(change.changes.map(c=>c.field),['url']);assert.match(change.differences[0],/stays paused/);
  const changed=await apply(changePreview.body);assert.equal(changed.status,200,JSON.stringify(changed.body));
  const moved=JSON.parse((await DB.prepare("SELECT definition FROM monitors WHERE id='monitor'").first()).definition);assert.equal(moved.url,'https://example.test/moved');assert.equal(moved.enabled,false);
@@ -237,7 +252,7 @@ try{
  const migrationUndo=await undo(applied.body);
  assert.equal(migrationUndo.status,200);assert.equal(migrationUndo.body.job.state,'undone');
  const migrationEntries=(await json(await send('/api/definitions/batches',undefined,{method:'GET'}))).body.find(b=>b.id===applied.body.batchId).entries;
- assert.equal(migrationEntries.length,9);assert.ok(migrationEntries.every(e=>e.action==='create'&&e.undoOutcome==='paused'));
+ assert.equal(migrationEntries.length,11);assert.ok(migrationEntries.every(e=>e.action==='create'&&e.undoOutcome==='paused'));
  for(const definition of await readImported()){
   assert.equal(definition.enabled,false,'undo keeps the migrated monitor paused');
   if(expectedAssertions[definition.name])assert.deepEqual(definition.assertions,expectedAssertions[definition.name],'undo preserves the imported assertions and history');
@@ -355,6 +370,8 @@ try{
   assert.deepEqual(await history(),before,'import neither replays source alerts nor invents receipt or scheduled history');
   assert.equal((await send(`/api/heartbeats/${id}`,JSON.stringify({}),{headers:{authorization:`Bearer ${fixture.sourceToken}`,'x-heartbeat-sequence':'1'}})).status,400);
  }
+ // The journeys above can outlast the five-minute second factor that adding a webhook needs.
+ await completeSecondFactor(origin,cookie);
  await proveNativeManagement({origin,cookie,DB});
  // MIGRATE-004 saved monitor settings: the same Definitions door, in a fresh installation namespace.
  await worker.dispose();({worker}=await migratedWorker({port,persist:join(directory,'site24x7'),bindings:{UPTIME_ORIGIN:origin}}));

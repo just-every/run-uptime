@@ -2,7 +2,7 @@
 import {validateDefinition} from '../policy.mjs'
 import {grants,type Bindings} from '../control.server.ts'
 import {assignRunners,staleMs,type Runner} from '../runner-registration.server.ts'
-import {hostedRegions} from '../hosted-runner.ts'
+import {HOSTED_RUNNER_ID,hostedHttp,hostedRegions} from '../hosted-runner.ts'
 import {externalCheck,externalCheckMode,type ExternalCheck} from '../external-check.server.ts'
 import {activeFlow,activatesFlow,activeFlowLimit,capacityMessage} from '../flow-capacity.server.ts'
 import {COMPARED_FIELDS,canonical,sha256,suppliedLeaves,SCHEMA_NOTES,captureOf} from './format.ts'
@@ -53,7 +53,9 @@ export async function planState(env:Bindings):Promise<PlanState>{
  * or says why it is refused or unsupported. An entry matches the monitor its source record created before (`idFor`),
  * otherwise the monitor with its name. A monitor an earlier import released is never taken over. Without a registered
  * runner a read-only preview assumes the first one saving would create; an import refuses instead. */
-export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunner,refusal}:{idFor?:(item:PlanItem)=>string;requireRunner?:boolean;
+export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunner,refusal,workerCadence}:{idFor?:(item:PlanItem)=>string;requireRunner?:boolean;
+ /** Another product's faster interval becomes the Worker's minute where the Worker runs the check, and the entry says so. */
+ workerCadence?:boolean;
  /** Why a definition this plan would write can never be stored, or null: such an entry is refused with that reason. */
  refusal?:(definition:any)=>string|null}={}):PlanEntry[]{
  const {local,monitors}=state
@@ -61,7 +63,7 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
  const first=state.first??(runners[0]?.runner_id??null)
  const byName=new Map<string,typeof monitors>()
  for(const m of monitors){const name=String(m.definition.name);byName.set(name,[...(byName.get(name)??[]),m])}
- const seen=new Map<string,string>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts)
+ const seen=new Map<string,{label:string;url:string}>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts)
  // New imports are paused. A type change on an enabled monitor keeps its schedule.
  let active=monitors.filter(m=>activeFlow(m.definition)).length
  const assign=(definition:any,input:any,previous?:any)=>assignRunners(runners,first!,definition,input,state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted},previous)
@@ -73,12 +75,21 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
   const input:any=mapping.definition
   let normalized:any
   try{normalized=validateDefinition({...input,enabled:false,maintenanceUntil:0,maintenanceWindows:[]},local)}catch(error){entries.push({index,label,action:'refused',reason:`${label}: ${message(error)}`,differences:[]});continue}
+  const id=idFor?.(item),own=id===undefined?undefined:monitors.find(m=>m.id===id),distinct='distinctName' in mapping?mapping.distinctName:undefined
+  const twin=seen.get(normalized.name)
+  if(distinct&&(twin||own?.definition.name===distinct)){
+   differences.unshift(`The file uses the name “${normalized.name}” more than once; this one becomes “${distinct}”.${twin&&twin.url===normalized.url?` It checks the same address as ${twin.label}: resume only one of them, or one outage alerts twice.`:''}`)
+   normalized={...normalized,name:distinct}
+  }
   const name=normalized.name
-  if(seen.has(name)){entries.push({index,label,name,action:'refused',reason:`${label}: duplicate name; ${seen.get(name)} already uses “${name}”.`,differences});continue}
-  seen.set(name,label)
-  const id=idFor?.(item),own=id===undefined?undefined:monitors.find(m=>m.id===id)
+  if(seen.has(name)){entries.push({index,label,name,action:'refused',reason:`${label}: duplicate name; ${seen.get(name)!.label} already uses “${name}”.`,differences});continue}
+  seen.set(name,{label,url:normalized.url})
   const matches=own?[own]:byName.get(name)??[]
   if(own&&(byName.get(name)??[]).some(m=>m.id!==own.id)){entries.push({index,label,name,action:'refused',reason:`${label}: a monitor with this name already exists. Review it in Settings › Backup and files before importing a separate source.`,differences});continue}
+  if(workerCadence&&normalized.type!=='heartbeat'&&normalized.intervalMs<60000&&hostedHttp(normalized)&&(matches.length?Object.values(matches[0].definition.assignments??{}):runners.filter(r=>r.revoked_at===null).map(r=>({runnerId:r.runner_id}))).some((a:any)=>a.runnerId===HOSTED_RUNNER_ID)){
+   differences.unshift(`Cadence change: the source checked every ${normalized.intervalMs/1000} s. The Cloudflare Worker checks at most once a minute, so this becomes every 60 s. A private runner can keep ${normalized.intervalMs/1000} s.`)
+   normalized={...normalized,intervalMs:60000,freshnessMs:Math.max(180000,normalized.freshnessMs)}
+  }
   if(matches.length>1){entries.push({index,label,name,action:'refused',reason:`${label}: ${matches.length} monitors in this installation are named “${name}”. Rename them in the console first.`,differences});continue}
   if(!matches.length){
    if(!first){entries.push({index,label,name,action:'refused',reason:`${label}: ${NO_RUNNER}`,differences});continue}

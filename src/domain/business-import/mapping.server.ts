@@ -27,7 +27,7 @@ const unsupportedCapture=(source:string,label:string):Importer=>({source,label,d
 const VENDORS:Record<string,Source>={
  'aws-synthetics':{importer:unsupportedCapture('aws-synthetics','AWS Synthetics synthetic capture'),mapping:'uptime-aws-capture-report-v1',prefix:'aws-synthetics'},
  'pingdom-pagespeed-transcription':{importer:unsupportedCapture('pingdom-pagespeed-transcription','Pingdom Page Speed operator proposal'),mapping:'uptime-pagespeed-proposal-v1',prefix:'pingdom-pagespeed'},
- uptimerobot:{importer:uptimeRobotImporter,mapping:'uptime-uptimerobot-definitions-v2',prefix:'uptimerobot'},
+ uptimerobot:{importer:uptimeRobotImporter,mapping:'uptime-uptimerobot-definitions-v3',prefix:'uptimerobot'},
  pingdom:{importer:pingdomImporter,mapping:'uptime-pingdom-definitions-v1',prefix:'pingdom'},
  'betterstack-monitors':{importer:betterStackMonitorImporter,mapping:'uptime-betterstack-monitors-v1',prefix:'betterstack-monitors'},
  'betterstack-heartbeats':{importer:betterStackHeartbeatImporter,mapping:'uptime-betterstack-heartbeats-v1',prefix:'betterstack-heartbeats'},
@@ -147,7 +147,7 @@ export function credentialRefusal(definition:unknown):string|null{
 }
 /** A read-only preview of an installation with no runner yet assumes the first one an apply establishes. */
 export function planned(state:PlanState,source:Source,namespace:string,items:PlanItem[],requireRunner=true){
- return planEntries(state,items,{requireRunner,idFor:item=>targetIdFor(source,namespace,item.sourceId!),refusal:credentialRefusal})
+ return planEntries(state,items,{requireRunner,workerCadence:source!==DEFINITION_SOURCE,idFor:item=>targetIdFor(source,namespace,item.sourceId!),refusal:credentialRefusal})
 }
 function result(entry:PlanEntry):MappingResult{
  const unmapped=entry.differences.map(reason=>({reason}))
