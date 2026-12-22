@@ -58,6 +58,10 @@ with `uptime.destinations.connect_owner`. It takes no address, returns a
 destination already there as the owner left it, and refuses another person's agent
 with `owner_agent_required`.
 
+An agent can propose another email address with `uptime.destinations.propose`. It
+is saved switched off, and switching it on asks for a fresh second factor, as
+adding it by hand does. The agent cannot send it a test or a drill before then.
+
 The same holds for the owner adding the company's own Oncall as an **Oncall handoff**
 destination, when the deployment names that intake in `ONCALL_HANDOFF_URL` and
 the destination's URL is exactly that address. The audit trail records it. Any

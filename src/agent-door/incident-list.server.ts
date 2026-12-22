@@ -3,7 +3,7 @@ import type {Bindings} from '../domain/control.server.ts'
 import type {AgentAccess} from '../domain/access.server.ts'
 import type {CredentialAuthority} from '../domain/api-keys/model.server.ts'
 import {nativeIncidentPage} from '../domain/incident-list.server.ts'
-import {linkedRecords} from '../domain/incident-work/linked-records.server.ts'
+import {lampRefusals,linkedRecords} from '../domain/incident-work/linked-records.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {authority,type Context} from './authority.server.ts'
 import {explainedStates,monitorRows,unhealthyMonitors,visibleSchedule,type MonitorState} from './monitor-health.server.ts'
@@ -47,12 +47,28 @@ export async function incidentRange(env:Bindings,ctx:Context,{monitorId,from,to,
  return {access,page,answer:{from,to,limit,items:page.map(row),nextCursor}}
 }
 
+// What confirmed the incident. It outlives the recovery, unlike current.reason, and like it gives a status and never an
+// address, an expected value or a response body.
+async function failureReasons(env:Bindings,ids:string[]){
+ const rows=(await env.DB.prepare(`SELECT id,json_extract(event,'$.webhookContext.httpStatusCode') AS status,json_extract(event,'$.webhookContext.failedAssertion') AS assertion,
+   (SELECT json_group_array(json_extract(p.value,'$.name')) FROM json_each(outbox.event,'$.probes') p WHERE json_extract(p.value,'$.outcome')<>'pass') AS probes
+  FROM outbox WHERE id IN(SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<{id:string;status:number|null;assertion:string|null;probes:string}>()).results
+ return new Map(rows.map(({id,status,assertion,probes})=>{
+  const seen=(JSON.parse(probes) as string[]).join(', ')
+  const what=status?status<400?`HTTP ${status}, but the answer did not pass its checks`:`HTTP ${status}`:assertion==='timeout'?'no answer before the timeout':'no answer that passed its checks'
+  return [id,seen?`${seen}: ${what}.`:null]
+ }))
+}
+
 // The IDs Lamp and Oncall gave are shown to the owner's own agent, as uptime.incidents.read shows Lamp's.
 async function detailed(env:Bindings,access:Access,page:any[]){
  const shown=access.kind==='agent'&&access.role==='owner'&&!access.scopes.length
- const linked=shown?await linkedRecords(env,page.map(incident=>({id:incident.id,monitorId:incident.monitorId,key:incident.incidentKey}))):null
- return page.map(incident=>({...row(incident),name:incident.name,status:incident.endedAt===null?incident.response:'resolved',version:incident.version,
-  ...(linked?.get(incident.id)??{})}))
+ const incidents=page.map(incident=>({id:incident.id,monitorId:incident.monitorId,key:incident.incidentKey}))
+ // A scoped key gets states without reasons, here as in uptime.monitors.read.
+ const [reasons,linked,refused]=await Promise.all([access.kind==='agent'?failureReasons(env,incidents.map(incident=>incident.id)):null,
+  shown?linkedRecords(env,incidents):null,shown?lampRefusals(env,incidents):null])
+ return page.map(incident=>({...row(incident),name:incident.name,status:incident.endedAt===null?incident.response:'resolved',version:incident.version,...(reasons?{reason:reasons.get(incident.id)??null}:{}),
+  ...(linked?.get(incident.id)??{}),...(refused?.has(incident.id)?{lampRefused:refused.get(incident.id)}:{})}))
 }
 
 const summary=({current:{state,reason,slow}}:MonitorState)=>({state,reason,slow})

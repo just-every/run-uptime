@@ -47,7 +47,7 @@ A signed JSON webhook drill carries the link as an extra `drill` object (`starte
 The owner's agent can do the same without opening Settings:
 
 1. `uptime.routes.read` with a monitor's `id` lists its recipients and `readyCount`.
-2. With no ready recipient, `uptime.destinations.connect_owner` sends alerts to the owner's own sign-in address and returns the destination's `id`. A person adds any other address, Slack or webhook in **Settings › Alerts**.
+2. With no ready recipient, `uptime.destinations.connect_owner` sends alerts to the owner's own sign-in address and returns the destination's `id`. For another email address, `uptime.destinations.propose` saves it switched off. Nothing is sent to it until a person chooses **Review** in **Settings › Alerts**, ticks **Enabled** and saves with a second factor. A person adds Slack or a webhook there.
 3. `uptime.destinations.drill` with that `id` sends the drill.
 4. `uptime.destinations.read` shows `latestDrill` and `proof`. `state` is what the provider answered. `confirmation` becomes `confirmed` only when the recipient reports receiving the message. The agent does not open the link for them.
 

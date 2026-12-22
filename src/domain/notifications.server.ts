@@ -34,6 +34,17 @@ export async function queueTestEvent(env:Bindings,id:string,event:NotificationEv
  SELECT ?,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE id=? AND credential_id=? AND deleted_at IS NULL`).bind(deliveryId,event.id,JSON.stringify(event),event.observedAt,id,credential.id),...await extra(deliveryId,credential.id)]);
  if(!result.meta.changes)throw Error('Destination not found');return {deliveryId,credentialId:credential.id as string}}
 export async function testDestination(env:Bindings,id:string,initiator?:import('../agent-door/work.server.ts').SavedPrincipal){const event={...testEvent(env.UPTIME_ORIGIN??''),...(initiator?.attribution?{preparedBy:initiator.attribution}: {})},{deliveryId}=await queueTestEvent(env,id,event,async deliveryId=>initiator?[env.DB.prepare('INSERT INTO uptime_agent_notifications(delivery_id,principal) VALUES(?,?)').bind(deliveryId,JSON.stringify(initiator))]:[]);return {queued:true,eventId:event.id,deliveryId}}
+/** The newest plain test of one destination and what its receiver answered. A drill has its own record. */
+export async function latestTest(env:Pick<Bindings,'DB'>,id:string){
+ const row=await env.DB.prepare(`SELECT j.created_at,j.finished_at,j.code,CASE WHEN j.state<>'queued' THEN j.state ELSE COALESCE(d.state,j.state) END state,
+  (SELECT json_object('code',json_extract(a.outcome,'$.code'),'status',json_extract(a.outcome,'$.status'),'at',a.finished_at) FROM integration_attempts a WHERE a.namespace=?1 AND a.delivery_id=j.id ORDER BY a.number DESC LIMIT 1) answer
+  FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace=?1 AND d.id=j.id
+  WHERE j.destination_id=?2 AND json_extract(j.event,'$.eventType')='uptime.notification.test' AND NOT EXISTS(SELECT 1 FROM alert_drills x WHERE x.delivery_id=j.id)
+  ORDER BY j.created_at DESC,j.id DESC LIMIT 1`).bind(NOTIFICATION_NAMESPACE,id).first<any>();
+ if(!row)return null;
+ const answer=row.answer?JSON.parse(row.answer):null;
+ return {queuedAt:row.created_at,state:row.state,code:answer?.code??row.code,status:answer?.status??null,finishedAt:answer?.at??row.finished_at}
+}
 export async function notificationOverview(env:Bindings){
  await refreshContactQuiet(env);
  const proof=await incidentProof(env)

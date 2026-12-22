@@ -19,6 +19,8 @@ const decided=(env:Bindings)=>env.DB.prepare('SELECT added FROM uptime_first_web
 // The external check is not asked at setup; an installation that has none, or the legacy example.com, takes example.org,
 // so a monitor on one location can still confirm an outage. It is set before the first website is judged against it.
 const DEFAULT_EXTERNAL='https://example.org/'
+// What an installation has until somebody chooses: migration 0029's page, or the one above.
+export const builtInExternal=(url:string|null)=>url==='https://example.com/'||url===DEFAULT_EXTERNAL
 export async function ensureDefaultExternalCheck(env:Bindings){
  const saved=(await externalCheck(env)).url;
  if(!saved||saved==='https://example.com/')await saveExternalCheck(env,JSON.stringify({url:DEFAULT_EXTERNAL}));

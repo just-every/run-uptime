@@ -370,8 +370,8 @@ try{
   assert.deepEqual(await history(),before,'import neither replays source alerts nor invents receipt or scheduled history');
   assert.equal((await send(`/api/heartbeats/${id}`,JSON.stringify({}),{headers:{authorization:`Bearer ${fixture.sourceToken}`,'x-heartbeat-sequence':'1'}})).status,400);
  }
- // The journeys above can outlast the five-minute second factor that adding a webhook needs.
- await completeSecondFactor(origin,cookie);
+ // The journeys above can outlast the five-minute second factor that changing a webhook needs.
+ await completeSecondFactor(origin,cookie,fetch,Date.now(),{renew:true});
  await proveNativeManagement({origin,cookie,DB});
  // MIGRATE-004 saved monitor settings: the same Definitions door, in a fresh installation namespace.
  await worker.dispose();({worker}=await migratedWorker({port,persist:join(directory,'site24x7'),bindings:{UPTIME_ORIGIN:origin}}));

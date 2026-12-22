@@ -1,6 +1,6 @@
 import {escape,icon,ago} from './console-format.js';
 import {simulatedDelivery} from './delivery-chain.js';
-import {cannotSend} from './alert-health.js';
+import {cannotSend,proposed} from './alert-health.js';
 // Destinations (Settings › Alerts): one row per destination, its line icon, its name and one quiet line (kind, the email
 // address, then what it last did or why it cannot send), with Send test and Edit. Everything else a destination has (Enabled,
 // the request preview, Rotate secret, the latest test and Delete) is in its Edit dialog (public/notifications.js). An Oncall handoff
@@ -10,7 +10,7 @@ const kindIcon=d=>d.kind==='webhook'?'braces':d.kind==='slack'?'chat':'mail';
 // What the destination last did: a recipient's confirmed receipt first, then a send under way, then its newest send that
 // ended (one Uptime held back, never attempted, is no send).
 function lastWord(d,notes,blocked){
- if(!d.enabled)return 'disabled';
+ if(!d.enabled)return proposed(d)?'proposed by an agent, disabled':'disabled';
  if(blocked)return 'cannot send';
  if(d.proof?.state==='proven')return `receipt confirmed ${ago(d.proof.lastProvenAt)}`;
  const own=notes.deliveries.filter(x=>x.destinationId===d.id),sent=own.find(x=>x.state==='accepted'||x.state==='uncertain'||x.state==='rejected'&&x.attempts>0);

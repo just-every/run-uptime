@@ -106,6 +106,17 @@
       ]
     },
     {
+      "name": "uptime.destinations.propose",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "NOTIFY-001"
+      ]
+    },
+    {
       "name": "uptime.destinations.read",
       "scope": "uptime:read",
       "readOnly": true,
@@ -1197,6 +1208,19 @@
             "measure": 1,
             "service": "alert-delivery"
           }
+        }
+      ]
+    },
+    {
+      "id": "propose-address",
+      "tool": "uptime.destinations.propose",
+      "args": {
+        "address": "ops@example.com",
+        "name": "Operations inbox"
+      },
+      "expect": [
+        {
+          "class": "standard"
         }
       ]
     },

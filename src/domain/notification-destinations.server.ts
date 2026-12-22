@@ -34,8 +34,10 @@ export async function emailDestinationStatements(env:Bindings,id:string,displayN
  const endpoint=await endpointFor('email',{address});
  return destinationStatements(env,id,crypto.randomUUID(),now,name(displayName),'email',enabled,{endpoint,signing_secret:null},null)
 }
+// The ID of an address an agent proposed starts with this, so switching it on can ask for a person's fresh second factor.
+export const proposedPrefix='proposed-'
 // exempt: the owner created the company's Oncall handoff or Lamp without a fresh second factor; the audit records it.
-export async function createDestination(env:Bindings,input:any,exempt?:{actor:AuditActor;action:'step_up_exempt_oncall'|'step_up_exempt_lamp'},guard?:D1PreparedStatement){
+export async function createDestination(env:Bindings,input:any,exempt?:{actor:AuditActor;action:'step_up_exempt_oncall'|'step_up_exempt_lamp'},guard?:D1PreparedStatement,prefix:''|typeof proposedPrefix=''){
  await ensureNotificationCustody(env);
  if(!input||Object.keys(input).some(k=>!['name','kind','enabled','address','url',...webhookFields].includes(k)))throw Error('Invalid destination fields');
  const displayName=name(input.name),kind=input.kind;if(!['email','webhook','slack'].includes(kind))throw Error('Choose email, webhook or Slack');
@@ -43,7 +45,7 @@ export async function createDestination(env:Bindings,input:any,exempt?:{actor:Au
  if(input.enabled!==undefined&&typeof input.enabled!=='boolean')throw Error('Enabled must be a boolean');
  const endpoint=await endpointFor(kind,input);
  const webhook=kind==='webhook'?webhookInput(input):undefined;
- const id=crypto.randomUUID(),credentialId=crypto.randomUUID(),now=Date.now(),signingSecret=kind==='webhook'&&(webhook?.signing??true)?secret():null;
+ const id=prefix+crypto.randomUUID(),credentialId=crypto.randomUUID(),now=Date.now(),signingSecret=kind==='webhook'&&(webhook?.signing??true)?secret():null;
  const credential={endpoint,signing_secret:signingSecret,...(webhook?{webhook}:{})},template=webhookConfigText(credential);
  const statements=await destinationStatements(env,id,credentialId,now,displayName,kind,input.enabled!==false,credential,template);
  await env.DB.batch([...(guard?[guard]:[]),...statements,...(exempt?[auditStatement(env,exempt.actor,exempt.action,'destination',crypto.randomUUID(),'1=1',[],now)]:[])]);

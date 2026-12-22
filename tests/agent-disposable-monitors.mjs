@@ -77,6 +77,11 @@ try{
  const unrelatedExport=await completedExport(http),unrelatedDigest=await unrelatedExport.download();
  const m=await ok(create,args),id=m.id;
  assert.equal(m.current.state,'Paused');assert.deepEqual(await ok(create,args),m);
+ // A new check says who would hear about an outage, where it watches from and which outside page it relies on.
+ for(const made of [m,ordinary]){
+  assert.deepEqual([made.alerts.reaches,made.warnings],[[{id:destination.id,kind:'webhook'}],undefined]);
+  assert.equal(made.watchedFrom.locations.length,1);assert.equal(made.watchedFrom.externalCheck.chosen,'this_monitor');
+ }
  assert.equal((await ok('monitors.list')).items.length,2);
  assert.equal(errorCode(await invoke('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name,disposable:true}})),'native_operation_refused');
  const changed=await ok('monitors.update',{id:ordinary.id,version:ordinary.revision,definition:{name:m.name}});

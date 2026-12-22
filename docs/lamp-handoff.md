@@ -19,11 +19,22 @@ A successful intake can leave a private incident with no public update.
    with `uptime.routes.preview` and apply that same route and digest with
    `uptime.routes.update`. Preserve other intended contacts. Use a unique
    idempotency key for each mutation and reuse it for an exact replay.
+4. Check the address without an outage: call `uptime.destinations.test`, then
+   read `latestTest` with `uptime.destinations.read`. A test opens no incident
+   and changes no page. `accepted` means that Lamp took it. A Lamp version that
+   answers tests with status 400 still received it; 401 or 404 means that the
+   address is wrong.
+
+For a monitor created later, add its component with
+`lamp.alerts.patch_uptime_monitors`. Until then Lamp refuses its alerts, and
+`uptime.incidents.list` shows `lampRefused`. Uptime does not send a refused
+alert again, so draft that incident in Lamp from its `startedAt` and `reason`.
 
 ## Follow the same incident
 
-Call `uptime.incidents.list` with no arguments for the open incidents. For an
-earlier one, add a time range in epoch milliseconds. The unscoped owner's
+Call `uptime.incidents.list` with no arguments for the open incidents and, in
+`recovered`, those that ended in the last 24 hours. For an earlier one, add a
+time range in epoch milliseconds. The unscoped owner's
 Business agent gets the notice ID in `lamp`. For the delivery details, pass the
 incident's `id` to `uptime.incidents.read`.
 Check `machineState` and `transport.truncated`. Pair trigger and recovery

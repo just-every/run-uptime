@@ -3,6 +3,9 @@
 // failed. The menu's count (public/app.js) and the clauses above Settings › Alerts' Destinations (public/alert-clauses.js)
 // both come from here, so they always agree. A monitor's page reads an overview without this block, so it shows no count.
 
+// An address an agent proposed (src/agent-door/propose-address.server.ts) that is not enabled gets nothing until a person
+// enables it, which asks for a fresh second factor.
+export const proposed=d=>!d.enabled&&d.id.startsWith('proposed-');
 // The newest send to each destination that ended: a refused one is a failure only once it was attempted, and one Uptime
 // held back (disabled, rotated, cancelled) is no send at all. Deliveries arrive newest first.
 function lastSends(deliveries){

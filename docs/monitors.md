@@ -309,6 +309,14 @@ Once the company has paired Uptime and authorized the agent, use Business `app.a
 
 For retained attempts across all dates, omit both time bounds on `uptime.monitors.history`. Pages include manual checks, newest first, up to 200 rows. Pass the returned `nextCursor` as `cursor` with the same ID until null. Use the same paging convention separately for monitors, redacted definitions, revisions and incidents, up to 100 entries per page. A cursor carries no authority. Respect Stop, access changes and expiry on every request.
 
+### What the answer to a new monitor says
+
+The answer to `uptime.monitors.create` adds what the saved check itself does not show:
+
+- `watchedFrom` names the locations and the host of the external check. `chosen` is `built_in_default` when nobody chose that page. The owner can choose one in **Settings › General**, or the monitor can have its own `canaryUrl`.
+- `alerts.reaches` lists the destinations that would get an outage alert now, and `alerts.notReady` the others with the reason. A caller who may not read alert routes gets `known: false`.
+- `warnings` says when nobody would hear about an outage, when only Lamp would, and when Lamp still needs a component for the monitor. Each one names the next step.
+
 ### Ask what is broken
 
 Call `uptime.incidents.list` with no arguments. The answer covers every monitor the grant can see:
@@ -316,7 +324,9 @@ Call `uptime.incidents.list` with no arguments. The answer covers every monitor 
 - `schedule` says whether Uptime itself is running. `state` is `running`, `failing` (`failing` names each part and since when) or `stopped`. `lastRunAt` and `lastCompleteRunAt` give the last run and the last one in which everything worked. While checks do not run, a result older than its own interval reads Unknown.
 - `items` lists each open incident with its `id`, monitor `name`, `startedAt`, `status` and `version`. `current` gives the monitor's state now, the `reason` for it and any open Slow event. Every incident tool takes this `id`. The incident's `key` and `recoveryId` work there too, and `uptime.evidence.read` takes any of them.
 - `lamp` lists the notice Lamp opened for the incident as `incidentId`. `oncall` lists the `receiptId` Oncall gave the alert and the alert's `key`. An empty list means Uptime holds no such answer. Only the agent of an owner who covers the whole workspace gets these two fields.
+- `lampRefused` gives the status and time when Lamp answered an alert and took no notice from it. The usual cause is a monitor with no component in Lamp. Add it there with `lamp.alerts.patch_uptime_monitors`.
 - `recovered` lists the incidents that passing checks ended in the last 24 hours, the latest first, apart from what is open. Each has its monitor `name`, `startedAt`, `endedAt` and `durationSeconds`, its length. An incident that a pause closed is not among them. `moreRecovered` is true when there are more than `limit`, which is 50 unless you give one; read the period with `from` for the rest.
+- `reason` on each incident says what confirmed it, such as `local-a: HTTP 503.`, and stays after recovery.
 - `withoutIncident` lists other running monitors that are Failing, Degraded, Recovering, Unknown or Slow, with the reason. `moreWithoutIncident` is true when there are more than 50. Paused monitors and planned maintenance are left out.
 
 Pausing a monitor closes its open incident with `closedReason: "monitor_paused"` and no recovery message. It never counts as recovered. Reminders stop, but an outage alert already queued is still sent. If the check still fails after you resume it, a new incident opens. Removing a monitor removes its incidents. A connected Lamp or Oncall is not told of either, so close the notice there yourself.

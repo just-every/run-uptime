@@ -1,4 +1,12 @@
 import type {AuthBindings} from './operator-auth.server.ts'
+import {proposedPrefix} from './notification-destinations.server.ts'
+// Switching on an address an agent proposed is the person's confirmation of a new address, so it needs the same fresh
+// second factor as adding one by hand. Renaming it, or switching off one that is on, does not.
+export async function confirmsProposal(env:AuthBindings,request:Request,input:any){
+ const id=/^\/api\/notifications\/destinations\/([^/]+)$/.exec(new URL(request.url).pathname)?.[1]
+ if(request.method!=='PATCH'||!id||!decodeURIComponent(id).startsWith(proposedPrefix)||input?.enabled!==true)return false
+ return Boolean(await env.DB.prepare('SELECT 1 FROM notification_destinations WHERE id=? AND enabled=0').bind(decodeURIComponent(id)).first())
+}
 // An email alert to the installation owner's own sign-in address gives nobody access they did not already have, so
 // creating one, or pointing an email destination back at it, needs no fresh second factor; every other address or URL
 // still does. Changing that sign-in address itself needs a fresh proof (Base email change), so a stale session cannot

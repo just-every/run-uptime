@@ -75,6 +75,7 @@ await withDrillInstallation(async({c,cookie,directory,native})=>{
   assert.deepEqual([after.items,over.id,over.status],[[],open.id,'resolved'],'what recovered is named apart from what is open');
   assert.equal(over.durationSeconds,(over.endedAt-over.startedAt)/1000);
   assert.ok(over.endedAt>over.startedAt);
+  assert.match(over.reason,/HTTP 503/);
   assert.deepEqual((await call('incidents.list',{},{token})).result.structuredContent.recovered,[]);
   const cause={id:open.id,version:0,category_id:'capacity',text:'The database refused connections'};
   await ok('incidents.root_cause',cause);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {dispatchNotifications} from '../runners/src/notification-dispatch.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
-import {nativeHttp} from './agent-conformance/http.mjs';
+import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
 import {withDrillInstallation} from './agent-drill-journey.mjs';
 
 // A new installation's owner's agent points alerts at the owner, sends a drill and reads back whether it arrived.
@@ -10,6 +10,10 @@ const mail=[],apiKey=randomUUID();
 await withDrillInstallation(async({c,db,cookie,bindings})=>{
  const http=nativeHttp({request:fetch,origin:c.origin,cookie});
  const ok=async(name,args)=>{const answer=await c.tool('uptime.destinations.'+name,args);assert.equal(answer.result?.isError,false,name+' '+errorCode(answer));return answer.result.structuredContent};
+ const made=(await c.tool('uptime.monitors.create',{definition:{name:'Shop',type:'http',url:'https://shop.example.com/',enabled:false}})).result.structuredContent;
+ assert.deepEqual([made.alerts.reaches,made.warnings.map(warning=>warning.code)],[[],['outage_reaches_nobody']],'a check that alerts nobody says so');
+ assert.match(made.warnings[0].reason,/uptime\.destinations\.propose/);
+ assert.deepEqual([made.watchedFrom.externalCheck.host,made.watchedFrom.externalCheck.chosen],['example.com','built_in_default']);
  const joined=await ok('connect_owner',{address:'someone.else@example.test'});
  assert.deepEqual([joined.kind,joined.enabled,joined.recipient,joined.existing],['email',true,"the owner's own sign-in address",false],'an address the agent sends is never used');
  assert.ok(!JSON.stringify(joined).includes(bindings.OWNER_EMAIL),'the address stays in Uptime');
@@ -36,6 +40,21 @@ await withDrillInstallation(async({c,db,cookie,bindings})=>{
  await db.prepare('UPDATE notification_destinations SET enabled=0 WHERE id=?').bind(id).run();
  assert.deepEqual(await ok('connect_owner',{enabled:true}),{id,name:'Owner email',kind:'email',enabled:false,recipient:joined.recipient,existing:true});
  assert.equal((await db.prepare('SELECT COUNT(*) n FROM notification_destinations').first()).n,1);
+
+ // Another address: the agent proposes it, and only a person with a fresh second factor switches it on.
+ const address='ops@example.test',proposed=await ok('propose',{address});
+ assert.deepEqual([proposed.enabled,proposed.existing],[false,false]);assert.ok(!JSON.stringify(proposed).includes(address));
+ for(const verb of ['test','drill'])assert.equal(errorCode(await c.tool('uptime.destinations.'+verb,{id:proposed.id})),'owner_confirmation_required');
+ const enabling={enabled:true,name:'Operations'};
+ assert.equal(errorCode(await c.tool('uptime.destinations.update',{id:proposed.id,destination:enabling})),'native_proof_required','the agent cannot confirm its own proposal');
+ const confirm=()=>fetch(c.origin+'/api/notifications/destinations/'+proposed.id,{method:'PATCH',headers:{origin:c.origin,cookie,'content-type':'application/json'},body:JSON.stringify(enabling)});
+ assert.equal((await confirm()).status,403);assert.equal((await ok('read',{id:proposed.id})).enabled,false);
+ await freshFactor({request:fetch,origin:c.origin,cookie});
+ assert.equal((await confirm()).status,200);
+ await ok('test',{id:proposed.id});await dispatchNotifications(rpc,{async send(){throw Error('only email is expected')}});
+ assert.deepEqual(mail.filter(sent=>sent.personalizations.some(to=>to.to.some(one=>one.email===address))).map(sent=>sent.subject),['Test notification: Uptime'],'nothing went there before the owner confirmed it');
+ assert.equal((await ok('read',{id:proposed.id})).latestTest.state,'accepted');
+ assert.deepEqual([(await ok('propose',{address})).id,(await ok('propose',{address})).enabled],[proposed.id,true]);
  console.log("PASS the owner's agent points alerts at the owner, drills it and reads acceptance apart from receipt");
 },{bindings:{MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:apiKey},async outbound(request){
  if(new URL(request.url).hostname!=='api.sendgrid.com')return new Response(null,{status:404});

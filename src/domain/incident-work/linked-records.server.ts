@@ -1,4 +1,5 @@
 import type {Bindings} from '../control.server.ts'
+import {lampDestinations} from '../slow-recipients.server.ts'
 import {accepted,type Attempt,type Job} from './transport.server.ts'
 
 export type LinkedRecords={
@@ -8,6 +9,16 @@ export type LinkedRecords={
  oncall:{receiptId:string;key:string;acceptedAt:number}[]
 }
 type Row=Pick<Job,'kind'|'state'|'code'|'mode'>&Attempt&{incident:string;monitorId:string}
+
+/** The outage alerts of these incidents that Lamp answered and refused: the newest answer of each. */
+export async function lampRefusals(env:Bindings,incidents:{id:string;monitorId:string}[]){
+ const rows=(await env.DB.prepare(`SELECT j.event_id AS incident,j.destination_id AS destination,a.finished_at AS at,json_extract(a.outcome,'$.status') AS status
+  FROM json_each(?) w JOIN notification_jobs j ON j.event_id=w.value AND j.kind='webhook' AND j.webhook_template IS NULL
+  JOIN integration_attempts a ON a.namespace='uptime-notifications' AND a.delivery_id=j.id AND json_extract(a.outcome,'$.code')='webhook_rejected'
+  ORDER BY a.finished_at,a.id`).bind(JSON.stringify(incidents.map(row=>row.id))).all<{incident:string;destination:string;at:number;status:number}>()).results
+ const lamp=await lampDestinations(env,[...new Set(rows.map(row=>row.destination))])
+ return new Map(rows.filter(row=>lamp.has(row.destination)).map(({incident,status,at})=>[incident,{status,at}]))
+}
 
 /** What Lamp and Oncall answered when they took these incidents' alerts: one record for each destination. */
 export async function linkedRecords(env:Pick<Bindings,'DB'>,incidents:{id:string;monitorId:string;key:string}[]){

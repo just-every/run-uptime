@@ -1,5 +1,5 @@
 import {escape} from './console-format.js';
-import {cannotSend} from './alert-health.js';
+import {cannotSend,proposed} from './alert-health.js';
 // Delivery notices above Settings › Alerts' Destinations. Each is a keyed line, so the console refresh adds or drops
 // notices independently as conditions change.
 const setupEmail='<a href="/docs/notifications#add-a-destination">Set up email</a>';
@@ -14,6 +14,7 @@ export function clausesMarkup(notes,readUnavailable){
  else if(!notes.mailConfigured&&!notes.demo&&!notes.mailSuppressed)lines.push(clause('email','warning','Email is not set up.',setupEmail));
  // With destinations but none enabled the count shows 1; with none at all the empty Destinations card says so instead.
  if(notes.destinations.length&&!notes.destinations.some(d=>d.enabled))lines.push(clause('none-enabled','warning','No destination is enabled, so nobody is told about an incident. Enable one in its Edit dialog.'));
+ for(const d of notes.destinations.filter(proposed))lines.push(clause('proposed-'+d.id,'',`An agent proposed ${escape(d.address??d.name)} for alerts. Nothing is sent there until you enable it.`,`<button type="button" class="ui-link" data-edit-destination="${escape(d.id)}">Review</button>`));
  for(const {destination:d,reason,delivery} of blocked){
   const name=escape(d.name),stored=d.kind==='email'?'address':'URL',fix=label=>`<button type="button" class="ui-link" data-edit-destination="${escape(d.id)}">${label}</button>`;
   if(reason==='credentials')lines.push(clause('credentials-'+d.id,'warning',`The stored ${stored} for ${name} can no longer be read, so it cannot send.`,fix(`Re-enter the ${stored}`)));

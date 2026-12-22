@@ -1226,6 +1226,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.destinations.connect_owner` | Send alerts to the owner's own sign-in address | NOTIFY-001 | external, live | declared; unjudged |
 | `uptime.destinations.drill` | Queue a native recipient-confirmed channel drill | DRILL-001 | external | declared; unjudged |
 | `uptime.destinations.drill_schedule` | Read consented drills and internal owner reminders | AGENT-004 | standard | declared; unjudged |
+| `uptime.destinations.propose` | Propose an email address for alerts, which the owner confirms | NOTIFY-001 | standard | declared; unjudged |
 | `uptime.destinations.read` | Read destination metadata without endpoint secrets | DELIVERY-001 | standard | declared; unjudged |
 | `uptime.destinations.schedule_drills` | Schedule drills within explicit company consent | AGENT-004 | external | declared; unjudged |
 | `uptime.destinations.test` | Queue an attributed native test send | NOTIFY-001 | external | declared; unjudged |

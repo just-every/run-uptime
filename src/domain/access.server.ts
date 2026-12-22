@@ -4,7 +4,7 @@ import {credentialFence,CredentialError,type CredentialAuthority} from './api-ke
 export {credentialPermission} from './api-keys/auth.server.ts'
 import {checkSecondFactor,requestNeedsStepUp,mfaCondition,mfaResponse} from './mfa/policy.server.ts'
 import {authenticatedSession,type AuthBindings} from './operator-auth.server.ts'
-import {ownersOwnAlert} from './owner-alert-address.server.ts'
+import {confirmsProposal,ownersOwnAlert} from './owner-alert-address.server.ts'
 import {ownersOncallHandoff} from './oncall-handoff.server.ts'
 import {ownersDeclaredHeartbeat} from './declared-heartbeat.server.ts'
 import {ownersLampDestination} from './lamp-destination.server.ts'
@@ -70,7 +70,7 @@ export async function permission(env:AuthBindings,request:Request,input?:unknown
    for(const id of dependencies){const target=await env.DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(id).first<{definition:string}>();if(!target||!inScope(JSON.parse(target.definition),scopes))throw new AccessError();if(!ids.includes(id))ids.push(id)}
   }
  }
- const needsStepUp=requestNeedsStepUp(request,input)||!!prior&&JSON.parse(prior.definition).type==='flow'
+ const needsStepUp=requestNeedsStepUp(request,input)||!!prior&&JSON.parse(prior.definition).type==='flow'||await confirmsProposal(env,request,input)
  const stepUpExempt=!needsStepUp?undefined:await ownersOwnAlert(env,request,input)?'owner_address' as const:ownersOncallHandoff(env,request,input,session.operator.role,row.role)?'oncall_handoff' as const
   :await ownersDeclaredHeartbeat(env,request,session.operator.id,session.operator.role,row.role)?'declared_heartbeat' as const
   :await ownersLampDestination(env,request,input,session.operator.id,session.operator.role,row.role)?'lamp_destination' as const:undefined

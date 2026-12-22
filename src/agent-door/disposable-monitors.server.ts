@@ -10,6 +10,7 @@ import {DisposableInUse,sharedWork} from '../domain/disposable-cleanup.server.ts
 import {erase} from '../domain/erasure.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {authority,unavailable} from './authority.server.ts'
+import {createdMonitor} from './created-monitor.server.ts'
 import {monitorRead} from './reads.server.ts'
 import {delegation} from './work.server.ts'
 
@@ -48,7 +49,7 @@ export async function createDisposable(env:Bindings,ctx:ToolContext,definition:R
  const db=lifecycleDatabase(env,ctx,access,'uptime.monitors.create')
  const monitor=await save({...env,DB:db},{...definition,type:'http',network:'public',enabled:false},undefined,actor(ctx),undefined,{operatorId:ctx.person.id,binding})
  ctx.emit('monitor.created',`uptime://monitors/${monitor!.id}`)
- return monitorRead(env,ctx,monitor!.id)
+ return {...await monitorRead(env,ctx,monitor!.id),...await createdMonitor(env,ctx,monitor!.id,monitor!.definition)}
 }
 
 export async function disposableSelection(env:Bindings,ctx:ToolContext,id:string){

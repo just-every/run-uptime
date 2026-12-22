@@ -49,5 +49,11 @@ await withDrillInstallation(async({c,cookie,bindings})=>{
  assert.deepEqual(open.lamp.map(notice=>notice.incidentId),[receipt.incidentId],'the open incident names its Lamp notice, and only the configured one');
  assert.ok(!JSON.stringify(jobs).includes(key)&&!JSON.stringify(jobs).includes(receipt.receiptId));
  assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);
+ // Lamp has no component for this monitor: the alert it refused is told apart from one it never got.
+ const {incident:unmapped}=await prepareIncident(http);
+ await dispatchNotifications(rpc,{async send(wire,start){await start();return wire.url===origin+path?{status:400,headers:{},body:'{}'}:{status:202,headers:{},body:'{}'}}});
+ const {items}=(await c.tool('uptime.incidents.list',{})).result.structuredContent,refused=items.find(item=>item.id===unmapped.id);
+ assert.deepEqual([refused.lamp,refused.lampRefused.status],[[],400]);
+ assert.equal(items.find(item=>item.id===incident.id).lampRefused,undefined);
  console.log('PASS incident MCP read links only the configured Lamp intake after a delayed retry');
 },{bindings:{LAMP_INTAKE_ORIGIN:origin}});
