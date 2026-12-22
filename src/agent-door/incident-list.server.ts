@@ -20,7 +20,7 @@ export function invalidRange(from:number,to:number,now:number){
 
 // Keep the installation-wide outbox position private. The digest catches a misplaced cursor. It grants no access, even
 // to the anchor itself.
-async function incidentPage(env:Bindings,ctx:Context,access:Access,selection:unknown[],monitorId:string|undefined,params:URLSearchParams,now:number,cursor?:string,open=false){
+async function incidentPage(env:Bindings,ctx:Context,access:Access,selection:unknown[],monitorId:string|undefined,params:URLSearchParams,now:number,cursor?:string,only?:'open'){
  const continuation=async(id:string)=>await sha(JSON.stringify([ctx.person.id,ctx.agent.id,ctx.clientId,...selection,id]))+':'+id
  if(monitorId!==undefined)params.set('monitor',monitorId)
  if(cursor!==undefined){
@@ -32,7 +32,7 @@ async function incidentPage(env:Bindings,ctx:Context,access:Access,selection:unk
   if(!anchor)throw invalid()
   params.set('cursor',String(anchor.position))
  }
- const {page,more}=await nativeIncidentPage(env,params,now,access,open)
+ const {page,more}=await nativeIncidentPage(env,params,now,access,only)
  return {page,nextCursor:more?await continuation(page.at(-1)!.id):null}
 }
 const row=(incident:any)=>({id:incident.id,monitorId:incident.monitorId,triggerId:incident.id,key:incident.incidentKey,startedAt:incident.startedAt,
@@ -56,21 +56,28 @@ async function detailed(env:Bindings,access:Access,page:any[]){
 }
 
 const summary=({current:{state,reason,slow}}:MonitorState)=>({state,reason,slow})
+const RECOVERED_FOR=86_400_000
+// Only a recovery counts: an incident that a pause closed is not among them.
+const recentlyRecovered=(env:Bindings,access:Access,monitorId:string|undefined,limit:number,now:number)=>nativeIncidentPage(env,
+ new URLSearchParams({limit:String(limit),from:String(now-RECOVERED_FOR),...(monitorId===undefined?{}:{monitor:monitorId})}),now,access,'recovered')
 
 async function openNow(env:Bindings,ctx:Context,monitorId:string|undefined,limit:number,cursor?:string){
  const access=await authority(env,ctx,'read',monitorId===undefined?[]:[monitorId]),now=Date.now()
- const {page,nextCursor}=await incidentPage(env,ctx,access,['open',monitorId],monitorId,new URLSearchParams({limit:String(limit)}),now,cursor,true)
+ const {page,nextCursor}=await incidentPage(env,ctx,access,['open',monitorId],monitorId,new URLSearchParams({limit:String(limit)}),now,cursor,'open')
+ // Like the other monitors that are not Healthy, what recovered is named once, on the first page.
+ const recovered=cursor===undefined?await recentlyRecovered(env,access,monitorId,limit,now):null
  const affected=[...new Set(page.map(incident=>incident.monitorId as string))]
  const running=await readSchedule(env,now)
- const [schedule,items,rows,others]=await Promise.all([visibleSchedule(env,access,running,now),detailed(env,access,page),
+ const [schedule,items,rows,others]=await Promise.all([visibleSchedule(env,access,running,now),detailed(env,access,[...page,...recovered?.page??[]]),
   monitorRows(env,access,'m.id IN(SELECT value FROM json_each(?))',[JSON.stringify(affected)],affected.length),
   cursor===undefined?unhealthyMonitors(env,access,monitorId,now,50,running):null])
  const states=new Map((await explainedStates(env,access,rows,now,running)).map(state=>[state.id,summary(state)]))
- return {asOf:now,schedule,limit,items:items.map(item=>({...item,current:states.get(item.monitorId)??null})),nextCursor,
+ return {asOf:now,schedule,limit,items:items.slice(0,page.length).map(item=>({...item,current:states.get(item.monitorId)??null})),nextCursor,
+  ...(recovered?{recovered:items.slice(page.length).map(item=>({...item,durationSeconds:(item.endedAt-item.startedAt)/1000})),moreRecovered:recovered.more}:{}),
   ...(others?{withoutIncident:others.items.map(state=>({monitorId:state.id,name:state.name,current:summary(state)})),moreWithoutIncident:others.more}:{})}
 }
 
-/** With no range, what is open now and what else is not Healthy. */
+/** With no range, what is open now, what recovered in the last 24 hours and what else is not Healthy. */
 export async function listIncidents(env:Bindings,ctx:Context,{monitorId,from,to,limit=50,cursor}:Partial<Range>){
  if(from===undefined&&to===undefined)return openNow(env,ctx,monitorId,limit,cursor)
  const {access,page,answer}=await incidentRange(env,ctx,{monitorId,from:from??0,to:to??Date.now(),limit,cursor})

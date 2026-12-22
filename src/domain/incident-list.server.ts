@@ -19,9 +19,10 @@ export async function incidentList(env:Bindings,params:URLSearchParams,now=Date.
   nextCursor:more?String(page.at(-1).position):null,limit,from,to};
 }
 
-// An agent's or key's access selects one authorized monitor, or with no monitor every one it can see. `unrecovered` keeps the
-// incidents this installation confirmed and has not seen recover, whatever a person has marked them.
-export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now:number,access?:AgentAccess|CredentialAuthority,unrecovered=false){
+// An agent's or key's access selects one authorized monitor, or with no monitor every one it can see. Of the incidents this
+// installation confirmed itself, `open` keeps those it has not seen end, whatever a person has marked them, and `recovered`
+// those that passing checks ended at or after `from`, latest recovery first and without a cursor.
+export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now:number,access?:AgentAccess|CredentialAuthority,only?:'open'|'recovered'){
  const limit=params.has('limit')?Number(params.get('limit')):50,cursor=params.get('cursor');
  if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new ReportInputError('Incident page size must be between 1 and 100')
  if(cursor!==null&&(!/^[1-9][0-9]*$/.test(cursor)||!Number.isSafeInteger(Number(cursor))))throw new ReportInputError('Invalid incident cursor')
@@ -32,7 +33,7 @@ export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now
  const filter=access?.kind==='agent'?accessFence(access):credentialMonitorFilter(access?{...env,readCredential:access}:env,'m')
  const where=[filter.sql,"opened.kind='trigger'","json_extract(opened.event,'$.observedAt')<?"],values:unknown[]=[...filter.params,to];
  if(access?.kind==='agent'&&!access.monitorIds.length){where.push(memberMonitorScope('m'));values.push(access.operatorId)}
- if(unrecovered)where.push("opened.status<>'imported-inactive'")
+ if(only)where.push("opened.status<>'imported-inactive'")
  if(cursor){where.push('opened.rowid<?');values.push(Number(cursor))}
  if(params.has('monitor')){where.push('opened.monitor_id=?');values.push(params.get('monitor'))}
  if(params.has('tag')){where.push("EXISTS(SELECT 1 FROM json_each(json_extract(m.definition,'$.tags')) WHERE value=?)");values.push(params.get('tag'))}
@@ -46,9 +47,9 @@ export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now
  SELECT opened.rowid AS position,opened.id,opened.monitor_id,json_extract(m.definition,'$.name') AS monitor_name,coalesce(w.version,0) AS version,opened.event,opened.status,w.owner_id,w.status AS response_state,w.root_category_id,w.root_category_label,w.root_text,
  ${endingOf('opened')} AS ending
  FROM outbox opened JOIN monitors m ON m.id=opened.monitor_id LEFT JOIN incident_work w ON w.incident_id=opened.id WHERE ${where.join(' AND ')})
- SELECT ${columns} FROM candidates WHERE (ending IS NULL OR ${unrecovered?'0':'1'} AND json_extract(ending,'$.observedAt')>?)
+ SELECT ${columns} FROM candidates WHERE ${only==='open'?'ending IS NULL AND ?>=0':only==='recovered'?"json_extract(ending,'$.kind')='recovery' AND json_extract(ending,'$.observedAt')>=?":"(ending IS NULL OR json_extract(ending,'$.observedAt')>?)"}
  ${state?"AND (CASE WHEN ending IS NOT NULL THEN 'resolved' ELSE coalesce(response_state,'open') END)=?":''}
- ORDER BY position DESC LIMIT ?`).bind(...values,from,...(state?[state]:[]),limit+1).all<any>();
+ ORDER BY ${only==='recovered'?"json_extract(ending,'$.observedAt') DESC,":''}position DESC LIMIT ?`).bind(...values,from,...(state?[state]:[]),limit+1).all<any>();
  const page=rows.results.slice(0,limit);
  return {page,more:rows.results.length>limit,limit,from,to}
 }

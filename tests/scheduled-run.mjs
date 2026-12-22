@@ -44,7 +44,9 @@ await withScheduledInstallation(async f=>{
  const rules=async()=>(await f.agent('uptime.monitors.read',{id:shop})).data,pause=async(tool)=>{const read=await rules();assert.equal((await f.agent(tool,{id:shop,version:read.revision})).refused,false)};
  await pause('uptime.monitors.pause');f.mail.length=0;await next();await next();
  assert.equal(about(/Shop/).length,0,'a pause is not reported as a recovery');
- assert.equal((await f.agent('uptime.incidents.list',{monitorId:shop,from:healthy.lastRunAt})).data.items[0].closedReason,'monitor_paused');
+ const [closed]=(await f.agent('uptime.incidents.list',{monitorId:shop,from:healthy.lastRunAt})).data.items;
+ assert.equal(closed.closedReason,'monitor_paused');
+ assert.ok(!(await f.agent('uptime.incidents.list',{monitorId:shop})).data.recovered.some(item=>item.id===closed.id),'nor listed as one');
  f.down.clear();await pause('uptime.monitors.resume');for(let i=0;i<3;i++)await next();
  assert.equal(about(/Shop/).length,1);
 

@@ -71,7 +71,11 @@ await withDrillInstallation(async({c,cookie,directory,native})=>{
   const future=await call('incidents.list',{from:0,to:Date.now()+60000});
   assert.equal(errorCode(future),'invalid_range');assert.ok(future.result._meta['com.runeditrun/error'].reason);
   await observeRecovery(ok,target,id,open);
-  assert.deepEqual((await ok('incidents.list',{})).items,[]);
+  const after=await ok('incidents.list',{}),[over]=after.recovered;
+  assert.deepEqual([after.items,over.id,over.status],[[],open.id,'resolved'],'what recovered is named apart from what is open');
+  assert.equal(over.durationSeconds,(over.endedAt-over.startedAt)/1000);
+  assert.ok(over.endedAt>over.startedAt);
+  assert.deepEqual((await call('incidents.list',{},{token})).result.structuredContent.recovered,[]);
   const cause={id:open.id,version:0,category_id:'capacity',text:'The database refused connections'};
   await ok('incidents.root_cause',cause);
   assert.equal(errorCode(await call('incidents.root_cause',{...cause,text:'Stale'})),'revision_conflict');
