@@ -3,7 +3,7 @@
 Uptime serves owner-only console documents and APIs from a Cloudflare Worker.
 D1 stores immutable observations, scheduled slots, incident state and Base
 operator sessions. The hosted Worker performs public website checks and notification delivery. A separately supervised Node runner performs private probes, heartbeat evaluation and website discovery.
-Owner-console requests also prompt due hosted checks and sends. The one-minute Cron trigger can take up to about two hours to activate after deployment. Cron expires acceptance windows and transient auth records, check stale runner contact, ping the configured external heartbeat and send the weekly healthy digest.
+Owner-console requests also prompt due hosted checks and sends. The one-minute Cron trigger can take up to about two hours to activate after deployment. Cron runs the due checks first, then checks stale runner contact, sends due alerts, pings the configured external heartbeat and sends the weekly healthy digest. It clears lapsed acceptance windows and expired auth records last, so a failing clean-up never stops monitoring; see [When clearing expired records fails](docs/resilient-monitoring.md#when-clearing-expired-records-fails).
 
 ## Run it locally
 
