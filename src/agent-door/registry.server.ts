@@ -37,7 +37,7 @@ import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {incidentAction} from '../domain/incident-work/actions.server.ts'
 import {incidentNotes,incidentNoteSchema} from './incident-notes.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
-import {applyMaintenance,previewMaintenance} from '../domain/planned-maintenance.server.ts'
+import {applyMaintenance,MaintenanceInputError,previewMaintenance} from '../domain/planned-maintenance.server.ts'
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
@@ -56,6 +56,14 @@ import {connectOwner,connectOwnerClasses,connectOwnerInput,connectOwnerSummary} 
 const string={type:'string',minLength:1,maxLength:512},integer={type:'integer',minimum:0}
 const schema=(properties:Record<string,any>,required=Object.keys(properties)):JsonSchemaObject=>({type:'object',properties,required,additionalProperties:false})
 const idSchema=schema({id:string})
+// The native calendar validates the window and answers with its reason, so nothing here is marked required.
+const windowTime={type:['string','integer'],description:'ISO time with a UTC offset, or epoch milliseconds.'}
+const maintenanceWindow={type:'object',description:'One planned window: id, name, timeZone and mode, with either startsAt and endsAt or weekly. Send the same window to preview and update. To cancel or move a saved window, send uptime.monitors.update a definition whose maintenanceWindows holds only the windows to keep ([] for none).',properties:{
+ id:{type:'string',description:'Your own new ID: letters, numbers, underscore or hyphen.'},name:{type:'string'},
+ timeZone:{type:'string',description:'IANA time zone, such as UTC or Europe/London.'},
+ mode:{type:'string',description:'suppress keeps checking and recording without opening incidents or alerting. pause also stops checks.'},
+ startsAt:windowTime,endsAt:windowTime,
+ weekly:{type:'object',description:'{weekdays:[0-6, Sunday 0],localTime:"HH:mm",durationMinutes,fromDate:"YYYY-MM-DD",untilDate:"YYYY-MM-DD"}, instead of startsAt and endsAt.'}}}
 const facts=(cls:ClassId,extra:object={}):ClassAndFacts=>({class:cls,facts:{measure:1,...extra}})
 export const notTools=[{clauses:['PRIVATE-001'],reason:'device' as const},{clauses:['IMPORT-001','CODE-001'],reason:'import-door' as const},{clauses:['API-004'],reason:'screen' as const}]
 // The audit actor is the agent's own identifier; the sponsoring person lives only in the saved delegation (redacted by erasure).
@@ -65,6 +73,7 @@ async function current(env:Bindings,ctx:ToolContext,id:string){await authority(e
 // returns that same JSON value before Base validates its output schema.
 function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;
  if(error instanceof FlowCapacityError)throw new ToolRefusal('active_flow_limit',error.message)
+ if(error instanceof MaintenanceInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number},code=e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused'
  const reason=code==='native_operation_refused'?nativeReason(error):undefined;throw new ToolRefusal(code,reason,reason?{reason}:{})}
 function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record<string,unknown>,c:ToolContext)=>{try{return {result:JSON.parse(JSON.stringify(await run(a,c)))}}catch(error){return nativeRefusal(error)}}}
@@ -301,8 +310,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  const notes=incidentNotes(env)
  const note=mutation('incidents.note','Add, edit or delete an internal incident note',incidentNoteSchema,['standard','destructive'],['FOLLOWUP-001'],notes.run,notes.classify,notes.revision)
  note.summary=notes.summary;note.committedResult=notes.committedResult
- mutation('maintenance.preview','Preview an exact native maintenance selection',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:{type:'object'}}),['standard'],['MAINT-001'],async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds);return previewMaintenance(env,a)},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('standard')]})
- mutation('maintenance.update','Apply the exact previewed maintenance calendar',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:{type:'object'},digest:string}),['live'],['MAINT-001'],async(a,c)=>{const access=await authority(env,c,'maintenance_write',a.monitorIds);const {digest,...input}=a;const result=await applyMaintenance({...env,DB:authorizedDatabase(env,access)},input,digest,actor(c));for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`);return result},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
+ mutation('maintenance.preview','Preview an exact native maintenance selection',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:maintenanceWindow}),['standard'],['MAINT-001'],async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds);return previewMaintenance(env,a)},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('standard')]})
+ mutation('maintenance.update','Apply the exact previewed maintenance calendar',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:maintenanceWindow,digest:{...string,description:'The digest uptime.maintenance.preview returned for this window and these monitors.'}}),['live'],['MAINT-001'],async(a,c)=>{const access=await authority(env,c,'maintenance_write',a.monitorIds);const {digest,...input}=a;const result=await applyMaintenance({...env,DB:authorizedDatabase(env,access)},input,digest,actor(c));for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`);return result},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
  const routeInput={type:'object',description:'{scope:"monitor",mode:"selected",destinationIds:[IDs],fallback:{destinationIds:[],deadlineSeconds:120},expectedRevision} sends this monitor to named destinations; mode "inherit" with no IDs follows the wider route. Take destination IDs from recipients and expectedRevision from the monitor entry of policies in uptime.routes.read.'}
  mutation('routes.preview','Preview a native alert route',schema({id:string,route:routeInput}),['standard'],['ROUTING-001'],async(a,c)=>{await authority(env,c,'route_write',[a.id],undefined,true);const {monitor,snapshot,...view}=await prepareAlertRouteAssignment(env,a.id,a.route);return view},async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return [facts('standard')]})
  const route=mutation('routes.update','Apply an exact native alert-route preview',schema({id:string,route:routeInput,digest:string}),['live','external','access'],['ROUTING-001'],async(a,c)=>{const access=await authority(env,c,'route_write',[a.id],undefined,true);const result=await applyAlertRoute({...env,DB:authorizedDatabase(env,access)},a.id,{...a.route,digest:a.digest},actor(c),await disposableCreatorBinding(env,c)??undefined);c.emit('route.updated',`uptime://routes/${a.id}`);return result},async(a,c,completed)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);if(completed){await reads.routeRead(env,c,String(a.id));return [...completed]}const p=await prepareAlertRouteAssignment(env,String(a.id),a.route);return [facts('live',{service:'alert-routing'}),facts('external',{measure:(p as any).readyCount??0,counterparty:'known'}),facts('access',{direction:'widens'})]})

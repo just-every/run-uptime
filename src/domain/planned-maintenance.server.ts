@@ -5,6 +5,11 @@ import {classifyStorage} from './storage-error.ts'
 // @ts-ignore Shared deterministic calendar and validation.
 import {validateMaintenanceWindows,maintenanceOccurrences,previewRange,timestamp} from './planned-maintenance.mjs'
 
+/** The calendar's own words about what the caller sent, never a storage or access failure. */
+export class MaintenanceInputError extends Error {status=400}
+function checked<T>(validate:()=>T):T {
+  try { return validate() } catch(error) { throw new MaintenanceInputError((error as Error).message) }
+}
 const conflict = () => Object.assign(Error('A selected monitor or the maintenance window changed since preview. Nothing was applied; preview again.'),{status:409})
 function monitorIds(input:any):string[] {
   const ids = input?.monitorIds
@@ -17,10 +22,10 @@ async function selected(env:Bindings,input:any) {
   return monitors as NonNullable<Awaited<ReturnType<typeof get>>>[]
 }
 async function plan(env:Bindings,input:any,checkCapacity=true) {
-  const window = validateMaintenanceWindows([input?.window])[0], monitors = await selected(env,input)
+  const window = checked(()=>validateMaintenanceWindows([input?.window])[0]), monitors = await selected(env,input)
   for (const monitor of checkCapacity?monitors:[]) {
-    if ((monitor.definition.maintenanceWindows??[]).some((existing:any)=>existing.id===window.id)) throw Error(`Maintenance window ${window.id} already exists on a selected monitor; cancel it before applying a replacement`)
-    validateMaintenanceWindows([...(monitor.definition.maintenanceWindows??[]),window])
+    if ((monitor.definition.maintenanceWindows??[]).some((existing:any)=>existing.id===window.id)) throw new MaintenanceInputError(`Maintenance window ${window.id} already exists on a selected monitor; cancel it before applying a replacement`)
+    checked(()=>validateMaintenanceWindows([...(monitor.definition.maintenanceWindows??[]),window]))
   }
   const defaultRange = previewRange(window)
   const from = input.from===undefined?defaultRange.from:timestamp(input.from,'preview from')

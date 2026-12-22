@@ -3,9 +3,44 @@
 Uptime owns checks, retained evidence, alert routing, repeat reminders and
 monitoring reports. An owner can feed confirmed incidents to
 [Oncall](https://github.com/just-every/run-oncall) for responder coordination.
-Oncall's current release records coordination beside an existing pager; paging
-stays off. This connector makes no capability claim for PagerDuty, Splunk
-On-Call, Lamp or Atlassian Statuspage.
+Whether Oncall pages anyone, and how, is set in Oncall. This connector makes no
+capability claim for PagerDuty, Splunk On-Call, Lamp or Atlassian Statuspage.
+
+## Carry an incident yourself
+
+An agent that works in both tools can pass a confirmed incident on without a
+direct connection. An Oncall administrator creates an **Events API** source for
+the service and gives the agent its key. Put planned work in
+[maintenance](/docs/monitors) first, so it opens no incident to carry.
+
+Read `uptime.incidents.list` for the monitor and copy its IDs into the event
+sent to Oncall's `/api/ingress/SOURCE`. Do not make up your own:
+
+| Oncall field | Trigger | Recovery |
+| --- | --- | --- |
+| `intent` | `trigger` | `recover` |
+| `eventId` | `triggerId` | `recoveryId` |
+| `key` | `monitorId` | the same |
+| `generation` | `key` from the list | the same |
+| `observedAt` | `startedAt` as ISO time | `endedAt` as ISO time |
+
+Also send `source`, `environment`, `severity` and a `title` that names the
+monitor, as that source's page in Oncall describes.
+
+- Nothing reaches Oncall while the agent is not running. For cover at all hours,
+  have the owner add the direct destination below.
+- Send a trigger only while `endedAt` is null. An incident that is already over
+  needs nobody woken.
+- Send a recovery only once `recoveryId` is present, and only for a trigger you
+  sent. A blank or missing field can itself page someone as an incomplete event.
+- To retry, repeat the same values. Oncall answers `duplicate: true` and pages
+  nobody again. Changed values under the same `eventId` are refused with 409. A
+  new `key` or `generation` is a new alert and pages again.
+- Use either this or a direct destination for a monitor, not both. They are
+  separate sources in Oncall, so each would page.
+
+Oncall holds the record of who was paged and when. Copy what you learned to the
+incident with `uptime.incidents.note`.
 
 ## Configure the private owner API
 

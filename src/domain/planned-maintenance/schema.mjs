@@ -3,7 +3,7 @@ export const DST_POLICY = 'skip-gap-first-repeat';
 const MAX_AT = 253402300799999;
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 function keys(value, allowed, label) {
-  if (!object(value) || Object.keys(value).some(key => !allowed.includes(key))) throw Error(`Invalid ${label} fields`);
+  if (!object(value) || Object.keys(value).some(key => !allowed.includes(key))) throw Error(`Invalid ${label} fields. Use ${allowed.join(', ')}`);
 }
 function text(value, limit, label) {
   if (typeof value !== 'string' || !value.trim() || value.length > limit || /[\x00-\x1f\x7f]/.test(value)) throw Error(`Invalid maintenance ${label}`);

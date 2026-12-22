@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "ea1d90cc23fd08f77996a59642715e1718a3abebce134efd0753fdf06d7f225a",
+      "sha256": "e08024e2340d0e4c5cf21aa9b261ecc741db30f7f271ea8b46d557f63e6ab3c7",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -719,7 +719,7 @@
       "executable": false
     },
     "docs/oncall-handoff.md": {
-      "sha256": "0a7050e5d84d907268a25a26c06011226e88c4a20c8a44811415bff4aaf062c0",
+      "sha256": "712c6d06b46c78524659e9c3b4a770cad4e6743e9fbbf3fbfc270ae42763056f",
       "executable": false
     },
     "docs/overview.md": {
@@ -3419,7 +3419,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "037d9e82fa52512c269bd1961969bffcff9e373387c1103d3805a7efb90ed114",
+      "sha256": "d5ab8b28d526d03fc041fe2e6239bb105833001b0ceda41fe3355c8b3ce5efc5",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -7083,7 +7083,7 @@
       "executable": false
     },
     "src/domain/planned-maintenance.server.ts": {
-      "sha256": "bc626f173a9f3f0b4031386abb0520be6dae3fb62d0ffa39f360dbf2defd6fee",
+      "sha256": "ecbff315edbde97f724f5f54c76ae7c64e5236b94e58554d4a4b19e3deaf5028",
       "executable": false
     },
     "src/domain/planned-maintenance/calendar.mjs": {
@@ -7095,7 +7095,7 @@
       "executable": false
     },
     "src/domain/planned-maintenance/schema.mjs": {
-      "sha256": "1d4cdd7a9bc8e7bdd3197ec624e7484878e85377b48baf10eae6b9008a64a168",
+      "sha256": "528357dcced45d56f1b386f1ce657d9e34bdc695b7e7efbb4d0851fce181a8a5",
       "executable": false
     },
     "src/domain/policy-evaluation.mjs": {
@@ -8339,7 +8339,7 @@
       "executable": false
     },
     "tests/agent-monitor-lifecycle.mjs": {
-      "sha256": "c1246bd73093fa950e0923e617a1e90e5ba0b84c55402a5ba1d56341c853b382",
+      "sha256": "2413ecddf6ad583c55a40e6f80aec81104fbc6a95036d1f6d190f88e51603144",
       "executable": false
     },
     "tests/agent-monitor-pages.mjs": {
