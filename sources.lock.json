@@ -1271,7 +1271,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "d2f1c13cf794a76b4910de3606ef4fcb49a1d077dd5572eee3357ddf4ce793dc",
+      "sha256": "002e275465a5e0162c505edfc6530dbf6d26f33aa7a7af64ad9c12c764d92992",
       "executable": false
     },
     "package.json": {
@@ -6807,7 +6807,7 @@
       "executable": false
     },
     "src/domain/maintenance.server.ts": {
-      "sha256": "3024e879d31e77b566d4c135a03ee49266bb5cb8281c3db669346b71d554c124",
+      "sha256": "1624650e252b0ef22f632cb23077045cc174c7e81771d70023bc6c405ca2dd20",
       "executable": false
     },
     "src/domain/metrics/auth.server.ts": {
@@ -10031,7 +10031,7 @@
       "executable": false
     },
     "tests/retention-cleanup-proof.mjs": {
-      "sha256": "ebeebd1110d1a68a5952d6b6c09397470b5202475511b578e4f5ca49c5a16d24",
+      "sha256": "8df5d3b2ccbb59317cf0b7266b86be8c9a4c39210af212723474c4610528fbc2",
       "executable": false
     },
     "tests/roster-erasure.mjs": {

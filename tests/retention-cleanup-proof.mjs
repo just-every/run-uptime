@@ -5,6 +5,7 @@ import {fixture} from './resilience/support.mjs';
 import {randomUUID} from 'node:crypto';
 import {migratedWorker} from './notify-acceptance-runtime.mjs';
 import {authRequest,deliveredLink,sessionCookie} from './auth-test-support.mjs';
+import {completeSecondFactor} from './mfa-auth-support.mjs';
 
 export async function retentionCleanup({worker,DB,port,persist,bindings,owner,runChecks,origin,secondRunner}){
  const api=owner.api;
@@ -21,6 +22,9 @@ export async function retentionCleanup({worker,DB,port,persist,bindings,owner,ru
  const call=authRequest(origin);assert.equal((await call('/auth/magic-link',{email:bindings.OWNER_EMAIL,returnTo:'/app'})).status,202);
  const link=await deliveredLink(call,{email:bindings.OWNER_EMAIL}),expiredCookie=sessionCookie(await call('/auth/confirm',{token:link.searchParams.get('token')}));
  const expiredSession=(await rows('oa_sessions')).findLast(r=>r.source_token_id);assert.ok(expiredSession);
+ // A session that proved a second factor must expire like any other: Cron checks nothing if this clean-up is refused.
+ await completeSecondFactor(origin,expiredCookie);
+ assert.ok((await rows('uptime_mfa_proofs')).some(r=>r.session_id===expiredSession.id));
  await DB.prepare('UPDATE oa_sessions SET expires_at=1 WHERE id=?').bind(expiredSession.id).run();
  await DB.prepare('UPDATE oa_tokens SET expires_at=1 WHERE id=?').bind(expiredSession.source_token_id).run();
  await DB.prepare('UPDATE oa_limits SET window=1').run();
@@ -73,7 +77,7 @@ export async function retentionCleanup({worker,DB,port,persist,bindings,owner,ru
  ({worker,DB}=await migratedWorker({port,persist,bindings}));
  try{
   const after=await snapshot();
-  const transient=new Set(['oa_sessions','oa_limits','login_attempts','public_rate_limits','metrics_rate_hours','failure_snapshots']);
+  const transient=new Set(['oa_sessions','uptime_mfa_challenges','uptime_mfa_proofs','oa_limits','login_attempts','public_rate_limits','metrics_rate_hours','failure_snapshots']);
   for(const [table,records]of Object.entries(before)){
    if(transient.has(table))continue;
    const surviving=new Set((after[table]??[]).map(r=>r._rowid));
@@ -82,6 +86,7 @@ export async function retentionCleanup({worker,DB,port,persist,bindings,owner,ru
   for(const table of ['monitors','revisions','observations','outbox','uptime_erasure_receipts','archive_history','rer_mail_development_outbox','sessions'])for(const row of before[table]??[])assert.deepEqual(after[table].find(r=>r._rowid===row._rowid),row,`RETENTION-001 ${table} retained unchanged`);
   assert.ok(aged.public_rate_limits.length&&aged.oa_limits.some(r=>r.window===1));
   assert.ok(!after.public_rate_limits.some(r=>r.expires_at===1));assert.ok(!after.oa_limits.some(r=>r.window===1));assert.ok(!after.login_attempts.some(r=>r.id===login));assert.ok(!after.oa_sessions.some(r=>r.id===expiredSession.id));
+  assert.ok(!after.uptime_mfa_proofs.some(r=>r.session_id===expiredSession.id));
   assert.ok(!after.failure_snapshots.some(r=>r.monitor_id===monitor.id));
   const token=after.alert_drills.find(r=>r.id===drill.drillId);assert.equal(token.token_hash,null);assert.equal(token.token_ciphertext,null);assert.ok(token.submitted_at);
   assert.equal(after.slots.find(r=>r.id===held.id).status,'interrupted');

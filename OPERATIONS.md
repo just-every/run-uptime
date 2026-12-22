@@ -310,8 +310,8 @@ compared all 76 migrated tables in a populated installation; 36 had rows before
 maintenance. Only aged `oa_sessions`, `oa_limits`, `login_attempts` and
 `public_rate_limits` rows were deleted, and other preexisting row identities survived the measured cleanup
 paths and Worker restart. Not every active automatic transition or optional
-provider integration was exercised. Scheduled cleanup removes expired sessions
-and stale rate-limit/auth-attempt counters. Discovery timeout changes job state
+provider integration was exercised. Scheduled cleanup removes expired sessions,
+their second-factor proofs and challenges, and stale rate-limit/auth-attempt counters. Discovery timeout changes job state
 but keeps the row; drill expiry clears the one-time capability but keeps drill
 history; retired endpoint secrets are scrubbed after owner action and any
 in-flight send; and a proven-unsent attempt reservation may be removed while
