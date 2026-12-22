@@ -18,15 +18,14 @@ export function definitionTimeline(env:Bindings,monitorId:string,old:any,definit
   .bind(Number(kind==='pause_applied'),crypto.randomUUID()+':',now,actor.kind==='operator'?actor.ref:null,kind,JSON.stringify({revision,outcome:'applied',feature:actor.kind==='feature'?actor.ref:null}),monitorId)),
   ...(paused?endFollowUp(env,monitorId,now):[])]
 }
-// A closed incident is followed up no further: no reminder and no escalation, also under an earlier release. The first alert of
-// the outage, already on its way, still arrives.
+// A closed incident gets no more repeat reminders, also under an earlier release. The alert of the outage itself still arrives:
+// what is on its way is sent, and a fallback contact is still tried while nobody has accepted it.
 function endFollowUp(env:Bindings,monitorId:string,now:number){
  const closed=`SELECT json_extract(o.event,'$.incidentKey') FROM outbox o WHERE o.monitor_id=?1 AND o.kind='trigger' AND ${closedByPause('o')}`
  const reminder=`json_extract(event,'$.monitorId')=?1 AND json_extract(event,'$.kind')='reminder' AND json_extract(event,'$.incidentKey') IN(${closed})`
  const unsent="NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=notification_jobs.id AND d.state<>'queued')"
  return [
   env.DB.prepare(`UPDATE alert_contact_schedules SET next_at=NULL WHERE monitor_id=?1 AND next_at IS NOT NULL AND +incident_key IN(${closed})`).bind(monitorId),
-  env.DB.prepare(`UPDATE alert_fallback_chains SET ended_at=?2,end_reason='closed' WHERE monitor_id=?1 AND ended_at IS NULL AND +incident_key IN(${closed})`).bind(monitorId,now),
   env.DB.prepare(`UPDATE integration_deliveries SET state='rejected',next_at=?2 WHERE namespace='uptime-notifications' AND state='queued'
    AND id IN(SELECT id FROM notification_jobs WHERE state='queued' AND ${reminder})`).bind(monitorId,now),
   env.DB.prepare(`UPDATE notification_jobs SET state='rejected',code='contact_schedule_stopped',finished_at=?2 WHERE state='queued' AND ${reminder} AND ${unsent}`).bind(monitorId,now),
