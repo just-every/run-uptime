@@ -1,6 +1,7 @@
 import {accessFence,type Access,type AgentAccess} from '../access.server.ts'
 import type {Bindings} from '../control.server.ts'
 import type {NotificationEvent} from '../notification-content.ts'
+import {endingOf,incidentEnd} from '../incidents.server.ts'
 import {auditStatement,mutationGuard} from '../audit.server.ts'
 import {credentialMonitorFilter,type CredentialAuthority} from '../api-keys/model.server.ts'
 export type Person={id:string;displayName:string}
@@ -14,8 +15,8 @@ export async function findIncident(env:Bindings,id:string){
  const row=await env.DB.prepare("SELECT id,monitor_id,event,status FROM outbox WHERE id=? AND kind='trigger' AND EXISTS(SELECT 1 FROM monitors WHERE id=outbox.monitor_id)").bind(id).first<{id:string;monitor_id:string;event:string;status:string}>()
  if(!row)throw new IncidentWorkError('Incident not found',404)
  const trigger=JSON.parse(row.event) as NotificationEvent
- const closed=await env.DB.prepare("SELECT event FROM outbox WHERE monitor_id=? AND kind='recovery' AND json_extract(event,'$.incidentKey')=? ORDER BY rowid LIMIT 1").bind(row.monitor_id,trigger.incidentKey).first<{event:string}>()
- return {...row,trigger,recovery:closed?JSON.parse(closed.event) as NotificationEvent:null}
+ const ended=await env.DB.prepare(`SELECT ${endingOf('o')} AS ending FROM outbox o WHERE o.id=?`).bind(row.id).first<{ending:string|null}>()
+ return {...row,trigger,...incidentEnd(ended?.ending??null)}
 }
 export async function member(env:Bindings,id:string):Promise<Person>{const row=await env.DB.prepare("SELECT id,display_name FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(id).first<{id:string;display_name:string}>();if(!row)throw new IncidentWorkError('Choose an active owner');return {id:row.id,displayName:row.display_name}}
 export async function defaultOwner(env:Bindings){const row=await env.DB.prepare("SELECT id,display_name FROM oa_operators WHERE role='owner' AND status='active' ORDER BY created_at,id LIMIT 1").first<{id:string;display_name:string}>();return row?{id:row.id,displayName:row.display_name}:null}

@@ -1,7 +1,7 @@
 import {checkerWarning,checkerRestart,missingCheckers} from './monitor-status.js';
 import {escape,ago,monitorHref,shownState,tip} from './console-format.js';
 import {checkedFrom,locationNamer} from './monitor-rules.js';
-import {dayClock} from './monitor-status.js';
+import {dayClock,scheduleWarning} from './monitor-status.js';
 import {checkingLocations} from './locations.js';
 // The monitor list's markup (public/catalog.js mounts the rows, public/app.js the summary): one quiet line under the
 // heading that counts the monitors by state, and one row per monitor that leads with its name over one quiet line,
@@ -23,7 +23,8 @@ export function listSummary(data,readUnavailable){
  const places=[...new Set(checkingLocations(data).map(r=>r.networkLabel))];
  const parts=[total,...STATES.map(([state,word])=>[shown.filter(s=>s===state).length,word]).filter(([count])=>count).map(([count,word])=>`${count} ${word}`)];
  if(places.length)parts.push(`from ${joinNames(places)}`);
- return escape(parts.join(' · '))+(places.length<2&&!data.access?.monitoringOnly?' · <a href="/app/locations">Add a location</a>':'');
+ const warning=readUnavailable?'':scheduleWarning(data);
+ return (warning?`<strong data-schedule="${escape(data.runner.schedule.state)}">${escape(warning)}</strong><br>`:'')+escape(parts.join(' · '))+(places.length<2&&!data.access?.monitoringOnly?' · <a href="/app/locations">Add a location</a>':'');
 }
 
 // What a monitor checks, as its line starts: the address without its scheme, after the kind unless it is a plain

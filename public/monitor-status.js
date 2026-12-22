@@ -80,6 +80,14 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
   default:return 'Status unavailable.';
  }
 }
+// Uptime's own schedule (src/domain/scheduled-run.server.ts): what does not work and since when, in one sentence, or '' while all
+// is well. A failing check of one monitor is said on that monitor's page (`id`) and on the list.
+export function scheduleWarning(data,id){
+ const s=data.runner.schedule,now=Number.isSafeInteger(data.now)?data.now:Date.now(),at=t=>dayClock(t,now);
+ if(s?.state==='stopped')return `Uptime has not run its schedule since ${at(s.lastRunAt)}. Nothing is checked and no alert is sent until it runs again.`;
+ const failing=(s?.failing??[]).filter(row=>id===undefined||row.monitorId===undefined||row.monitorId===id);if(!failing.length)return '';
+ return `Part of Uptime is not working: ${failing.map(row=>`${row.name} (since ${at(row.since)})`).join('; ')}.${s.lastCompleteRunAt?` Everything last worked at ${at(s.lastCompleteRunAt)}.`:''}`;
+}
 // The current checker warning is separate from historical target observations.
 export const missingCheckers=m=>m.definition.enabled?(m.checking?.missing??[]):[];
 // A location pinned to a region (PROBE-001) is not checking from it when its binding does not verify now; the verdict says why. A

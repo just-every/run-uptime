@@ -97,8 +97,20 @@ await withDrillInstallation(async({c,cookie,directory,native})=>{
   const {digest}=await ok('maintenance.preview',planned);
   await ok('maintenance.update',{...planned,digest});
   assert.deepEqual((await ok('maintenance.read',{id})).windows.map(window=>window.id),['db-upgrade']);
-  await ok('monitors.update',{id,version:(await ok('monitors.read',{id})).revision,definition:{maintenanceWindows:[]}});
-  assert.deepEqual((await ok('maintenance.read',{id})).windows,[]);
+  // The agent ends its own window. One a person planned, or moved since, stays, and the refusal says whose it is.
+  const theirs={monitorIds:[id],window:{...planned.window,id:'supplier'}};
+  await native('/api/maintenance/apply',{...theirs,digest:(await native('/api/maintenance/preview',theirs)).digest});
+  const foreign=await call('maintenance.cancel',{monitorIds:[id],windowId:'supplier'});
+  assert.equal(errorCode(foreign),'native_operation_refused');
+  assert.match(foreign.result._meta['com.runeditrun/error'].reason,/^A person planned maintenance window supplier/);
+  await ok('maintenance.cancel',{monitorIds:[id],windowId:'db-upgrade'});
+  assert.deepEqual((await ok('maintenance.read',{id})).windows.map(window=>window.id),['supplier']);
+  // Before replacing the address or a rule, the agent reads the present ones. The answer shows the new address.
+  const before=await ok('monitors.read',{id});
+  assert.equal(before.check.address,target.definition.url);assert.equal(before.check.assertions.status,200);
+  const moved=await ok('monitors.update',{id,version:before.revision,definition:{url:target.definition.url+'?key=hush',assertions:{status:204}}});
+  assert.equal(moved.check.assertions.status,204);assert.deepEqual(moved.check.redacted,['address']);
+  assert.equal(new URL(moved.check.address).searchParams.get('key'),'[redacted]');assert.ok(!JSON.stringify(moved).includes('hush'));
   console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment, verified recovery, planned maintenance and root cause');
  }finally{await target.close()}
 });

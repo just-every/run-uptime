@@ -60,6 +60,25 @@ export async function applyMaintenance(env:Bindings,input:any,digest:string,acto
   await commit(env,statements)
   return {appliedAt:now,digest,windowId:planned.review.window.id,monitors:changed,preview:{...planned.review,digest}}
 }
+/** Refuses unless this agent, for this person, planned the window as it now stands on every selected monitor. Whoever saved the
+ * first revision that holds the window unchanged planned it, so a window somebody moved since is theirs. Returns the revisions it read,
+ * so that the cancellation applies to those only. */
+export async function assertPlannedBy(env:Bindings,input:any,planner:{agent:string;person:string}) {
+  const revisions:Record<string,number> = {}
+  for (const monitor of await selected(env,input)) {
+    revisions[monitor.id] = monitor.revision
+    const window = (monitor.definition.maintenanceWindows??[]).find((window:any)=>window.id===input.windowId)
+    if (!window) throw new MaintenanceInputError(`${monitor.definition.name} has no maintenance window ${String(input.windowId).slice(0,80)}. Read uptime.maintenance.read for the windows it has.`)
+    const holds = "EXISTS(SELECT 1 FROM json_each(r.definition,'$.maintenanceWindows') w WHERE w.value=json(?2))"
+    const saved = await env.DB.prepare(`SELECT a.principal FROM revisions r LEFT JOIN uptime_agent_revisions a ON a.monitor_id=r.monitor_id AND a.revision=r.revision
+      WHERE r.monitor_id=?1 AND r.revision>COALESCE((SELECT MAX(r.revision) FROM revisions r WHERE r.monitor_id=?1 AND NOT ${holds}),0) ORDER BY r.revision LIMIT 1`)
+      .bind(monitor.id,JSON.stringify(window)).first<{principal:string|null}>()
+    const principal = saved?.principal?JSON.parse(saved.principal):null
+    if (principal?.agent?.id!==planner.agent || principal?.person?.id!==planner.person)
+      throw new MaintenanceInputError(`${principal?'Another agent':'A person'} planned maintenance window ${window.id} on ${monitor.definition.name}, or changed it last. An agent can cancel only its own. Ask a person to cancel it on the monitor's page. Nothing was changed.`)
+  }
+  return revisions
+}
 export async function cancelMaintenance(env:Bindings,input:any,actor:AuditActor) {
   if (typeof input?.windowId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(input.windowId)) throw Error('A maintenance window ID is required')
   const monitors = await selected(env,input), now = Date.now(), statements:D1PreparedStatement[] = [], changed = []

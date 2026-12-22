@@ -72,7 +72,8 @@ export async function proveCombinedIncident(inspect=async()=>{}){
   assert.equal(rows.filter(row=>row.event.monitorId===monitors[1].id&&row.event.kind==='reminder').length,0,'group acknowledgement stops only the selected stop-on-ack route');
   assert.equal(rows.find(row=>row.id===uncertain.id).state,'uncertain');assert.equal(rows.find(row=>row.id===uncertain.id).attempts,1,'the lost response never causes replay');
   assert.equal(receipts.filter(row=>row.url.includes('fallback.example.com')).length,1,'fallback sends once across both restarts');
-  for(const monitor of monitors)await f.pause(monitor);
+  // Hold both schedules: a pause would close the incidents, and only passing checks recover them.
+  for(const monitor of monitors)await f.DB.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now()+600000,monitor.id).run();
   const recover=async(i)=>{f.modes.target=200;await ok('/api/monitors/'+monitors[i].id,{method:'PATCH',body:{...monitors[i].definition,enabled:true}});await f.DB.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(Date.now(),monitors[i].id).run();const task=await f.claim(f.first);assert.equal(task.monitorId,monitors[i].id);assert.equal((await f.submit(f.first,task,[await f.evidence(task)])).status,200);await f.pause(monitors[i])};
   await recover(0);assert.equal((await ok(path(0))).machineState,'recovered');assert.equal((await ok(path(1))).machineState,'open');
   await inspect({f,monitors,ids,phase:'one-recovered',detail:await ok(path(0))});

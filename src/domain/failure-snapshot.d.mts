@@ -32,4 +32,5 @@ export function tryCaptureFailureSnapshot(input: Parameters<typeof captureFailur
 export const validateFailureSnapshot: typeof normalizeFailureSnapshot;
 
 export function normalizeSafeValues(value:unknown):SafeValues;
+export function shownAddress(value:string):string;
 export function redactSnapshotText(text:string,options?:{requestSecrets?:string[];masks?:string[];allowEmail?:boolean}):string;

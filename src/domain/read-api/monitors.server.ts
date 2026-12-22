@@ -6,11 +6,14 @@ import {attemptSnapshot} from '../attempt-checkpoint.server.ts'
 import {projectRecentAttempts} from '../attempt-projection.ts'
 import {ReportInputError} from '../reports/period.ts'
 import {stateReason} from '../state-reason.ts'
+import {currentDefinition,readSchedule,scheduleFor,type Schedule} from '../scheduled-run.server.ts'
 
 type MonitorRow = {id:string;revision:number;check_revision:number;definition:string;state:string}
 
 // `explain` adds why each monitor is in its state and how each location's external check went.
-export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:number, explain=false) {
+// `schedule` is how Uptime's own scheduled run is doing: while checks do not run, an old result does not stand for the present.
+export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:number, explain=false, schedule?:Schedule) {
+ const running=schedule??await readSchedule(env,now)
  const monitors=rows.map(row=>({...row,definition:JSON.parse(row.definition),storedState:JSON.parse(row.state)}))
  const availability=await availabilityOverview(env.DB,monitors,now)
  const result=[]
@@ -18,11 +21,13 @@ export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:numb
  for(let offset=0;offset<monitors.length;offset+=2)result.push(...await Promise.all(monitors.slice(offset,offset+2).map(async row=>{
   const snapshot=await attemptSnapshot(env,row.id,row.check_revision,row.definition,now,undefined,true)
   let visible:any[]=[]
-  const projection=projectRecentAttempts(row.definition,snapshot.slots,snapshot.observations,now,snapshot.checkpoint,{at(){},evidence:rows=>{visible=rows}})
+  const definition=currentDefinition(row.definition,running,row.id)
+  const projection=projectRecentAttempts(definition,snapshot.slots,snapshot.observations,now,snapshot.checkpoint,{at(){},evidence:rows=>{visible=rows}})
   let state=projection.state
   if(row.storedState.notificationOpen&&projection.targetState==='Healthy'&&projection.recoveryStreak<row.definition.recoverSlots&&!projection.maintenance)state='Recovering'
   if(!row.definition.enabled)state='Paused'
-  const why=explain?stateReason(row.definition,state,projection,visible,now):null
+  const why=explain?stateReason(definition,state,projection,visible,now):null
+  if(why&&state==='Unknown'&&definition!==row.definition)why.reason=[why.reason,scheduleFor(running,now,id=>id===row.id).explanation].filter(Boolean).join(' ')
   return {...await flowUsage(env,row.id,row.check_revision,row.definition,now),id:row.id,name:row.definition.name,type:row.definition.type,revision:row.revision,tags:row.definition.tags??[],enabled:row.definition.enabled,
    current:{state,lastCheckAt:availability.get(row.id)!.lastCheckAt,...(why?{reason:why.reason}:{}),
     coverage:{expected:row.definition.probes.length,observed:projection.regions.filter((region:any)=>region.state!=='Unknown').length,

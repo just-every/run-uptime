@@ -5,6 +5,7 @@ import {periodIncidents} from '../reports/incidents.server.ts'
 import {reportPeriod,ReportInputError} from '../reports/period.ts'
 import {attemptSnapshot} from '../attempt-checkpoint.server.ts'
 import {projectRecentAttempts} from '../attempt-projection.ts'
+import {currentDefinition,readSchedule} from '../scheduled-run.server.ts'
 import {METRICS_MONITOR_LIMIT,METRICS_LOCATION_LIMIT,METRICS_STATES,DELIVERY_STATES,type MetricsSnapshot,type MetricsMonitor,type DeliveryState} from './types.ts'
 
 type MonitorRow = {id:string;revision:number;definition:string;state:string}
@@ -20,7 +21,8 @@ export async function metricsSnapshot(env:Bindings,params:URLSearchParams,now=Da
  const staleMs=Number(env.UPTIME_RUNNER_STALE_MS??120000)
  if(!Number.isSafeInteger(staleMs)||staleMs<=0)throw Error('Invalid monitoring watch interval')
  const filter=credentialMonitorFilter(env)
- const [population,runnersResult]=await Promise.all([
+ const [schedule,population,runnersResult]=await Promise.all([
+  readSchedule(env,now),
   env.DB.prepare(`SELECT id,revision,edit_definition AS definition,state FROM checking_monitors monitors WHERE ${filter.sql} ${ids.length?'AND id IN(SELECT value FROM json_each(?))':''} ORDER BY id LIMIT 101`).bind(...filter.params,...(ids.length?[JSON.stringify(ids)]:[])).all<MonitorRow>(),
   env.DB.prepare('SELECT runner_id,revoked_at,last_contact_at,legacy_key FROM runners').all<RunnerRow>(),
  ])
@@ -41,7 +43,7 @@ export async function metricsSnapshot(env:Bindings,params:URLSearchParams,now=Da
      WHERE json_extract(j.event,'$.monitorId')=? AND j.created_at>=? AND j.created_at<? GROUP BY 1`).bind(row.id,period.from,period.to).all<{state:string;count:number}>(),
    ])
    if(latency.locations.length>METRICS_LOCATION_LIMIT)throw new ReportInputError('Metrics supports at most 3 locations per monitor')
-   const projection=projectRecentAttempts(row.definition,attempts.slots,attempts.observations,now,attempts.checkpoint)
+   const projection=projectRecentAttempts(currentDefinition(row.definition,schedule,row.id),attempts.slots,attempts.observations,now,attempts.checkpoint)
    let state=projection.state
    if(row.storedState.notificationOpen&&projection.targetState==='Healthy'&&projection.recoveryStreak<row.definition.recoverSlots&&!projection.maintenance)state='Recovering'
    if(!row.definition.enabled)state='Paused'

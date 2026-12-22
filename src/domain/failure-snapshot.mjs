@@ -40,6 +40,8 @@ function urlText(value, secrets = []) {
   if (bytes(url.href) > L.urlBytes) fail();
   return url.href;
 }
+/** An address as people and agents may read it: no sign-in, no query values, and no recognisable secret in the path. */
+export const shownAddress = value => urlText(value);
 function headers(value, response, secrets = [], strict = false, safe=[],allowEmail=false) {
   const entries = typeof Headers !== 'undefined' && value instanceof Headers ? [...value] : plain(value) ? Object.entries(value) : fail();
   if (strict && entries.length > L.headers) fail();

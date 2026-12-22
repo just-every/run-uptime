@@ -1,3 +1,4 @@
+import {incidentOpen} from '../incidents.server.ts'
 import {credentialMonitorFilter} from '../api-keys/model.server.ts'
 import {inScope,type Scope} from '../access.server.ts'
 import type {Bindings} from '../control.server.ts'
@@ -17,9 +18,9 @@ async function notices(env:Bindings,exclude:string):Promise<DependencyNotice[]>{
   return {noticeId:row.id,monitorId:row.monitor_id,provider:event.dependency!.provider,component:event.dependency!.component,stated:event.dependency!.stated,source:event.dependency!.source,observedAt:event.observedAt,recoveredAt:end?.observedAt??null,state:end?'recovered':'open',acknowledgedAt:row.acknowledged_at??null}})
 }
 const overlaps=(notice:DependencyNotice,from:number,to:number)=>notice.observedAt<=to&&(notice.recoveredAt??Infinity)>=from
-type Found={id:string;monitor_id:string;trigger:NotificationEvent;recovery:NotificationEvent|null}
+type Found={id:string;monitor_id:string;trigger:NotificationEvent;end:{observedAt:number}|null}
 export async function dependencyContext(env:Bindings,incident:Found,now=Date.now(),scopes:Scope[]=[]){
- const from=incident.trigger.observedAt,to=incident.recovery?.observedAt??now
+ const from=incident.trigger.observedAt,to=incident.end?.observedAt??now
  // An isolated drill shares no acknowledgment with provider notices or ordinary incidents.
  const monitor=await env.DB.prepare('SELECT definition,EXISTS(SELECT 1 FROM uptime_monitor_drills WHERE monitor_id=monitors.id) AS drill FROM monitors WHERE id=?').bind(incident.monitor_id).first<{definition:string;drill:number}>()
  const linkedIds=new Set<string>(monitor&&!monitor.drill?(JSON.parse(monitor.definition).dependencies??[]):[])
@@ -40,7 +41,7 @@ async function groupIncidents(env:Bindings,incident:Found,linked:DependencyNotic
   FROM monitors m JOIN outbox o ON o.monitor_id=m.id LEFT JOIN incident_work w ON w.incident_id=o.id
   WHERE m.id<>? AND o.kind='trigger' AND o.status<>'imported-inactive'
    AND NOT EXISTS(SELECT 1 FROM uptime_monitor_drills d WHERE d.monitor_id=m.id)
-   AND NOT EXISTS(SELECT 1 FROM outbox r WHERE r.monitor_id=o.monitor_id AND r.kind='recovery' AND json_extract(r.event,'$.incidentKey')=json_extract(o.event,'$.incidentKey'))
+   AND ${incidentOpen('o')}
  ) SELECT * FROM open WHERE rank=1 ORDER BY monitor_order`).bind(incident.monitor_id).all<any>()).results.map(row=>({...row,name:JSON.parse(row.definition).name as string,definition:JSON.parse(row.definition),dependencies:(JSON.parse(row.definition).dependencies??[]) as string[]}))
  const found:{incidentId:string;monitorId:string;monitorName:string;status:string}[]=[]
  for(const member of members){

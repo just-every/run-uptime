@@ -5,22 +5,25 @@ import {dispatchDueNotifications,scheduledNotificationWork,pendingMentions,type 
 import {CRON_MINUTE} from './schedule.ts'
 import {SubrequestBudget} from './worker-budget.ts'
 import {recordHostedContact} from './worker-checks.server.ts'
-
-// A step that fails does not keep the later ones, alerts above all, from running. The first error still fails the work.
-function steps(){
- let failed:{error:unknown}|undefined;
- return {
-  async run(operation:()=>Promise<unknown>){try{await operation()}catch(error){failed??={error}}},
-  settle(){if(failed)throw failed.error},
- };
-}
+import {IndependentSteps} from './independent-steps.ts'
+import {openFailures,runFailure,type RunFailure} from './scheduled-run.server.ts'
 
 // `contactAt` is the latest result this run's checks had accepted: the Worker's own contact,
 // written ahead of the reads that judge whether a checker has gone quiet.
-export async function runWorkerBackground(env:Bindings,scheduledAt:number,remaining:number,contactAt=0){
- const now=Date.now();
+// `failing` names the parts of this run that already failed. No step here depends on another: each failure is returned and the
+// alerts are sent whatever came before them.
+export async function runWorkerBackground(env:Bindings,scheduledAt:number,remaining:number,contactAt=0,failing:string[]=[]):Promise<RunFailure[]>{
+ const now=Date.now(),failures:RunFailure[]=[];
+ const attempt=async<T>(part:string,step:string,run:()=>Promise<T>):Promise<T|undefined>=>{
+  try{return await run()}
+  catch(error){
+   const failure=runFailure(part,error);
+   failures.push(failure);
+   console.warn({event:'uptime_background_failed',step,errorClass:failure.errorClass});
+  }
+ };
  const custodySweep=Math.floor(scheduledAt/CRON_MINUTE)%15===7;
- const [auxiliary,tokens,drills,watchFlag,jobs,mentions]=(await env.DB.batch([
+ const found=await attempt('upkeep','find_work',async()=>(await env.DB.batch<any>([
   ...(contactAt?[recordHostedContact(env.DB,contactAt)]:[]),
   env.DB.prepare('SELECT 1 FROM auxiliary_attempts WHERE finished_at IS NULL AND lease_until<=? LIMIT 1').bind(now),
   env.DB.prepare(`SELECT 1 FROM alert_drills WHERE
@@ -30,42 +33,49 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
   watchDue(env,now),
   scheduledNotificationWork(env,now),
   pendingMentions(env),
- ])).slice(contactAt?1:0);
- const step=steps();
- if(auxiliary.results.length){
-  await step.run(async()=>(await import('./auxiliary-execution.server.ts')).reconcileAuxiliary(env,now));
- }
+  env.DB.prepare(openFailures),
+ ])).slice(contactAt?1:0));
+ // Without that read, what is due is unknown: the contact is written alone and each sender looks for its own work.
+ if(!found&&contactAt)await attempt('upkeep','contact',()=>recordHostedContact(env.DB,contactAt).run());
+ const [auxiliary,tokens,drills,watchFlag,jobs,mentions,open]=found?.map(result=>result.results)??[];
+ if(auxiliary?.length)await attempt('upkeep','reconcile',async()=>
+  (await import('./auxiliary-execution.server.ts')).reconcileAuxiliary(env,now));
  // Expired drill links are refused at read time and removed from custody here.
- if(tokens.results.length){
-  await step.run(async()=>(await import('./alert-drills.server.ts')).retireDrillTokens(env,now));
- }
- if(drills.results.length)await step.run(async()=>(await import('./alert-drill-scheduler.server.ts')).scheduledDrills(env,drills.results));
- const watch=readDueWatch(watchFlag.results[0] as DueWatchRow|undefined);
- const watching=()=>step.run(async()=>{
-  const {monitoringWatch}=await import('./monitoring-watch.server.ts');
-  await monitoringWatch(env,async()=>{
-   const {boundedHealth,health}=await import('./health.server.ts');
-   return boundedHealth(()=>health(env));
-  },async()=>(await import('./control.server.ts')).currentTargetsHealthy(env),now,watch!);
- });
+ if(tokens?.length)await attempt('upkeep','drill_links',async()=>
+  (await import('./alert-drills.server.ts')).retireDrillTokens(env,now));
+ if(drills?.length)await attempt('upkeep','alert_drills',async()=>
+  (await import('./alert-drill-scheduler.server.ts')).scheduledDrills(env,drills));
+ const watch=readDueWatch(watchFlag?.[0] as DueWatchRow|undefined);
+ const watching=async()=>{
+  if(!watch)return;
+  // The external heartbeat and the healthy digest say that Uptime works. While a part of it does not, they stay silent: that
+  // silence is what an outside service watching the heartbeat reports. One monitor's own failed check does not hold them.
+  if(open?.length||failures.length||failing.some(part=>!part.includes(':')))watch.heartbeat=watch.digest=false;
+  if(!watch.stale&&!watch.heartbeat&&!watch.digest)return;
+  await attempt('upkeep','watches',async()=>{
+   const {monitoringWatch}=await import('./monitoring-watch.server.ts');
+   await monitoringWatch(env,async()=>{
+    const {boundedHealth,health}=await import('./health.server.ts');
+    return boundedHealth(()=>health(env));
+   },async()=>(await import('./control.server.ts')).currentTargetsHealthy(env),now,watch);
+  });
+ };
  // A stale runner's notice goes out with this run's alerts. The heartbeat and digest wait until alerts are sent: a digest reads
  // every monitor, which can use up the D1 calls one invocation may make.
  if(watch?.stale)await watching();
- const alerts=new SubrequestBudget(remaining),flags=jobs.results[0] as ScheduledFlags;
- if(drills.results.length||watch?.stale||auxiliary.results.length){
-  // These preceding steps can enqueue work or advance custody.
-  await step.run(()=>dispatchDueNotifications(env,alerts));
- }else{
-  await step.run(()=>dispatchDueNotifications(env,alerts,{jobs:Boolean(flags.jobs),mentions:mentions.results.length>0}));
- }
+ const alerts=new SubrequestBudget(remaining),flags=jobs?.[0] as ScheduledFlags|undefined;
+ // Without the first read, or after a step that can enqueue work or advance custody, the dispatcher looks again.
+ const known=flags&&!drills?.length&&!watch?.stale&&!auxiliary?.length?{jobs:Boolean(flags.jobs),mentions:Boolean(mentions?.length)}:undefined;
+ await attempt('alerts','notifications',()=>dispatchDueNotifications(env,alerts,known));
 
- if(flags.drillJobs)await step.run(async()=>(await import('./monitor-drill-delivery.server.ts')).scheduledMonitorDrills(env,alerts));
+ if(!flags||flags.drillJobs)await attempt('upkeep','monitor_drills',async()=>
+  (await import('./monitor-drill-delivery.server.ts')).scheduledMonitorDrills(env,alerts));
 
  // Legacy custody and expired agent replays are also handled on their
  // public doors. A periodic sweep handles installations with no activity.
- if(custodySweep)await step.run(()=>sweepCustody(env,now));
+ if(custodySweep)await attempt('upkeep','custody_sweep',()=>sweepCustody(env,now));
  if(watch&&!watch.stale)await watching();
- step.settle();
+ return failures;
 }
 
 async function sweepCustody(env:Bindings,now:number){
@@ -76,15 +86,15 @@ async function sweepCustody(env:Bindings,now:number){
     OR EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace='uptime-notifications'
       AND lower(substr(destination_hash,1,8))<>'hmac-v1:' AND lower(substr(destination_hash,1,12))<>'unavailable:')) AS custody`)
   .bind(now).first<{replay:number;custody:number;pingdom:number}>();
- const step=steps();
- if(due?.pingdom)await step.run(()=>env.DB.prepare('DELETE FROM pingdom_move_stage WHERE expires_at<=?').bind(now).run());
- if(due?.replay)await step.run(async()=>{
+ const steps=new IndependentSteps();
+ if(due?.pingdom)await steps.run('custody.pingdom',()=>env.DB.prepare('DELETE FROM pingdom_move_stage WHERE expires_at<=?').bind(now).run());
+ if(due?.replay)await steps.run('custody.replays',async()=>{
   const {expireReplayCalls}=await import('../base/modules/agent-door/erasure.ts');
   await expireReplayCalls({options:{db:env.DB},now:()=>now});
  });
- if(due?.custody)await step.run(async()=>{
+ if(due?.custody)await steps.run('custody.credentials',async()=>{
   const {ensureNotificationCustody}=await import('./notification-credentials.server.ts');
   await ensureNotificationCustody(env,{validate:false});
  });
- step.settle();
+ steps.report();
 }

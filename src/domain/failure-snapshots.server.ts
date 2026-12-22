@@ -94,7 +94,7 @@ export async function snapshotStatements(env:Bindings,id:string,slotId:string,fr
 }
 
 export async function incidentSnapshots(env:Bindings,id:string,all=false){
- const incident=await findIncident(env,id),end=incident.recovery?.observedAt??Date.now();
+ const incident=await findIncident(env,id),end=incident.end?.observedAt??Date.now();
  const rows=await env.DB.prepare(`${snapshotEvidence} WHERE f.monitor_id=? AND f.expires_at>? AND (f.slot_id=? OR f.captured_at BETWEEN ? AND ?) ORDER BY f.captured_at,f.observation_id LIMIT ?`).bind(incident.monitor_id,Date.now(),incident.trigger.slotId,incident.trigger.observedAt,end,all?10001:21).all<any>();
  const found=rows.results.flatMap(snapshotMembers).filter(row=>row.slot_id===incident.trigger.slotId||row.captured_at>=incident.trigger.observedAt&&row.captured_at<=end);
  if(all&&(rows.results.length>10000||found.length>10000))throw Error('Incident report exceeds 10,000 snapshots; export a bounded selection');

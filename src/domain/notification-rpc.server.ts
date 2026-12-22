@@ -1,5 +1,7 @@
 import {lampIntakeDestination} from './lamp-destination.server.ts'
 import {lampReceipt} from './lamp-receipt.ts'
+import {takesOutagesOnly} from './slow-recipients.server.ts'
+import {IndependentSteps} from './independent-steps.ts'
 import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
 import {beforeRetryEnd,sendReady} from './incident-contacts.server.ts'
 import {startClaim} from './notification-grant.server.ts'
@@ -118,13 +120,15 @@ export class NotificationRepository extends IntegrationsRepository {
 }
 /** Sends queued email, then prepares queued webhook and Slack jobs for whichever dispatcher claims them first: the
  * hosted Worker's cron or a private runner's poll. Both use one Base delivery row, so a job is sent at most once. */
-export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget,{checkerOnly=false,due=false,incidents=true}={}){
+export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget,{checkerOnly=false,due=false,incidents=true,steps:shared}:{checkerOnly?:boolean;due?:boolean;incidents?:boolean;steps?:IndependentSteps}={}){
  const repository=notificationRepository(env),now=Date.now(),op=storageOperation;
  // Work can originate in a contact, fallback or report schedule even when the queue is empty.
  if(!due&&!await notificationWorkDue(env,now))return [];
- await releaseHeldClaims(env,now);
- await exhaustRetries(env);
- await op('notifications.poll.recoverExpired',()=>repository.recoverExpired(now));await op('notifications.poll.custody',()=>ensureNotificationCustody(env));await op('notifications.poll.recoveryMatches',()=>settleUnmatchedRecoveries(env));await dispatchNotificationMail(env,budget);
+ // Upkeep of earlier jobs and the mail run beside the webhook and Slack jobs: none of them stops the others.
+ const steps=shared??new IndependentSteps();
+ await steps.run('alerts.held_claims',()=>releaseHeldClaims(env,now));
+ await steps.run('alerts.retries',()=>exhaustRetries(env));
+ await steps.run('alerts.expired_claims',()=>op('notifications.poll.recoverExpired',()=>repository.recoverExpired(now)));await steps.run('alerts.custody',()=>op('notifications.poll.custody',()=>ensureNotificationCustody(env)));await steps.run('alerts.recovery_matches',()=>op('notifications.poll.recoveryMatches',()=>settleUnmatchedRecoveries(env)));await steps.run('alerts.mail',()=>dispatchNotificationMail(env,budget));
  const proof=await incidentProof(env);
  const rows=await op('notifications.poll.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id
   WHERE j.kind IN ('webhook','slack') ${checkerOnly?"AND json_extract(j.event,'$.kind')='checker_stopped'":''}
@@ -132,10 +136,15 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
    AND ((${freshJob}) OR EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.id=j.id AND d.next_at<=MIN(?,${sqlNow})
     AND ${beforeRetryEnd('d','j')} AND ${queuedDelivery}))
   ORDER BY j.created_at,j.id LIMIT 20`).bind(proof.json,proof.now).all<any>());
- const jobs=[];
+ const jobs:{id:string;credentialId:string;credential:any;event:any;destinationHash:string}[]=[];
  // A job is rejected only for its own fault (an unreadable credential, an envelope that cannot be prepared). A storage fault is
  // never recorded as a rejection: it surfaces typed and the next poll finds the job still queued.
- for(const row of rows.results){let credential;try{credential=await readCredential(env,{...row,id:row.credential_record_id,destination_id:row.credential_destination_id,created_at:row.credential_created_at})}catch(error){if(classifyStorage(error))throw error;if(!notificationKeyPresent(env))continue;await op('notifications.poll.rejectCredential',()=>env.DB.batch([env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='credential_unavailable',finished_at=? WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=notification_jobs.id AND d.state<>'queued')").bind(now,row.id,NOTIFICATION_NAMESPACE),env.DB.prepare("UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace=? AND id=? AND state='queued'").bind(now,NOTIFICATION_NAMESPACE,row.id)]));continue}const event=JSON.parse(row.event);
+ const prepare=async(row:any)=>{let credential;try{credential=await readCredential(env,{...row,id:row.credential_record_id,destination_id:row.credential_destination_id,created_at:row.credential_created_at})}catch(error){if(classifyStorage(error))throw error;if(!notificationKeyPresent(env))return;await op('notifications.poll.rejectCredential',()=>env.DB.batch([env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='credential_unavailable',finished_at=? WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=notification_jobs.id AND d.state<>'queued')").bind(now,row.id,NOTIFICATION_NAMESPACE),env.DB.prepare("UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace=? AND id=? AND state='queued'").bind(now,NOTIFICATION_NAMESPACE,row.id)]));return}const event=JSON.parse(row.event);
+  // A status page would publish a slow notice as an outage, and Oncall would page for one: both take confirmed outages only. The
+  // end of one that was sent before still goes, so that the receiver can close it.
+  if(row.kind==='webhook'&&['slow','slow_reminder'].includes(event.kind)&&takesOutagesOnly(credential)){
+   await op('notifications.poll.rejectSlow',()=>env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='outages_only',finished_at=? WHERE j.id=? AND ${freshJob}`).bind(Date.now(),row.id).run());return
+  }
   repository.setTemplateSnapshot(row.id,row.kind==='webhook'?webhookConfigText(credential):null);
   const service=new DeliveryService({repository,hashDestination:url=>notificationDestinationHash(env,checkedNotificationEndpoint(credential,event,url)),protocols:notificationProtocols(credential,row.credential_id,event),transport:{async send(){throw Error('Preparing a job never sends it')}}});
   const existing=await repository.get(row.id);
@@ -144,9 +153,12 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
   const maxAttempts=eligible?settings?.max_attempts??6:1;
   try{if(!existing)await op('notifications.poll.enqueue',()=>service.enqueue({id:row.id,tenant:NOTIFICATION_NAMESPACE,destinationId:row.credential_id,event:event.eventType,protocol:row.kind==='slack'?SLACK_WEBHOOK_PROTOCOL:'webhook',body:row.kind==='slack'?slackContent(event):notificationEnvelopeBody(credential,event)},{maxAttempts,retryDelaysMs:Array.from({length:maxAttempts-1},(_,i)=>1000*2**i)}))}
   catch(error){if(classifyStorage(error))throw error;await op('notifications.poll.rejectPreparation',()=>env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='preparation_failed',finished_at=?
-    WHERE j.id=? AND ${freshJob}`).bind(Date.now(),row.id).run());continue}
+    WHERE j.id=? AND ${freshJob}`).bind(Date.now(),row.id).run());return}
   jobs.push({id:row.id,credentialId:row.credential_id,credential,event,destinationHash:await notificationDestinationHash(env,credential.endpoint)});
  }
+ for(const row of rows.results)await steps.run('alerts.prepare',()=>prepare(row));
+ // A runner's poll with jobs to send answers with them, and the log has the fault. With none, the runner hears of it.
+ if(!shared&&!jobs.length)steps.report();
  return jobs;
 }
 /** Scoped runner operations. The caller cannot supply SQL, tenant, endpoint, envelope or retry policy.

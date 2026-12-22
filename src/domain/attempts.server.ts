@@ -11,6 +11,7 @@ import {attemptSnapshot,checkpointStatement,type AttemptClockRow,type ClaimedSlo
 import {classifyAttempts} from './attempt-classification.ts'
 import {HOSTED_RUNNER_ID,hostedRefusal,usesHostedMinuteGrid} from './hosted-runner.ts'
 import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
+import {closedByPause,recoveriesOwed} from './incidents.server.ts'
 import {closeExpiredClaim} from './hosted-lease.server.ts'
 // @ts-ignore Shared managed-region vocabulary (PROBE-001).
 import {regionOfColo} from './region.mjs'
@@ -95,7 +96,9 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
    const changed=await definitionChange(env,m.id,state.incidentRevision,slot.revision,definition);
    if(changed){state.definitionChange=changed;state.reason+=definitionChangeNote(changed)}
   }
-  const kind=current&&!state.maintenance?(state.targetState==='Failing'&&!open?openKind:state.targetState==='Healthy'&&open?closeKind:null):null;
+  // A pause closed the last incident without a word. Once checks pass again, whoever was told of it hears that it is over.
+  const owed=last?.kind==='closed'&&state.targetState==='Healthy'&&state.recoveryStreak>=definition.recoverSlots;
+  const kind=current&&!state.maintenance?(state.targetState==='Failing'&&!open?openKind:state.targetState==='Healthy'&&(open||owed)?closeKind:null):null;
   if(kind){state.notificationOpen=kind===openKind;if(kind===openKind){state.incidentKey=`${followed?'dependency':'incident'}:${slot.id}`;state.incidentRevision=slot.revision}}
   const authority=`EXISTS(SELECT 1 FROM slots WHERE id=? AND status IN ('running','complete')
    AND lease_until>MAX(?,CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))
@@ -138,11 +141,15 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
   if(!hosted&&snapshot.checkpointUpdate)statements.push(checkpointStatement(env,slot.monitor_id,slot.revision,snapshot.checkpointUpdate));
   if(kind){
    const {incidentDeliveryStatements}=await import('./alert-route-delivery.server.ts');
-   const trigger=kind===closeKind?await env.DB.prepare("SELECT event FROM outbox WHERE monitor_id=? AND kind=? AND json_extract(event,'$.incidentKey')=? AND status<>'imported-inactive' ORDER BY rowid DESC LIMIT 1").bind(m.id,openKind,state.incidentKey).first<{event:string}>():null;
    const slotObservations=finalAttempts(definition,slotEvidence);
-   const event=followed?(await import('./dependency-notices.ts')).dependencyEvent({kind:kind as 'dependency'|'dependency_recovery',monitor:m,followed,slotId:slot.id,now,origin:env.UPTIME_ORIGIN,observations:slotObservations,previous:trigger?JSON.parse(trigger.event):null}):(await import('./notification-content.ts')).incidentEvent({id:`${slot.id}:${kind}`,kind,monitor:m,slotId:slot.id,now,state,observations:slotObservations,origin:env.UPTIME_ORIGIN,incidentKey:state.incidentKey,contextVersion:2,timeZone:(await (await import('./notification-preferences.server.ts')).notificationPreferences(env)).timeZone,trigger:trigger?JSON.parse(trigger.event):null});
-   statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,kind,JSON.stringify(event),m.id,m.revision));
-   statements.push(...incidentDeliveryStatements(env,event,'1',[]));
+   // A recovery closes the open incident and every earlier one that a pause closed, each with its own contacts.
+   const keys:(string|null)[]=kind===closeKind&&!followed?[...(open?[state.incidentKey]:[]),...await recoveriesOwed(env.DB,m.id)]:[state.incidentKey];
+   for(const [index,incidentKey] of keys.entries()){
+    const trigger=kind===closeKind?await env.DB.prepare("SELECT event FROM outbox WHERE monitor_id=? AND kind=? AND json_extract(event,'$.incidentKey')=? AND status<>'imported-inactive' ORDER BY rowid DESC LIMIT 1").bind(m.id,openKind,incidentKey??JSON.parse(last.event).incidentKey).first<{event:string}>():null;
+    const event=followed?(await import('./dependency-notices.ts')).dependencyEvent({kind:kind as 'dependency'|'dependency_recovery',monitor:m,followed,slotId:slot.id,now,origin:env.UPTIME_ORIGIN,observations:slotObservations,previous:trigger?JSON.parse(trigger.event):null}):(await import('./notification-content.ts')).incidentEvent({id:`${slot.id}:${kind}${index?`:${index}`:''}`,kind,monitor:m,slotId:slot.id,now,state:{...state,incidentKey},observations:slotObservations,origin:env.UPTIME_ORIGIN,incidentKey,contextVersion:2,timeZone:(await (await import('./notification-preferences.server.ts')).notificationPreferences(env)).timeZone,trigger:trigger?JSON.parse(trigger.event):null});
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO outbox(id,monitor_id,slot_id,kind,event) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=?)`).bind(event.id,m.id,slot.id,kind,JSON.stringify(event),m.id,m.revision));
+    statements.push(...incidentDeliveryStatements(env,event,'1',[]));
+   }
   }
   if(current&&!state.maintenance&&(m.definition.slow||slow)){
    const {slowNotice}=await import('./slow-notices.server.ts');
@@ -241,11 +248,11 @@ async function monitorContext(env:Bindings,id:string){
  // affect this result. Keep both lookups on the monitor-and-kind index.
  const row=await env.DB.prepare(`SELECT m.id,m.revision,m.edit_definition AS definition,m.state,COALESCE(length(CAST(m.hosted_claim AS BLOB)),0) AS claim_bytes,
    f.entry_id,f.catalog_version,f.scope,
-   (SELECT json_object('kind',kind,'event',event) FROM outbox
-    WHERE monitor_id=m.id AND status<>'imported-inactive'
+   (SELECT json_object('kind',CASE WHEN latest.kind='trigger' AND ${closedByPause('latest')} THEN 'closed' ELSE latest.kind END,'event',latest.event)
+    FROM outbox latest WHERE monitor_id=m.id AND status<>'imported-inactive'
       AND kind IN (CASE WHEN f.monitor_id IS NULL THEN 'trigger' ELSE 'dependency' END,
                    CASE WHEN f.monitor_id IS NULL THEN 'recovery' ELSE 'dependency_recovery' END)
-    ORDER BY rowid DESC LIMIT 1) AS latest,
+    ORDER BY latest.rowid DESC LIMIT 1) AS latest,
    (SELECT event FROM outbox WHERE monitor_id=m.id AND kind='slow' AND status<>'imported-inactive'
      AND rowid>COALESCE((SELECT MAX(rowid) FROM outbox
        WHERE monitor_id=m.id AND kind='slow_recovery' AND status<>'imported-inactive'),0)

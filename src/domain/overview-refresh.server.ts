@@ -49,7 +49,7 @@ export function overviewClock(now:number,rolling=false){
    }
   }};
  }
- return {contact,maintenance,attempts,interval:()=>({validFrom,expiresAt})};
+ return {at,contact,maintenance,attempts,interval:()=>({validFrom,expiresAt})};
 }
 
 export type OverviewClock=ReturnType<typeof overviewClock>;

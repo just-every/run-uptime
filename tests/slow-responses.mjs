@@ -14,7 +14,9 @@ test('Slow has its own contacts and report spans; recovery, percentile location 
  try{
   const ok=async(path,body,options={})=>{const r=await f.request(path,{...options,...(body===undefined?{}:{body})});assert.ok(r.status>=200&&r.status<300,`${path}: ${r.status} ${JSON.stringify(r.data)}`);return r.data};
   const down=await ok('/api/notifications/destinations',{name:'Outage response',kind:'webhook',url:'https://alerts.example.com/down'}),slow=await ok('/api/notifications/destinations',{name:'Performance operations',kind:'webhook',url:'https://alerts.example.com/slow'});
-  const policy={thresholdMs:2000,mode:'consecutive',slots:3,percentile:95,locations:'all',destinationIds:[slow.id],contactSettings:{[slow.id]:{repeatMinutes:1,maxRepeats:1,stopOnAck:true}}};
+  // A connected status page publishes what it receives as an outage, so it takes no slow notice even when the policy names it.
+  const statusPage=await ok('/api/notifications/destinations',{name:'Status page',kind:'webhook',url:'https://status.example.com/api/intake/01JF8Z6W3Q4R5S6T7V8X9Y0ZAB/'+'k'.repeat(43)});
+  const policy={thresholdMs:2000,mode:'consecutive',slots:3,percentile:95,locations:'all',destinationIds:[slow.id,statusPage.id],contactSettings:{[slow.id]:{repeatMinutes:1,maxRepeats:1,stopOnAck:true}}};
   const m=await f.monitor({name:'Checkout API',runners:[f.first],canary:true,timeoutMs:10000,slow:policy});
   const route=`/api/monitors/${m.id}/alert-route`,selection={scope:'monitor',mode:'selected',destinationIds:[down.id],expectedRevision:0};
   await ok(route+'/apply',{...selection,digest:(await ok(route+'/preview',selection)).digest});
@@ -28,7 +30,8 @@ test('Slow has its own contacts and report spans; recovery, percentile location 
   await check();await dispatchNotifications(rpc,transport);assert.ok(!received.some(r=>r.event.kind==='slow'));
   await next();await dispatchNotifications(rpc,transport);assert.ok(!received.some(r=>r.event.kind==='slow'));
   await next();await dispatchNotifications(rpc,transport);
-  const trigger=received.find(r=>r.event.kind==='slow');assert.ok(trigger);assert.equal(trigger.url,'https://alerts.example.com/slow');assert.equal((await f.state(m.id)).targetState,'Healthy');
+  const trigger=received.find(r=>r.event.kind==='slow');assert.ok(trigger);assert.equal(trigger.url,'https://alerts.example.com/slow');
+  assert.ok(!received.some(r=>r.url.startsWith('https://status.example.com')));assert.equal((await f.DB.prepare('SELECT code FROM notification_jobs WHERE destination_id=?').bind(statusPage.id).first()).code,'outages_only');assert.equal((await f.state(m.id)).targetState,'Healthy');
   assert.equal((await ok(`/api/monitors/${m.id}/incidents`)).length,0);
   const report=await ok(`/api/v1/monitors/${m.id}/report?period=24h`);assert.ok(report.slow.slowMs>0);assert.equal(report.availability.notPassingMs,0);assert.equal(report.incidentSummary.count,0);
   // Browser reads the same persisted Slow event and period report, not synthetic UI data.

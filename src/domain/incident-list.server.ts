@@ -1,4 +1,4 @@
-import {incidentTiming} from './incidents.server.ts'
+import {endingOf,incidentEnd,incidentTiming} from './incidents.server.ts'
 import {readSource} from './source-history/read-selection.ts'
 import {sourceIncidentList} from './source-history/incidents.server.ts'
 import {accessFence,type AgentAccess} from './access.server.ts'
@@ -11,10 +11,10 @@ const instant=(value:string|null,fallback:number)=>{if(value===null)return fallb
 export async function incidentList(env:Bindings,params:URLSearchParams,now=Date.now()){
  const selection=readSource(params,'incidents');if(selection==='UptimeRobot'||selection==='Pingdom')return sourceIncidentList(env,params,now)
  const {page,more,limit,from,to}=await nativeIncidentPage(env,params,now)
- return {items:page.map(row=>{const trigger=JSON.parse(row.event),recovery=row.recovery?JSON.parse(row.recovery):null;return {
-  id:row.id,key:trigger.incidentKey,monitorId:row.monitor_id,monitorName:trigger.monitorName,...incidentTiming(trigger,recovery,now),
+ return {items:page.map(row=>{const trigger=JSON.parse(row.event),{end,closure}=incidentEnd(row.ending);return {
+  id:row.id,key:trigger.incidentKey,monitorId:row.monitor_id,monitorName:trigger.monitorName,...incidentTiming(trigger,end,now),...(closure?{closure}:{}),
   cause:trigger.explanation,failedLocations:trigger.incidentContext?.failedLocations??trigger.probes.filter((p:any)=>p.outcome!=='pass'),
-  state:recovery?'resolved':row.response_state??'open',ownerId:row.owner_id??null,rootCause:{categoryId:row.root_category_id??null,categoryLabel:row.root_category_label??null,text:row.root_text??''},
+  state:end?'resolved':row.response_state??'open',ownerId:row.owner_id??null,rootCause:{categoryId:row.root_category_id??null,categoryLabel:row.root_category_label??null,text:row.root_text??''},
   source:row.status==='imported-inactive'?'restored Uptime history':'Uptime',detailUrl:`/api/v1/incidents/${encodeURIComponent(row.id)}`}}),
   nextCursor:more?String(page.at(-1).position):null,limit,from,to};
 }
@@ -40,14 +40,14 @@ export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now
  // Paired reads take only transition metadata out of D1. Keep exactly the
  // native overlap predicate, first recovery, keyset order and lookahead.
  const columns=access?`id,monitor_id AS monitorId,monitor_name AS name,status,coalesce(response_state,'open') AS response,version,json_extract(event,'$.incidentKey') AS incidentKey,json_extract(event,'$.observedAt') AS startedAt,
- json_extract(recovery,'$.id') AS recoveryId,json_extract(recovery,'$.observedAt') AS endedAt`:'*'
+ CASE json_extract(ending,'$.kind') WHEN 'recovery' THEN json_extract(ending,'$.id') END AS recoveryId,json_extract(ending,'$.observedAt') AS endedAt,
+ CASE json_extract(ending,'$.kind') WHEN 'closed' THEN 'monitor_paused' END AS closedReason`:'*'
  const rows=await env.DB.prepare(`WITH candidates AS (
  SELECT opened.rowid AS position,opened.id,opened.monitor_id,json_extract(m.definition,'$.name') AS monitor_name,coalesce(w.version,0) AS version,opened.event,opened.status,w.owner_id,w.status AS response_state,w.root_category_id,w.root_category_label,w.root_text,
- (SELECT closed.event FROM outbox closed WHERE closed.monitor_id=opened.monitor_id AND closed.kind='recovery'
- AND json_extract(closed.event,'$.incidentKey')=json_extract(opened.event,'$.incidentKey') ORDER BY closed.rowid LIMIT 1) AS recovery
+ ${endingOf('opened')} AS ending
  FROM outbox opened JOIN monitors m ON m.id=opened.monitor_id LEFT JOIN incident_work w ON w.incident_id=opened.id WHERE ${where.join(' AND ')})
- SELECT ${columns} FROM candidates WHERE (recovery IS NULL OR ${unrecovered?'0':'1'} AND json_extract(recovery,'$.observedAt')>?)
- ${state?"AND (CASE WHEN recovery IS NOT NULL THEN 'resolved' ELSE coalesce(response_state,'open') END)=?":''}
+ SELECT ${columns} FROM candidates WHERE (ending IS NULL OR ${unrecovered?'0':'1'} AND json_extract(ending,'$.observedAt')>?)
+ ${state?"AND (CASE WHEN ending IS NOT NULL THEN 'resolved' ELSE coalesce(response_state,'open') END)=?":''}
  ORDER BY position DESC LIMIT ?`).bind(...values,from,...(state?[state]:[]),limit+1).all<any>();
  const page=rows.results.slice(0,limit);
  return {page,more:rows.results.length>limit,limit,from,to}

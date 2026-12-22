@@ -35,7 +35,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  const now=Date.now()
  const dependencies=await dependencyContext(env,incident,now,access?.scopes??[])
  const mentions=(await env.DB.prepare('SELECT * FROM incident_mentions WHERE incident_id=? ORDER BY created_at,id').bind(id).all<any>()).results
- const contact=incident.recovery?null:await nextContactFollowupDetail(env,id),escalation=incident.recovery?null:await nextFallbackDue(env,id)
+ const contact=incident.end?null:await nextContactFollowupDetail(env,id),escalation=incident.end?null:await nextFallbackDue(env,id)
  const followup=escalation&&(!contact||escalation.due<contact.due!)?escalation:contact
  const nextDue=followup?.due??null
  const people=new Map(operators.results.map(row=>[row.id,row.display_name]))
@@ -43,6 +43,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  const feature=(displayName:string)=>({id:null,displayName,kind:'feature'})
  const timeline:any[]=[{id:`machine:${id}`,at:incident.trigger.observedAt,actor:feature('Scheduler'),kind:'confirmation',data:{cause:incident.trigger.explanation,eventId:id}}]
  if(incident.recovery)timeline.push({id:`machine:${incident.recovery.id}`,at:incident.recovery.observedAt,actor:feature('Scheduler'),kind:'recovery',data:{cause:incident.recovery.explanation,eventId:incident.recovery.id}})
+ if(incident.closure)timeline.push({id:`machine:${id}:closed`,at:incident.closure.at,actor:feature('Uptime'),kind:'closed',data:{cause:incident.closure.explanation}})
  for(const entry of entries.results){const data=JSON.parse(entry.data);if((access?.scopes.length||env.readCredential)&&entry.kind==='dependency_acknowledged'&&![...dependencies.linked,...dependencies.coincident].some(notice=>notice.noticeId===data.noticeId))continue;if(entry.kind==='owner_assigned')data.owner=data.ownerId?person(data.ownerId):null;timeline.push({id:entry.id,at:entry.occurred_at,actor:data.preparedBy?{...person(entry.actor_id),displayName:data.preparedBy.label,kind:'agent',agent:data.preparedBy.agent,sponsor:data.preparedBy.for,approvers:data.approvers??[]}:data.feature?feature(agentRefPattern.test(data.feature)?'Agent '+data.feature.slice(6):data.feature):{...person(entry.actor_id),kind:'member'},kind:entry.kind,data})}
  for(const job of jobs.results){timeline.push({id:`notification:${job.id}`,at:job.created_at,actor:feature('Router'),kind:JSON.parse(job.event).fallbackContext?'escalation_queued':'notification_queued',data:{deliveryId:job.id,channel:job.kind,destinationName:job.destination_name}})
   // Email has a single durable job outcome rather than integration_attempts.
@@ -57,12 +58,12 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   if(fact.state==='acknowledged'&&!acknowledged.has(identity)){acknowledged.add(identity);timeline.push({id:'handoff:'+fact.attemptId,at:fact.at,actor:feature('Oncall intake'),kind:'sibling_handoff',data:{deliveryId:fact.deliveryId,...facts}})}
  }
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
- return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.recovery,now),
-  machineState:incident.recovery?'recovered':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
+ return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.end,now),
+  machineState:incident.recovery?'recovered':incident.closure?'closed':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
   ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results,access?.role==='owner'&&!access.scopes.length&&!env.readCredential)}:{}),
   version:work?.version??0,owner:work?work.owner_id?person(work.owner_id):null:fallbackOwner,
-  status:incident.recovery?'resolved':work?.status??'open',stopReason:incident.recovery?'recovery':work?.stop_reason??null,
-  acknowledgedAt:work?.acknowledged_at??null,resolvedAt:incident.recovery?.observedAt??work?.resolved_at??null,nextDue,nextDueKind:followup?.kind??null,
+  status:incident.end?'resolved':work?.status??'open',stopReason:incident.recovery?'recovery':incident.closure?.reason??work?.stop_reason??null,
+  acknowledgedAt:work?.acknowledged_at??null,resolvedAt:incident.end?.observedAt??work?.resolved_at??null,nextDue,nextDueKind:followup?.kind??null,
   nextDueReason:followup?followup.kind==='reminder'?'Next scheduled reminder':followup.kind==='escalation'?'Next fallback escalation':'Next scheduled contact notification':'No automatic follow-up scheduled',
   rootCause:{version:work?.root_version??0,categoryId:work?.root_category_id??null,categoryLabel:work?.root_category_label??null,text:work?.root_text??'',updatedAt:work?.root_updated_at??null,editor:work?.root_updated_at?person(work.root_editor_id):null},
   comments:comments.results.map(row=>({id:row.id,text:row.text,version:row.version,author:person(row.author_id),createdAt:row.created_at,updatedAt:row.updated_at,deletedAt:row.deleted_at,

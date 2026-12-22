@@ -9,6 +9,12 @@ The Worker emails `OWNER_EMAIL` when an enrolled runner's authenticated contact 
 
 Optionally configure `UPTIME_HEARTBEAT_URL` with the public HTTPS capability URL from an independent heartbeat service. It is secret and off when absent. The Worker pings every five minutes (`UPTIME_HEARTBEAT_INTERVAL_MS`) only after it has run or queued the due checks and its `/health` self-check succeeds. A failed clean-up of expired records does not hold the ping back. It sends an empty GET and refuses redirects. Configure the external service's expected interval and grace period; that service sends the alarm when pings stop. No product or visitor data travels.
 
+### When Uptime itself fails
+
+One failing part of the scheduled run does not stop the others: checks, alerts and their delivery go on when housekeeping fails, and one broken monitor does not hold up the rest. After two minutes the owner gets one message, and one more when it works again. It goes to the email and Slack destinations whose recipient confirmed a drill, or to `OWNER_EMAIL` when there is none or alerts themselves fail. The console, `uptime.incidents.list` and `uptime.monitors.list` show what is failing and since when.
+
+Uptime cannot notice from inside that its schedule never starts, that its database is down or that its configuration is refused. Nothing can send a message then. Two things can be read from outside: the public `/health` answer has `schedule.lastRunAt` and `schedule.lastCompleteRunAt`, and `UPTIME_HEARTBEAT_URL` stops being pinged. Once the schedule runs again, the owner gets one message about the gap.
+
 The owner gets an all-healthy digest each week (`UPTIME_DIGEST_INTERVAL_MS`) when enrolled runners have fresh contact, active monitors are Healthy, and any configured external heartbeat was acknowledged. Failed checks produce no all-healthy digest. A missing digest is a reason to investigate. Choose the receiving mailbox and phone on infrastructure independent of the hosting provider; testing here proves local service behavior, not human receipt.
 
 ## Check that monitoring is running

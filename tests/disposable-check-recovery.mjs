@@ -49,8 +49,8 @@ export async function observeRecovery(ok,target,id,opened){
  assert.deepEqual(transitionKinds(incident),['confirmation','recovery']);
 }
 
-// Leave the target failing throughout this independent control. The receipt's
-// event count distinguishes erasing its trigger from generating a recovery.
+// Leave the target failing throughout this independent control. Its receipt
+// counts two events: the trigger, and the closing that the pause wrote.
 export async function removeWhileFailing(ok,invoke,target){
  const monitor=await ok('monitors.create',{lifecycle:'creator_managed',definition:{...target.definition,name:'Unrecovered control'}});
  const {id}=monitor;
@@ -61,13 +61,17 @@ export async function removeWhileFailing(ok,invoke,target){
  const paused=await ok('monitors.pause',{id,version:running.revision});
  assert.equal((await ok('monitors.read',{id})).current.state,'Paused');
  const incident=await ok('incidents.read',{id:open.id});
- assert.equal(incident.machineState,'open');assert.equal(incident.endedAt,null);
+ // The pause ends the incident with that reason. It is no recovery: nothing passed.
+ assert.equal(incident.machineState,'closed');assert.equal(incident.stopReason,'monitor_paused');assert.ok(incident.endedAt>=open.startedAt);
+ const listed=(await ok('incidents.list',{monitorId:id,from:open.startedAt-1})).items.find(item=>item.id===open.id);
+ assert.equal(listed.closedReason,'monitor_paused');assert.equal(listed.recoveryId,null);
+ assert.ok(!(await ok('incidents.list')).items.some(item=>item.id===open.id),'a closed incident is not open now');
  assert.deepEqual(transitionKinds(incident),['confirmation']);await checkHistory(ok,id,[503]);
  const removed=await ok('monitors.dispose',{id,version:paused.revision});
  assert.equal(removed.removed,true);
  assert.equal(errorCode(await invoke('monitors.read',{id})),'not_found');
  assert.equal(errorCode(await invoke('incidents.read',{id:open.id})),'not_found');
  assert.ok(!(await ok('monitors.list')).items.some(item=>item.id===id));
- console.log('PASS pausing while failing leaves the incident open; disposal removes the monitor and incident');
+ console.log('PASS pausing while failing closes the incident as paused, never as recovered; disposal removes the monitor and incident');
  return removed;
 }

@@ -61,6 +61,7 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
   pdf.text(`Failure: ${incident.trigger.explanation}`)
   for(const probe of incident.trigger.probes)pdf.text(`${probe.name}: ${probe.outcome} / ${probe.reason}`)
   if(incident.recovery)pdf.text(`Recovery: ${incident.recovery.explanation}`)
+  if(incident.closure)pdf.text(`Closed, not recovered: ${incident.closure.explanation}`)
  }
  if(report.jobRuns){
   pdf.heading('Job runs in this period')

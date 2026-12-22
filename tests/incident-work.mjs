@@ -56,11 +56,23 @@ try{
  await ok(path+'/actions',{body:{kind:'resolve',version:5}});
  detail=await ok(path);assert.equal(detail.status,'resolved');assert.equal(detail.machineState,'open','manual resolution cannot pretend machine recovery');
  assert.deepEqual(await snapshot(),machineBefore,'all human work leaves monitoring verdict, evidence and transitions exact');
- const maintained=await ok('/api/monitors/'+monitor.id,{method:'PATCH',body:{...monitor.definition,maintenanceUntil:Date.now()+60000}});
- await ok('/api/monitors/'+monitor.id,{method:'PATCH',body:{...maintained.definition,enabled:false}});
+ await ok('/api/monitors/'+monitor.id,{method:'PATCH',body:{...monitor.definition,maintenanceUntil:Date.now()+60000}});
  await ok('/api/monitors/'+monitor.id,{method:'PATCH',body:{...monitor.definition,maintenanceUntil:0,enabled:true}});
  const appliedEntries=(await ok(path)).timeline.filter(row=>['maintenance_applied','pause_applied'].includes(row.kind));
- assert.deepEqual(appliedEntries.map(row=>row.kind),['maintenance_applied','pause_applied']);assert.ok(appliedEntries.every(row=>row.actor.id&&row.at&&row.data.outcome==='applied'));
+ assert.deepEqual(appliedEntries.map(row=>row.kind),['maintenance_applied']);assert.ok(appliedEntries.every(row=>row.actor.id&&row.at&&row.data.outcome==='applied'));
+ // Pausing another failing monitor closes its incident for that reason. Resumed and still failing, it opens a new one, and only that one recovers.
+ const second=await f.monitor({name:'Paused while failing'}),secondPath='/api/monitors/'+second.id;
+ const check=async()=>{await f.DB.prepare('UPDATE monitors SET next_due=CASE id WHEN ? THEN ? ELSE ? END').bind(second.id,Date.now(),Date.now()+600000).run();await f.run(f.first);await f.run(f.second)};
+ const own=async()=>ok(secondPath+'/incidents'),work=async incident=>ok('/api/incidents/'+encodeURIComponent(incident.id));
+ await check();const [stopped]=await own();
+ await ok(secondPath,{method:'PATCH',body:{...second.definition,enabled:false}});
+ const closed=await work(stopped);assert.deepEqual([closed.machineState,closed.status,closed.stopReason,closed.recovery],['closed','resolved','monitor_paused',null]);
+ assert.ok(closed.timeline.some(row=>row.kind==='pause_applied'&&row.actor.id&&row.data.outcome==='applied'));
+ await ok(secondPath,{method:'PATCH',body:{...second.definition,enabled:true}});await check();
+ const [fresh2,first2]=await own();assert.notEqual(fresh2.key,stopped.key);assert.equal(fresh2.endedAt,null);assert.equal(first2.closure.reason,'monitor_paused');
+ const failingMode=f.modes.target;f.modes.target=200;await check();f.modes.target=failingMode;
+ assert.deepEqual([(await work(fresh2)).machineState,(await work(stopped)).machineState],['recovered','closed']);
+ await ok(secondPath,{method:'PATCH',body:{...second.definition,enabled:false}});
  const filtered=await ok(`/api/v1/incidents?monitor=${encodeURIComponent(monitor.id)}&rootCause=disk-storage`);assert.ok(filtered.items.some(incident=>incident.id===id));
  // The machine is still failing. Elapsed time advances across a restart, while the saved account stays intact.
  const openAccount=async url=>{

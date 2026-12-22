@@ -39,7 +39,7 @@ import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {incidentAction} from '../domain/incident-work/actions.server.ts'
 import {incidentNotes,incidentNoteSchema} from './incident-notes.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
-import {applyMaintenance,MaintenanceInputError,previewMaintenance} from '../domain/planned-maintenance.server.ts'
+import {applyMaintenance,assertPlannedBy,cancelMaintenance,MaintenanceInputError,previewMaintenance} from '../domain/planned-maintenance.server.ts'
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
@@ -64,7 +64,7 @@ const schema=(properties:Record<string,any>,required=Object.keys(properties)):Js
 const idSchema=schema({id:string})
 // The native calendar validates the window and answers with its reason, so nothing here is marked required.
 const windowTime={type:['string','integer'],description:'ISO time with a UTC offset, or epoch milliseconds.'}
-const maintenanceWindow={type:'object',description:'One planned window: id, name, timeZone and mode, with either startsAt and endsAt or weekly. Send the same window to preview and update. To cancel or move a saved window, send uptime.monitors.update a definition whose maintenanceWindows holds only the windows to keep ([] for none).',properties:{
+const maintenanceWindow={type:'object',description:'One planned window: id, name, timeZone and mode, with either startsAt and endsAt or weekly. Send the same window to preview and update. To cancel a saved window or end it early, call uptime.maintenance.cancel. To move it, cancel it and apply a new one.',properties:{
  id:{type:'string',description:'Your own new ID: letters, numbers, underscore or hyphen.'},name:{type:'string'},
  timeZone:{type:'string',description:'IANA time zone, such as UTC or Europe/London.'},
  mode:{type:'string',description:'suppress keeps checking and recording without opening incidents or alerting. pause also stops checks.'},
@@ -135,8 +135,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  }
  const pageLimit={type:'integer',minimum:1,maximum:100}
  const inventory=schema({limit:{...pageLimit,default:50},cursor:{...string,description:'Pass nextCursor for the next page of visible monitors in ID order.'}},[])
- read('monitors.list','List visible monitors in ID order until nextCursor is null. For flows, flowUsage shows active capacity and recorded attempts and duration for this check over the last 24 hours, including across running renames',inventory,['READAPI-001'],(a,c)=>reads.monitorList(env,c,a))
- read('monitors.read','Read one monitor',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
+ read('monitors.list','List visible monitors in ID order until nextCursor is null. schedule says whether Uptime itself is running: its last run, its last complete run, and what is failing since when. For flows, flowUsage shows active capacity and recorded attempts and duration for this check over the last 24 hours, including across running renames',inventory,['READAPI-001'],(a,c)=>reads.monitorList(env,c,a))
+ read('monitors.read','Read one monitor. check gives the address checked now and the rules it must meet, for an agent that may change them. check.redacted names what is left out or shown as [redacted]: never send such a value back',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
  const attemptCursor=schema({dueAt:{...integer,maximum:Number.MAX_SAFE_INTEGER},slotId:string,probe:{type:['string','null']},attempt:{type:['integer','null'],minimum:0}})
  read('monitors.history','Page retained attempts newest first, or read scheduled evidence and incidents for a UTC interval',
   {...schema({id:string,
@@ -159,7 +159,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  read('monitors.revisions','Read immutable revisions newest first until nextCursor is null',
   schema({id:string,limit:{...pageLimit,default:100},cursor:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER,description:'Pass nextCursor to read earlier revisions.'}},['id']),
   ['MONITOR-001'],(a,c)=>reads.revisionRead(env,c,a.id,a))
- read('incidents.list','Ask what is broken now: call with no arguments for every open incident you can see, why its monitor is in its state, the matching Lamp notice and Oncall receipt where Uptime holds them, and withoutIncident for other monitors that are Unknown, Degraded, Failing or Slow. With from or to, list incidents overlapping that range, including restored history',
+ read('incidents.list','Ask what is broken now: call with no arguments for every open incident you can see, why its monitor is in its state, the matching Lamp notice and Oncall receipt where Uptime holds them, and withoutIncident for other monitors that are Unknown, Degraded, Failing or Slow. schedule says whether Uptime itself is running, when it last completed a run and what is failing since when. With from or to, list incidents overlapping that range, including restored history',
   schema({monitorId:{...string,description:'Leave out for every monitor you can see.'},
    from:{...integer,description:'UTC epoch milliseconds. With neither from nor to, the answer is what is open now.'},
    to:{...integer,description:'Exclusive UTC epoch milliseconds. Leave out to read up to now.'},
@@ -334,6 +334,14 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  note.summary=notes.summary;note.committedResult=notes.committedResult
  mutation('maintenance.preview','Preview an exact native maintenance selection',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:maintenanceWindow}),['standard'],['MAINT-001'],async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds);return previewMaintenance(env,a)},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('standard')]})
  mutation('maintenance.update','Apply the exact previewed maintenance calendar',schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},window:maintenanceWindow,digest:{...string,description:'The digest uptime.maintenance.preview returned for this window and these monitors.'}}),['live'],['MAINT-001'],async(a,c)=>{const access=await authority(env,c,'maintenance_write',a.monitorIds);const {digest,...input}=a;const result=await applyMaintenance({...env,DB:authorizedDatabase(env,access)},input,digest,actor(c));for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`);return result},async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
+ mutation('maintenance.cancel','Cancel a maintenance window you planned. One that has started ends now, and checks and alerts go on. A window of a person or of another agent is refused with the reason',
+  schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100},windowId:{...string,description:'The window\'s id in uptime.maintenance.read.'}}),['live'],['MAINT-001'],async(a,c)=>{
+   const access=await authority(env,c,'maintenance_write',a.monitorIds)
+   const revisions=await assertPlannedBy(env,a,{agent:c.agent.id,person:c.person.id})
+   const result=await cancelMaintenance({...env,DB:authorizedDatabase(env,access)},{...a,revisions},actor(c))
+   for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`)
+   return result
+  },async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
  const alertRoute={type:'object',description:'For one monitor: {"scope":"monitor","mode":"selected","destinationIds":["…"],"expectedRevision":0}. Read uptime.routes.read first: destination IDs are the ids in recipients, and expectedRevision is the revision of that scope in policies. mode inherit with no destinationIds returns the monitor to its wider route. Optional: fallback {"destinationIds":["…"],"deadlineSeconds":120}, contactSettings, teamIds, filters and quietHours. Preview first, then update with the same id and route and the returned digest.'}
  mutation('routes.preview','Preview a native alert route',schema({id:string,route:alertRoute}),['standard'],['ROUTING-001'],async(a,c)=>{await authority(env,c,'route_write',[a.id],undefined,true);const {monitor,snapshot,...view}=await prepareAlertRouteAssignment(env,a.id,a.route);return view},async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return [facts('standard')]})
  const route=mutation('routes.update','Apply an exact native alert-route preview',schema({id:string,route:alertRoute,digest:string}),['live','external','access'],['ROUTING-001'],async(a,c)=>{const access=await authority(env,c,'route_write',[a.id],undefined,true);const result=await applyAlertRoute({...env,DB:authorizedDatabase(env,access)},a.id,{...a.route,digest:a.digest},actor(c),await disposableCreatorBinding(env,c)??undefined);c.emit('route.updated',`uptime://routes/${a.id}`);return result},async(a,c,completed)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);if(completed){await reads.routeRead(env,c,String(a.id));return [...completed]}const p=await prepareAlertRouteAssignment(env,String(a.id),a.route);return [facts('live',{service:'alert-routing'}),facts('external',{measure:(p as any).readyCount??0,counterparty:'known'}),facts('access',{direction:'widens'})]})

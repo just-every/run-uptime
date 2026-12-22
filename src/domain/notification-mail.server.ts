@@ -1,3 +1,4 @@
+import {IndependentSteps} from './independent-steps.ts'
 import {expireMailClaims,finishMail,mailDue,queuedMail,returnMail,selectedDelay,unsubmittedMail} from './notification-mail-history.server.ts'
 export {expireMailClaims}
 import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
@@ -78,17 +79,20 @@ function mailCustody(env:Bindings,row:any,claim:string,lease:number){
 const mailReady=`(${mailDue} IS NULL OR (${mailDue}<=? AND (NOT (${incidentKind()}) OR ${mailDue}<=${sqlNow})))`
 export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBudget){
  const now=Date.now(),op=storageOperation;
- await advanceRecurringReports(env);await advanceContactSchedules(env);await op('notifications.mail.fallbacks',()=>advanceFallbackChains(env));await refreshContactQuiet(env);
+ // A report, schedule or fallback that cannot advance never holds back the mail that is ready, nor does one message another.
+ const steps=new IndependentSteps();
+ await steps.run('mail.reports',()=>advanceRecurringReports(env));await steps.run('mail.contact_schedules',()=>advanceContactSchedules(env));await steps.run('mail.fallbacks',()=>op('notifications.mail.fallbacks',()=>advanceFallbackChains(env)));await refreshContactQuiet(env);
  await op('notifications.mail.expireClaims',()=>env.DB.batch(expireMailClaims(env,now)));
  await op('notifications.mail.recoveryMatches',()=>settleUnmatchedRecoveries(env));
  const proof=await incidentProof(env);
  const rows=await op('notifications.mail.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at,${mailDue} AS due FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id WHERE ${queuedMail} AND ${sendReady()} AND ${contactReady()} AND ${mailReady} ORDER BY j.created_at,j.id LIMIT 10`).bind(proof.json,proof.now).all<any>());
- for(const row of rows.results){
+ // False once the run can afford no more requests.
+ const deliver=async(row:any):Promise<boolean|void>=>{
   let credential;
   try{credential=await readCredential(env,{...row,id:row.credential_record_id,destination_id:row.credential_destination_id,created_at:row.credential_created_at})}
-  catch(error){if(classifyStorage(error))throw error;if(!notificationKeyPresent(env))continue;await op('notifications.mail.rejectCredential',()=>env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='credential_unavailable',finished_at=? WHERE id=? AND state='queued'").bind(Date.now(),row.id).run());continue}
+  catch(error){if(classifyStorage(error))throw error;if(!notificationKeyPresent(env))return;await op('notifications.mail.rejectCredential',()=>env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='credential_unavailable',finished_at=? WHERE id=? AND state='queued'").bind(Date.now(),row.id).run());return}
   // A provider request the run cannot afford waits, still queued, for the next run.
-  const slot=budget?.reserve(1);if(budget&&!slot)break;
+  const slot=budget?.reserve(1);if(budget&&!slot)return false;
   const current=await incidentProof(env,row.id);
   const claim=crypto.randomUUID(),lease=Date.now()+60000;
   const changes=await op('notifications.mail.claim',()=>env.DB.batch([
@@ -101,7 +105,7 @@ export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBu
    auditStatement(env,automated,'notification_send','notification',crypto.randomUUID(),'changes()=1 AND ?=1',[Number(mailConfigured(env))])
   ]))
   // Another dispatcher (the cron or a second poll) claimed this job first: nothing for this one to do.
-  if(!changes[0].meta.changes){slot?.release();continue}
+  if(!changes[0].meta.changes){slot?.release();return}
   const custody=mailCustody(env,row,claim,lease)
   const deferred=['trigger','recovery','reminder'].includes(JSON.parse(row.event).kind)&&env.MAIL_PROVIDER!=='development'
   let retryAt:number|undefined,state='rejected',code=env.MAIL_PROVIDER==='none'?'mail_unavailable':'mail_not_configured',sender:ReturnType<typeof mailSender>|null=null,content:any;
@@ -110,7 +114,7 @@ export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBu
     sender=mailSender(env,deferred?{fetch:custody.provider}:{});
     if(sender){
      content=await op('notifications.mail.prepare',()=>notificationMail(env,row));
-     if(!deferred&&!await custody.authorize()){await custody.release();slot?.release();continue}
+     if(!deferred&&!await custody.authorize()){await custody.release();slot?.release();return}
     }
    }catch(error){
     if(classifyStorage(error)){await custody.release().catch(()=>{});throw error}
@@ -125,9 +129,11 @@ export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBu
     catch(error){state=error instanceof MailValidationError?'rejected':'uncertain';code=error instanceof MailValidationError?'mail_input_invalid':'mail_result_unknown'}
    }
   }
-  if(!await custody.close()){slot?.release();continue}
+  if(!await custody.close()){slot?.release();return}
   const finishedAt=Date.now();
   await op('notifications.mail.finish',()=>finishMail(env,row.id,claim,lease,row.attempts+1,state,code,retryAt,finishedAt))
  }
- await op('notifications.mail.retireCredentials',()=>retireObsoleteCredentials(env));await op('notifications.mail.retireDrillTokens',()=>retireDrillTokens(env));
+ for(const row of rows.results)if(await steps.run('mail.send',()=>deliver(row))===false)break;
+ await steps.run('mail.retire_credentials',()=>op('notifications.mail.retireCredentials',()=>retireObsoleteCredentials(env)));await steps.run('mail.retire_drill_links',()=>op('notifications.mail.retireDrillTokens',()=>retireDrillTokens(env)));
+ steps.report();
 }

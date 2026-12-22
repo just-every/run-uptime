@@ -8,6 +8,7 @@ import {claimNotification} from './notification-claims.server.ts'
 import {notificationProtocols} from './notification-protocols.ts'
 import {retireObsoleteCredentials} from './notification-credentials.server.ts'
 import {retireDrillTokens} from './alert-drills.server.ts'
+import {IndependentSteps} from './independent-steps.ts'
 import {hostedInstallation} from './hosted-runner.ts'
 import {boundedBody} from './worker-http.server.ts'
 import {dnsCache,ProbeError,type PublicDNS} from './worker-dns.server.ts'
@@ -59,15 +60,17 @@ function workerTransport(dns:PublicDNS,allowance:Allowance,start:()=>Promise<voi
 }
 /** Hosted installs need no runner for alerts: each cron run sends queued email, webhook and Slack jobs it can afford. */
 export async function scheduledNotifications(env:Bindings,budget:SubrequestBudget,{due=false}={}){
- const jobs=await pollNotificationJobs(env,budget,{checkerOnly:!hostedInstallation(env),due}),dns=dnsCache();
+ // One destination or job that cannot be handled never holds back the others.
+ const steps=new IndependentSteps(),jobs=await pollNotificationJobs(env,budget,{checkerOnly:!hostedInstallation(env),due,steps}),dns=dnsCache();
  for(const job of jobs){
   // A+AAAA and the POST. A job the run cannot afford stays queued for the next run or a private runner's poll.
   const allowance=budget.reserve(3);if(!allowance)break;
-  const repository=new WorkerNotificationRepository(env,['trigger','recovery','reminder'].includes(job.event.kind));
-  try{
+  await steps.run('alerts.send',async()=>{try{
+   const repository=new WorkerNotificationRepository(env,['trigger','recovery','reminder'].includes(job.event.kind));
    const service=new DeliveryService({repository,hashDestination:async url=>{checkedNotificationEndpoint(job.credential,job.event,url);return job.destinationHash},protocols:notificationProtocols(job.credential,job.credentialId,job.event),transport:workerTransport(dns,allowance,()=>repository.start(job.id),(body,headers,requestBody)=>repository.responseExcerpt(job.id,notificationResponseExcerpt(body,job.credential,headers,requestBody)),()=>{repository.unavailable=true})});
    await service.dispatch(job.id);
-  }finally{allowance.release()}
+  }finally{allowance.release()}});
  }
- if(jobs.length){await retireObsoleteCredentials(env);await retireDrillTokens(env)}
+ if(jobs.length){await steps.run('alerts.retire_credentials',()=>retireObsoleteCredentials(env));await steps.run('alerts.retire_drill_links',()=>retireDrillTokens(env))}
+ steps.report();
 }

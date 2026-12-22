@@ -6,11 +6,13 @@ import type {HostedClaimResult} from './hosted-scheduled-claim.server.ts'
 import {demoBindings} from './demo.server.ts'
 import type {DueCheck,CheckedSlot,CompleteCheck} from './worker-probe-task.server.ts'
 import {HOSTED_RUNNER_ID} from './hosted-runner.ts'
+import {checkPart,recordFailure,type RunFailure} from './scheduled-run.server.ts'
 import {CronStepError,measureCronStep,type CronStep,type CronTrace} from './cron-telemetry.server.ts'
 
 export interface MinuteWork {
  check(due:DueCheck,capacity:number,validated:string[],cronThrough?:number):Promise<CheckedSlot|CronStep<CheckedSlot>>;
- background(scheduledAt:number,remaining:number,contactAt:number):Promise<void|CronStep<void>>;
+ /** Returns what failed. `failing` names the parts of this run that failed before it. */
+ background(scheduledAt:number,remaining:number,contactAt:number,failing:string[]):Promise<RunFailure[]|CronStep<RunFailure[]>>;
 }
 
 export async function completeWorkerCheck(env:Bindings,claim:HostedClaimResult|null,slotId:string,attempts:any[]){
@@ -58,7 +60,11 @@ export class ScheduledWork extends WorkerEntrypoint<Bindings,{cron?:boolean}> im
    queuedMonitorCheck(await demoBindings(env),wake,this.#resultWriter(trace),trace));
   console.info({event:'uptime_monitor_check',...wake,startedAt,...result.report,
    errorClass:'errorClass' in result?result.errorClass:null});
-  if('errorClass' in result)throw new CronStepError(result.errorClass);
+  if('errorClass' in result){
+   // A busy decision is only asked again. Anything else left this monitor without a result: the next run reports it until one arrives.
+   if(result.errorClass!=='decision_busy')await recordFailure((await demoBindings(this.env)).DB,{part:checkPart(wake.monitorId),errorClass:result.errorClass},startedAt).run().catch(()=>{});
+   throw new CronStepError(result.errorClass);
+  }
  }
 
  async complete(claim:HostedClaimResult|null,slotId:string,attempts:any[]){
@@ -67,11 +73,11 @@ export class ScheduledWork extends WorkerEntrypoint<Bindings,{cron?:boolean}> im
    trace.measure('write',async ()=>completeWorkerCheck(await demoBindings(env),claim,slotId,attempts)));
  }
 
- async background(scheduledAt:number,remaining:number,contactAt:number){
+ async background(scheduledAt:number,remaining:number,contactAt:number,failing:string[]){
   this.#authorize();
   return measureCronStep(this.env,async (env,trace)=>{
    const {runWorkerBackground}=await import('./worker-background.server.ts');
-   await trace.measure('background',async ()=>runWorkerBackground(await demoBindings(env),scheduledAt,remaining,contactAt));
+   return trace.measure('background',async ()=>runWorkerBackground(await demoBindings(env),scheduledAt,remaining,contactAt,failing));
   });
  }
 }

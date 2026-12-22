@@ -1,6 +1,7 @@
 import type {SubrequestBudget} from './worker-budget.ts'
 import type {Bindings} from './control.server.ts'
 import {storageOperation} from './storage-error.ts'
+import {IndependentSteps} from './independent-steps.ts'
 
 // Future report occurrences and reminders do not wake up the dispatcher.
 // A live fallback can change as soon as its previous transport finishes.
@@ -41,6 +42,8 @@ export async function dispatchDueNotifications(env:Bindings,budget:SubrequestBud
   const [jobs,mentions]=await env.DB.batch([notificationWork(env,Date.now()),pendingMentions(env)]);
   work={jobs:jobs.results.length>0,mentions:mentions.results.length>0};
  }
- if(work.jobs)await (await import('./notification-worker.server.ts')).scheduledNotifications(env,budget,{due:true});
- if(work.mentions)await (await import('./incident-work/mention-delivery.server.ts')).dispatchPendingMentions(env,budget);
+ const steps=new IndependentSteps();
+ if(work.jobs)await steps.run('alerts',async()=>(await import('./notification-worker.server.ts')).scheduledNotifications(env,budget,{due:true}));
+ if(work.mentions)await steps.run('mentions',async()=>(await import('./incident-work/mention-delivery.server.ts')).dispatchPendingMentions(env,budget));
+ steps.report();
 }

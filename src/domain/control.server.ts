@@ -14,6 +14,7 @@ import {activeMaintenance,intervals as maintenanceIntervals} from './planned-mai
 import {runnerRuntime} from './private-runner.ts'
 import {hostedInstallation} from './hosted-runner.ts'
 import {cronStarted} from './cron-run.server.ts'
+import {currentDefinition,readSchedule,scheduleFor,type Schedule} from './scheduled-run.server.ts'
 import {notificationOverview} from './notifications.server.ts'
 import {notificationPreferences} from './notification-preferences.server.ts'
 import {installationName} from './installation-name.server.ts'
@@ -42,9 +43,10 @@ export interface Bindings extends AuthBindings {
  readCredential?:CredentialAuthority;ASSETS?:Fetcher;RER_DEPLOY_SOURCE?:string;RER_DEPLOY_FINGERPRINT?:string;RER_VERSION?:{id:string};DB:D1Database;UPTIME_RUNNER_KEY:string;UPTIME_SYNTHETIC_PORT:string;UPTIME_HEARTBEAT_URL?:string;UPTIME_START_URL?:string;BUSINESS_NAME?:string;UPTIME_FIRST_RUN?:string;UPTIME_DEPLOY_ENVIRONMENT?:string;UPTIME_HEARTBEAT_INTERVAL_MS?:string;UPTIME_RUNNER_STALE_MS?:string;UPTIME_WATCH_REPEAT_MS?:string;UPTIME_DIGEST_INTERVAL_MS?:string}
 export function grants(env:Bindings){if(!env.UPTIME_SYNTHETIC_PORT)return [];const port=Number(env.UPTIME_SYNTHETIC_PORT),origin=new URL(env.UPTIME_ORIGIN??'http://localhost'),controlPort=Number(origin.port||(origin.protocol==='https:'?443:80));if(!Number.isInteger(port)||port<1||port>65535||port===controlPort)throw Error('Invalid local endpoint grant');return [port]}
 export async function session(env:Bindings,request:Request){return Boolean(await operatorSession(env,request))}
-async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision?:number},now:number,readOnly=false,clock?:OverviewClock){
+async function currentMonitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision?:number},now:number,schedule:Schedule,readOnly=false,clock?:OverviewClock){
  const snapshot=await attemptSnapshot(env,m.id,m.checkRevision??m.revision,m.definition,now,undefined,readOnly);
- const state:any={...projectRecentAttempts(m.definition,snapshot.slots,snapshot.observations,now,snapshot.checkpoint,clock?.attempts(m.definition,snapshot.slots)),notificationOpen:m.storedState.notificationOpen,incidentKey:m.storedState.incidentKey};
+ const current=currentDefinition(m.definition,schedule,m.id);
+ const state:any={...projectRecentAttempts(current,snapshot.slots,snapshot.observations,now,snapshot.checkpoint,clock?.attempts(current,snapshot.slots)),notificationOpen:m.storedState.notificationOpen,incidentKey:m.storedState.incidentKey};
  if(state.notificationOpen&&state.targetState==='Healthy'&&state.recoveryStreak<m.definition.recoverSlots){
   state.targetState=state.underlyingState='Recovering';if(!state.maintenance)state.state='Recovering';state.confirmedFailure=true;
  }
@@ -55,12 +57,13 @@ export async function currentTargetsHealthy(env:Bindings){
  const now=Date.now();
  const {results}=await env.DB.prepare(`SELECT ${monitorColumns} FROM checking_monitors m WHERE ${ordinaryMonitor}`).all<any>();
  const enabled=results.map(monitorRow).filter(m=>m.definition.enabled);
- const states=await Promise.all(enabled.map(m=>currentMonitorState(env,m,now)));
+ const schedule=await readSchedule(env,now);
+ const states=await Promise.all(enabled.map(m=>currentMonitorState(env,m,now,schedule)));
  return states.every(state=>state.targetState==='Healthy');
 }
-async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision:number},now:number,runners:any[],legacy:any,staleMs:number,readOnly:boolean,clock:OverviewClock){
+async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkRevision:number},now:number,runners:any[],legacy:any,staleMs:number,readOnly:boolean,clock:OverviewClock,schedule:Schedule){
  clock.maintenance(m.definition);
- const state=await currentMonitorState(env,m,now,readOnly,clock);
+ const state=await currentMonitorState(env,m,now,schedule,readOnly,clock);
  const changed=m.storedState.notificationOpen?await definitionChange(env,m.id,m.storedState.incidentRevision,m.checkRevision,m.definition):null;if(changed){state.definitionChange=changed;state.reason+=definitionChangeNote(changed)}
  const activeLabels=new Set();
  for(const assignment of Object.values(m.definition.assignments??(legacy?{legacy:{runnerId:legacy.runner_id,networkLabel:legacy.network_label}}:{})) as any[]){
@@ -83,7 +86,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  if(!Number.isSafeInteger(staleMs)||staleMs<=0)throw Error('Invalid monitoring watch interval');
  // The first runner rows exist after the first overview; only an installation still missing one writes them, then reads again.
  const present=async()=>{const [runners,legacy]=await Promise.all([listRunners(env),runnerIdentity(env)]);return legacy&&(!hostedInstallation(env)||runners.some((r:any)=>r.hosted))?{runners,legacy}:null};
- const [found,rows,alerts,started,contact,external,notifications,preferences,name]=await Promise.all([present(),
+ const [schedule,found,rows,alerts,started,contact,external,notifications,preferences,name]=await Promise.all([readSchedule(env,now),present(),
   (monitorId===undefined?env.DB.prepare(`SELECT ${overviewColumns} FROM checking_monitors ORDER BY position`):env.DB.prepare(`SELECT ${overviewColumns} FROM checking_monitors WHERE id=?`).bind(monitorId)).all<any>(),
   (monitorId===undefined?env.DB.prepare('SELECT * FROM outbox ORDER BY rowid DESC LIMIT 200'):env.DB.prepare('SELECT * FROM outbox WHERE monitor_id=? ORDER BY rowid DESC LIMIT 200').bind(monitorId)).all<any>(),
   cronStarted(env),readContact(env.DB,now),externalCheck(env),monitorId===undefined&&!readOnly?notificationOverview(env):null,monitorId===undefined&&!readOnly?null:notificationPreferences(env),installationName(env)]);
@@ -94,9 +97,11 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
   if(!runner.hosted&&staleMs!==CONTACT_FRESHNESS_MS)clock.contact(runner.lastContactAt,CONTACT_FRESHNESS_MS);
  }
  const basics=rows.results.map(row=>({...monitorRow(row),checkRevision:row.check_revision as number}));
- const [monitors,fullAvailability]=await Promise.all([Promise.all(basics.map(m=>monitorState(env,m,now,runners,legacy,staleMs,readOnly,clock))),list?undefined:availabilityOverview(env.DB,basics,now)]);
+ if(schedule.staleAt!==null)clock.at(schedule.staleAt+1);
+ const running=scheduleFor(schedule,now,id=>basics.some(m=>m.id===id));
+ const [monitors,fullAvailability]=await Promise.all([Promise.all(basics.map(m=>monitorState(env,m,now,runners,legacy,staleMs,readOnly,clock,schedule))),list?undefined:availabilityOverview(env.DB,basics,now)]);
  const common={alerts:alerts.results.map(r=>({...r,event:JSON.parse(r.event)})),
-  runner:{...runnerRuntime(env,runners),cronStarted:started,identity:'private-runner',version:'uptime-node/0.1.0',independentVantage:new Set(runners.filter((r:any)=>r.revokedAt===null).map((r:any)=>r.networkLabel)).size>1,runners,...(readOnly?{}:{grants:grants(env),contact,externalCheckUrl:external.url})},
+  runner:{...runnerRuntime(env,runners),cronStarted:started,schedule:running,identity:'private-runner',version:'uptime-node/0.1.0',independentVantage:new Set(runners.filter((r:any)=>r.revokedAt===null).map((r:any)=>r.networkLabel)).size>1,runners,...(readOnly?{}:{grants:grants(env),contact,externalCheckUrl:external.url})},
   installationName:name,timeZone:(notifications?.preferences??preferences)!.timeZone,...(notifications?{notifications}:{}),now};
  const interval=clock.interval();
  // Match the list's status, failing locations and checker warnings. Probe
@@ -106,7 +111,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
    m.state.state,m.state.notificationOpen,m.state.incidentKey,
    m.state.regions?.map(({probe,state}:any)=>[probe,state]),m.checking.reporting,
    m.checking.missing.map(({name,thisComputer})=>[name,thisComputer])]),
-  runners.map(({lastContactAt,...runner})=>runner),common.runner.hosted,started,name,common.timeZone,common.alerts,
+  runners.map(({lastContactAt,...runner})=>runner),common.runner.hosted,started,[running.state,running.failing,running.explanation],name,common.timeZone,common.alerts,
   notifications&&{...notifications,runnerContact:undefined},
  ],now,interval.expiresAt):undefined;
  if(validator?.unchanged)return {headers:validator.headers};

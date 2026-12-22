@@ -40,17 +40,22 @@ type Options={
  admission?:()=>D1PreparedStatement[];
  /** Names the failure of that transaction: no check ran. */
  refused?:(error:unknown)=>unknown;
+ /** That transaction passed: the Worker may act for the rest of the run. */
+ admitted?:()=>void;
+ /** One monitor could not be checked. The others are. */
+ failed?:(monitorId:string,error:unknown)=>void;
  /** Receives the run's contact time instead of the write this function would make. */
  contact?:(at:number)=>void;
 };
 // Select only this Worker's assignments: it must never advance a private runner's schedule.
 // The run plans and budgets; each check claims, probes and completes in `work`.
-export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,admission,refused,contact,trace,dispatch}:Options={}){
+export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,admission,refused,admitted,failed:monitorFailed,contact,trace,dispatch}:Options={}){
  const measure=cronMeasure(trace);
  if(!hostedInstallation(env)){
   if(trace)trace.reason='hosted_checks_disabled';
   const statements=admission?.()??[];
   if(statements.length)await measure('ownerAdmission',()=>env.DB.batch(statements).catch(error=>{throw refused?.(error)??error}));
+  admitted?.();
   return;
  }
  const earlyBy=scheduledAt===undefined?0:scheduledAt-Date.now();
@@ -67,7 +72,11 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
   AND EXISTS(SELECT 1 FROM runners WHERE legacy_key=1)`).bind(HOSTED_RUNNER_ID);
  const candidates=dueHostedChecks(env,cronThrough??now,now,limit,Boolean(dispatch));
  const results=await measure('admissionAndDueSelection',()=>env.DB.batch<any>([...(admission?.()??[]),ready,candidates]).catch(error=>{throw refused?.(error)??error}));
+ admitted?.();
  const identity=results.at(-2)!,rows=results.at(-1)!.results;
+ let contactAt=0,failed:{error:unknown}|undefined;
+ // Every due monitor gets its turn whatever happened to the ones before it.
+ const fail=(monitorId:string,error:unknown)=>{failed??={error};monitorFailed?.(monitorId,error)};
  if(trace){
   trace.counts.due=rows.length;
   if(cronThrough!==undefined)trace.counts.dueThrough=cronThrough;
@@ -79,14 +88,17 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
   await measure('enqueueChecks',()=>dispatch(rows,cronThrough));
   return;
  }
- const due=(rows as DueRow[]).map(row=>{
-  const parsed=JSON.parse(row.definition);
-  const hosted=parsed.probes.filter((probe:string)=>parsed.assignments[probe]?.runnerId===HOSTED_RUNNER_ID);
-  return {parsed,hosted,check:publicCheck(row)};
- });
  const validated=new Set<string>();
+ const due=(rows as DueRow[]).flatMap(row=>{
+  try{
+   const parsed=JSON.parse(row.definition);
+   const hosted:string[]=parsed.probes.filter((probe:string)=>parsed.assignments[probe]?.runnerId===HOSTED_RUNNER_ID);
+   // The plan reads the whole definition, so one that cannot be planned is found here.
+   worstCase(parsed,hosted,validated);unresolvedHosts(parsed,hosted,validated);
+   return [{parsed,hosted,check:publicCheck(row)}];
+  }catch(error){fail(row.id,error);return []}
+ });
  const waiting=[...due],running=new Set<Promise<void>>();
- let contactAt=0,failed:{error:unknown}|undefined;
  // HTTP checks open at most two connections at once, for DNS validation. Keep
  // the existing limit for console kicks and protocol-specific checks.
  const concurrentHttp=scheduledAt!==undefined&&due.every(row=>!isProtocol(row.parsed.type));
@@ -109,7 +121,7 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
    contactAt=Math.max(contactAt,checked.contactAt);
   }catch(error){
    detail.errorClass=cronErrorClass(error);
-   failed??={error};
+   fail(row.check.id,error);
   }finally{
    allowance.release();
    if(trace)trace.checks.push({...detail,invocationElapsedMs:Date.now()-startedAt});
@@ -117,33 +129,32 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  }
  try{
   while(waiting.length||running.size){
-   if(!failed){
-    const ready:{row:typeof due[number];allowance:Allowance;hosts:string[]}[]=[];
-    for(let i=0;i<waiting.length&&running.size+ready.length<concurrency;){
-     const row=waiting[i],hosts=concurrentHttp?[]:unresolvedHosts(row.parsed,row.hosted,validated);
-     if(hosts.some(host=>requestedHosts.has(host))&&running.size+ready.length){i++;continue}
-     const allowance=budget.reserve(worstCase(row.parsed,row.hosted,validated));
-     if(!allowance){i++;continue}
-     for(const host of hosts)requestedHosts.add(host);
-     ready.push({row,allowance,hosts});
-     waiting.splice(i,1);
-    }
-    const known=[...validated],extra=Math.floor(budget.remaining/Math.max(1,ready.length));
-    for(const {row,allowance,hosts} of ready){
-     allowance.expand(extra);
-     const active=check(row,allowance,known).finally(()=>{
-      running.delete(active);
-      for(const host of hosts)requestedHosts.delete(host);
-     });
-     running.add(active);
-    }
+   const ready:{row:typeof due[number];allowance:Allowance;hosts:string[]}[]=[];
+   for(let i=0;i<waiting.length&&running.size+ready.length<concurrency;){
+    const row=waiting[i],hosts=concurrentHttp?[]:unresolvedHosts(row.parsed,row.hosted,validated);
+    if(hosts.some(host=>requestedHosts.has(host))&&running.size+ready.length){i++;continue}
+    const allowance=budget.reserve(worstCase(row.parsed,row.hosted,validated));
+    if(!allowance){i++;continue}
+    for(const host of hosts)requestedHosts.add(host);
+    ready.push({row,allowance,hosts});
+    waiting.splice(i,1);
+   }
+   const known=[...validated],extra=Math.floor(budget.remaining/Math.max(1,ready.length));
+   for(const {row,allowance,hosts} of ready){
+    allowance.expand(extra);
+    const active=check(row,allowance,known).finally(()=>{
+     running.delete(active);
+     for(const host of hosts)requestedHosts.delete(host);
+    });
+    running.add(active);
    }
    if(!running.size)break;
    await Promise.race(running);
   }
   if(failed){
    if(trace){trace.reason='check_failed';trace.counts.unvisited=waiting.length}
-   throw failed.error;
+   // A caller that hears of each monitor's failure decides for itself what the run's outcome is.
+   if(!monitorFailed)throw failed.error;
   }
  }finally{
   if(contactAt){

@@ -1,6 +1,6 @@
 import {missingCheckers,checkerRestart} from './monitor-status.js';
 import {escape,icon,shownState} from './console-format.js';
-import {statusLine,clock,dayClock,joinNames} from './monitor-status.js';
+import {statusLine,clock,dayClock,joinNames,scheduleWarning} from './monitor-status.js';
 import {share} from './monitor-coverage.js';
 import {responseTime,locationNamer} from './monitor-rules.js';
 import {quietAlerts} from './planned-maintenance.js';
@@ -36,7 +36,8 @@ export function statusCard(m,{readUnavailable,data,seen}){
  let text=statusLine(m,{readUnavailable,data,seen}),action='',slowMain=false;
  if(tone==='maint'&&d.maintenanceUntil>Date.now())action='<button type="button" class="ui-link" id="end-maintenance" data-action="end-maintenance">End now</button>';
  if(tone==='up'&&slow){({text,action}=slowLine(m,slow,runners));tone='slow';slowMain=true}
- const held=[];
+ const held=[],schedule=readUnavailable?'':scheduleWarning(data,m.id);
+ if(schedule)held.push(['schedule',`<span>${escape(schedule)}</span>`]);
  if(missingCheckers(m).length)held.push(['checker',`<span>${escape(checkerRestart(missingCheckers(m)))}</span> <a class="ui-link" href="/app/locations">Locations</a>`]);
  if(slow&&!slowMain&&!readUnavailable){const line=slowLine(m,slow,runners);held.push(['slow',`<span>${escape(line.text)}</span> ${line.action}`])}
  if(seen.debt&&seen.debt.open.length>=seen.debt.limit)held.push(['debt','<span>Setup is stopped until a cleanup is resolved.</span> <a class="ui-link" href="#cleanup">Cleanup debt</a>']);

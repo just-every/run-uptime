@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {withScheduledInstallation,refusedCleanup,minute,origin} from './scheduled-run-support.mjs';
+
+// One failing part of the scheduled run takes nothing else with it, and nobody has to find out by themselves: the owner is told
+// once through an address that has proven it arrives, and once when it is over. Without runs, an old pass is not a present one.
+await withScheduledInstallation(async f=>{
+ const watch=async name=>(await f.owner('/api/monitors',{name,url:`https://${name.toLowerCase()}.example.test/`,intervalMs:minute,retries:0,confirmSlots:1,recoverSlots:1})).data.id;
+ const shop=await watch('Shop'),docs=await watch('Docs'),states=async()=>Object.fromEntries((await f.agent('uptime.monitors.list')).data.items.map(row=>[row.name,row.current.state]));
+ const next=async()=>{f.advance(minute);f.visits.length=0;return f.run()};
+ const about=pattern=>f.mail.filter(message=>pattern.test(message.subject));
+
+ // The owner adds an inbox and proves it with a drill, as its recipient.
+ const inbox=(await f.owner('/api/notifications/destinations',{name:'On duty',kind:'email',address:'on-duty@example.test'})).data;
+ assert.equal((await f.owner(`/api/notifications/destinations/${inbox.id}/drill`,{})).status,202);
+ await f.settle();assert.equal(await f.run(),true);
+ const token=/alert-drill\?token=(\S+)/.exec(f.mail.find(message=>message.to[0]==='on-duty@example.test').text)[1];
+ assert.equal((await f.fetcher(origin+'/alert-drill',{method:'POST',headers:{origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token})})).status,200);
+ assert.equal(await next(),true);
+ assert.deepEqual(await states(),{Shop:'Healthy',Docs:'Healthy'});
+ const healthy=(await f.agent('uptime.incidents.list')).data.schedule;
+ assert.deepEqual([healthy.state,healthy.failing],['running',[]]);
+
+ // The clean-up is refused by a foreign key in every run while a site goes down: both sites are still visited and the alert leaves.
+ const repair=await refusedCleanup(f.db,f.now());
+ f.down.add('shop.example.test');f.mail.length=0;
+ for(let i=0;i<4;i++){assert.equal(await next(),true,'clean-up alone does not fail the run');assert.deepEqual([...f.visits].sort(),['docs.example.test','shop.example.test'])}
+ assert.deepEqual(await states(),{Shop:'Failing',Docs:'Healthy'});
+ assert.equal(about(/Shop/).length,1,'the outage alert is delivered');
+ assert.deepEqual(about(/Part of Uptime has stopped working/).map(message=>message.to[0]),['on-duty@example.test'],'told once in four runs, through the proven inbox');
+ const failing=(await f.agent('uptime.incidents.list')).data.schedule;
+ assert.equal(failing.state,'failing');assert.deepEqual(failing.failing.map(row=>[row.part,row.errorClass]),[['housekeeping','d1_constraint']]);
+ assert.ok(failing.failing[0].since>healthy.lastRunAt&&failing.lastCompleteRunAt===healthy.lastCompleteRunAt&&failing.lastRunAt>failing.failing[0].since);
+ assert.deepEqual((await f.owner('/api/overview?view=monitors')).data.runner.schedule,failing,'the owner reads the same');
+ assert.deepEqual((await f.visitor('/health')).schedule,{state:'failing',lastRunAt:failing.lastRunAt,lastCompleteRunAt:failing.lastCompleteRunAt},'anyone can read when it last ran, and nothing about what it watches');
+
+ // Repaired: one message, then quiet.
+ await repair();f.down.clear();
+ for(let i=0;i<3;i++)assert.equal(await next(),true);
+ assert.equal(about(/Uptime works again/).length,1);assert.equal(about(/stopped working/).length,1);
+ assert.equal((await f.agent('uptime.monitors.read',{id:shop})).data.schedule.state,'running');
+
+ // Paused while down, the incident closes without a recovery. Once it is resumed and passes, whoever was told hears that it is over.
+ f.down.add('shop.example.test');for(let i=0;i<2;i++)await next();
+ const rules=async()=>(await f.agent('uptime.monitors.read',{id:shop})).data,pause=async(tool)=>{const read=await rules();assert.equal((await f.agent(tool,{id:shop,version:read.revision})).refused,false)};
+ await pause('uptime.monitors.pause');f.mail.length=0;await next();await next();
+ assert.equal(about(/Shop/).length,0,'a pause is not reported as a recovery');
+ assert.equal((await f.agent('uptime.incidents.list',{monitorId:shop,from:healthy.lastRunAt})).data.items[0].closedReason,'monitor_paused');
+ f.down.clear();await pause('uptime.monitors.resume');for(let i=0;i<3;i++)await next();
+ assert.equal(about(/Shop/).length,1);
+
+ // One stored definition is damaged, so its check cannot be planned or cannot finish: the other monitor is checked as before, and
+ // the owner hears of the one that is not.
+ const kept=await f.db.prepare('SELECT definition FROM monitors WHERE id=?').bind(shop).first('definition');
+ const damage=(path,value)=>f.db.prepare('UPDATE monitors SET definition=json_set(?,?,json(?)) WHERE id=?').bind(kept,path,value,shop).run();
+ f.mail.length=0;await damage('$.probes','"unknown"');await next();assert.deepEqual(f.visits,['docs.example.test']);
+ await damage('$.assertions','null');
+ for(let i=0;i<4;i++){await next();assert.ok(f.visits.includes('docs.example.test'))}
+ const one=(await f.agent('uptime.monitors.list')).data;
+ assert.deepEqual(one.schedule.failing.map(row=>[row.part,row.monitorId,row.name]),[['check',shop,'The check of Shop']]);
+ assert.deepEqual(one.items.map(row=>[row.name,row.current.state]).sort(),[['Docs','Healthy'],['Shop','Unknown']],'its last pass is older than its interval');
+ assert.deepEqual(f.mail.map(message=>message.subject),['Part of Uptime has stopped working']);
+ await f.db.prepare('UPDATE monitors SET definition=? WHERE id=?').bind(kept,shop).run();
+ await next();await next();
+ assert.deepEqual([(await states()).Shop,(await f.agent('uptime.monitors.list')).data.schedule.failing],['Healthy',[]]);
+
+ // The schedule itself stops. Nothing inside can send a message, but whoever asks is told, and no old pass stays green.
+ f.mail.length=0;const last=(await f.visitor('/health')).schedule.lastRunAt;
+ f.advance(6*minute);
+ assert.deepEqual([(await f.visitor('/health')).schedule.state,(await f.visitor('/health')).schedule.lastRunAt],['stopped',last]);
+ const open=(await f.agent('uptime.incidents.list')).data;
+ assert.equal(open.schedule.state,'stopped');assert.deepEqual(open.withoutIncident.map(row=>row.current.state),['Unknown','Unknown']);
+ assert.match((await f.agent('uptime.monitors.read',{id:docs})).data.current.reason,/schedule has not run since/);
+ assert.equal(await f.run(),true);await next();await next();
+ assert.equal(about(/did not run for a while/).length,1,'the owner learns of the gap once it is over');
+ console.log('PASS a failing part stops neither checks nor alerts, is told once and once when over, and a stopped schedule leaves nothing green');
+});

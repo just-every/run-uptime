@@ -36,7 +36,7 @@ export default withDemo({
  async scheduled(controller,env,ctx){
   const getWork=(ctx.exports as unknown as {ScheduledWork:(options:{props:{cron:true}})=>MinuteWork}).ScheduledWork;
   const work=getWork({props:{cron:true}});
-  await scheduledRun(env,controller.scheduledTime,work,new CronTrace(),crypto.randomUUID());
+  await scheduledRun(env,controller.scheduledTime,work,new CronTrace(),crypto.randomUUID(),controller.cron);
  },
 } satisfies ExportedHandler<Bindings>,{
  seed:async (env:Bindings,options:{ownerEmail:string;now:Date})=>(await import('./demo.ts')).seedDemo(env,options),

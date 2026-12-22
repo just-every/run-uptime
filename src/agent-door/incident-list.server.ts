@@ -6,7 +6,8 @@ import {nativeIncidentPage} from '../domain/incident-list.server.ts'
 import {linkedRecords} from '../domain/incident-work/linked-records.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {authority,type Context} from './authority.server.ts'
-import {explainedStates,monitorRows,unhealthyMonitors,type MonitorState} from './monitor-health.server.ts'
+import {explainedStates,monitorRows,unhealthyMonitors,visibleSchedule,type MonitorState} from './monitor-health.server.ts'
+import {readSchedule} from '../domain/scheduled-run.server.ts'
 
 type Range={monitorId?:string;from:number;to:number;limit?:number;cursor?:string}
 type Access=AgentAccess|CredentialAuthority
@@ -35,7 +36,7 @@ async function incidentPage(env:Bindings,ctx:Context,access:Access,selection:unk
  return {page,nextCursor:more?await continuation(page.at(-1)!.id):null}
 }
 const row=(incident:any)=>({id:incident.id,monitorId:incident.monitorId,triggerId:incident.id,key:incident.incidentKey,startedAt:incident.startedAt,
- recoveryId:incident.recoveryId,endedAt:incident.endedAt,restored:incident.status==='imported-inactive'})
+ recoveryId:incident.recoveryId,endedAt:incident.endedAt,...(incident.closedReason?{closedReason:incident.closedReason}:{}),restored:incident.status==='imported-inactive'})
 
 /** One monitor's incidents overlapping [from, to), or every visible monitor's. */
 export async function incidentRange(env:Bindings,ctx:Context,{monitorId,from,to,limit=50,cursor}:Range){
@@ -60,11 +61,12 @@ async function openNow(env:Bindings,ctx:Context,monitorId:string|undefined,limit
  const access=await authority(env,ctx,'read',monitorId===undefined?[]:[monitorId]),now=Date.now()
  const {page,nextCursor}=await incidentPage(env,ctx,access,['open',monitorId],monitorId,new URLSearchParams({limit:String(limit)}),now,cursor,true)
  const affected=[...new Set(page.map(incident=>incident.monitorId as string))]
- const [items,rows,others]=await Promise.all([detailed(env,access,page),
+ const running=await readSchedule(env,now)
+ const [schedule,items,rows,others]=await Promise.all([visibleSchedule(env,access,running,now),detailed(env,access,page),
   monitorRows(env,access,'m.id IN(SELECT value FROM json_each(?))',[JSON.stringify(affected)],affected.length),
-  cursor===undefined?unhealthyMonitors(env,access,monitorId,now,50):null])
- const states=new Map((await explainedStates(env,access,rows,now)).map(state=>[state.id,summary(state)]))
- return {asOf:now,limit,items:items.map(item=>({...item,current:states.get(item.monitorId)??null})),nextCursor,
+  cursor===undefined?unhealthyMonitors(env,access,monitorId,now,50,running):null])
+ const states=new Map((await explainedStates(env,access,rows,now,running)).map(state=>[state.id,summary(state)]))
+ return {asOf:now,schedule,limit,items:items.map(item=>({...item,current:states.get(item.monitorId)??null})),nextCursor,
   ...(others?{withoutIncident:others.items.map(state=>({monitorId:state.id,name:state.name,current:summary(state)})),moreWithoutIncident:others.more}:{})}
 }
 

@@ -27,8 +27,8 @@ export async function proveCorrelationBranch(f,inspect,link){
  assert.deepEqual((await ok(path(2))).dependencies.group,[],'unrelated simultaneous failure never joins');
  const evidence=async()=> (await f.DB.prepare('SELECT * FROM observations ORDER BY id').all()).results;
  const before=await evidence();
- const maintained=await ok('/api/monitors/'+monitors[0].id,{method:'PATCH',body:{...monitors[0].definition,maintenanceUntil:Date.now()+60000}});
- await ok('/api/monitors/'+monitors[0].id,{method:'PATCH',body:{...maintained.definition,enabled:false}});
+ // A pause would close the incident; planned maintenance leaves it open.
+ await ok('/api/monitors/'+monitors[0].id,{method:'PATCH',body:{...monitors[0].definition,enabled:true,maintenanceUntil:Date.now()+60000}});
  await ok('/api/monitors/'+monitors[0].id,{method:'PATCH',body:{...monitors[0].definition,maintenanceUntil:0,enabled:true}});
  await inspect({f,monitors,incidents,link});
  first=await ok(path(0));
@@ -40,13 +40,14 @@ export async function proveCorrelationBranch(f,inspect,link){
  // A later same-service outage falls outside the five-second confirmation window.
  await new Promise(resolve=>setTimeout(resolve,5200));
  const late=await f.monitor({name:'synthetic-uptime-4',...linking('synthetic-uptime-shared'),runners:[f.first],canary:true});
- for(const m of monitors)await f.pause(m);
+ const due=(m,at)=>f.DB.prepare('UPDATE monitors SET next_due=? WHERE id=?').bind(at,m.id).run();
+ for(const m of monitors)await due(m,Date.now()+600000);
  let task=await f.claim(f.first);assert.equal(task.monitorId,late.id);assert.equal((await f.submit(f.first,task,[await f.evidence(task)])).status,200);
  const lateIncident=(await ok(`/api/monitors/${late.id}/incidents`))[0];assert.deepEqual((await ok('/api/incidents/'+encodeURIComponent(lateIncident.id))).dependencies.group,[],'same label outside confirmation window never joins');
  await f.pause(late);
- await ok('/api/monitors/'+monitors[0].id,{method:'PATCH',body:{...monitors[0].definition,enabled:true}});
+ await due(monitors[0],Date.now());
  f.modes.target=200;task=await f.claim(f.first);assert.equal(task.monitorId,monitors[0].id);assert.equal((await f.submit(f.first,task,[await f.evidence(task)])).status,200);
  first=await ok(path(0));second=await ok(path(1));assert.equal(first.machineState,'recovered');assert.equal(second.machineState,'open','one recovery closes only its own child');
- await f.pause(monitors[0]);
+ for(const m of monitors)await f.pause(m);
  console.log(`FOLLOWUP-001 ${link} incident correlation PASS: shared owner link within confirmation window, unrelated/late isolation, grouped actor acknowledgment without evidence changes, one-child recovery; API/CLI next-due kind and time.`);
 }

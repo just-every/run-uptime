@@ -2,7 +2,11 @@ import type {Bindings} from '../domain/control.server.ts'
 import {recentQuietSlots} from '../domain/quiet-checks.ts'
 import type {Context} from './authority.server.ts'
 import {authority,evidenceAuthority,visibleIds,unavailable} from './authority.server.ts'
-import {explainedStates,monitorRows} from './monitor-health.server.ts'
+import {explainedStates,monitorRows,visibleSchedule} from './monitor-health.server.ts'
+import {presentCheck} from './present-check.server.ts'
+// @ts-ignore Shared native role vocabulary.
+import {permitted} from '../domain/role-permissions.mjs'
+import {readSchedule} from '../domain/scheduled-run.server.ts'
 import {externalCheckResult} from '../domain/state-reason.ts'
 import {monitorReport,ReportInputError} from '../domain/reports/index.server.ts'
 import {dayMs as DAY} from '../domain/availability-backfill.server.ts'
@@ -24,9 +28,9 @@ export function definitionView(d:any){
 }
 type Page={cursor?:string;limit?:number}
 export async function monitorRead(env:Bindings,ctx:Context,id:string){
- const {items}=await monitorPage(env,ctx,{limit:1},id)
+ const {items,schedule}=await monitorPage(env,ctx,{limit:1},id)
  if(!items.length)throw unavailable()
- return items[0]
+ return {...items[0],schedule}
 }
 export function monitorList(env:Bindings,ctx:Context,page:Page={}){
  return monitorPage(env,ctx,page)
@@ -35,10 +39,13 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const access=await authority(env,ctx,'read',id===undefined?[]:[id])
  // Native and credential selection apply before the lookahead. Project the same revision we selected.
  const rows=await monitorRows(env,access,`m.id${id===undefined?'>':'='}?`,[id??cursor],limit+1),page=rows.slice(0,limit)
- const states=await explainedStates(env,access,page,Date.now())
- const items=page.map((row,i)=>({...states[i],definition:definitionView(JSON.parse(row.definition)),
+ const now=Date.now(),running=await readSchedule(env,now)
+ const [states,schedule]=await Promise.all([explainedStates(env,access,page,now,running),visibleSchedule(env,access,running,now)])
+ // Whoever may replace one monitor's address or rules reads the present ones first. A list, a monitoring key and a viewer do not.
+ const mayReplace=id!==undefined&&access.kind==='agent'&&permitted(access.role,'check_write')
+ const items=page.map((row,i)=>({...states[i],definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition))}:{}),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
- return {items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
+ return {schedule,items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }
 type AttemptCursor={dueAt:number;slotId:string;probe:string|null;attempt:number|null}
 type AttemptPosition={id:string;due_at:number;probe:string|null;attempt:number|null}

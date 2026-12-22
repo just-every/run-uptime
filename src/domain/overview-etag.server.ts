@@ -2,6 +2,7 @@ import {equalSignature} from '../base/modules/integrations/core/crypto.ts'
 import {type Bindings} from './control.server.ts'
 import {sign} from './runner-crypto.ts'
 import {overviewRefreshMs} from './overview-refresh.server.ts'
+import {scheduleVersion} from './scheduled-run.server.ts'
 
 const headers=(etag:string,expiresAt:number)=>({etag,'x-uptime-overview-ttl':String(Math.max(0,expiresAt-Date.now()))})
 
@@ -24,12 +25,12 @@ async function overviewVersion(db:D1Database,monitorId?:string){
   monitorId===undefined?monitors:monitors.bind(monitorId),
   db.prepare('SELECT runner_id,network_label,registered_at,last_contact_at,revoked_at,capabilities,legacy_key FROM runners ORDER BY rowid'),
   db.prepare(`SELECT (SELECT last_contact_at FROM runner_contact WHERE id=1) AS contact,
-    (SELECT at FROM cron_runs WHERE id=1) AS cron,
+    (SELECT at FROM cron_runs WHERE id=1) AS cron,${scheduleVersion},
     (SELECT url FROM external_check WHERE id=1) AS external,
     (SELECT time_zone FROM notification_preferences WHERE singleton=1) AS zone,
     (SELECT value FROM bs_overrides WHERE field='display_name') AS name,
     (SELECT rev FROM bs_settings WHERE singleton=1) AS business,
-    (SELECT rowid FROM uptime_audit ORDER BY rowid DESC LIMIT 1) AS audit`),
+    (SELECT rowid FROM uptime_audit ORDER BY rowid DESC LIMIT 1) AS audit`).bind(Date.now()-overviewRefreshMs*2),
  ])
  return state.map(({results})=>results)
 }

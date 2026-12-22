@@ -2,6 +2,7 @@ import {notificationReadiness,ensureNotificationCustody} from './notification-cr
 import {deploymentHealth} from '../base/deployment-health.ts'
 import {watchConfiguredWebsite} from './first-website.server.ts'
 import type {Bindings} from './control.server.ts'
+import {readSchedule,scheduleFor} from './scheduled-run.server.ts'
 import {version as buildVersion} from '../../package.json' with {type:'json'}
 
 const unavailable=()=>Response.json({error:'Health dependencies unavailable'},{status:503,headers:{'cache-control':'no-store'}})
@@ -33,7 +34,10 @@ export async function health(env:Bindings){
  await ensureNotificationCustody(env,{validate:false})
  // The deploy's website (UPTIME_START_URL) becomes the first monitor here, so the first deploy's own health check adds it.
  await watchConfiguredWebsite(env)
- return Response.json({status:'ok',buildVersion,...deploymentHealth(env)},{headers:{'cache-control':'no-store'}})
+ // `status` answers for this request. Whether checks run in the background is a separate fact, which only something outside can
+ // act on once they have stopped: when the schedule last ran, with no name, address or count.
+ const {state,lastRunAt,lastCompleteRunAt}=scheduleFor(await readSchedule(env,Date.now()),Date.now(),()=>false)
+ return Response.json({status:'ok',buildVersion,schedule:{state,lastRunAt,lastCompleteRunAt},...deploymentHealth(env)},{headers:{'cache-control':'no-store'}})
  }catch{return unavailable()}
 }
 
