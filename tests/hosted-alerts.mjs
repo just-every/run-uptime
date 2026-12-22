@@ -115,7 +115,27 @@ try{
  // The next real Cron invocation must share its outbound budget across checks,
  // ordinary email and incident mentions, leaving excess mentions unreserved.
  await db.prepare("UPDATE monitoring_watch SET at=?,outcome='running' WHERE id='console-worker-kick'").bind(Date.now()+3600000).run();
- for(const monitor of [down,gone]){
+ // A clean-up statement that fails, here because another table still points at an expired session, stops neither the checks nor
+ // the alerts. The Worker's row on the location list names the failing part until a later run succeeds.
+ const workerRow=async()=>(await json(await call('/api/runners',undefined,cookie))).find(runner=>runner.hosted);
+ const sessionColumns=(await db.prepare("SELECT name FROM pragma_table_info('oa_sessions')").all()).results.map(({name})=>name);
+ const expiredSession={id:"'synthetic-expired'",token_hash:"'synthetic-expired'",expires_at:'1'};
+ await db.batch([
+  db.prepare(`INSERT INTO oa_sessions(${sessionColumns}) SELECT ${sessionColumns.map(name=>expiredSession[name]??name)} FROM oa_sessions LIMIT 1`),
+  db.prepare('CREATE TABLE synthetic_session_reference(session_id TEXT REFERENCES oa_sessions(id))'),
+  db.prepare("INSERT INTO synthetic_session_reference VALUES('synthetic-expired')"),
+ ]);
+ const outage=await json(await call('/api/monitors',{name:'Outage during clean-up',url:'https://down.example.test/clean-up',retries:0,confirmSlots:1,recoverSlots:1},cookie));
+ const alerted=()=>received.filter(r=>r.origin==='https://hooks.example.com'&&r.method==='POST'&&JSON.parse(r.body).monitorId===outage.id).map(r=>JSON.parse(r.body).kind);
+ await scheduled();
+ assert.equal((await json(await call(`/api/monitors/${outage.id}/history`,undefined,cookie)))[0]?.status,'complete','checks run while a clean-up statement fails');
+ assert.deepEqual(alerted(),['trigger'],'the alert goes out while a clean-up statement fails');
+ assert.deepEqual((await workerRow()).housekeeping?.failed,[{part:'sessions',errorClass:'d1_constraint'}],'the location list names the failing clean-up');
+ await db.prepare('DROP TABLE synthetic_session_reference').run();
+ await scheduled();
+ assert.equal((await workerRow()).housekeeping,undefined,'a successful clean-up clears the failure');
+ assert.equal(await db.prepare("SELECT id FROM oa_sessions WHERE id='synthetic-expired'").first(),null);
+ for(const monitor of [down,gone,outage]){
   assert.equal((await call('/api/monitors/'+monitor.id,{...monitor.definition,enabled:false},cookie,'PATCH')).status,200);
  }
  const services=[];for(let index=0;index<8;index++)services.push(await json(await call('/api/monitors',{name:`Service ${index}`,url:`https://service-${index}.example.test/health`},cookie)));

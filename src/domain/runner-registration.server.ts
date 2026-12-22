@@ -13,6 +13,7 @@ import {distinctName,generatedName,placeName} from './location-name.ts'
 import {regionLabel} from './region.mjs'
 // @ts-ignore
 import {regionStatus} from './region-binding.mjs'
+import {housekeepingStatus} from './housekeeping.server.ts'
 import {observeContact} from './runner-binding.server.ts'
 import {regionalAssignments,type Capacity} from './runner-region-selection.ts'
 import {CHECKER_FRESH_MS} from './checker-status.ts'
@@ -115,15 +116,17 @@ export async function renameRunner(env:Bindings,id:string,input:any){
 }
 export async function revokeRunner(env:Bindings,id:string){if(id===HOSTED_RUNNER_ID)throw Error('The hosted Worker has no runner key to revoke');const result=await env.DB.prepare('UPDATE runners SET revoked_at=?,key_ciphertext=NULL,join_hash=NULL WHERE runner_id=? AND revoked_at IS NULL').bind(Date.now(),id).run();if(!result.meta.changes)throw Error('Active runner not found');return {revoked:true}}
 // Raw columns beside the camelCase ones feed regionStatus; describeRunners drops them from what a client sees.
-export const runnerListQuery=`SELECT runner_id AS runnerId,network_label AS networkLabel,registered_at AS registeredAt,revoked_at AS revokedAt,last_contact_at AS lastContactAt,capabilities,legacy_key AS builtIn,contact_place AS contactPlace,signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at FROM runners ORDER BY ${runnerOrder}`
+export const runnerListQuery=`SELECT runner_id AS runnerId,network_label AS networkLabel,registered_at AS registeredAt,revoked_at AS revokedAt,last_contact_at AS lastContactAt,capabilities,legacy_key AS builtIn,contact_place AS contactPlace,signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at,CASE runner_id WHEN '${HOSTED_RUNNER_ID}' THEN ${housekeepingStatus} END AS housekeeping FROM runners ORDER BY ${runnerOrder}`
 // `region` is the region verified now (null when none); `binding` is what the operator attested, with the verdict and its reason.
+// `housekeeping` is on the Worker's row only while its scheduled clean-up fails: since when, and which parts.
 // `hosted` is a hosted installation's own regions (src/domain/region-probe-status.ts), carried on the Worker's row as `hostedRegions`.
-export const describeRunners=(rows:any[],now=Date.now(),staleMs=CHECKER_FRESH_MS,hosted:Record<string,HostedRegion>|null=null)=>rows.map(({signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at,contactPlace,...r})=>{
+export const describeRunners=(rows:any[],now=Date.now(),staleMs=CHECKER_FRESH_MS,hosted:Record<string,HostedRegion>|null=null)=>rows.map(({signed_contact_at,bound_region,bound_network,bound_egress,bound_by,bound_at,bound_until,region_state,revoked_at,contactPlace,housekeeping,...r})=>{
  const status=regionStatus({signed_contact_at,bound_region,bound_until,region_state,revoked_at:r.revokedAt},now,staleMs)
  return {...r,builtIn:r.builtIn===1,hosted:r.runnerId===HOSTED_RUNNER_ID,capabilities:runnerCapabilities(r.capabilities),contactPlace:contactPlace?JSON.parse(contactPlace):null,
   region:status.region,regionLabel:regionLabel(status.region),
   regionStatus:{state:status.state,live:status.live,reason:status.reason},
   binding:bound_region?{region:bound_region,regionLabel:regionLabel(bound_region),network:bound_network,egress:JSON.parse(bound_egress),boundBy:bound_by,boundAt:bound_at,until:bound_until}:null,
+  ...(housekeeping?{housekeeping:JSON.parse(housekeeping)}:{}),
   ...(hosted&&r.runnerId===HOSTED_RUNNER_ID?{hostedRegions:Object.values(hosted)}:{})}
 })
 export async function listRunners(env:Bindings){

@@ -20,7 +20,10 @@ export function checkingLocations(data){
  return used.size?active.filter(r=>used.has(r.runnerId)):active.filter(r=>r.hosted||r.lastContactAt!==null);
 }
 function lastSeen(runner,{now,runner:runtime}){
- if(runner.hosted)return '<span class="ui-pill fresh">Hosted</span>';
+ if(runner.hosted){
+  const {failingSince,failed}=runner.housekeeping??{};
+  return `<span class="ui-pill fresh">Hosted</span>${failed?`<p>Clearing expired records started to fail ${escape(ago(failingSince))}: ${escape(failed.map(f=>`${f.part} (${f.errorClass})`).join(', '))}. This does not stop checks or alerts.</p>`:''}`;
+ }
  if(runner.lastContactAt===null)return '<span class="ui-pill never">Waiting to join</span>';
  const fresh=Number.isFinite(runner.lastContactAt)&&runner.lastContactAt<=now&&now-runner.lastContactAt<=FRESH_MS;
  const restart=runner.builtIn&&runtime.hosted
