@@ -74,6 +74,17 @@ export async function rumReport(env:Bindings,id:string,hours=24){
  return {kind:'real-user',denominator:'sampled page views',site:shown(env,row),hours,views:rows.reduce((sum:number,r:any)=>sum+r.views,0),rows,subdivisions,
   dropped:Object.fromEntries(dropped.results.map((d:any)=>[d.reason,d.count]))}
 }
+/** Sampled page views hour by hour, for the same hours the report covers. An hour with none has no row. */
+export async function rumVisits(env:Bindings,ids:string[],hours=24){
+ const since=Date.now()-Math.min(Math.max(1,hours),RUM_LIMITS.reportHours)*3600000
+ const rows=(await env.DB.prepare(`SELECT site_id,hour,SUM(views) views,SUM(failed_views) failedViews,SUM(errors) errors FROM rum_aggregates
+  WHERE site_id IN(SELECT value FROM json_each(?)) AND hour>=? GROUP BY site_id,hour ORDER BY site_id,hour`)
+  .bind(JSON.stringify(ids),since-3600000).all<{site_id:string;hour:number;views:number;failedViews:number;errors:number}>()).results
+ return new Map(ids.map(id=>{
+  const byHour=rows.filter(row=>row.site_id===id).map(({site_id,...row})=>row),sum=(key:'views'|'failedViews'|'errors')=>byHour.reduce((n,row)=>n+row[key],0)
+  return [id,{total:{views:sum('views'),failedViews:sum('failedViews'),errors:sum('errors')},byHour}] as const
+ }))
+}
 /** Synthetic page-speed figures for one monitor: its latest checks. Denominator: page-speed checks (runner errors are coverage, not checks). */
 export async function pageSpeedReport(env:Bindings,monitorId:string){
  const monitor=await get(env,monitorId);if(!monitor||monitor.definition.type!=='pagespeed')throw Object.assign(Error('Page-speed monitor not found'),{status:404})

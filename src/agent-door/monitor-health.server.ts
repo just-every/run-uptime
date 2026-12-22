@@ -1,0 +1,50 @@
+import type {Bindings} from '../domain/control.server.ts'
+import {accessFence,type AgentAccess} from '../domain/access.server.ts'
+import {credentialMonitorFilter,memberMonitorScope,type CredentialAuthority} from '../domain/api-keys/model.server.ts'
+import {monitorSummaries} from '../domain/read-api/monitors.server.ts'
+import {openSlowEvents} from '../domain/slow-config.server.ts'
+import {openExpiryEvents} from '../domain/expiry-notices.server.ts'
+
+type Access=AgentAccess|CredentialAuthority
+type Row={id:string;revision:number;definition:string;state:string;check_revision:number;principal:string|null}
+
+/** The monitors a caller can see, as SQL over `monitors m`. */
+export function visibleMonitors(env:Bindings,access:Access){
+ if(access.kind==='credential')return credentialMonitorFilter({...env,readCredential:access},'m')
+ const fence=accessFence(access)
+ return {sql:`${fence.sql} AND ${memberMonitorScope('m')}`,params:[...fence.params,access.operatorId]}
+}
+export async function monitorRows(env:Bindings,access:Access,where:string,values:unknown[],limit:number){
+ const visible=visibleMonitors(env,access)
+ return (await env.DB.prepare(`SELECT m.id,m.revision,m.definition,m.state,r.principal,COALESCE(r.check_revision,m.revision) AS check_revision FROM monitors m
+  LEFT JOIN uptime_agent_revisions r ON r.monitor_id=m.id AND r.revision=m.revision
+  WHERE ${visible.sql} AND ${where} ORDER BY m.id LIMIT ?`).bind(...visible.params,...values,limit).all<Row>()).results
+}
+/** Each monitor's present state with the reason for it. Slow and an expiry warning are beside the state, because
+ * they never change one. A monitoring key reads no evidence, so it gets no reason. */
+export async function explainedStates(env:Bindings,access:Access,rows:Row[],now:number){
+ const ids=rows.map(row=>row.id)
+ const [summaries,slow,expiry]=await Promise.all([monitorSummaries(env,rows,now,access.kind==='agent'),openSlowEvents(env,ids),openExpiryEvents(env,ids)])
+ return summaries.map(summary=>({...summary,current:{...summary.current,slow:slow.get(summary.id)??null,expiry:expiry.get(summary.id)??null}}))
+}
+export type MonitorState=Awaited<ReturnType<typeof explainedStates>>[number]
+
+// Projecting a monitor takes several reads, so first drop every monitor whose latest saved result already settles it:
+// Healthy, still fresh, and with no later check that ran out of time without a result.
+const undecided=`json_extract(m.definition,'$.enabled')=1 AND NOT COALESCE(json_extract(m.state,'$.state')='Healthy'
+ AND json_array_length(m.state,'$.regions')>0
+ AND NOT EXISTS(SELECT 1 FROM json_each(m.state,'$.regions') r WHERE COALESCE(json_extract(r.value,'$.observedAt'),0)<?-json_extract(m.definition,'$.freshnessMs'))
+ AND NOT EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=0 AND s.due_at>json_extract(m.state,'$.evaluatedAt') AND s.lease_until<=?)
+ AND COALESCE((SELECT kind FROM outbox WHERE monitor_id=m.id AND kind IN ('slow','slow_recovery') AND status<>'imported-inactive' ORDER BY rowid DESC LIMIT 1),'')<>'slow',0)`
+
+const noOpenIncident=`NOT EXISTS(SELECT 1 FROM outbox o WHERE o.monitor_id=m.id AND o.kind='trigger' AND o.status<>'imported-inactive'
+ AND NOT EXISTS(SELECT 1 FROM outbox closed WHERE closed.monitor_id=o.monitor_id AND closed.kind='recovery'
+  AND json_extract(closed.event,'$.incidentKey')=json_extract(o.event,'$.incidentKey')))`
+
+/** Running monitors with no open incident that are not Healthy, or are Slow. Planned maintenance is left out. */
+export async function unhealthyMonitors(env:Bindings,access:Access,monitorId:string|undefined,now:number,limit:number){
+ const rows=await monitorRows(env,access,`${undecided} AND ${noOpenIncident}${monitorId===undefined?'':' AND m.id=?'}`,
+  [now,now,...(monitorId===undefined?[]:[monitorId])],limit+1)
+ const states=await explainedStates(env,access,rows.slice(0,limit),now)
+ return {items:states.filter(row=>row.current.slow||!['Healthy','Maintenance','Paused'].includes(row.current.state)),more:rows.length>limit}
+}

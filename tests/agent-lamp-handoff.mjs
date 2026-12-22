@@ -44,6 +44,9 @@ await withDrillInstallation(async({c,cookie,bindings})=>{
  assert.equal(matched[0].lamp.incidentId,receipt.incidentId);
  assert.equal(matched[0].lastAttempt.number,2);
  assert.equal(matched[0].nextAttemptAt,null);
+ const [open]=(await c.tool('uptime.incidents.list',{})).result.structuredContent.items;
+ assert.equal(open.id,incident.id);
+ assert.deepEqual(open.lamp.map(notice=>notice.incidentId),[receipt.incidentId],'the open incident names its Lamp notice, and only the configured one');
  assert.ok(!JSON.stringify(jobs).includes(key)&&!JSON.stringify(jobs).includes(receipt.receiptId));
  assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);
  console.log('PASS incident MCP read links only the configured Lamp intake after a delayed retry');

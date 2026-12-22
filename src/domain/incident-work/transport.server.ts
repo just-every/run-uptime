@@ -4,17 +4,17 @@ import {sha} from '../runner-crypto.ts'
 import {oncallReceipt} from '../webhook-template.mjs'
 import type {findIncident} from './common.server.ts'
 
-type Job={
+export type Job={
  id:string;event_id:string;event_kind:string|null;kind:string;destination_id:string;credential_id:string
  state:string;next_at:number|null;delivery_state:string|null;code:string;finished_at:number|null;mode:string|null
 }
-type Attempt={id:string;number:number;delivery_id:string;finished_at:number|null;outcome:string|null}
+export type Attempt={id:string;number:number;delivery_id:string;finished_at:number|null;outcome:string|null}
 const limit=100
 const timestamp=(at:number|null):at is number=>at!==null&&Number.isSafeInteger(at)&&at>=0
 
 // Only job-local outcomes establish acceptance. In particular, a resolution
 // can set the delivery state to accepted without an accepted attempt.
-function accepted(job:Job,attempts:Attempt[]){
+export function accepted(job:Pick<Job,'kind'|'state'|'code'|'mode'|'finished_at'>,attempts:Attempt[]){
  if(job.kind==='email')return job.state==='accepted'&&job.code==='mail_accepted'&&timestamp(job.finished_at)
   ?{at:job.finished_at,source:'notification_job' as const}:null
  const code=job.kind==='slack'?'slack_webhook_accepted':job.mode==='oncall'?'oncall_receipt_accepted':'webhook_accepted'

@@ -26,7 +26,7 @@ An authorized agent can set the same policy with `slow` in the `definition` of `
 
 For a percentile window, use `"mode":"percentile"` with `slots` and a `percentile` of 50, 95 or 99. `locations`, `destinationIds` and `contactSettings` are optional. A supplied `slow` object replaces the whole saved policy, and `"slow":null` turns it off.
 
-Uptime saves nothing if it does not know a field or cannot accept a value, and gives the `reason`. After saving, read the policy back in `definition.slow`. While a Slow event is open, `current.slow` in `uptime.monitors.list` and `uptime.monitors.read` gives its `since` time in epoch milliseconds and an `explanation`. Otherwise `current.slow` is null. See [Operate monitors through MCP](/docs/monitors#operate-monitors-through-mcp) for revisions, approvals and proof.
+Uptime saves nothing if it does not know a field or cannot accept a value, and gives the `reason`. After saving, read the policy back in `definition.slow`. If nobody would get the notices, the answer has a `warnings` entry that says so. This happens when the only usable destinations are Lamp and Oncall, which take outages only. An agent that cannot read alert routes gets no warning. While a Slow event is open, `current.slow` in `uptime.monitors.list` and `uptime.monitors.read` gives its `since` time in epoch milliseconds and an `explanation`. Otherwise `current.slow` is null. See [Operate monitors through MCP](/docs/monitors#operate-monitors-through-mcp) for revisions, approvals and proof.
 
 ## Choose how to evaluate response time
 

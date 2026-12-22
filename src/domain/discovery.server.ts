@@ -31,9 +31,9 @@ function discoveryTarget(value:unknown){
   return target;
  }catch(error){
   const reason=(error as Error).message;
-  if(/forbidden/.test(reason))throw Error('That is a private, loopback or link-local address, so it was not contacted. Use a private-network monitor to check it.');
-  if(/requires HTTP/.test(reason))throw Error('Only http and https addresses can be checked, without a username, password or # fragment.');
-  throw Error('That is not a web address Uptime can check. Use a full address such as https://example.com.')
+  if(/forbidden/.test(reason))throw refuse('That is a private, loopback or link-local address, so it was not contacted. Use a private-network monitor to check it.',400);
+  if(/requires HTTP/.test(reason))throw refuse('Only http and https addresses can be checked, without a username, password or # fragment.',400);
+  throw refuse('That is not a web address Uptime can check. Use a full address such as https://example.com.',400)
  }
 }
 const idShape=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -56,7 +56,7 @@ function insertJob(env:Bindings,id:string,url:string,now:number,kind='site',spec
 }
 export async function createDiscovery(env:Bindings,text:string,initiator?:Access|AgentAccess){
  const runtime=runnerRuntime(env,await listRunners(env));
- if(runtime.hosted&&!runtime.privateRunnerReady&&!runtime.workerDiscovery)throw Error('Website discovery needs a connected private runner. Start it from the deploying checkout: '+runtime.privateRunnerCommand);
+ if(runtime.hosted&&!runtime.privateRunnerReady&&!runtime.workerDiscovery)throw refuse('Website discovery needs a connected private runner. Start it from the deploying checkout: '+runtime.privateRunnerCommand,400);
  let input;try{input=JSON.parse(text)}catch{throw Error('Invalid discovery request')}
  const url=discoveryTarget(object(input,['url'],'discovery request').url).href,id=crypto.randomUUID(),now=Date.now();
  await expire(env,now);

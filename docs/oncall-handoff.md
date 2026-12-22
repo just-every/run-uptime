@@ -221,6 +221,11 @@ was scrubbed. Neither clock proves downstream delivery, a coordination
 action or a human response. Top-level `acknowledgedAt` remains local
 incident coordination.
 
+The unscoped owner's Business agent gets Oncall's own receipt in
+`uptime.incidents.list`, as `oncall[].receiptId` with the alert's `key`. In
+`oncall.alerts.list`, the matching alert has that `key` and lists the receipt in
+`observations[].receipt`. Oncall does not send Uptime the alert's own ID.
+
 ## Loss and uncertainty
 
 Connection loss, timeout, 5xx, 429 and a 2xx missing a valid matching receipt
