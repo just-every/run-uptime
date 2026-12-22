@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "61a78d3b3b4b15480d9b100b6dbb857e45e32f42c4e1698c8b786a9fde26acda",
+      "sha256": "026497d90b132bafcb56532c1fa6a462a58a7cb894e9353c2fd3221b8369ff63",
       "executable": false
     },
     "CLAUDE.md": {
@@ -735,7 +735,7 @@
       "executable": false
     },
     "docs/resilient-monitoring.md": {
-      "sha256": "54d2e763ab5b9a3c0b6018f24132b422ba7b61b40d4c24e42752dfa6e58d81a8",
+      "sha256": "4eba41074b792d75164ab8ed5aa4f474aaeb9e9bc30403b8b84e60a182b17513",
       "executable": false
     },
     "docs/routing-api.md": {
@@ -1275,7 +1275,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "b80f1d7f291e6a84e2a10de6a7c5be6c7a942f8e5d1ea53a3a30ad7642fd72b2",
+      "sha256": "548bb5858f0b71fe7cc4b78178d82c7d0d96f0bd0ac5e21caab4e4c3214ac2f3",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1815,15 +1815,15 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "1780e97847e2e1322c622f841e80ac9314fdeb5eb81844bf8b40b6ec9f012670",
+      "sha256": "97346301d8459b5568be1a97b66647e796f70d6c33dc85585e02032422fa8092",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "01ee17ec7385d5a702ef2a6c80dc131ba71e4751fd64df9fd584887624d83774",
+      "sha256": "192104998426fedc0c1ef69e7e3a2faac610151281dca056ece3b590ef92051c",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "f90f159214ffbcee77da56baddb82fdadec86f16b26964cbe7a78c4c8262992a",
+      "sha256": "6b3429054df256f2e2e9b664a4d4e090d6baccff5aae6b130f529cc3dba07e82",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -3299,7 +3299,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "4eef8dfb3f4ac539c5799fb0e75611b33b3de532449d564bec5b2c480962fb3a",
+      "sha256": "379453858cb35a8bb6b9ef5d1f3db1cb8dbb0ebd447381461c6652d5fc66739a",
       "executable": false
     },
     "src/agent-door/authority.server.ts": {

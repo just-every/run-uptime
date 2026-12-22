@@ -267,6 +267,8 @@ After pairing and authorization, use the resource and scopes Business issued. Di
 
 If `uptime.monitors.create` or `uptime.monitors.update` gets a field Uptime does not know, it saves nothing and names the field in the `reason`. Correct the field and send the change again with a fresh `idempotency_key`. To watch for slow responses, [set a `slow` policy](docs/slow-responses.md#set-and-read-the-policy-through-mcp) and check `current.slow` in the monitor list. The monitor's state stays the same while it is slow.
 
+To confirm that scheduled checks are still running, compare `current.lastCheckAt` with `definition.intervalMs` in `uptime.monitors.list`. See [Check that monitoring is running](docs/resilient-monitoring.md#check-that-monitoring-is-running), and update any version from v0.5.0 to v0.5.91 where someone has used a second factor.
+
 Use `uptime.monitors.list` to page through visible monitors in ID order. For immutable definitions call `uptime.monitors.revisions` with the monitor ID. Both accept a `limit` of 1–100, defaulting to 50 monitors or 100 revisions. Pass each `nextCursor` unchanged as `cursor` to the same tool until null. Revisions run newest first. Each page uses current authority. Reload after a scope or inventory change.
 
 ## Check a reported UTC interval through MCP

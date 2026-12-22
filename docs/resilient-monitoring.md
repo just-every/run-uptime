@@ -11,6 +11,18 @@ Optionally configure `UPTIME_HEARTBEAT_URL` with the public HTTPS capability URL
 
 The owner gets an all-healthy digest each week (`UPTIME_DIGEST_INTERVAL_MS`) when enrolled runners have fresh contact, active monitors are Healthy, and any configured external heartbeat was acknowledged. Failed checks produce no all-healthy digest. A missing digest is a reason to investigate. Choose the receiving mailbox and phone on infrastructure independent of the hosting provider; testing here proves local service behavior, not human receipt.
 
+## Check that monitoring is running
+
+Look at a monitor that the hosted Worker checks and that is enabled and not paused. If its last check is much older than its interval, scheduled checks have stopped.
+
+- **Console:** open **Monitors**. The line under each monitor's name ends with when it was last checked, such as "checked 6d ago". The monitor's own page says "No recent result. Waiting for the next check."
+- **Agent:** call `uptime.monitors.list`, or `uptime.monitors.read` for one monitor. Compare `current.lastCheckAt`, in epoch milliseconds, with `definition.intervalMs` where `enabled` is true.
+- **Metrics:** compare `uptime_last_check_timestamp_seconds` from `GET /api/v1/metrics` with the current time. With `format=json`, read `current.lastCheckAt` for each monitor.
+
+The state becomes **Unknown** once the last result passes the monitor's **Unknown after** limit. During planned maintenance it shows **Maintenance** instead. The 24-hour passing figure can still look good for up to a day, because it counts only time with results. `/health` reports deployment and database readiness, not whether checks are running, and **Locations** still says **Hosted**. Saving a monitor or choosing **Run now** can start a few due checks, so wait a few intervals before you judge. A private runner can keep checking while the Worker's scheduled runs have stopped.
+
+In v0.5.0 to v0.5.91, scheduled runs could stop about a week after someone signed in and used a second factor. Update to v0.5.92 or later. Checks start again at the first scheduled run after the update, with no data to edit. Missed checks are not filled in, so that time stays Unknown.
+
 ## Runner identity and assignments
 
 Migration 0022 copies the existing runner into the first `runners` row, then removes the old registration table. Rolling back requires the matching pre-upgrade database backup. The migrated runner retains its key from `UPTIME_RUNNER_KEY` and gives its network the default label `owner-network`. New runners are created in **Locations** or with the owner-only `POST /api/runners` body `{"networkLabel":"another-network"}`. Save the returned `runnerId` and one-time `key` privately. The list never returns the key. Each added key is encrypted under installation-local session-secret custody and can be revoked independently with `DELETE /api/runners/:id`. Revocation refuses future polls and results; it does not delete immutable evidence. Preserve `SESSION_SECRET` and back up local settings separately from product archives.

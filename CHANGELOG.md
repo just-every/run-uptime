@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.92 — 2026-12-22
+
+Update now if anyone has used a second factor on your installation. Scheduled checks and alerts may have stopped without notice.
+
+Who is affected. Any installation of v0.5.0 to v0.5.91 where someone used a second factor, such as an authenticator app, a passkey or a recovery code. About a week after that person signed in, their session expired. The clean-up at the start of each scheduled run then failed and stopped the whole run. From then on the hosted Worker ran no scheduled checks and sent no alerts, reminders or scheduled reports, and nobody was told.
+
+What the update does. It fixes the clean-up. A stopped installation recovers at its first scheduled run after the update. You do not need to edit any data. Missed checks are not filled in afterwards, so that time stays Unknown in history and reports, and an outage during it was not recorded.
+
+How to tell if yours stopped. Before updating, find a monitor that the hosted Worker checks and that is enabled and not paused. If its last check is much older than its interval, scheduled checks have stopped. A stopped monitor does not keep saying it is up. When its last result passes the monitor's Unknown after limit, three minutes by default for a new monitor, its state becomes Unknown. During planned maintenance it shows Maintenance instead. The 24-hour passing figure can still look good for up to a day, because it counts only time with results.
+
+In the console, open Monitors. The line under each monitor's name ends with when it was last checked, such as checked 6d ago. The monitor's own page says No recent result. Waiting for the next check. Settings and Locations do not show the fault, and Locations still says Hosted.
+
+For an agent, call uptime.monitors.list, or uptime.monitors.read for one monitor. Compare current.lastCheckAt, in epoch milliseconds, with definition.intervalMs where enabled is true. current.state is Unknown.
+
+For metrics, read uptime_last_check_timestamp_seconds from GET /api/v1/metrics and compare it with the current time. uptime_monitor_state with state="Unknown" is 1. With format=json, read current.lastCheckAt for each monitor. The scrape itself still succeeds.
+
+Saving a monitor or choosing Run now can start a few due checks on a stopped installation. If you have just done either, wait a few intervals and look again. A private runner can keep checking, so its monitors can look current.
+
+No migration, dependency, permission or setting changes. To undo, return the code to v0.5.91 on the same stores. That brings this fault back. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.91 — 2026-12-22
 
 An agent that gets a monitor setting wrong is now told. uptime.monitors.create and uptime.monitors.update refuse a field Uptime does not know, save nothing and name the field in the reason. Before this version the unknown field was dropped silently and the call succeeded. An agent that sends extra fields today will start getting refusals. Remove or correct the named field and send the change again with a fresh idempotency key. A value Uptime cannot accept is also refused with its reason, unless that reason would repeat a saved address.
