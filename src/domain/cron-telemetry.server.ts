@@ -1,4 +1,5 @@
 import type {Bindings} from './control.server.ts'
+import type {HousekeepingFailure} from './housekeeping-status.ts'
 import {classifyStorage,type StorageClass} from './storage-error.ts'
 
 type ClaimReport={dueThrough:number|null;oldNextDue:number|null;committedNextDue:number|null;outcome:string};
@@ -49,6 +50,7 @@ export class CronTrace{
  readonly failedBindings:{operation:string;outcome:string}[]=[];
  reason:string|null=null;
  failedPhase:string|null=null;
+ housekeepingFailures:HousekeepingFailure[]=[];
  #lockStart:number|undefined;
  #phase:string|undefined;
 
@@ -76,7 +78,8 @@ export class CronTrace{
  snapshot(){
   return {elapsedMs:Date.now()-this.startedAt,phases:this.phases,db:this.db,counts:this.counts,
    ...(this.claim?{claim:this.claim}:{}),...(this.failedBindings.length?{failedBindings:this.failedBindings}:{}),
-   ...(this.reason?{reason:this.reason}:{}),...(this.failedPhase?{failedPhase:this.failedPhase}:{})};
+   ...(this.reason?{reason:this.reason}:{}),...(this.failedPhase?{failedPhase:this.failedPhase}:{}),
+   ...(this.housekeepingFailures.length?{housekeepingFailures:this.housekeepingFailures}:{})};
  }
 
  bindings(env:Bindings):Bindings{

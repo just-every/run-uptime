@@ -36,25 +36,21 @@ export function recordHostedContact(db:D1Database,contactAt:number){
 type Options={
  dispatch?:(rows:DueMonitor[],dueThrough:number)=>Promise<void>;
  scheduledAt?:number;limit?:number;trace?:CronTrace;
- housekeeping?:(results:D1Result[])=>void;
- /** Statements the run owes before its checks; they share the one read that finds the due monitors. */
- first?:(now:number)=>D1PreparedStatement[];
- /** Names the failure of the transaction that carries `first`: none of it was applied and no check ran. */
+ /** The owner-admission guard, when the Worker still owes it: it shares the transaction that finds the due monitors. */
+ admission?:()=>D1PreparedStatement[];
+ /** Names the failure of that transaction: no check ran. */
  refused?:(error:unknown)=>unknown;
  /** Receives the run's contact time instead of the write this function would make. */
  contact?:(at:number)=>void;
 };
 // Select only this Worker's assignments: it must never advance a private runner's schedule.
 // The run plans and budgets; each check claims, probes and completes in `work`.
-export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,first,refused,contact,trace,housekeeping,dispatch}:Options={}){
+export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget,work:Pick<MinuteWork,'check'>,{scheduledAt,limit=100,admission,refused,contact,trace,dispatch}:Options={}){
  const measure=cronMeasure(trace);
  if(!hostedInstallation(env)){
   if(trace)trace.reason='hosted_checks_disabled';
-  const statements=first?.(Date.now())??[];
-  if(statements.length){
-   const results=await measure('housekeeping',()=>env.DB.batch(statements).catch(error=>{throw refused?.(error)??error}));
-   housekeeping?.(results);
-  }
+  const statements=admission?.()??[];
+  if(statements.length)await measure('ownerAdmission',()=>env.DB.batch(statements).catch(error=>{throw refused?.(error)??error}));
   return;
  }
  const earlyBy=scheduledAt===undefined?0:scheduledAt-Date.now();
@@ -70,8 +66,7 @@ export async function scheduledPublicChecks(env:Bindings,budget:SubrequestBudget
  const ready=env.DB.prepare(`SELECT 1 WHERE EXISTS(SELECT 1 FROM runners WHERE runner_id=?)
   AND EXISTS(SELECT 1 FROM runners WHERE legacy_key=1)`).bind(HOSTED_RUNNER_ID);
  const candidates=dueHostedChecks(env,cronThrough??now,now,limit,Boolean(dispatch));
- const results=await measure('admissionAndDueSelection',()=>env.DB.batch<any>([...(first?.(now)??[]),ready,candidates]).catch(error=>{throw refused?.(error)??error}));
- housekeeping?.(results.slice(0,-2));
+ const results=await measure('admissionAndDueSelection',()=>env.DB.batch<any>([...(admission?.()??[]),ready,candidates]).catch(error=>{throw refused?.(error)??error}));
  const identity=results.at(-2)!,rows=results.at(-1)!.results;
  if(trace){
   trace.counts.due=rows.length;

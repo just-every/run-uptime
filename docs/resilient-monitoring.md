@@ -7,7 +7,7 @@ Keep `UPTIME_WATCH_WEBHOOK_URL` or `UPTIME_WATCH_SLACK_URL` only in the private 
 
 The Worker emails `OWNER_EMAIL` when an enrolled runner's authenticated contact becomes stale. The default is two minutes, configurable with `UPTIME_RUNNER_STALE_MS`; notices repeat hourly (`UPTIME_WATCH_REPEAT_MS` on the Worker). A definite mail-provider rejection may retry in the same window after ten seconds. Accepted and uncertain outcomes do not automatically replay in that window. A fresh request proves contact, not target health.
 
-Optionally configure `UPTIME_HEARTBEAT_URL` with the public HTTPS capability URL from an independent heartbeat service. It is secret and off when absent. The Worker pings every five minutes (`UPTIME_HEARTBEAT_INTERVAL_MS`) only after its scheduled work and `/health` self-check succeed. It sends an empty GET and refuses redirects. Configure the external service's expected interval and grace period; that service sends the alarm when pings stop. No product or visitor data travels.
+Optionally configure `UPTIME_HEARTBEAT_URL` with the public HTTPS capability URL from an independent heartbeat service. It is secret and off when absent. The Worker pings every five minutes (`UPTIME_HEARTBEAT_INTERVAL_MS`) only after it has run or queued the due checks and its `/health` self-check succeeds. A failed clean-up of expired records does not hold the ping back. It sends an empty GET and refuses redirects. Configure the external service's expected interval and grace period; that service sends the alarm when pings stop. No product or visitor data travels.
 
 The owner gets an all-healthy digest each week (`UPTIME_DIGEST_INTERVAL_MS`) when enrolled runners have fresh contact, active monitors are Healthy, and any configured external heartbeat was acknowledged. Failed checks produce no all-healthy digest. A missing digest is a reason to investigate. Choose the receiving mailbox and phone on infrastructure independent of the hosting provider; testing here proves local service behavior, not human receipt.
 
@@ -22,6 +22,16 @@ Look at a monitor that the hosted Worker checks and that is enabled and not paus
 The state becomes **Unknown** once the last result passes the monitor's **Unknown after** limit. During planned maintenance it shows **Maintenance** instead. The 24-hour passing figure can still look good for up to a day, because it counts only time with results. `/health` reports deployment and database readiness, not whether checks are running, and **Locations** still says **Hosted**. Saving a monitor or choosing **Run now** can start a few due checks, so wait a few intervals before you judge. A private runner can keep checking while the Worker's scheduled runs have stopped.
 
 In v0.5.0 to v0.5.91, scheduled runs could stop about a week after someone signed in and used a second factor. Update to v0.5.92 or later. Checks start again at the first scheduled run after the update, with no data to edit. Missed checks are not filled in, so that time stays Unknown.
+
+## When clearing expired records fails
+
+Each scheduled run checks the due monitors and sends alerts first. It then clears expired records, such as old sessions and rate-limit counters. If part of that clean-up fails, checks, alerts and the other parts still run, and the failing part is tried again every minute. While it fails:
+
+- **Console:** the Cloudflare Worker row on **Locations** says when clearing expired records started to fail, and names each failing part with its error class.
+- **API:** the hosted row of `GET /api/runners` carries `housekeeping`, for example `{"failingSince":1797931997680,"failed":[{"part":"sessions","errorClass":"d1_constraint"}]}`. The field is absent when the latest clean-up succeeded.
+- **Worker logs:** the run's `uptime_scheduler_summary` line is logged as an error and lists the same parts in `housekeepingFailures`. Its `errorClass` stays `null` unless the checks or background work failed too.
+
+Expired sessions are refused whether or not their rows have been cleared. Up to v0.5.93, one failing clean-up statement stopped every scheduled check and alert.
 
 ## Runner identity and assignments
 

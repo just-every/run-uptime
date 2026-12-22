@@ -6674,6 +6674,14 @@
       "sha256": "de6308297ace259150c3493bfa29c8cd00d47fddf98565e424d14e76d22dd3ad",
       "executable": false
     },
+    "src/domain/housekeeping-status.ts": {
+      "sha256": "ed26794e62ae2d331b1cad396b8337e27faec12ed5048cd9b6f7adf35f9314f8",
+      "executable": false
+    },
+    "src/domain/housekeeping.server.ts": {
+      "sha256": "58f4e513b10eb87bc6b873539c2f869e9ca411c98eb37151fa11f2cb459ebd55",
+      "executable": false
+    },
     "src/domain/http-assertions.mjs": {
       "sha256": "c5897eb939efdc603e52760cc32ada8679a795a04cc2c9d70e4c734e30ef4a6c",
       "executable": false
