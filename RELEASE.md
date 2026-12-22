@@ -1,18 +1,20 @@
-# Release Uptime 0.5.94
+# Release Uptime 0.5.95
 
-An error while clearing old records no longer stops your monitoring.
+One call now says what is broken and why. A check that is paused or does not run is never read as healthy, and a notice about slowness no longer shows as an outage.
 
-What was wrong. In v0.5.93 and earlier, each scheduled run cleared expired records and looked up the due monitors in a single database transaction. If one clean-up statement failed, the whole run failed. The hosted Worker then checked no monitor and sent no alert that minute, and the same happened every minute until the cause was gone.
+What an agent can now do. Call uptime.incidents.list with no arguments. Each open incident says what confirmed it in reason, and lampRefused shows when Lamp took no notice from an alert. recovered lists the incidents that passing checks ended in the last 24 hours, with start, end and length. schedule says whether Uptime itself is running, when it last completed a run and what is failing. uptime.monitors.read gives an agent that may change the monitor the address and assertions checked now, in check. Creating a monitor answers with where it is watched from and warns when nobody would hear about an outage. uptime.destinations.propose saves an email address switched off for a person to confirm with a second factor; it needs the grant that changes destinations. uptime.destinations.read shows the answer to the last test. uptime.maintenance.cancel cancels or ends a window this agent planned. uptime.definitions.preview plans a move from another product without creating anything. uptime.reports.read also takes 90d, mtd, qtd, ytd and last-month.
 
-What changes. A run now checks the due monitors and sends alerts first, and clears expired records afterwards. If one part of the clean-up fails, the other parts still run and the failing part is tried again every minute. In the same way, a fault in alert drills, runner notices or the weekly healthy digest no longer keeps due alerts from being sent.
+A whole UptimeRobot account can be moved. Port, ping and DNS monitors, certificate reminders, tags and longer timeouts now come across. Importing a file again after this update may show changes and new checks. It has not been tried with a real UptimeRobot export.
 
-You can see a failing clean-up. Open Locations: the Cloudflare Worker row says when clearing expired records started to fail, and names each failing part with its error class. GET /api/runners carries the same in the housekeeping field of the hosted row. The Worker's uptime_scheduler_summary log line is logged as an error and lists the parts in housekeepingFailures. All of these clear at the next successful clean-up.
+When Uptime itself fails. One failing part of the scheduled run, or one broken monitor, no longer stops the rest. After two minutes the owner gets one message, and one more when it works again, at the email and Slack destinations whose recipient confirmed a drill, or else at the sign-in address. While checks do not run, an old result reads Unknown. Public /health gives the last run and the last complete run. Uptime cannot send anything if its schedule never starts or its database is down, so watch those from outside.
 
-Nothing to do after updating. An installation stopped by a failing clean-up starts checking again at its first scheduled run. Missed checks are not filled in, so that time stays Unknown. See Check that monitoring is running in the resilient monitoring guide.
+Pausing closes the incident. Pausing a monitor now closes its open incident with closedReason monitor_paused. It does not count as recovered, and repeat reminders for it stop. The alert of the outage itself still arrives, through a fallback contact if nobody has accepted it. Nobody is told of the pause. After you resume it and it passes, those who were told of the outage get the recovery. A connected Lamp or Oncall is told nothing at the pause or when a monitor is removed. An incident that a pause made before this update left open closes the same way at the next full hour (UTC), dated at the pause; repeat reminders for it can still arrive until then. The exception is a paused Oncall drill check, whose incident stays open until you resume it and it passes.
 
-A Worker without its owner admission still checks nothing and writes nothing. No migration, dependency, permission or setting changes. A healthy scheduled run makes one more database call than before. A run with a failing clean-up makes at most ten more.
+Slow notices. Lamp and Oncall take outages only, so Slow notices are no longer sent to them. Saving an email destination without changing its address no longer fails.
 
-To undo, return the code to v0.5.93 on the same stores. That brings the fault back. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+No migration, dependency or setting changes, and no new kind of grant. A healthy scheduled run makes one more database call than before, and a run in which something failed up to four more. Nothing needs doing after updating.
+
+To undo, return the code to v0.5.94 on the same stores. An incident that a pause closed, whose monitor has not passed since, shows as open again, without reminders or escalations. One that was resumed and passed shows as recovered. Export and restore keep working. Lamp and Oncall get Slow notices again. A proposed address stays saved and switched off, but switching it on no longer asks for a second factor and agents can test it. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
 
 Never return to v0.5.88 or earlier after an agent has renamed a running monitor.
 
@@ -30,7 +32,7 @@ The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additi
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.93, the source is `68f5bca1034c88071fab753d9082f4f2ac8e1c83`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.94, the source is `09b79b1bad1943ae01c2fc6c2d6c6c1e1f307720`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
