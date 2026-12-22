@@ -66,7 +66,7 @@ export async function runCron(input:Bindings,scheduledAt:number,work:MinuteWork,
    if(contactAt)await measure('recordContact',()=>recordHostedContact(env.DB,contactAt).run()).catch(()=>{});
   }
  }
- const housekeeping=await measure('housekeeping',()=>runHousekeeping(env.DB,Date.now(),admission,trace));
+ const housekeeping=await measure('housekeeping',()=>runHousekeeping(env.DB,scheduledAt,Date.now(),admission,trace));
  if(trace)trace.housekeepingFailures=housekeeping;
  // Clean-up stops no check and no alert, so it is shown and told, and the run does not count as failed for it.
  if(housekeeping.length)failures.push({part:'housekeeping',errorClass:housekeeping[0].errorClass});
