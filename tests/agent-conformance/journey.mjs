@@ -72,8 +72,9 @@ export async function afterStep(context) {
  const state = phaseState.get(origin);
  if(step.id==='incident-list'){
   const detail=await nativeHttp(context).json('/api/v1/incidents/'+encodeURIComponent(state.incident.id));
-  assert.deepEqual(output.items,[{monitorId:state.observedMonitor.id,triggerId:detail.id,key:detail.key,
-   startedAt:detail.startedAt,recoveryId:null,endedAt:null,restored:false}]);
+  const {name}=await result(tool,'uptime.monitors.read',{id:state.observedMonitor.id});
+  assert.deepEqual(output.items,[{id:detail.id,monitorId:state.observedMonitor.id,triggerId:detail.id,key:detail.key,
+   startedAt:detail.startedAt,recoveryId:null,endedAt:null,restored:false,name,status:detail.status,version:detail.version,lamp:[],oncall:[]}]);
   assert.equal(output.nextCursor,null);
  }
  if(step.id==='delete-incident-comment'){

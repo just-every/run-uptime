@@ -555,7 +555,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "d01d3eaaf181e218b49f1bb83c51976a5e35714a121078fed88d8d38f3561c07",
+      "sha256": "4d78ed989f03b95b56856ebca926506823d680c72ea2caba0333c7e2a24bd4f9",
       "executable": false
     },
     "AGENTS.md": {
@@ -8263,7 +8263,7 @@
       "executable": false
     },
     "tests/agent-conformance/journey.mjs": {
-      "sha256": "38de539dade8539df4a22fa072c168afdd52078a1e22b76cada1746d8fd766cb",
+      "sha256": "5e548848e3263694e30da08879a67fb9cfb6e4ff7d73eef6c1fc9dcd50aeb6ed",
       "executable": false
     },
     "tests/agent-conformance/lamp-origin.mjs": {
