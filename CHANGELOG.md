@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.94 — 2026-12-22
+
+An error while clearing old records no longer stops your monitoring.
+
+What was wrong. In v0.5.93 and earlier, each scheduled run cleared expired records and looked up the due monitors in a single database transaction. If one clean-up statement failed, the whole run failed. The hosted Worker then checked no monitor and sent no alert that minute, and the same happened every minute until the cause was gone.
+
+What changes. A run now checks the due monitors and sends alerts first, and clears expired records afterwards. If one part of the clean-up fails, the other parts still run and the failing part is tried again every minute. In the same way, a fault in alert drills, runner notices or the weekly healthy digest no longer keeps due alerts from being sent.
+
+You can see a failing clean-up. Open Locations: the Cloudflare Worker row says when clearing expired records started to fail, and names each failing part with its error class. GET /api/runners carries the same in the housekeeping field of the hosted row. The Worker's uptime_scheduler_summary log line is logged as an error and lists the parts in housekeepingFailures. All of these clear at the next successful clean-up.
+
+Nothing to do after updating. An installation stopped by a failing clean-up starts checking again at its first scheduled run. Missed checks are not filled in, so that time stays Unknown. See Check that monitoring is running in the resilient monitoring guide.
+
+A Worker without its owner admission still checks nothing and writes nothing. No migration, dependency, permission or setting changes. A healthy scheduled run makes one more database call than before. A run with a failing clean-up makes at most ten more.
+
+To undo, return the code to v0.5.93 on the same stores. That brings the fault back. Keep the database, revisions, approvals and queues. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.93 — 2026-12-22
 
 An agent can now go from a web address to a proven alert, plan maintenance and ask once what is broken.
