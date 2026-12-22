@@ -20,6 +20,11 @@ function incidentHint(id:string){
  if(slowNotice(id))return 'This is a slow notice. It opens no incident. Read current.slow in uptime.monitors.read.'
  return 'You can see no incident with this ID. Use id from uptime.incidents.list. A monitor ID goes there as monitorId.'
 }
+// A monitor in full view can still hold snapshots that this caller has no grant for.
+function evidenceHint(id:string){
+ if(slowNotice(id))return monitorHint(id)
+ return 'You can read no snapshots with this ID. Use a monitor or incident that you can see. Anyone but an owner also needs a snapshot grant for its monitor.'
+}
 function monitorHint(id:string){
  if(incidentShaped(id)||slowNotice(id))return 'This is an event ID, not a monitor ID. Use monitorId from uptime.incidents.list.'
  return 'You can see no monitor with this ID. Use id from uptime.monitors.list, or monitorId from uptime.incidents.list.'
@@ -56,7 +61,7 @@ export function acceptShownIds(env:Bindings,tool:ToolDefinition):ToolDefinition{
  if(name==='incidents.list')return wrapped(tool,'monitorId',unchanged,monitorHint)
  if(name.startsWith('incidents.'))return wrapped(tool,'id',opening(event=>event.id),incidentHint)
  // Snapshots are kept by monitor, so an incident stands for the monitor it is about.
- if(name==='evidence.read')return wrapped(tool,'id',opening(event=>event.monitor_id),monitorHint)
+ if(name==='evidence.read')return wrapped(tool,'id',opening(event=>event.monitor_id),evidenceHint)
  if(/^(?:monitors|reports|maintenance|checks|routes|grants)\./.test(name)&&(tool.inputSchema.properties as any)?.id)return wrapped(tool,'id',unchanged,monitorHint)
  return tool
 }

@@ -5,7 +5,7 @@ import {addComment,changeComment} from '../domain/incident-work/comments.server.
 import {findIncident,IncidentWorkError} from '../domain/incident-work/common.server.ts'
 import {commentOrigin,savedAgentComment,type CommentOrigin} from '../domain/incident-work/comment-origin.server.ts'
 import {ToolRefusal,type ToolContext,type ClassAndFacts,type JsonSchemaObject} from '../base/modules/agent-door/index.ts'
-import {authority,unavailable} from './authority.server.ts'
+import {authority} from './authority.server.ts'
 
 const id={type:'string',minLength:1,maxLength:512}
 // Preserve the original add request. Explicit edit and delete variants keep
@@ -23,7 +23,7 @@ export function incidentNotes(env:Bindings){
   const incident=await findIncident(env,a.id),access=await authority(env,c,a.action?'respond':'incident_note_add',[incident.monitor_id])
   if(!a.action)return {incident,access,comment:null}
   const comment=await env.DB.prepare('SELECT id,author_id,version,deleted_at FROM incident_comments WHERE id=? AND incident_id=? AND monitor_id=?').bind(a.comment_id,a.id,incident.monitor_id).first<{id:string;author_id:string;version:number;deleted_at:number|null}>()
-  if(!comment||comment.deleted_at!==null&&(a.action==='edit'||!completed))throw unavailable()
+  if(!comment||comment.deleted_at!==null&&(a.action==='edit'||!completed))throw new ToolRefusal('not_found',undefined,{reason:'This incident has no such comment, or it was deleted. Use a comment ID from uptime.incidents.read.'})
   if(comment.author_id!==c.person.id&&!['owner','admin'].includes(access.role))throw new ToolRefusal('native_permission_required')
   if(checkVersion&&!completed&&comment.version!==a.version)throw new ToolRefusal('revision_conflict')
   return {incident,access,comment}
