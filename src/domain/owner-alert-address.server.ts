@@ -1,5 +1,7 @@
 import type {AuthBindings} from './operator-auth.server.ts'
-import {proposedPrefix} from './notification-destinations.server.ts'
+// The ID of an address an agent proposed starts with this, so switching it on can ask for a person's fresh second factor.
+// It lives here, in a module that imports nothing at run time: access rules load before the destination code.
+export const proposedPrefix='proposed-'
 // Switching on an address an agent proposed is the person's confirmation of a new address, so it needs the same fresh
 // second factor as adding one by hand. Renaming it, or switching off one that is on, does not.
 export async function confirmsProposal(env:AuthBindings,request:Request,input:any){

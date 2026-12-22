@@ -1,7 +1,8 @@
 import {ToolRefusal,type ToolContext} from '../base/modules/agent-door/index.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
-import {createDestination,destinations,proposedPrefix} from '../domain/notification-destinations.server.ts'
+import {createDestination,destinations} from '../domain/notification-destinations.server.ts'
+import {proposedPrefix} from '../domain/owner-alert-address.server.ts'
 import {authority} from './authority.server.ts'
 
 // uptime.destinations.propose: an agent names an email address that alerts should go to, and a person confirms it. The

@@ -10,6 +10,7 @@ import type {Bindings} from './control.server.ts'
 import type {NotificationCredential} from './notification-credentials.server.ts'
 import {destinationRefusal} from './destination-refusal.ts'
 import {webhookInput,webhookMetadata,webhookConfigText} from './notification-webhook.ts'
+import {proposedPrefix} from './owner-alert-address.server.ts'
 const webhookFields=['webhookTemplate','webhookHeaders','webhookSigning'];
 function webhookOnly(kind:string,input:any){if(kind!=='webhook'&&webhookFields.some(key=>Object.hasOwn(input,key)))throw Error('Webhook configuration requires a webhook destination')}
 function name(value:unknown){if(typeof value!=='string'||!value.trim()||value.length>100||/[\x00-\x1f\x7f]/.test(value))throw Error('Destination name must be 1–100 printable characters');return value.trim()}
@@ -34,8 +35,6 @@ export async function emailDestinationStatements(env:Bindings,id:string,displayN
  const endpoint=await endpointFor('email',{address});
  return destinationStatements(env,id,crypto.randomUUID(),now,name(displayName),'email',enabled,{endpoint,signing_secret:null},null)
 }
-// The ID of an address an agent proposed starts with this, so switching it on can ask for a person's fresh second factor.
-export const proposedPrefix='proposed-'
 // exempt: the owner created the company's Oncall handoff or Lamp without a fresh second factor; the audit records it.
 export async function createDestination(env:Bindings,input:any,exempt?:{actor:AuditActor;action:'step_up_exempt_oncall'|'step_up_exempt_lamp'},guard?:D1PreparedStatement,prefix:''|typeof proposedPrefix=''){
  await ensureNotificationCustody(env);
