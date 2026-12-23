@@ -82,7 +82,7 @@ await withDrillInstallation(async({c,cookie,native,origin,restart,db,sponsorId})
  await noWork(db);
  await freshFactor({request:fetch,origin,cookie});
  assert.equal((await send('/api/monitors/'+id+'/run',{})).status,409);
- assert.equal(errorCode(await c.tool('uptime.checks.run',{id,version})),'revision_conflict');
+ assert.equal(errorCode(await c.tool('uptime.checks.run',{id,version})),'monitor_paused','a paused check says that it is paused');
  assert.deepEqual((await ok('history',{id})).items,[]);
  const start={id,version};
  await native('/api/external-check',{url});

@@ -222,7 +222,9 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  }
 
 
- const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(!m.definition.enabled||m.revision!==a.version)throw new ToolRefusal('revision_conflict');const access=await authority(env,c,'respond',[a.id]),db=await monitorDatabase(env,mcp,c,access,m.definition)
+ const manual=mutation('checks.run','Queue a real manual check without changing scheduled health',schema({id:string,version:integer}),['external','live'],['HTTP-001','INCIDENT-001'],async(a,c)=>{const m=await current(env,c,a.id);if(m.revision!==a.version)throw new ToolRefusal('revision_conflict')
+  if(!m.definition.enabled){const reason='This check is paused, so nothing was run. Resume it with uptime.monitors.resume, then run it.';throw new ToolRefusal('monitor_paused',reason,{reason})}
+  const access=await authority(env,c,'respond',[a.id]),db=await monitorDatabase(env,mcp,c,access,m.definition)
   const check=await getCheck(env,m.id)
   if(!check)throw unavailable()
   const id=`${m.id}:${check.revision}:manual:${crypto.randomUUID()}`,binding=await disposableCreatorBinding(env,c);
@@ -266,7 +268,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  const slowHelp='For slow responses set slow:{thresholdMs,mode:"consecutive",slots}. Uptime refuses a field it does not know and says why.'
  const disposableDefinition=schema({name:string,url:string,method:{enum:['GET','HEAD']},assertions:{type:'object'},
   intervalMs:integer,timeoutMs:integer,retries:integer,confirmSlots:integer,recoverSlots:integer,failureQuorum:integer,
-  freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string},['name','url'])
+  freshnessMs:integer,probes:{type:'array',items:string},assignments:{type:'object'},service:string,group:string,
+  enabled:{type:'boolean',description:'A disposable check always starts paused, so only false is accepted. Start it with uptime.monitors.resume.'}},['name','url'])
  const createSchema=schema({definition:{type:'object',description:'For a public HTTP monitor supply name, url and enabled:false to start paused. Type defaults to http. Omitting enabled starts checks. For type flow, save with enabled:false without using active capacity. Enabling or resuming needs room. For content rules use assertions, such as {status:200,bodyIncludes:"Book a visit"}. A flow looks like flow:{intent:"Book a visit",steps:[{kind:"goto",url:"https://example.com/book"},{kind:"click",target:{role:"button",name:"Book"}}],outcomes:[{id:"booked",what:"text",value:"Thank you"}]}. A flow runs in a browser on a private runner and stays Unknown without one. Company authority can cover ordinary paused public flows without credentials. Activation and sensitive changes need fresh native proof. Use native probe assignments and an independent external check for a single network. '+slowHelp},lifecycle:{const:'creator_managed'}},['definition'])
  createSchema.oneOf=[{not:{required:['lifecycle']}},{required:['lifecycle'],properties:{definition:disposableDefinition}}]
  const create=mutation('monitors.create','Create a native monitor, optionally with creator-bound cleanup',createSchema,
@@ -278,6 +281,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    return {...await reads.monitorRead(env,c,result!.id),...await createdMonitor(env,c,result!.id,result!.definition)}
   },async(a,c)=>{
    if(a.lifecycle==='creator_managed'){
+    if((a.definition as any).enabled){const reason='definition.enabled must be false or left out: a disposable check starts paused. Nothing was saved. Create it, then start it with uptime.monitors.resume.';throw new ToolRefusal('invalid_arguments',reason,{reason})}
     await authority(env,c,'owner',[],undefined,true)
     return [facts('access',{direction:'widens'}),facts('destructive')]
    }
