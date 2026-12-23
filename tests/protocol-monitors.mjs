@@ -126,6 +126,10 @@ try{
  {
   scenario.certificate=certs.expiring;
   const m=await create({name:'Storefront certificate',type:'tls',tls:{host:'tls.protocol.test',warnDays:[30,14,7],owner:'Web team'}});
+  // The agency hears about this certificate; a client who follows another site does not.
+  const [agency,client]=await Promise.all(['Agency','Client'].map(async name=>{const made=await api('/api/notifications/destinations',{name,enabled:true,kind:'webhook',url:`https://${name.toLowerCase()}.example.com/alerts`});assert.equal(made.status,201,JSON.stringify(made.data));return made.data}));
+  const chosen={scope:'monitor',mode:'selected',destinationIds:[agency.id],expectedRevision:0},reviewed=await api(`/api/monitors/${m.id}/alert-route/preview`,chosen);
+  assert.equal((await api(`/api/monitors/${m.id}/alert-route/apply`,{...chosen,digest:reviewed.data.digest})).status,200);
   let r=await step(m.id);assert.equal(r.o.outcome,'pass',JSON.stringify(r.o.checks));assert.equal(r.state.state,'Healthy');
   let warnings=r.alerts.filter(a=>a.kind==='expiry');assert.equal(warnings.length,1);assert.match(warnings[0].event.title,/^Certificate expires in (9|10) days: Storefront certificate$/);assert.match(warnings[0].event.explanation,/tls\.protocol\.test issued by Protocol fixture test CA .*the 14-day warning.*Accountable owner: Web team/);
   r=await step(m.id);assert.equal(r.alerts.filter(a=>a.kind==='expiry').length,1,'the same stage never warns twice');
@@ -134,6 +138,8 @@ try{
   scenario.certificate=certs.renewed;r=await step(m.id);assert.equal(r.o.outcome,'pass');assert.equal(r.state.state,'Healthy');
   const renewal=r.alerts.find(a=>a.kind==='renewal');assert.ok(renewal,'a renewal is observed');assert.equal(renewal.event.incidentKey,warnings[0].event.incidentKey);assert.match(renewal.event.explanation,/valid until .*replaces the one warned about earlier/);
   r=await step(m.id);assert.equal(r.alerts.filter(a=>a.kind==='renewal').length,1);assert.deepEqual(kinds(r.alerts),['expiry','trigger','recovery','renewal']);
+  const told=(await api('/api/notifications')).data.deliveries.filter(d=>['expiry','renewal'].includes(d.event.kind));
+  assert.deepEqual(told.map(d=>[d.event.kind,d.destinationId]).sort(),[['expiry',agency.id],['renewal',agency.id]],'expiry warnings and renewals go only to the contacts the monitor’s route selects');
   await pause(m.id);
  }
 
