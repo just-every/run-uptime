@@ -1,6 +1,7 @@
 import {DefinitionFileError,boundEntries,jsonValues} from '../format.ts'
 import type {Importer,Mapping} from './types.ts'
 import {thirdPartyService} from './third-party.ts'
+import {QUIET_FIELDS,stateNotes} from './betterstack-notes.ts'
 // Saved monitor resources: https://betterstack.com/docs/uptime/api/list-all-existing-monitors/
 // Field semantics/defaults: https://betterstack.com/docs/uptime/api/create-a-new-monitor/
 // Read 23 October 2026. This reader never calls a provider or carries source request secrets.
@@ -17,25 +18,27 @@ function map(value:any):Mapping{
  const third=thirdPartyService(a.url,a.pronounceable_name)
  if(third&&'definition' in third)return {definition:third.definition,differences:[...third.differences,'Better Stack regions, groups, contacts, maintenance and history require separate review.']}
  const handoffs:Record<string,string>={playwright:'browser or multi-step checks',udp:'UDP payload and response bytes',dns:'DNS resolver and answer criteria',smtp:'mail protocol and credentials',pop:'mail protocol and credentials',imap:'mail protocol and credentials'}
- if(!['status','expected_status_code','keyword','keyword_absence','ping','tcp'].includes(kind))return {unsupported:`Better Stack ${String(kind)} needs reviewed ${handoffs[kind]??'monitor-type'} conversion; it is not reduced to an HTTP check.`}
+ if(!['status','expected_status_code','keyword','keyword_absence','ping','tcp'].includes(kind))return {unsupported:`Better Stack ${String(kind)} needs reviewed ${handoffs[kind]??'monitor-type'} conversion; it is not reduced to an HTTP check.${['smtp','pop','imap'].includes(kind)?` To watch that the port answers, add a TCP monitor for ${a.url.slice(0,200)}${a.port?` port ${String(a.port).slice(0,20)}`:''}; a mail monitor needs a private runner.`:''}`,differences:stateNotes(a)}
  if(!Number.isInteger(a.check_frequency)||a.check_frequency<5||a.check_frequency>86400)return {refused:'Better Stack check_frequency must be whole seconds from 5 to 86400.'}
  const protocol=['ping','tcp'].includes(kind),sourceTimeout=a.request_timeout??(protocol?5000:30)
  if(!Number.isInteger(sourceTimeout)||sourceTimeout<=0)return {refused:'Better Stack request_timeout must be a positive whole number.'}
  // A slow page that is healthy at the source must not arrive failing: a web check keeps up to Uptime's 60 s.
  const timeoutMs=Math.max(kind==='ping'?8000:50,Math.min(protocol?10000:60000,sourceTimeout*(protocol?1:1000)))
  const blocked=['auth_username','auth_password','request_headers','request_body','proxy_url','proxy_username','proxy_password'].filter(key=>present(a[key]))
- if(blocked.length)return {unsupported:`Better Stack ${kind}: ${blocked.join(', ')} need a request credential kept on your runner; no request values are copied.`}
+ if(blocked.length)return {unsupported:`Better Stack ${kind}: ${blocked.join(', ')} need a request credential kept on your runner; no request values are copied.`,differences:stateNotes(a)}
  if(a.verify_ssl!==undefined&&typeof a.verify_ssl!=='boolean')return {refused:'Better Stack verify_ssl must be a boolean.'}
  const regions=a.regions==null||Array.isArray(a.regions)&&!a.regions.length?['us','eu','as','au']:a.regions
  if(!Array.isArray(regions)||regions.some((r:any)=>!['us','eu','as','au'].includes(r))||new Set(regions).size!==regions.length)return {refused:'Better Stack regions must name distinct documented us, eu, as or au regions.'}
  const group=a.monitor_group_id
  if(group!=null&&!(typeof group==='string'&&/^\d+$/.test(group)||Number.isSafeInteger(group)&&group>0))return {refused:'Better Stack monitor_group_id must be a group identifier.'}
- const differences=[`Imported paused. check_frequency ${a.check_frequency} seconds becomes ${a.check_frequency*1000} ms; request_timeout ${sourceTimeout} ${protocol?'milliseconds':'seconds'} becomes ${timeoutMs} ms.`,...regions.map((r:string)=>`Region ${r} is retained as a label; no installed geographic location matches it. Assign and verify your own runner location before enabling.`), 'Confirmation and recovery use two scheduled results, with no retries; source time-based confirmation, escalation, contacts, maintenance and history are not transferred. Oncall/Lamp handoffs and side-by-side cutover remain separate.',...(third&&'notes' in third?third.notes:[])]
+ const differences=[...stateNotes(a),`Imported paused. check_frequency ${a.check_frequency} seconds becomes ${a.check_frequency*1000} ms; request_timeout ${sourceTimeout} ${protocol?'milliseconds':'seconds'} becomes ${timeoutMs} ms.`,...regions.map((r:string)=>`Region ${r} is retained as a label; no installed geographic location matches it. Assign and verify your own runner location before enabling.`), 'Confirmation and recovery use two scheduled results, with no retries. Source history is not transferred.',...(third&&'notes' in third?third.notes:[])]
  if(group!=null)differences.push(`Group ${group} becomes a label; the saved monitor page supplies its identifier, not its name or membership settings.`)
- if(present(a.ssl_expiration))differences.push('ssl_expiration requires a separate reviewed TLS certificate monitor.')
- if(present(a.domain_expiration))differences.push('domain_expiration requires a separate reviewed domain expiry monitor.')
+ // Better Stack saves -1 or null for a reminder that is off.
+ if(a.ssl_expiration>0)differences.push(`Better Stack warned ${a.ssl_expiration} days before the certificate expired. Add a TLS monitor for this host with that warning day.`)
+ if(a.domain_expiration>0)differences.push(`Better Stack warned ${a.domain_expiration} days before the domain name expired. Add a domain monitor for the registered name with that warning day.`)
  if(a.effective_check_frequency!==undefined&&a.effective_check_frequency!==a.check_frequency)differences.push(`effective_check_frequency is ${a.effective_check_frequency}; the saved requested frequency is ${a.check_frequency}. Review the source frequency reason before enabling.`)
- const mapped=new Set(['url','pronounceable_name','monitor_type','check_frequency','request_timeout','regions','monitor_group_id','verify_ssl','http_method','required_keyword','expected_status_codes','port'])
+ if(a.follow_redirects===false&&!protocol)differences.push('Better Stack did not follow redirects; Uptime follows them, validating each hop.')
+ const mapped=new Set([...QUIET_FIELDS,'follow_redirects','ssl_expiration','domain_expiration','expiration_policy_id','url','pronounceable_name','monitor_type','check_frequency','request_timeout','regions','monitor_group_id','verify_ssl','http_method','required_keyword','expected_status_codes','port'])
  if(kind==='ping')mapped.add('ip_version')
  for(const key of Object.keys(a))if(!mapped.has(key)&&present(a[key]))differences.push(`Source field ${key} is not converted; retain it for review before cutover.`)
  const common={name:a.pronounceable_name,enabled:false,intervalMs:a.check_frequency*1000,timeoutMs,probes:['local-a'],failureQuorum:1,retries:0,confirmSlots:2,recoverSlots:2,freshnessMs:Math.min(86400000,Math.max(180000,a.check_frequency*3000)),tags:regions.map((r:string)=>`betterstack-region:${r}`),...(group==null?{}:{group:`Better Stack group ${group}`})}
