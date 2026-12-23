@@ -253,6 +253,13 @@ try {
  try{assert.equal((await unauthenticated.done).code,4,'local archive export refuses absent session/factor authority')}finally{await scratch.stop(unauthenticated)}
  assert.equal(await stat(join(scratch.root,'exports/refused.rer')).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error}),false,'refusal creates no archive');
  await invoke(['export', '--output', 'exports/product.rer']); assert.equal((await stat(archive)).mode & 0o777, 0o600);
+ // A check erased after that backup: the later backup says so when the older one is restored.
+ native = await startLocalWorker({ root: scratch.root, port:Number(new URL(values.UPTIME_ORIGIN).port), persist: join(scratch.root, '.wrangler/state'), bindings: values, assets: false });
+ try {
+  const erased = expected.payload.tables.monitors.find(row => JSON.parse(row.definition).url === startSite);
+  assert.equal((await fetch(`${origin}/api/monitors/${erased.id}/erase`, { method: 'POST', headers: { origin, cookie: scratch.env.UPTIME_ACCESS_COOKIE, 'content-type': 'application/json' }, body: JSON.stringify({ name: JSON.parse(erased.definition).name }) })).status, 200);
+ } finally { await native.dispose(); }
+ await invoke(['export', '--output', 'exports/later.rer']);
  await mkdir(join(scratch.root, '.rer/deploy'), { recursive: true }); await writeFile(join(scratch.root, '.rer/deploy/receipt'), 'retained');
  await invoke(['reset', '--yes', '--non-interactive']);
  assert.equal(await readFile(join(scratch.root, '.rer/deploy/receipt'), 'utf8'), 'retained');
@@ -264,6 +271,8 @@ try {
  // provider replaced. No session or MFA rows are inserted by the fixture.
  native=await startLocalWorker(testMailOptions({root:scratch.root,port:Number(new URL(receiving.UPTIME_ORIGIN).port),persist:join(scratch.root,'.wrangler/state'),bindings:receiving,assets:false}));
  try{scratch.env.UPTIME_ACCESS_COOKIE=await emailSignIn(receiving.UPTIME_ORIGIN,{bindings:receiving})}finally{await native.dispose()}
+ const outdated = scratch.start('node', [rer, 'import', '--input', 'exports/product.rer', '--journal', 'exports/later.rer', '--yes']);
+ try { assert.equal((await outdated.done).code, 4, 'a backup older than an erasure is refused beside the later one'); } finally { await scratch.stop(outdated); }
  await invoke(['import', '--input', 'exports/product.rer', '--yes']);
  await invoke(['export', '--output', 'exports/restored.rer']);
  native = await startLocalWorker({ root: scratch.root, persist: join(scratch.root, '.wrangler/state'), bindings: receiving, assets: false });

@@ -8,6 +8,7 @@ import { readLegacyArchive } from '@runeditrun/rer/modules/portability/format';
 import { absent, privateFile, promote } from '@runeditrun/rer/modules/portability/cli-options';
 import { readLocalSettings } from '../local-settings.mjs';
 import { startLocalWorker } from '../local-worker.mjs';
+import { tombstone } from '@runeditrun/rer/modules/portability/journal';
 import { productPolicy } from './transfer-policy.mjs';
 import { migrationReplay } from '@runeditrun/rer/modules/portability/migration-history';
 import { catalogue, policy as archivePolicy } from '@runeditrun/rer/modules/portability/catalogue';
@@ -24,9 +25,19 @@ async function* records(path, reader = readArchive) {
  try { yield* reader(Readable.toWeb(file.createReadStream({ autoClose: false }))); }
  finally { await file.close(); }
 }
-export async function transfer(direction, path) {
+// The later backup named with --journal says what its installation erased up to then. Only whole files are read.
+async function laterErasures(path, older) {
+ let later;
+ for await (const record of records(path)) if (record.kind === 'manifest') later = record;
+ if (later.sourceIdentity !== older.sourceIdentity || later.epoch < older.epoch) throw new PortabilityError('later_journal');
+ // An erasure inside rows that stay leaves only this mark. It does not say which rows, so no older backup is safe.
+ if (later.epoch > older.epoch && later.journal.includes(await tombstone(later.sourceIdentity, 'rer_portability_state', { id: 1 }))) throw new PortabilityError('erasure_epoch');
+ return validateJournal({ sourceIdentity: later.sourceIdentity, epoch: later.epoch, journal: later.journal });
+}
+export async function transfer(direction, path, laterArchive) {
  let laterJournal, validatedManifest,sourceHash;
- if(!['export','import'].includes(direction)||!isAbsolute(path))throw Error('Choose export or import and an absolute archive path');
+ if(!['export','import'].includes(direction)||!isAbsolute(path)||laterArchive!==undefined&&(direction!=='import'||!isAbsolute(laterArchive)))throw Error('Choose export or import and an absolute archive path');
+ if(laterArchive!==undefined&&process.env.UPTIME_LATER_JOURNAL)throw Error('Give either --journal or UPTIME_LATER_JOURNAL');
  if(direction==='import'&&process.env.UPTIME_LATER_JOURNAL){const journalPath=process.env.UPTIME_LATER_JOURNAL;if(!isAbsolute(journalPath))throw Error('UPTIME_LATER_JOURNAL must be an absolute file path');const stat=await lstat(journalPath);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>8*1024*1024)throw Error('Invalid erasure journal file');laterJournal=validateJournal(JSON.parse(await readFile(journalPath,'utf8')))}
  if (direction === 'export') await absent(path);
  else try { sourceHash=await archiveFileIdentity(path);for await (const record of records(path)) if (record.kind === 'manifest') validatedManifest = record; } catch (error) {
@@ -36,6 +47,7 @@ export async function transfer(direction, path) {
   let legacy = false; try { for await (const record of records(path, readLegacyArchive)) {} legacy = true; } catch {}
   throw legacy ? new PortabilityError('legacy_archive_unbound', 409) : error;
  }
+ if (laterArchive !== undefined) laterJournal = await laterErasures(laterArchive, validatedManifest);
  const cookie=process.env.UPTIME_ACCESS_COOKIE;
  if(!cookie||/[\r\n]/.test(cookie))throw new MfaError(401,'session_required');
  const settings = await readLocalSettings();
@@ -120,7 +132,14 @@ export async function transfer(direction, path) {
     else closing = record;
    }
    if(await archiveFileIdentity(path)!==sourceHash)throw Error('Archive changed during transfer');
-   await authorize();await service.imports.finalize(id, { contentHash: closing.contentHash, archiveHash: closing.archiveHash, laterJournal }); complete = true;
+   await authorize();
+   try { await service.imports.finalize(id, { contentHash: closing.contentHash, archiveHash: closing.archiveHash, laterJournal }); }
+   catch (error) {
+    // This backup can never be restored here. Close its job, so that a newer backup can be.
+    if (error instanceof PortabilityError && /^(?:erasure_epoch$|Archive (?:contains|references) erased )/.test(error.code)) { await service.imports.abort(id); await checkpoint.remove(); }
+    throw error;
+   }
+   complete = true;
   }
   return { contentHash: closing.contentHash, payloads: manifest.payloads.map(({ name, size }) => ({ name, size })), exclusions: Object.values((await import('../../src/domain/archive-inventory.ts')).installationLocalTables), requiredConfiguration: manifest.requiredConfiguration };
  } finally {
@@ -132,7 +151,7 @@ export async function transfer(direction, path) {
 }
 if (import.meta.main && process.send) {
  try {
-  process.send({ ok: true, ...await transfer(process.argv[2], process.argv[3]) });
+  process.send({ ok: true, ...await transfer(process.argv[2], process.argv[3], process.argv[4]) });
  } catch (error) {
   process.send({
    ok: false,

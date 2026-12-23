@@ -162,7 +162,15 @@ The last active owner cannot be erased. For a local installation, use `rer reset
 
 Uptime has no R2 storage or upload feature, so there are no uploaded attachments associated with an entity. Local erasure cannot remove an archive that someone already downloaded, recall an email, webhook or Slack message already sent outside the installation, or stop a request already in progress from reaching its provider.
 
-The restore fence uses the source's later erasure journal. After an erasure, open **Runner / Archive** in the source installation and choose **Export erasure journal**. If you need to restore an older offline archive, provide that later journal with it. For local import, use the absolute journal path in `UPTIME_LATER_JOURNAL`:
+To restore a backup that is older than an erasure, name a later backup of the same installation with it:
+
+```sh
+rer import --input exports/older-uptime.rer --journal exports/later-uptime.rer --yes
+```
+
+Uptime reads from the later backup what was erased up to then. If the older one still holds any of it, the restore is refused and none of its data comes in. Restore the later backup instead.
+
+You can also use the erasure journal alone. After an erasure, open **Runner / Archive** in the source installation and choose **Export erasure journal**. If you need to restore an older offline archive, provide that later journal with it. For local import, use its absolute path in `UPTIME_LATER_JOURNAL`:
 
 ```sh
 UPTIME_LATER_JOURNAL=/absolute/path/to/uptime-erasure-journal.json rer import --input exports/older-uptime.rer --yes
