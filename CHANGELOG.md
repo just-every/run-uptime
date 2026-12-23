@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.97 — 2026-12-23
+
+You can now move the end of a quiet window in one act, with no gap in which people are paged. A copy of Uptime on your own computer says plainly when nobody is told and when an outage cannot be confirmed, and it no longer fills the disk. The public pages take a newcomer to a watched site.
+
+Work that takes longer. A planned or running quiet window could only be cancelled and planned again, and a check that failed in between paged people. Change end on the monitor page, or uptime.maintenance.move_end for an agent, now gives the window another end that is still ahead, on every monitor it covers. Its start, monitors and mode stay as they are. The window lists who moved its end, when, and from what to what. If somebody else moved the end first, nothing changes and you see the present end. An agent can lengthen any window it may plan, but it can shorten or cancel only a window that is wholly its own. A window that is over stays over, and a weekly window has no single end to move: plan a one-time window beside it. uptime.maintenance.read now names the monitors that each window covers.
+
+A page that was open before the end moved could put the old end back when it saved something else, such as Pause or Quiet alerts. That no longer happens. Reload pages that were open during the update.
+
+Nobody is told. A copy that runs on your own computer sends no email, yet it listed the owner's email as a contact that hears about outages. With only email contacts, its pages and its answers to an agent now say that nobody is told, and ask for Slack or a webhook. A dry run on such a copy no longer counts a recorded email as an alert. Hosted installations with working email are not affected.
+
+An outage that is never confirmed. With one location, a failure counts as an outage only while the external check still loads there. When the external check fails too, no alert goes out. The monitor page now says so, names the address that does not load, and says where to choose another.
+
+A copy on your own computer. It kept a trace of every request, private check-in addresses included, and could fill the disk within days while it watched. It now keeps none, and the next start removes the old ones. Monitors, results and settings are not touched. The practice demo starts in a checkout that was set up at localhost, and the sign-in and second-factor commands answer at once when an agent runs them.
+
+The public pages. Getting started explains how to leave a copy watching after a restart, how to keep its port, and which steps ask for a second factor. Notifications says where to see how long something was down and who was told. Statements about checks, alert routes and heartbeats that contradicted each other are corrected.
+
+There is no migration, and no dependency or setting changes.
+
+To undo, return the code to v0.5.96 on the same stores. Quiet windows that were moved keep their new end and stay quiet until then, but v0.5.96 cannot move an end and does not show who moved it. There, an agent that lengthened a person's window can also cancel it, and a page opened before a move can put the old end back. A copy on your own computer lists email as a contact again and stores request traces again. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.96 — 2026-12-23
 
 An agent can show what Uptime would have done over your old service's outages before you switch. Checks moved in from Pingdom now really run, and such a move can be undone and done again. An update of Uptime no longer mails you about the gap it made itself.
