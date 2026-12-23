@@ -57,6 +57,18 @@ The preview lists each of these on the monitor it affects. Nothing is dropped wi
 
 You can close the UptimeRobot account when every monitor you need has a fresh result in Uptime, every job reports to its new heartbeat URL, a test alert reached each person, your status pages have a new home and you have saved the incidents. UptimeRobot deletes incidents after 3 to 24 months, depending on the plan.
 
+## Go back to UptimeRobot
+
+You can go back as long as the UptimeRobot account exists. Uptime does not change anything there; you or your agent do.
+
+1. Leave Uptime's alerts on. Start the paused monitors in UptimeRobot and wait until each has a result. Their history has a gap for the time they were paused, and Uptime's checks cannot fill it.
+2. Put the people on UptimeRobot's lists who get the alerts **today**. A list saved before the switch brings back old addresses and people who have left. Copy also what changed in Uptime since: new and removed sites, keywords, intervals and planned silences.
+3. Raise one test alarm in UptimeRobot and let each person say that it arrived. Only then set the alert routes in Uptime to nobody. In between, an outage alerts twice; the other order leaves a moment in which nobody is told.
+4. Let the scheduled jobs report to both services until each has reported to UptimeRobot once.
+5. Pause the monitors in Uptime, and take away its call to an outside watcher if you set one up (`UPTIME_HEARTBEAT_URL`), or that watcher raises an alarm. Settings, history and incidents stay in Uptime, and paused monitors alert nobody.
+
+Pausing a heartbeat monitor retires its check-in address. If you come back to Uptime, resume the monitors, then create a new address for each job in the console and give it to the job.
+
 ## Keep your old history
 
 Uptime can keep your saved incidents as **UptimeRobot source history**. The owner previews and applies the saved `GET /v3/incidents` pages, or a CSV, through the API or the command line; there is no console screen for it yet. Do this after the monitors are imported, because rows are matched by UptimeRobot monitor id:
