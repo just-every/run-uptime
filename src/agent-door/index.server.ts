@@ -1,13 +1,13 @@
 import {issueResponder,installerAuthority} from './installer/receiver.server.ts'
-import {ACCESS_REVOCATION_PATH} from '../base/modules/agent-access-revocation/index.ts'
-import {INSTALLER_GRANT_PATH} from './installer/installer-grants.ts'
+import {INSTALLER_GRANT_PATH} from '../base/modules/agent-door/installer-grants.ts'
+import {installationTrust} from './trust.server.ts'
+import {uptimeAnswers} from './refusal.server.ts'
 import {finishProvisionedFirstRun} from '../domain/provisioned-first-run.server.ts'
 import {initializeImportDoor} from '../domain/business-import/claim-door.server.ts'
 import {boundedRequest,POLICY_BODY_LIMIT} from './bounded-body.server.ts'
-import {rpcError} from '../base/modules/agent-door/wire.ts'
 import {sha256} from '../base/modules/integrations/core/crypto.ts'
 import {nativeProof,nativeProofResponse} from './proof.server.ts'
-import {createAgentDoor,type ResourceDefinition,type Trust,type ClassAndFacts,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
+import {createAgentDoor,isAgentDoorPath,type ResourceDefinition,type ClassAndFacts,type AgentDoorOptions} from '../base/modules/agent-door/index.ts'
 import type {CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {RunnerClaim} from '../domain/attempt-claims.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
@@ -22,14 +22,7 @@ import {tools,notTools} from './registry.server.ts'
 import {pingdomMoveTools,pingdomMoveResponse,PINGDOM_MOVE_PATH} from './pingdom-move.server.ts'
 import * as reads from './reads.server.ts'
 import {d1OverloadedResponse,isD1Overloaded} from '../domain/d1-overload.ts'
-export function installationTrust(env:Bindings):Trust|null{
- const values=[env.RER_OWNER_CLAIM_ISSUER,env.RER_OWNER_CLAIM_INSTALLATION_ID,env.RER_OWNER_CLAIM_APP_ORIGIN,env.RER_OWNER_CLAIM_PUBLIC_KEYS]
- if(values.every(value=>!value))return null
- if(values.some(value=>!value)||env.RER_OWNER_CLAIM_APP_ORIGIN!==env.UPTIME_ORIGIN)throw Error('agent_trust_invalid')
- const publicKeys=JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS!)
- if(!publicKeys||Array.isArray(publicKeys)||!Object.keys(publicKeys).length)throw Error('agent_trust_invalid')
- return {issuer:env.RER_OWNER_CLAIM_ISSUER!,installationId:env.RER_OWNER_CLAIM_INSTALLATION_ID!,appOrigin:env.UPTIME_ORIGIN!,publicKeys}
-}
+const businessPaths=new Set(['/api/rer/business-settings','/rer-business-logo','/rer-business.css'])
 export function resourceDefinitions(env:Bindings):ResourceDefinition[]{
  const sources:[string,string,(ctx:any,id:string)=>Promise<any>,boolean?][]=[
   ['monitors/{id}','Monitor',(c,id)=>reads.monitorRead(env,c,id)],
@@ -51,7 +44,7 @@ export function resourceDefinitions(env:Bindings):ResourceDefinition[]{
 }
 function agentOptions(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Request,dispatchScope?:string):AgentDoorOptions{
  const people=peopleAdapter(env)
- const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),tools:[...tools(env,trace,claim,mcp,dispatchScope),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
+ const options:AgentDoorOptions={seed:'uptime',name:'Uptime',specialist:'monitoring-operator',capabilities:['tools','policy','pause','audit','idempotency'],db:env.DB,origin:env.UPTIME_ORIGIN!,trust:installationTrust(env),people,nativeProof:nativeProof(env),answers:uptimeAnswers,tools:[...tools(env,trace,claim,mcp,dispatchScope),...pingdomMoveTools(env)],resources:resourceDefinitions(env),notTools,
  prompts:[{name:'monitoring-shift',title:'Investigate evidence and coordinate a bounded repair',description:'Read immutable scoped evidence, keep target/network/check hypotheses distinct, coordinate the incident, preview the smallest native change, and inspect independent scheduled evidence. Acknowledgment does not establish recovery.',clauses:['AGENT-002','FOLLOWUP-001'],messages:()=>[{role:'user',content:{type:'text',text:'To ask what is broken now, call uptime.incidents.list with no arguments. For every monitor, page uptime.monitors.list with nextCursor as cursor until null. For setup use uptime.monitors.create with enabled:false in definition to start paused. For browser flows, check flowUsage for active capacity and recorded attempts. Paused flows use no slot. Company authority can cover saving and revising ordinary credential-free public flows while paused. To rename a running monitor, supply only {"name":"New name"} in definition. This live change can use company authority without personal proof. It preserves scheduling, dispatch and evidence, including in-flight results. For other edits to ordinary public flows, pause separately with uptime.monitors.pause. Scheduling stops, but an in-flight check may finish. Enabling, resuming, rewriting running flows and sensitive operations still need personal step-up proof. Read uptime.monitors.read and pass its revision as version with changed definition fields to uptime.monitors.update. Use one idempotency_key per change. Respect company review and approval, then read back the saved revision. For a reported interval call uptime.monitors.history with id, from and to in UTC epoch milliseconds (up to 24 hours). Page windows with nextOffset as offset. Without time bounds, page retained attempts using nextCursor as cursor. Cite slot IDs and confirmation times. Separate coverage gaps, pauses and maintenance from measured failures. Never infer individual impact or delivery. Consider target, network and check hypotheses. Coordinate the incident without asserting recovery. Preview a minimal monitor or alert-route change; respect current native authority, exact revisions and company policy. After an allowed change inspect independently observed scheduled evidence. Missing evidence remains Unknown. Private evidence requires its separate native grant. No remediation, paging, SMS, voice, arbitrary payment or budget enforcement is provided.'}}]}],
  erasure:{secret:env.SESSION_SECRET!,async fenced(_name,_args,ctx){
   return !!ctx.operationId&&!!await env.DB.prepare("SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL").bind(ctx.operationId).first()
@@ -90,10 +83,7 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
  const path=new URL(request.url).pathname
  if(path.startsWith(PINGDOM_MOVE_PATH))return pingdomMoveResponse(env,request,agentOptions(env))
  if(path==='/api/rer/agent-policy'&&request.method==='POST'){const bounded=await boundedRequest(request,POLICY_BODY_LIMIT);if(!bounded)return Response.json({code:'policy_too_large'},{status:413,headers:{'cache-control':'no-store'}});request=bounded}
- // Reject URL credentials before policy or native identity reads. Even a
- // valid header cannot authorize a request carrying a credential in its URL.
- if(path==='/mcp'&&new URL(request.url).searchParams.has('access_token'))return rpcError(null,-32001,'Unauthorized',401,undefined,{'www-authenticate':`Bearer resource_metadata="${env.UPTIME_ORIGIN}/.well-known/oauth-protected-resource/mcp"`})
- if(![ACCESS_REVOCATION_PATH,INSTALLER_GRANT_PATH,'/mcp','/agents','/api/rer/agent-policy','/api/rer/agent-decisions','/api/rer/business-settings','/rer-business-logo','/rer-business.css','/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp'].includes(path)&&!path.startsWith('/agents/'))return null
+ if(!isAgentDoorPath(path)&&!businessPaths.has(path))return null
  try{
   if(path===INSTALLER_GRANT_PATH)return await issueResponder(env,request,agentOptions(env))
   const proof=await nativeProofResponse(env,request);if(proof)return proof

@@ -8,11 +8,18 @@ import { deny } from '../errors.mjs';
 
 export function businessTeam(context) {
   const { store, accounts, config, clock, authorize } = context;
+  // The owner who claimed this installation claimed it as OWNER_EMAIL, which the Business still signs with after they
+  // change their sign-in address here. An owner who came later is known by their own address alone.
+  async function addresses(owner) {
+    const claimed = owner && await store.first('SELECT 1 AS claimed FROM oa_bootstrap WHERE claim_id=?', [owner.id]);
+    return owner ? [...new Set([owner.email, ...(claimed ? [config.OWNER_EMAIL] : [])])] : [];
+  }
   return Object.freeze({
     async ownerEmail() { return (await accounts.owner())?.email ?? null; },
+    async ownerEmails() { return addresses(await accounts.owner()); },
     async prepare({ members, managed, ownerEmail, roles, guard }) {
-      const owner = await accounts.owner();
-      if (!owner || owner.email !== normalizeEmail(ownerEmail)) deny('owner_required', 403);
+      const owner = await accounts.owner(), known = await addresses(owner);
+      if (!known.includes(normalizeEmail(ownerEmail))) deny('owner_required', 403);
       const operator = await store.operator(owner.id);
       if (!operator || operator.email !== owner.email || operator.role !== 'owner' || operator.status !== 'active' || !emailAllowed(operator.email, config.allowList)) deny('owner_required', 403);
       if (!guard || typeof guard.sql !== 'string' || !Array.isArray(guard.args)) deny('invalid_business_guard', 503);
@@ -57,7 +64,7 @@ export function businessTeam(context) {
         // The native operator is gone (an erasure removed it): the module retires the stored row and its listing,
         // so no conflict row is kept and the Business's next listing of them stays retired.
         if (prior && !target) { gone.push(prior.operatorId); continue; }
-        if (target?.role === 'owner' || !prior && (email === owner.email || target)) {
+        if (target?.role === 'owner' || !prior && (known.includes(email) || target)) {
           // Never adopt an unrelated account, or discard a recorded identity
           // because its old address now belongs to another account.
           if (member || prior) rows.push({ email, operatorId: prior?.operatorId ?? null, invite: member?.invite ?? prior.invite, state: 'conflict' });
@@ -65,6 +72,8 @@ export function businessTeam(context) {
         }
         if (!member) {
           if (target.status !== 'inactive') target = await update(target, { ...target, status: 'inactive' }, 'operators:deactivate');
+          // Already switched off in the tool: record that the Business has now removed them too.
+          else if (prior.state !== 'inactive') audit('operators:deactivate', target.id, "EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='inactive')", [target.id, target.version]);
           rows.push({ email, operatorId: target.id, invite: prior.invite, state: 'inactive' });
           continue;
         }

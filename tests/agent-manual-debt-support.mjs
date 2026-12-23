@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {prepareManualDebt} from './agent-conformance/manual-debt.mjs';
 import {nativeHttp} from './agent-conformance/http.mjs';
+import {shownClasses} from './agent-relay-state-support.mjs';
 import {autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
@@ -29,13 +30,12 @@ export async function proveManualDebt({c,db,origin,cookie,proof}){
   assert.deepEqual(plain.decision.classes.map(item=>item.class),['external'],'ordinary manual check has no fixture effect');
   const before=await slots(),pending=await c.tool('uptime.checks.run',args());
   assert.equal(pending.decision.disposition,'approval');assert.equal(pending.result.resultType,'input_required');
-  assert.deepEqual(pending.decision.classes.map(({class:cls,facts})=>({class:cls,facts})),[
-   {class:'external',facts:{measure:1,counterparty:'public'}},{class:'live',facts:{measure:1,service:'monitor:'+monitor.id}},
-  ]);
+  const effects=[{class:'external',facts:{measure:1,counterparty:'public'}},{class:'live',facts:{measure:1,service:'monitor:'+monitor.id}}];
+  shownClasses(pending,effects);
   assert.deepEqual(await slots(),before,'no manual slot before live approval');
   const approvalPath=answer=>'/agents/api/approvals/'+encodeURIComponent(answer.result._meta['com.runeditrun/approval'].id);
   const held=(await c.personJson(approvalPath(pending))).approval;
-  assert.equal(held.summary.target.name,monitor.definition.name);
+  assert.equal(held.summary.target.name,monitor.definition.name);assert.deepEqual(held.classes,effects,'the owner sees the full effect');
   assert.deepEqual(held.summary.nativeTarget,{kind:'monitor',id:monitor.id});
   assert.ok(held.summary.items.includes('Cleanup debt: 2 open + 1 possible = 3; setup refusal limit: 3.'));
   await proof.capture('manual-cleanup-approval',approvalPath(pending).replace('/agents/api/approvals/','/agents/approvals/'));

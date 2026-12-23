@@ -25,7 +25,9 @@ export async function withDrillInstallation(prove,edge){
   };
   const db=await restart();
   const call=authRequest(origin),iat=seconds(),sign=(typ,payload)=>signJws(pair.privateKey,kid,typ,{v:1,iss:issuer,aud:origin,jti:randomUUID(),iat,exp:iat+300,...payload});
-  let cookie=sessionCookie(await call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId,email:bindings.OWNER_EMAIL}),displayName:'Route owner',returnTo:'/app'}));
+  sessionCookie(await call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId,email:bindings.OWNER_EMAIL}),displayName:'Route owner',returnTo:'/app'}));
+  // The owner decides from a session confirmed by mail.
+  let cookie=await emailSignIn(origin,{bindings,secondFactor:false});
   assert.equal((await call('/api/rer/business-settings',{settings:await sign('rer-business-settings+jwt',{sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,rev:1,values:{},logo:null,team:null})})).status,200);
   const surface={seed:'uptime',specialist:'monitoring-operator',tools:['uptime:read','uptime:evidence','uptime:operate','definitions:preview','events:read'].map(scope=>({scope}))};
   const c=createProtocol({fetch,origin,surface,signer:{privateKey:pair.privateKey,kid,issuer,installationId},person:{email:bindings.OWNER_EMAIL,cookie,sub},business,consent:randomUUID(),points:[],agentId:'synthetic-uptime-drills-'+randomUUID(),seq:0,revision:0,listed:new Map()});

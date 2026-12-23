@@ -1,4 +1,4 @@
-import {relaySnapshotGuard} from './agent-relay-state-support.mjs';
+import {relaySnapshotGuard,shownClasses} from './agent-relay-state-support.mjs';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
 import {autonomousPolicy,heldPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
@@ -17,7 +17,6 @@ const creations={monitors:'id',revisions:'monitor_id',evidence_generation:'monit
 const standard=[{class:'standard',facts:{measure:1}}];
 const live=[{class:'live',facts:{measure:1,service:'synthetic-uptime-create'}},
  {class:'external',facts:{measure:1,counterparty:'public'}}];
-const classes=answer=>answer.decision.classes.map(({class:cls,facts})=>({class:cls,facts}));
 
 export async function provePausedCreation({c,native,db,providerRequests,proof}) {
  const owner=await native('/api/access/self');
@@ -94,7 +93,7 @@ export async function provePausedCreation({c,native,db,providerRequests,proof}) 
    for(const enabled of [false,true,undefined]){
     const input={...definition(),...(enabled===undefined?{}:{enabled})},args={definition:input,idempotency_key:randomUUID()};
     const before=await snapshot(),answer=await invoke(args),expected=enabled===false?standard:live;
-    assert.deepEqual(classes(answer),expected,'expected effects come from the independently reviewed plain HTTP input');
+    shownClasses(answer,expected,'expected effects come from the independently reviewed plain HTTP input');
     assert.equal(answer.decision.disposition,held?(enabled===false?'review':'approval'):'autonomous');
     let completed=answer,approvers=[];
     if(held&&enabled!==false){
@@ -157,12 +156,12 @@ export async function provePausedCreation({c,native,db,providerRequests,proof}) 
   await c.adopt(blocked);
   const input={...definition(),enabled:false},before=await snapshot();
   const paused=await invoke({definition:input,idempotency_key:randomUUID()});
-  assert.deepEqual(classes(paused),standard);assert.equal(paused.decision.disposition,'autonomous');
+  shownClasses(paused,standard);assert.equal(paused.decision.disposition,'autonomous');
   await oneCreation(before,paused,input,false);
   for(const enabled of [true,undefined]){
    const candidate={...input,...(enabled===undefined?{}:{enabled:true})};if(enabled===undefined)delete candidate.enabled;
    const state=await snapshot(),refused=await invoke({definition:candidate,idempotency_key:randomUUID()});
-   assert.equal(errorCode(refused),'policy_blocked');assert.deepEqual(classes(refused),live);
+   assert.equal(errorCode(refused),'policy_blocked');shownClasses(refused,live);
    assert.equal(refused.result.structuredContent,undefined);
    assert.deepEqual(await snapshot(),state,'the equivalent live-blocked creation has no product writes');
   }

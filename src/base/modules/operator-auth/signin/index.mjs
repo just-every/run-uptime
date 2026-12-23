@@ -6,9 +6,10 @@ import { escapeHtml } from '../http.mjs';
 import { normalizeEmail, safeReturnTo } from '../policy.mjs';
 import { pageResponse, signInWording } from '../page.mjs';
 import { oneClickPage } from './one-click.mjs';
+import { OWNER_KEY_SIGNIN_PATH } from '../owner-key.mjs';
 
 const NOTICES = {
-  sent: ['status', 'If this address can sign in here, a sign-in link is on its way. Open it on this device and press Confirm.'],
+  sent: ['status', 'If this address can sign in here, a sign-in link is on its way. Open the latest one on this device and press Confirm. If none arrives in a few minutes, tell the person who runs this app.'],
   step_up_sent: ['status', 'A confirmation link is on its way to your email address. Open it in this browser to continue.'],
   signed_out: ['status', 'You are signed out.'],
   rate_limited: ['alert', 'Too many attempts. Wait a few minutes and try again.'],
@@ -42,8 +43,10 @@ const hidden = returnTo => `<input type="hidden" name="returnTo" value="${escape
  * setup(request) may return { instructions } while the first owner is unclaimed;
  * links(request) may return [{ href, label }] shown under the form (same-origin paths only).
  * `?login_hint=<email>` prefills the email field of the email-link form.
+ * `noEmail` is the sentence for an app whose mail sender sends nothing (a local copy): it takes
+ * the place of the notice that a link is on its way.
  */
-export function createSignInHandler(auth, { setup, links, note, defaultReturnTo = '/app' } = {}) {
+export function createSignInHandler(auth, { setup, links, note, noEmail, showOwnerKeyLink, defaultReturnTo = '/app' } = {}) {
   const path = new URL(auth.presentation.signInPath, 'https://signin.invalid').pathname;
   return async function signIn(request) {
     const url = new URL(request.url);
@@ -60,7 +63,10 @@ export function createSignInHandler(auth, { setup, links, note, defaultReturnTo 
     }) });
     const parts = [signInWording(branding)];
     const emailAvailable = auth.emailSignInAvailable;
-    const notice = noticeFor(url.searchParams.get('notice'), emailAvailable)
+    const silent = emailAvailable && typeof noEmail === 'string' && noEmail ? noEmail : null;
+    // Where no email leaves, no link is on its way: the sentence below the form says so instead.
+    const asked = silent && ['sent', 'step_up_sent'].includes(url.searchParams.get('notice')) ? null : url.searchParams.get('notice');
+    const notice = noticeFor(asked, emailAvailable)
       ?? (!emailAvailable && !providers.length ? NOTICES.mail_unavailable : null);
     if (notice) {
       const required = providers.find(p => p.id === url.searchParams.get('provider'));
@@ -73,9 +79,11 @@ export function createSignInHandler(auth, { setup, links, note, defaultReturnTo 
     }
     if (emailAvailable) parts.push(`<form method="post" action="/auth/magic-link">${hidden(returnTo)}<label for="signin-email">Email</label><input id="signin-email" name="email" type="email" autocomplete="email" required maxlength="254"${hint ? ` value="${escapeHtml(hint)}"` : ''}><button type="submit">Email a sign-in link</button></form>`);
     if (emailAvailable && typeof note === 'string' && note) parts.push(`<p class="notice" role="note">${escapeHtml(note)}</p>`);
+    if (silent) parts.push(`<p class="notice" role="status">${escapeHtml(silent)}</p>`);
     for (const link of (await links?.(request)) ?? []) {
       if (typeof link?.href === 'string' && /^\/(?!\/)[^\s\\]*$/.test(link.href) && typeof link.label === 'string') parts.push(`<p class="secondary-link"><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></p>`);
     }
+    if (auth.ownerKey && showOwnerKeyLink !== false) parts.push(`<p class="secondary-link"><a href="${OWNER_KEY_SIGNIN_PATH}">Sign in with your owner key</a></p>`);
     const firstOwner = await setup?.(request);
     if (firstOwner) {
       parts.push(`<h2>Set up the first owner</h2><p>${escapeHtml(firstOwner.instructions ?? 'Use the setup token from your deployment.')}</p><form method="post" action="/auth/bootstrap">${hidden(returnTo)}<label for="setup-name">Your name</label><input id="setup-name" name="displayName" autocomplete="name" required maxlength="120"><label for="setup-token">Setup token</label><input id="setup-token" name="token" type="password" autocomplete="off" required><button type="submit">Create owner and sign in</button></form>`);

@@ -5,15 +5,18 @@ import { guard, sql } from './database.ts';
 import { eraseReport } from './erasure-report.ts';
 
 /** Ordinary unbounded-policy calls retain their existing atomic behavior.
- * Bounded consumers visit reports one page at a time in erasure-fragments. */
-export async function eraseReversalEvidence(context: D1ImportContext, changedPlans: Map<string, ImportPlan>): Promise<{ before: D1Sql[]; after: D1Sql[] }> {
+ * Bounded consumers visit reports one page at a time in erasure-fragments.
+ * `plans` are the plans the caller has read already. `before` compares each
+ * reported job in full; a caller that fences `jobs` by revision needs only `count`. */
+export async function eraseReversalEvidence(context: D1ImportContext, plans: ReadonlyMap<string, ImportPlan>, changedPlans: Map<string, ImportPlan>): Promise<{ count: D1Sql; jobs: string[]; before: D1Sql[]; after: D1Sql[] }> {
   const db=context.storage.database;
   const {results:jobs}=await db.prepare("SELECT * FROM ik_jobs WHERE destination=? AND reversal_policy='preserve-conflicts' AND EXISTS(SELECT 1 FROM ik_d1_reversal_reports r WHERE r.job_id=ik_jobs.id)").bind(context.destination).all();
-  const before=[guard(sql("(SELECT count(*) FROM ik_jobs j WHERE j.destination=? AND j.reversal_policy='preserve-conflicts' AND EXISTS(SELECT 1 FROM ik_d1_reversal_reports r WHERE r.job_id=j.id))=?",context.destination,jobs.length))],after:D1Sql[]=[];
+  const count=guard(sql("(SELECT count(*) FROM ik_jobs j WHERE j.destination=? AND j.reversal_policy='preserve-conflicts' AND EXISTS(SELECT 1 FROM ik_d1_reversal_reports r WHERE r.job_id=j.id))=?",context.destination,jobs.length));
+  const before:D1Sql[]=[],after:D1Sql[]=[];
   for(const raw of jobs){
-    const plan=(await loadPlans([raw],db,context.storage.targets.planCodec)).get(raw.id)!;
+    const plan=plans.get(raw.id)??(await loadPlans([raw],db,context.storage.targets.planCodec)).get(raw.id)!;
     const report=await eraseReport(raw,plan,changedPlans.get(raw.id)??plan,context);
     before.push(...report.before);after.push(...report.after);
   }
-  return {before,after};
+  return {count,jobs:jobs.map(raw=>raw.id as string),before,after};
 }

@@ -11,13 +11,12 @@ import {nativeHttp,freshFactor} from './agent-conformance/http.mjs';
 import {autonomousPolicy,heldPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
-import {relaySnapshotGuard} from './agent-relay-state-support.mjs';
+import {relaySnapshotGuard,shownClasses} from './agent-relay-state-support.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
 
 const bookkeeping=new Set(['agent_door_state','agent_door_agents','agent_door_audit',
  'agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events',
  'agent_door_usage','public_rate_limits']);
-const classes=answer=>answer.decision.classes.map(({class:kind,facts})=>({class:kind,facts}));
 const ordered=rows=>rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
 // Independent of the published single-cleanup conformance fixture. Only the
@@ -161,7 +160,7 @@ export async function proveManualMultiCleanup({c,db,origin,cookie,proof,provider
    await c.adopt(makePolicy());
    for(const fixture of [high,low]){
     const input=args(fixture),before=await snapshot(),answer=await invoke(input);
-    assert.deepEqual(classes(answer),fixture===high?live:external);
+    shownClasses(answer,fixture===high?live:external);
     assert.equal(answer.decision.disposition,policyName==='held'?'approval':'autonomous');
     if(policyName==='held'){
      const {path,view}=await pendingApproval(answer,version,fixture,fixture===high?
@@ -180,7 +179,7 @@ export async function proveManualMultiCleanup({c,db,origin,cookie,proof,provider
     {id:'live-person',class:'live',do:'approval',approver:['person:'+c.person.sub],wait:'PT1H'});
    await c.adopt(selective);
    const input=args(high),before=await snapshot(),pending=await invoke(input);
-   assert.deepEqual(classes(pending),live);
+   shownClasses(pending,live);
    const {path,view}=await pendingApproval(pending,version,high,'Cleanup debt: 1 open + 2 possible = 3; setup refusal limit: 3.');
    unchanged(before,await snapshot(),'selective live approval has no manual slot');noTraffic();
    if(!captured){await proof.capture('manual-multicleanup-approval',new URL(pending.result._meta['com.runeditrun/approval'].url).pathname);captured=true}
@@ -196,12 +195,12 @@ export async function proveManualMultiCleanup({c,db,origin,cookie,proof,provider
     if(blocked){const document=makePolicy();document.rules.push({id:'external-allowed',class:'external',do:'autonomous'},{id:'live-blocked',class:'live',do:'blocked'});await c.adopt(document)}
     if(blocked){
      const state=await snapshot(),refused=await invoke(args(high));
-     assert.equal(errorCode(refused),'policy_blocked');assert.deepEqual(classes(refused),live);
+     assert.equal(errorCode(refused),'policy_blocked');shownClasses(refused,live);
      assert.equal(refused.result.structuredContent,undefined);assert.equal(refused.result._meta['com.runeditrun/approval'],undefined);
      unchanged(state,await snapshot(),'blocked live request');noTraffic();
     }
     const lowBefore=await snapshot(),lowArgs=args(low),below=await invoke(lowArgs);
-    assert.equal(below.decision.disposition,'autonomous');assert.deepEqual(classes(below),external);
+    assert.equal(below.decision.disposition,'autonomous');shownClasses(below,external);
     assert.equal(below.result._meta['com.runeditrun/approval'],undefined);
     const lowAfter=await oneSlot(lowBefore,low,below,[]);
     assert.deepEqual((await invoke(lowArgs)).result.structuredContent,below.result.structuredContent);

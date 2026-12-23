@@ -88,10 +88,10 @@ async function proveCancelledReplay({c,native,db,sponsorId,read,path,tick},desti
   'io.modelcontextprotocol/clientInfo':{name:client,version:'1'},
   'io.modelcontextprotocol/clientCapabilities':{elicitation:{url:{}}},
  },VERSION);
- const error={code:'subject_erased',tombstone};
- assert.equal(erased.status,200);
+ const error={code:'subject_erased',tombstone},text=erased.message.result.content[0].text,{message,next,...said}=JSON.parse(text);
+ assert.equal(erased.status,200);assert.deepEqual(said,error);assert.ok(message&&next,'the refusal says what happened and what to do next');
  assert.deepEqual(erased.message,{jsonrpc:'2.0',id:1,result:{
-  resultType:'complete',isError:true,content:[{type:'text',text:JSON.stringify(error)}],
+  resultType:'complete',isError:true,content:[{type:'text',text}],
   _meta:{'com.runeditrun/decision':null,'com.runeditrun/error':error},
  }});
  assert.deepEqual(await orderedAudit(c),after);

@@ -5,16 +5,18 @@ export interface Operator<R extends string = Role> { id: string; email: string; 
 export interface OperatorListing<R extends string = Role> extends Operator<R> { needsInvite: boolean }
 export interface Session<R extends string = Role> { issuer?: string; subject?: string; sid?: string; id: string; kind: SessionKind; operatorId: string; operator: Operator<R>; createdAt: number; expiresAt: number }
 export interface CompletedSession<R extends string = Role> { session: Pick<Session<R>, 'id' | 'kind' | 'createdAt' | 'expiresAt'>; operator: Operator<R>; cookie: string; returnTo: string }
-export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string> }
+export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string>
+  kind?: 'auth' | 'transactional' | 'bulk';
+}
 export interface MailSender { send(message: MailMessage): Promise<{ status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }> }
 /** One line each, at most 280 characters: `signIn` sits under the sign-in heading, `mail` closes sign-in and invitation mail, `lobby` is the Lobby's line (read by the Lobby, ignored here). */
 export interface BrandWording { signIn?: string; mail?: string; lobby?: string }
 export interface AuthBranding { productName?: string; accentColor?: string; signInPath?: string; /** Same-origin root-relative image pathname served by the installation. */ mark?: string; /** Public HTTPS logo shown in place of the seed mark. */ logoUrl?: string; /** Same-origin path of the seed's served rer-theme.css. */ theme?: string; /** The installation's customer-facing wording from its branding source (src/branding.json `wording`); other keys are ignored. */ wording?: BrandWording }
 export interface AuthPresentation { readonly productName: string; readonly accentColor: string; /** True when the seed supplied accentColor: it then wins over a theme's --rer-accent. */ readonly accentChosen?: true; readonly signInPath: string; readonly mark?: string; readonly theme?: string; readonly wording?: Readonly<Pick<BrandWording, 'signIn' | 'mail'>> }
-export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'owner'; expiresInMinutes: number }
+export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'email' | 'owner'; expiresInMinutes: number }
 /** A step-up confirmation proves the session's operator again; it issues no new session. */
 export interface StepUpConfirmed { stepUp: StepUpAction; returnTo: string; cookie?: undefined }
-export type StepUpAction = 'providers:unlink' | 'providers:relink' | 'domains:change' | 'owner:transfer' | 'export' | 'delete' | 'credentials:mint' | 'email:change' | 'business:stop';
+export type StepUpAction = 'providers:unlink' | 'providers:relink' | 'domains:change' | 'owner:transfer' | 'export' | 'delete' | 'credentials:mint' | 'email:change' | 'business:stop' | 'owner-key:replace';
 export const STEP_UP_ACTIONS: readonly StepUpAction[];
 export type ProviderPreset = 'auth' | 'google' | 'microsoft' | 'okta' | 'legacy-rs256';
 /** One identity provider. Secrets and the private key are server bindings, never source text. */
@@ -45,11 +47,17 @@ export interface IdentityProviderConfig {
 }
 export interface AuthConfig {
   dependencies?: boolean;
+  /** Trusted edition SQL selecting one nonnegative INTEGER named generation on this D1. */
+  ownerMailRestoreGenerationSql?: string;
   /** Name: 1-80 characters; accent: #rrggbb; signInPath: same-origin absolute path. */
   branding?: AuthBranding;
   origin: string; OWNER_EMAIL: string; SESSION_SECRET: string; INSTALLATION_KEY?: string; INSTALLATION_KEY_PREVIOUS?: string; SETUP_TOKEN?: string; MAIL_FROM?: string;
   /** Local HTTP is allowed only for literal localhost, 127.0.0.1 or [::1] with matching Host. */
-  local?: boolean; allowList?: string[]; sessionSeconds?: number; linkSeconds?: number;
+  local?: boolean; allowList?: string[]; linkSeconds?: number;
+  /** How long an unused session lasts, in seconds (7 days by default, at most 30). */
+  sessionSeconds?: number;
+  /** The fixed end of a native or password session in regular use, from its sign-in: 30 days by default and at most, or sessionSeconds when only that is set. */
+  sessionMaxSeconds?: number;
   /** Invitation lifetime in seconds, up to seven days (the default); independent of sign-in/step-up links. */
   invitationSeconds?: number;
   review?: { enabled: boolean; operatorEmail: string }; reviewSeconds?: number;
@@ -105,6 +113,8 @@ export type AuthAuditStatement = [sql: string, args: unknown[]];
 export interface AuthHooks<R extends string = Role> {
   /** Before an email link is sent to an active operator. Return false to send nothing; the public answer is unchanged. */
   beforeMagicLink?(input: { request: Request; email: string; operator: Operator<R> }): boolean | void | Promise<boolean | void>;
+  /** Whether the app's sender can reach an address (true when absent). Return false where a relay refuses it: a new sign-in address there is an owner's decision. */
+  mailReaches?(input: { email: string }): boolean | Promise<boolean>;
   /** After an email-link or provider sign-in completes. Return a returnTo to redirect; throw to refuse (the new session is revoked). */
   afterConfirm?(input: { request: Request; operator: Operator<R>; session: CompletedSession<R>['session']; method: 'email' | 'oidc'; returnTo: string }): void | { returnTo?: string } | Promise<void | { returnTo?: string }>;
   /** OA administration only: pure SQL generation for the same mutation batch. Failure refuses the action; no external writes. */
@@ -120,6 +130,7 @@ export interface BusinessSettingsIntegration {
 export interface BusinessTeamRow { email: string; operatorId: string | null; invite: number; state: 'invited' | 'active' | 'inactive' | 'conflict' }
 export interface BusinessTeamAdapter {
   ownerEmail(): Promise<string | null>;
+  ownerEmails(): Promise<string[]>;
   prepare(input: {
     members: Array<{ email: string; name: string; role: 'admin' | 'member'; invite: number }>;
     managed: BusinessTeamRow[]; ownerEmail: string; roles: { admin: string; member: string };
@@ -137,7 +148,12 @@ export interface DeferredEmailSignIn {
   consume(digest: string, email: string, now: number, session: { id: string; hash: string; expiresAt: number }): Promise<{ returnTo: string } | null>;
 }
 export interface AuthOptions<R extends string = Role> {
+  /** Lets an Open the Business signed for its owner prove that owner; see ../owner-claim/business-open.mjs. */
+  businessOpenProof?: import('../owner-claim/business-open.mjs').BusinessOpenProof;
   businessSettings?: BusinessSettingsIntegration;
+  /** The company whose app this is, named in invitation, sign-in and confirmation mail. Read for each mail, from what the
+   * installation knows and never from what a visitor typed. Default: the name in `businessSettings`. */
+  companyName?(): Promise<string | undefined>;
   /** Enables the deployment-signed owner mail check for this Worker version. */
   mailProofDeployment?: {
     RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };
@@ -152,7 +168,7 @@ export interface AuthOptions<R extends string = Role> {
   deferredEmailSignIn?: DeferredEmailSignIn;
   /** The runtime's fetch for provider discovery, JWKS and token calls (it must honour redirect: 'manual' and AbortSignal). */
   fetch?: typeof globalThis.fetch;
-  /** The Worker's waitUntil, so a hidden provider is re-checked after the page answers. */
+  /** The Worker's waitUntil for owner-only link delivery and background provider checks. */
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 /** A person as the identity layer sees them through an accounts adapter. */
@@ -166,8 +182,8 @@ export interface AccountsAdapter<R extends string = Role> {
   findBinding(principal: { issuer: string; subject: string }): Promise<AccountPerson | null>;
   /** Never rebinds a principal bound to someone else; binds only proven emails or explicit associations; revokes earlier passwords. */
   bind(input: { issuer: string; subject: string; person: AccountPerson; associated: boolean }): Promise<boolean>;
-  issueSession(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request }): Promise<CompletedSession<R> | null>;
-  bindAndIssueSession?(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request }): Promise<CompletedSession<R> | null>;
+  issueSession(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request; verifiedOwnerEmail?: string }): Promise<CompletedSession<R> | null>;
+  bindAndIssueSession?(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request; verifiedOwnerEmail?: string }): Promise<CompletedSession<R> | null>;
   revokeSession(sessionId: string): Promise<void>;
   owner(): Promise<AccountPerson | null>;
   currentBoundSubject?(input: {personId:string;issuer:string}):Promise<string|null>;
@@ -192,6 +208,7 @@ export interface IdentityProviders {
   readonly callbackPaths?: Readonly<Record<string, string>>;
   begin(request: Request, id: string, input?: { returnTo?: string }): Promise<Response>;
   callback(request: Request, id: string): Promise<Response>;
+  registrationEnabled?(issuer: string): Promise<boolean>;
   list(): Promise<ProviderEntry[]>;
   relink(id: string): Promise<ProviderLink | null>;
   unlink(id: string): Promise<void>;
@@ -224,17 +241,21 @@ export interface OperatorAuth<R extends string = Role> {
   readonly presentation: AuthPresentation;
   /** Whether this composition has a sender for email sign-in. */
   readonly emailSignInAvailable: boolean;
+  /** The owner key routes (/auth/owner-key, /auth/owner-key/signin); null for other paths. */
+  readonly ownerKey: (request: Request) => Promise<Response | null>;
   /** Linked identity providers; null when none is configured. */
   readonly providers: IdentityProviders | null;
   readonly admission: Admission<R>;
   readonly accounts: AccountsAdapter<R>;
   bootstrap(request: Request, input: { token: string; displayName: string; returnTo?: string }): Promise<CompletedSession<R>>;
   /** requiredProvider names the provider the address's domain must use, whoever asks. */
+  requestOwnerMagicLink?(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   requestMagicLink(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   previewLink(request: Request, token: string | null): Promise<LinkPreview | null>;
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
   getSession(request: Request): Promise<Session<R> | null>;
-  signOut(request: Request): Promise<{ cookie: string }>;
+  /** `proofCookie` clears what a signed Business Open left in this browser. Send both, each as a Set-Cookie of its own. */
+  signOut(request: Request): Promise<{ cookie: string; proofCookie?: string }>;
   /** Remove sign-in rate counters from finished windows; call from a scheduled job. */
   expireLimits(): Promise<void>;
   /** `delivery: 'none'` means no message left this runtime (a development mail provider); `signInUrl` is then the key-gated local owner's way to open the invitation. */
@@ -264,12 +285,28 @@ export interface OperatorAuth<R extends string = Role> {
   requestStepUp(request: Request, input: { action: StepUpAction; returnTo?: string }): Promise<{ status: 'accepted' }>;
   /** Refuse unless this session holds a fresh (10-minute) app-local email-link proof. Provider sessions never do by themselves. */
   requireStepUp(request: Request, action: StepUpAction): Promise<Session<R>>;
+  /** Installation-local Business Open. Absent with native accounts. */
+  businessOpen?: {
+    begin(request: Request): Promise<Response>;
+    /** `proofCookie` holds the Business's signed statement in the owner's browser. Send it as a Set-Cookie of its own, beside `cookie`. */
+    complete(request: Request, input: { businessOpen: string; signed?: string }): Promise<CompletedSession<R> & { proofCookie?: string }>;
+  };
+  /** Whether this session shows that its person is there: an email link, an identity provider, a password, or a signed
+   * Business Open that still holds. The installation claim, `rer signin` and the owner key never do. Absent with native accounts. */
+  provesPerson?(request: Request): Promise<boolean>;
   /** The `rer signin` owner link (GET /auth/owner-signin): its preview, or null when invalid, used, expired or not the active owner's. Absent with native accounts. */
   previewOwnerSignIn?(request: Request, token: string | null): Promise<LinkPreview | null>;
   /** Consume the owner link once; records 'owner:signin-link' in oa_auth_audit and counts as a fresh step-up. */
   confirmOwnerSignIn?(request: Request, input: { token: string }): Promise<CompletedSession<R>>;
-  /** The signed-in operator's own sign-in email; needs a fresh step-up proof. */
-  changeEmail?(request: Request, input: { email: string }): Promise<Operator<R>>;
+  /** The signed-in operator's own sign-in email; needs a fresh step-up proof. `confirm_sent`: nothing has changed yet, a
+   * link went to the new address and counts once confirmed in this session. An owner's own address that no mail reaches
+   * changes at once; for anyone else that is `owner_decides_email`. */
+  changeEmail?(request: Request, input: { email: string }): Promise<Operator<R> | { status: 'confirm_sent' }>;
+  /** Where no mail reaches the address: an owner with a fresh proof sets another active, non-owner operator's sign-in email. */
+  decideEmail?(request: Request, input: { operatorId: string; email: string }): Promise<Operator<R>>;
+  /** Whether this session holds a fresh proof of its person, or no mail reaches them to give one with. Ask it before a
+   * session takes the whole backup or makes something that outlives it. */
+  provenWhereMailReaches?(request: Request): Promise<boolean>;
   /** The signed-in operator's own display name (1-120 characters, trimmed). Absent with native accounts. */
   changeDisplayName?(request: Request, input: { displayName: string }): Promise<Operator<R>>;
   listDomainRules(request: Request): Promise<DomainRule[]>;
@@ -283,6 +320,41 @@ export type { NativeAccountsAdapter, NativeAuthOptions, NativePerson, NativeOper
 export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
+/** Remove sessions, links and other sign-in rows that ended over 30 days ago, and provider round trips once they expire. Call from a scheduled job. */
+export function expireSignInRows(db: object, clock?: () => number): Promise<void>;
+/** Append the local mailbox proof writes to an already verified, guarded native session transaction. */
+export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number | null)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string, ownerMailRestoreGenerationSql?: string): S[];
+/** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */
+export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
+  Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
+): (request: Request, env: Env) => Promise<Response | null>;
+/** The owner key: the signed-in owner makes it once (shown once) at /auth/owner-key and pastes it at
+ * /auth/owner-key/signin to sign in without mail. It mints the one-time grant `rer signin` writes, so the
+ * seed's own /auth/owner-signin completes it. Mount ahead of the seed's auth dispatcher; null for other paths. */
+export function createOwnerKeyHandler(options: {
+  db: Database;
+  config: { origin: string; local?: boolean; branding: { productName: string; accentColor: string; signInPath: string } & Record<string, unknown> };
+  /** The signed-in active owner's operator id, or null. */
+  owner(request: Request): Promise<string | null>;
+  /** Whether this session holds a fresh proof of the owner. Omitted: a first key can be made, and a live one is never replaced. */
+  freshProof?(request: Request): Promise<boolean>;
+  /** The owner can ask for a confirmation link by mail (POST /auth/step-up, action `owner-key:replace`). */
+  mailedProof?: boolean;
+  /** A D1 statement that audits the key, run in the transaction that stores it. */
+  record?(entry: { id: string; action: 'owner:key-made' | 'owner:key-replaced'; now: number }): Statement;
+  /** Tells the owner once the key is stored; a failure never undoes the key. */
+  made?(entry: { operatorId: string; id: string; replaced: boolean; at: number }): Promise<unknown>;
+  /** Completes a minted one-time grant through the seed's own owner sign-in; omitted, the owner presses Confirm. */
+  signIn?(request: Request, token: string): Promise<Response>;
+  clock?: () => number;
+}): (request: Request) => Promise<Response | null>;
+/** A POST to /auth/owner-signin carrying `token`, with the browser's own headers. */
+export function ownerSigninRequest(request: Request, token: string): Request;
+/** False for a grant minted by an owner key that was itself made without a fresh proof: the seed's own /auth/owner-signin
+ * signs the owner in and records no fresh proof for that session. */
+export function grantProvesOwner(grantId: string): boolean;
+export const OWNER_KEY_PATH: '/auth/owner-key';
+export const OWNER_KEY_SIGNIN_PATH: '/auth/owner-key/signin';
 export function createAuthHandler<R extends string>(auth: OperatorAuth<R>): (request: Request) => Promise<Response | null>;
 export { createSignInHandler } from './signin/index.mjs';
 export type { SignInPageOptions } from './signin/index.mjs';

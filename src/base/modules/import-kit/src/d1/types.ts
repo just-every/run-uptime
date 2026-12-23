@@ -63,6 +63,12 @@ export interface D1TargetAdapter extends Partial<D1PreservedUndoAdapter> {
   write(row: TargetRow): D1Sql[];
   remove(destination: string, kind: string, id: string): D1Sql[];
   list(db: D1Database, destination: string): Promise<TargetRow[]>;
+  /** Indexed subset of list(), with an exact native fence including absent keys.
+   * Use one read per bounded batch, and exclude rows list() would exclude. */
+  listSelected?(db: D1Database, destination: string, keys: readonly { kind: string; id: string }[]): Promise<{
+    rows: TargetRow[];
+    guards: D1Sql[];
+  }>;
   /** Optional field-redaction scope, so its cost follows the affected rows, not
    * the destination: `rows` are exactly the destination's rows whose native
    * value holds one of `fields` (exact path and value). `holding` gives nonempty

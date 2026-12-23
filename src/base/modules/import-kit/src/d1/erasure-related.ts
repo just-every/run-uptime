@@ -7,6 +7,7 @@ import { fieldMatches, fieldRedactions, inRange, redactFields, type EntryRange }
 import { requestContext } from './budget.ts';
 import { redactedNativeFields } from './redacted-custody.ts';
 import { canonicalJson, sha256 } from '../provenance/identity.ts';
+import { notErasureStage } from './staging-erasure.ts';
 
 export interface RelatedSelection { identities: Set<string>; originals: Map<string, Set<string>>; guards: D1Sql[]; discoveryGuards?: D1Sql[]; redactedJobs: Set<string>; fieldMatches: D1FieldMatch[] }
 
@@ -96,11 +97,13 @@ export async function relatedSelection(context: D1ImportContext, related: D1Rela
     for (const table of ['ik_d1_staging', 'ik_d1_native_staging', 'ik_d1_preparation_steps']) {
       const exclude = ownStage && table === 'ik_d1_native_staging' ? ' AND id<>?' : '';
       const params = exclude ? [context.destination, ownStage] : [context.destination];
-      const { results } = await db.prepare(`SELECT id FROM ${table} WHERE destination=?${exclude} ORDER BY id`).bind(...params).all();
-      guards.push(...exactRows(table, ['id'], results, sql(`destination=?${exclude}`, ...params)));
+      // An erasure's own staged values are no preparation; each erasure removes them.
+      const preparations = table === 'ik_d1_staging' ? ` AND ${notErasureStage}` : '';
+      const { results } = await db.prepare(`SELECT id FROM ${table} WHERE destination=?${exclude}${preparations} ORDER BY id`).bind(...params).all();
+      guards.push(...exactRows(table, ['id'], results, sql(`destination=?${exclude}${preparations}`, ...params)));
       // Discovery predates our preparation. Keep its public snapshot stable
       // while publication permits precisely the stage this erasure creates.
-      discoveryGuards.push(...exactRows(table, ['id'], results, sql('destination=?', context.destination)));
+      discoveryGuards.push(...exactRows(table, ['id'], results, sql(`destination=?${preparations}`, context.destination)));
     }
   }
   return { identities, originals, guards, discoveryGuards, redactedJobs, fieldMatches: counts };

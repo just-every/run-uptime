@@ -1,21 +1,25 @@
+import { runApprovedMutation } from './approval-stages.ts'
+import { businessHold, checkApproval, checkRead, type ApprovalExecution } from './saved-authority.ts'
 import { businessRunning } from './business-state.ts'
 import { retire } from './retired-refs.ts'
 import { REPLAY_WINDOW_MS, captureFence } from './erasure.ts'
-import type { ClassAndFacts, CallResult, NativeTarget, Principal, Runtime, ToolContext, ToolDefinition, UndoContext, ApprovalDisplaySummary } from './types.ts'
+import type { ClassAndFacts, CallResult, FixedRead, NativeTarget, Principal, Runtime, StandingGuard, ToolContext, ToolDefinition, UndoContext, ApprovalDisplaySummary } from './types.ts'
 import { validateSchema } from './json-schema.ts'
 import { ToolRefusal } from './errors.ts'
+import { refused } from './answers.ts'
 import { canonical } from './policy/document.ts'
 import { preparedBy } from './people.ts'
 import { classDefinition } from './policy/catalogue.ts'
 import { removeUsage } from './counting.ts'
 import { policyState } from './policy-store.ts'
 import { nativeTarget } from './target.ts'
+import { runWithBearer } from './native-write.ts'
 import { nativeProof } from './native-proof.ts'
 import { narrowPrincipal } from './principal.ts'
 import { continuationItem } from './operation.ts'
 
 export interface Effect { type: string; uri: string; data?: Record<string, unknown> }
-export function context(rt: Runtime, principal: Principal, door: ToolContext['door'], effects: Effect[], approvers: ToolContext['approvers'] = []): ToolContext {
+export function context(rt: Runtime, principal: Principal, door: ToolContext['door'], effects: Effect[], approvers: ToolContext['approvers'] = [], standing?: StandingGuard): ToolContext {
   const actor = preparedBy(principal)
   return Object.freeze({ db: rt.options.db, person: Object.freeze({ ...principal.person }), agent: Object.freeze({ ...principal.agent, specialist: principal.agent.specialist ?? null }),
     consent: principal.consent, scopes: Object.freeze([...principal.scopes]), clientId: principal.clientId,
@@ -25,6 +29,7 @@ export function context(rt: Runtime, principal: Principal, door: ToolContext['do
     actor: Object.freeze({ ...actor, agent: Object.freeze(actor.agent), for: Object.freeze(actor.for) }),
     seed: rt.options.seed, origin: rt.options.origin, now: rt.now, door,
     approvers: Object.freeze(approvers.map(person => Object.freeze({ ...person }))),
+    ...(standing ? { standing: Object.freeze({ ...standing, values: Object.freeze([...standing.values]) }) } : {}),
     emit(type: string, uri: string, data?: Record<string, unknown>) { effects.push({ type, uri, data }) } })
 }
 export async function classify(tool: ToolDefinition, args: Record<string, unknown>, ctx: ToolContext, completed?: readonly ClassAndFacts[]): Promise<ClassAndFacts[]> {
@@ -34,6 +39,16 @@ export async function classify(tool: ToolDefinition, args: Record<string, unknow
 }
 export const digest = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)))), byte => byte.toString(16).padStart(2, '0')).join('')
 export const sameFacts = (a: ClassAndFacts[], b: ClassAndFacts[]) => canonical([...a].sort((x, y) => x.class.localeCompare(y.class))) === canonical([...b].sort((x, y) => x.class.localeCompare(y.class)))
+
+/** Bind seed evidence to the effective reader. A poll may have a wider
+ * credential, but the read still uses only the original scopes. */
+export async function readBinding(tool: ToolDefinition, ctx: ToolContext, target: NativeTarget | null | undefined, proof?: FixedRead) {
+  if (!proof || !target || !tool.readOnly || ctx.door !== 'mcp' || !ctx.consent ||
+      !(Number.isSafeInteger(proof.revision) || typeof proof.revision === 'string' && proof.revision.trim()) ||
+      typeof proof.snapshot !== 'string' || !/^[a-f0-9]{64}$/.test(proof.snapshot)) throw refused('approval_evidence_changed')
+  return digest([ctx.seed, ctx.origin, tool.name, tool.scope, target, ctx.person.id, ctx.person.email, ctx.person.role,
+    ctx.agent.id, ctx.agent.specialist, ctx.clientId ?? null, ctx.consent, [...ctx.scopes].sort(), proof.revision, proof.snapshot])
+}
 /** A Business-admitted principal ends with the Business that admitted it, wherever its call was held. */
 export const businessEnded = async (rt: Runtime, principal: Pick<Principal, 'source'>) => principal.source === 'business' && !await businessRunning(rt.options.people)
 export async function livePrincipal(rt: Runtime, saved: Principal): Promise<Principal | null> {
@@ -44,31 +59,54 @@ export async function livePrincipal(rt: Runtime, saved: Principal): Promise<Prin
   if (revoked(state, saved)) return null
   return person?.active && person.id === saved.person.id && !agent?.revoked ? narrowPrincipal(rt, { ...saved, person }) : null
 }
-export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown }> {
+/** One line for a person. The effect has landed by now, so words that do not fit are cut and never refused. */
+const oneSentence = (said: unknown) => {
+  const line = typeof said === 'string' ? said.replace(/\s+/g, ' ').trim() : ''
+  return line.length > 300 ? [...line].slice(0, 299).join('') + '…' : line
+}
+export async function runTool(rt: Runtime, tool: ToolDefinition, args: Record<string, unknown>, principal: Principal, result: CallResult, door: ToolContext['door'], approvers: ToolContext['approvers'] = [], usageId = result.decision!.id, execution?: ApprovalExecution, standing?: StandingGuard): Promise<{ result: CallResult; effects: Effect[]; undo?: unknown; confirmRead?: () => Promise<void> }> {
   const effects: Effect[] = []
   try {
-    if (await businessEnded(rt, principal)) throw new ToolRefusal('sponsor_unavailable')
+    if (await businessEnded(rt, principal)) throw refused('sponsor_unavailable')
     const current = await narrowPrincipal(rt, principal)
     // Preserve the admission snapshot exactly; a removed grant requires fresh work.
-    if (principal.scopes.some(scope => !current.scopes.includes(scope))) throw new ToolRefusal('insufficient_scope')
+    if (principal.scopes.some(scope => !current.scopes.includes(scope))) throw refused('insufficient_scope', { scope: principal.scopes.filter(scope => !current.scopes.includes(scope)).join(' ') })
     principal = current
-    if (principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent)) throw new ToolRefusal('consent_revoked')
-    if (tool.scope && !principal.scopes.includes(tool.scope)) throw new ToolRefusal('insufficient_scope')
+    if (principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent)) throw refused('consent_revoked')
+    if (tool.scope && !principal.scopes.includes(tool.scope)) throw refused('insufficient_scope', { scope: tool.scope })
     principal = await nativeProof(rt, tool, args, principal, principal.nativeProof?.reference)
-    if (await continuationItem(tool, args, context(rt, principal, door, [], approvers), principal.operationId) !== principal.continuationItemId) throw new ToolRefusal('operation_mismatch')
+    if (await continuationItem(tool, args, context(rt, principal, door, [], approvers), principal.operationId) !== principal.continuationItemId) throw refused('operation_mismatch')
     await captureFence(rt, tool.name, args, context(rt, principal, door, effects, approvers))
-    const value = await tool.run(args, context(rt, principal, door, effects, approvers))
+    const ctx = context(rt, principal, door, effects, approvers, standing)
+    const confirmRead = tool.readOnly && (principal.source === 'business' || principal.consent) ? async () => {
+      if (principal.source === 'business') return checkRead(rt, principal, result.decision!.revision, execution)
+      // An embedded caller can carry consent without a Business bearer.
+      const state = await policyState(rt)
+      if (revoked(state, principal)) throw refused('consent_revoked')
+    } : undefined
+    if (confirmRead) await confirmRead()
+    else if (execution) await checkApproval(rt, execution)
+    if (execution) execution.dispatched = true
+    const fixed = execution?.saved.evidence.fixedRead ? execution : undefined
+    const approvedReadId = fixed?.reread ? fixed.readExecutionId : usageId
+    if (fixed && !approvedReadId) throw refused('approval_evidence_changed')
+    const run = (context: ToolContext) => runWithBearer(rt, principal, tool, args, context, execution?.saved)
+    const value = execution && !tool.readOnly && businessHold(execution.saved)
+      ? await runApprovedMutation(rt, execution, ctx, run)
+      : await run(fixed ? Object.freeze({ ...ctx, approvedReadId }) : ctx).finally(confirmRead)
+    if (fixed && await readBinding(tool, ctx, fixed.saved.summary.nativeTarget, value.fixedRead) !== fixed.saved.evidence.fixedRead) throw refused('approval_evidence_changed')
     if (!validateSchema(tool.outputSchema, value.result)) return { result: { ...result, outcome: 'refused', code: 'output_invalid' }, effects, undo: value.undo }
-    return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted }, effects, undo: value.undo }
+    const did = execution && oneSentence(value.did)
+    return { result: { ...result, outcome: 'done', result: value.result, resources: value.resources, untrusted: tool.untrusted, ...(did ? { did } : {}) }, effects, undo: value.undo, confirmRead }
   } catch (cause) {
-    if (cause instanceof ToolRefusal) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details }, effects: [] } }
+    if (cause instanceof ToolRefusal && !execution?.committed) { await removeUsage(rt, usageId); return { result: { ...result, outcome: 'refused', code: cause.code, fields: cause.details, message: cause.message, untrusted: cause.untrusted ?? tool.untrusted }, effects: [] } }
     throw cause
   }
 }
 export async function saveCall(rt: Runtime, principal: Principal, key: string | null, result: CallResult) {
   if (key === null) return
   const stored = await retire(rt.options.db, result)
-  await rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=?`)
+  await rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=?${result.outcome === 'pending' ? " AND state='running'" : ''}`)
     .bind(result.outcome, stored.value, result.outcome === 'pending' ? null : rt.now() + REPLAY_WINDOW_MS, principal.agent.id, key).run()
 }
 
@@ -85,13 +123,13 @@ export function undoContext(rt: Runtime, person: Principal['person'], door: Tool
 export async function summary(tool: ToolDefinition, args: Record<string, unknown>, ctx: ToolContext, target?: NativeTarget | null): Promise<ApprovalDisplaySummary> {
   target = target === undefined ? await nativeTarget(tool, args, ctx) : target
   const attribution = target ? { nativeTarget: target } : {}
-  if (tool.readOnly) return { ...(tool.name === 'resources/read' ? { uri: String(args.uri) } : { arguments: args }), ...attribution }
+  if (tool.readOnly && tool.summary === undefined) return { ...(tool.name === 'resources/read' ? { uri: String(args.uri) } : { arguments: args }), ...attribution }
   const value = await tool.summary!(args, ctx)
   const schema = { type: 'object', additionalProperties: false, properties: {
     target: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' } } },
     recipients: { type: 'array', items: { type: 'string' } }, amount: { type: 'object', required: ['value','currency'], additionalProperties: false, properties: { value: { type: 'number' }, currency: { type: 'string' } } },
-    payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } },
+    text: { type: 'string' }, payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } },
   } }
-  if (!validateSchema(schema, value)) throw new Error('summary_invalid')
+  if (!validateSchema(schema, value)) throw refused('summary_invalid')
   return { ...value, ...attribution }
 }

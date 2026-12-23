@@ -1,7 +1,9 @@
 import { deploymentHealth } from './deployment-health'
 
-/** The one path Run Edit Run's signed owner-claim-status grant is answered on. Seeds route it before any same-origin
- * or session guard: the grant is its authentication, and every other route keeps its guard. */
+/** The one path Run Edit Run's signed owner-claim-status grant is answered on. Base's door (modules/demo/owner-claim-status.mjs,
+ * mounted by withDemo) answers it on every seed. This handler is for a seed that carries its own door with its own owner
+ * or import-door rules: it routes the path before any same-origin or session guard (the grant is its authentication),
+ * and every answer is marked `rer-owner-claim-door: seed`, so Base's door leaves the path to it. */
 export const OWNER_CLAIM_STATUS_PATH = '/api/rer/owner-claim-status'
 
 /** The server-owned trust a paired deploy carries (RER_OWNER_CLAIM_* and OWNER_EMAIL), as import-kit reads it. */
@@ -26,7 +28,7 @@ export interface OwnerClaimStatusOptions {
   deployment: Parameters<typeof deploymentHealth>[0]
 }
 
-const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'rer-owner-claim-door': 'seed' }
 const answer = (body: unknown, status: number, extra: Record<string, string> = {}) => Response.json(body, { status, headers: { ...headers, ...extra } })
 const doorError = (error: unknown): error is { code: string, status: number } => error instanceof Error && error.name === 'DoorError'
   && typeof (error as { code?: unknown }).code === 'string' && typeof (error as { status?: unknown }).status === 'number'

@@ -3,7 +3,7 @@ import { guard,sql } from './database.ts';
 import { guardPredicate } from './guards.ts';
 import { exactRows,jsonChunks,selectedCounts,selectKeys } from './sets.ts';
 import { indexedDestinationGuard,targetIdentity,unindexedJobs } from './erasure-index.ts';
-import { stageErasure,stagedSourceIdentities } from './staging-erasure.ts';
+import { clearErasureStages,stageErasure,stagedSourceIdentities } from './staging-erasure.ts';
 import { fieldSelectionSnapshot,relatedSelection } from './erasure-related.ts';
 import { fieldRedactions,unmatchedPath } from './field-redaction.ts';
 import { redactedNativeFields } from './redacted-custody.ts';
@@ -50,7 +50,7 @@ export async function prepareErasureSelection(person:D1ImportPerson,nativeStatem
     before.push(...redaction.before);snapshotGuards.push(...redaction.before);
     writes.push(...redaction.after);final.push(...redaction.final.map(query=>guardPredicate(query)??query));
   }
-  const after=[...privateErasure.after];
+  const after=[...privateErasure.after,...clearErasureStages(context.destination)];
   if(fields.length||related?.snapshot!==undefined){
     for(const table of ['ik_d1_staging','ik_d1_native_staging','ik_d1_preparation_steps']){
       const exclude=table==='ik_d1_native_staging'?' AND id<>?':'',params=exclude?[context.destination,stageId]:[context.destination];

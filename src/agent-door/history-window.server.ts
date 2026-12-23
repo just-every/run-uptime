@@ -1,4 +1,4 @@
-import {ToolRefusal} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {dayMs} from '../domain/availability-backfill.server.ts'
 import {ReportInputError} from '../domain/reports/period.ts'

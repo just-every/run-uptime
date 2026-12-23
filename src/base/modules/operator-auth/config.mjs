@@ -10,6 +10,8 @@ function seconds(value, fallback, max) {
 export function configure(input) {
   let url;
   try { url = new URL(input.origin); } catch { throw new AuthError('invalid_configuration', 503); }
+  const generationSql = input.ownerMailRestoreGenerationSql;
+  if (generationSql !== undefined && (typeof generationSql !== 'string' || !generationSql.trim())) throw new AuthError('invalid_configuration', 503);
   const local = input.local === true;
   if (url.origin !== input.origin || url.username || url.password || (local ? (!isLoopbackHost(url.hostname) || !['http:', 'https:'].includes(url.protocol)) : url.protocol !== 'https:')) throw new AuthError('invalid_configuration', 503);
   if (typeof input.SESSION_SECRET !== 'string' || input.SESSION_SECRET.length < 32 || input.SESSION_SECRET.length > 1024) throw new AuthError('invalid_configuration', 503);
@@ -22,11 +24,15 @@ export function configure(input) {
     || input.OIDC_TRANSACTION_SECRET === input.SESSION_SECRET)) throw new AuthError('invalid_configuration', 503);
   const externalIssuers = input.externalIssuers ?? [];
   if (!Array.isArray(externalIssuers) || externalIssuers.some((v) => { try { const u = new URL(v); return u.protocol !== 'https:' || !!u.username || !!u.password || !!u.hash || !!u.search; } catch { return true; } })) throw new AuthError('invalid_configuration', 503);
+  // Without a chosen maximum, a tool that set its own sessionSeconds keeps that fixed end.
+  const sessionSeconds = seconds(input.sessionSeconds, 7 * 86400, 30 * 86400);
+  const sessionMaxSeconds = seconds(input.sessionMaxSeconds, input.sessionSeconds ?? 30 * 86400, 30 * 86400);
+  if (sessionMaxSeconds < sessionSeconds) throw new AuthError('invalid_configuration', 503);
   return Object.freeze({
     ...input, branding: configureBranding(input.branding), local, secure: url.protocol === 'https:', cookieName, OWNER_EMAIL: normalizeEmail(input.OWNER_EMAIL), externalIssuers: Object.freeze([...externalIssuers]), providers: Object.freeze([...providers]),
     review: input.review ? Object.freeze({ ...input.review, operatorEmail: normalizeEmail(input.review.operatorEmail) }) : undefined,
     allowList: input.allowList === undefined ? undefined : input.allowList.map(normalizeEmail),
-    sessionSeconds: seconds(input.sessionSeconds, 7 * 86400, 30 * 86400),
+    sessionSeconds, sessionMaxSeconds,
     linkSeconds: seconds(input.linkSeconds, 900, 3600),
     invitationSeconds: seconds(input.invitationSeconds, 7 * 86400, 7 * 86400),
     reviewSeconds: seconds(input.reviewSeconds, 3600, 3600),

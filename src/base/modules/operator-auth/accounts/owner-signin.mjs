@@ -4,11 +4,12 @@
 // is still the active owner, once, before it expires, and never longer than
 // OWNER_SIGNIN_SECONDS from now whatever the minting clock said. The session it
 // opens counts as a fresh step-up proof, so the owner can correct a wrong email.
+// A grant from an owner key made without a proof signs in and proves no more.
 import { deny } from '../errors.mjs';
 import { validToken } from '../crypto.mjs';
 import { requireOrigin, requirePost } from '../http.mjs';
 import { safeReturnTo } from '../policy.mjs';
-import { OWNER_SIGNIN_SECONDS, ownerSigninDigest } from '../owner-signin-grant.mjs';
+import { OWNER_KEY_GRANT, OWNER_SIGNIN_SECONDS, ownerSigninDigest } from '../owner-signin-grant.mjs';
 
 export function ownerSignIn({ config, store, clock, sessions, limit }) {
   const live = `g.token_hash=? AND g.consumed_at IS NULL AND g.expires_at>? AND g.expires_at<=? AND g.operator_version=o.version
@@ -40,7 +41,8 @@ export function ownerSignIn({ config, store, clock, sessions, limit }) {
         [`INSERT INTO oa_auth_audit(id,actor_id,action,value,created_at) SELECT ?,s.operator_id,'owner:signin-link',g.id,? FROM oa_sessions s
           JOIN oa_owner_signins g ON g.token_hash=? AND g.consumed_at=? WHERE s.id=?`, [crypto.randomUUID(), now, digest, now, session.id]],
         [`INSERT INTO oa_step_up_challenges(id,token_hash,session_id,operator_id,operator_version,action,return_to,created_at,expires_at,consumed_at)
-          SELECT ?,?,id,operator_id,operator_version,'owner:signin-link','/',?,?,? FROM oa_sessions WHERE id=?`, [crypto.randomUUID(), `owner-signin:${session.id}`, now, now, now, session.id]],
+          SELECT ?,?,id,operator_id,operator_version,'owner:signin-link','/',?,?,? FROM oa_sessions WHERE id=?
+          AND EXISTS(SELECT 1 FROM oa_owner_signins WHERE token_hash=? AND id NOT LIKE '${OWNER_KEY_GRANT}%')`, [crypto.randomUUID(), `owner-signin:${session.id}`, now, now, now, session.id, digest]],
       ]);
       const record = await store.session(session.hash, now);
       if (!record) deny('invalid_or_expired', 400);

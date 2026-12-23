@@ -52,10 +52,11 @@ export function validLocator(value: any, chunks: number): value is EntryLocator 
 }
 
 /** The run of whole entries holding each ordinal: [first chunk, its offset,
- * last chunk, the offset where the run stops, first ordinal of the run]. */
-export function entryRun(locator: EntryLocator, ordinal: number): [number, number, number, number, number] {
+ * last chunk, the offset where the run stops, first ordinal of the run, first
+ * ordinal after it]. */
+export function entryRun(locator: EntryLocator, ordinal: number): [number, number, number, number, number, number] {
   let low = 0, high = locator.starts.length;
   while (low + 1 < high) { const mid = (low + high) >>> 1; if (locator.starts[mid][2] <= ordinal) low = mid; else high = mid; }
-  const [chunk, offset, first] = locator.starts[low], next = locator.starts[low + 1] ?? locator.end;
-  return [chunk, offset, next[0], next[1], first];
+  const [chunk, offset, first] = locator.starts[low], next = locator.starts[low + 1] ?? [...locator.end, locator.count];
+  return [chunk, offset, next[0], next[1], first, next[2]];
 }

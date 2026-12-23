@@ -1,6 +1,7 @@
-import { verifyJws } from '../../base/modules/agent-door/credentials.ts'
-import { error, json } from '../../base/modules/agent-door/errors.ts'
-import { newAudit, audit } from '../../base/modules/agent-door/audit.ts'
+import { verifyJws } from './credentials.ts'
+import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
+import { error, json } from './errors.ts'
+import { newAudit, audit } from './audit.ts'
 import type { AgentDoorOptions, InstallerJob, Person, Principal, Runtime } from './types.ts'
 
 /** The installing agent's own grant. Install authority is the deploy-held key ring, never a person session. */
@@ -50,11 +51,8 @@ export async function issueInstallerGrant(rt: Runtime, request: Request): Promis
   if (request.method !== 'POST') return error('method_not_allowed', 405)
   if (request.headers.has('cookie') || request.headers.has('authorization')) return error('grant_request_invalid')
   let body: unknown
-  try {
-    const text = await request.text()
-    if (text.length > 8192) return error('grant_request_invalid', 413)
-    body = JSON.parse(text)
-  } catch { return error('grant_request_invalid') }
+  try { body = JSON.parse(await boundedText(request, REQUEST_BYTES)) }
+  catch (cause) { return error('grant_request_invalid', cause instanceof BodyTooLarge ? 413 : 400) }
   if (!record(body) || Object.keys(body).join() !== 'request' || typeof body.request !== 'string') return error('grant_request_invalid')
   const header = (() => { try { return JSON.parse(atob(body.request.split('.')[0]!.replace(/-/g, '+').replace(/_/g, '/'))) } catch { return null } })()
   const claims = await verifyJws(body.request, INSTALLER_GRANT_TYPE, installer.keys)

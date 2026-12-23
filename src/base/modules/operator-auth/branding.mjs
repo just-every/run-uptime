@@ -9,9 +9,10 @@ const VIRAMA = '\\u{94d}\\u{9cd}\\u{a4d}\\u{acd}\\u{b4d}\\u{bcd}\\u{c4d}\\u{ccd}
   + '\\u{1193d}-\\u{1193e}\\u{119e0}\\u{11a34}\\u{11a47}\\u{11a99}\\u{11c3f}\\u{11d44}-\\u{11d45}\\u{11d97}\\u{11f41}-\\u{11f42}\\u{1612f}';
 const ZWJ_AFTER_VIRAMA = new RegExp(`(?<=\\p{L}\\p{M}*[${VIRAMA}])\\u200d`, 'gu');
 
-function validProductName(name) {
+/** One visible line of text, without control, invisible or direction-changing characters. */
+export function validProductName(name, longest = 80) {
   // Lone surrogates are not text; U+FFFC is a placeholder for an absent object.
-  if (typeof name !== 'string' || name.length > 80 || !name.isWellFormed()) return false;
+  if (typeof name !== 'string' || name.length > longest || !name.isWellFormed()) return false;
   // Braille blank is a symbol by category, but cannot make a name visible.
   if (!/(?!\u2800)[\p{L}\p{N}\p{P}\p{S}]/u.test(name)) return false;
   // Inspect a copy: retain script shaping and emoji presentation in the name

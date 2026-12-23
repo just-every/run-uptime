@@ -10,7 +10,7 @@ import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {runRunner} from '../runners/src/private-runner.mjs';
 import {acceptanceReceiver,loopbackWireTransport} from './notify-acceptance-receivers.mjs';
 import {availablePorts,migratedWorker,runtimeDirectory,fixtureProcess,cleanupDirectory,ownerAPI,waitFor} from './notify-acceptance-runtime.mjs';
-import {testAuthBindings,authRequest,deliveredLink,sessionCookie} from './auth-test-support.mjs';
+import {testAuthBindings,authRequest,deliveredLink,invitationSubject,sessionCookie} from './auth-test-support.mjs';
 import {restore,archive} from '../src/domain/archive.server.ts';
 import {productPolicy} from '../scripts/local/transfer-policy.mjs';
 import {createPortability,readArchive} from '@runeditrun/rer/modules/portability';
@@ -95,7 +95,7 @@ try{
  const unsigned=await erasureProof.unchanged('unsigned monitor erasure',async()=>{const response=await fetch(origin+`/api/monitors/${monitor.id}/erase`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:canaries.monitor})});await response.text();return response});assert.equal(unsigned.status,401);
  assert.equal((await erasureProof.unchanged('wrong-name monitor erasure',()=>api(`/api/monitors/${monitor.id}/erase`,'POST',{name:'wrong current name'}))).status,400);
  assert.deepEqual(await DB.prepare('SELECT COUNT(*) n FROM uptime_audit').first(),auditBeforeRefused,'unauthorized and refused erasures create no audit');
- const authCaptures=allDeliveredMessages().filter(({message})=>/^(Your sign-in link|You're invited)/.test(message.subject)).length,authAudits=Number((await DB.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='notification_send' AND actor_ref='operator-auth-mail'").first()).n);assert.ok(authCaptures>0);assert.equal(authAudits,authCaptures,'one auth audit for each actual public-flow capture');
+ const authCaptures=allDeliveredMessages().filter(({message})=>message.subject.startsWith('Your sign-in link')||invitationSubject.test(message.subject)).length,authAudits=Number((await DB.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='notification_send' AND actor_ref='operator-auth-mail'").first()).n);assert.ok(authCaptures>0);assert.equal(authAudits,authCaptures,'one auth audit for each actual public-flow capture');
  const captured=await ok(`/api/notifications/destinations/${destination.id}/test`,'POST',{});await runner({operation:'poll'});
  const reservation=randomUUID(),claimed=await runner({operation:'claim',id:captured.deliveryId,reservation});assert.equal(claimed.status,200);assert.ok(claimed.data);
  await ok(`/api/monitors/${monitor.id}/run`,'POST',{});const heldTask=(await ok('/api/runner/claim','POST',{}, {'x-runner-key':bindings.UPTIME_RUNNER_KEY})).task;assert.equal(heldTask.monitorId,monitor.id);assert.equal(heldTask.definition.type,'heartbeat');assert.ok(heldTask.acceptUntil>Date.now());

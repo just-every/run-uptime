@@ -69,7 +69,10 @@ for an unlinked installation: the document door returns 404. Do not create a
 local signing key or make missing trust accept unsigned documents. For a
 self-hosted trust, audience is `"self-host"`; hosted audience is the app origin.
 If trust omits `email`, provide an adapter `ownerEmail()` that reads the
-currently claimed owner's normalized email, even when no team is adopted.
+currently claimed owner's normalized email, even when no team is adopted. Where
+the owner can change that email in the app, provide `ownerEmails()` too: the
+current one first, then the one they claimed the installation with. `prepare`
+must accept each of them as `ownerEmail`. `auth.businessTeam` does both.
 
 ## 3. Construct and route the runtime
 
@@ -162,6 +165,7 @@ account model, implement this server-only interface on the same D1 database:
 
 ```ts
 ownerEmail?(): Promise<string | null>
+ownerEmails?(): Promise<string[]>
 retiredForms?(email: string): Promise<string[]>
 prepare(input: {
   members: { id?: string; email: string; name: string; role: 'admin' | 'member'; invite: number }[]

@@ -14,7 +14,7 @@ export function decode(segment: string): Uint8Array<ArrayBuffer> {
 function json(segment: string): unknown {
   return parseJson(new TextDecoder('utf-8', { fatal: true }).decode(decode(segment)));
 }
-export async function verify(token: unknown, config: Trust, ownerEmail: string | null): Promise<SettingsDocument> {
+export async function verify(token: unknown, config: Trust, ownerEmails: string[]): Promise<SettingsDocument> {
   try {
     if (typeof token !== 'string' || token.length > 200_000) throw 0;
     const parts = token.split('.');
@@ -25,6 +25,6 @@ export async function verify(token: unknown, config: Trust, ownerEmail: string |
     if (signature.length !== 64) throw 0;
     const key = await crypto.subtle.importKey('jwk', config.keys[h.kid], { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
     if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, new TextEncoder().encode(`${parts[0]}.${parts[1]}`))) throw 0;
-    return payload(json(parts[1]), config, ownerEmail);
+    return payload(json(parts[1]), config, ownerEmails);
   } catch { throw new SettingsError('invalid_settings'); }
 }

@@ -1,4 +1,5 @@
-import {ToolRefusal,type ToolContext} from '../base/modules/agent-door/index.ts'
+import type {ToolContext} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {accessFence} from '../domain/access.server.ts'
 import {mutationGuard} from '../domain/audit.server.ts'

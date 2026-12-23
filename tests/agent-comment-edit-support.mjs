@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {relaySnapshotGuard} from './agent-relay-state-support.mjs';
+import {relaySnapshotGuard,shownClasses} from './agent-relay-state-support.mjs';
 import {emailSignIn} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {prepareIncident} from './agent-conformance/incident.mjs';
@@ -93,13 +93,16 @@ export async function proveCommentEditing({c,native,db,providerRequests,reviewer
  for(const version of ['2026-07-28','2025-11-25'])for(const held of [false,true]) {
   const policy=held?heldPolicy():autonomousPolicy();policy.rules.push({id:'destruction-blocked',class:'destructive',do:'blocked'});await c.adopt(policy);
   const comment=await create(),args=argsFor(comment),before=await snapshot();
-  const answer=await c.tool(tool,{...args,preparedBy:{agent:{id:'synthetic-uptime-forged'}},approvers:[{id:'synthetic-uptime-forged'}],classes:['destructive']},{version});assert.equal(answer.result?.isError,false);assert.deepEqual(facts(answer),standard);
+  // Forged authority is not an argument of this tool: the call stops before it runs, and its audit names what was sent.
+  const forged=await c.tool(tool,{...args,preparedBy:{agent:{id:'synthetic-uptime-forged'}},approvers:[{id:'synthetic-uptime-forged'}],classes:['destructive']},{version});
+  assert.equal(errorCode(forged),'undeclared_arguments');assert.deepEqual(await snapshot(),before);
+  assert.deepEqual((await auditRows(c)).rows.find(row=>row.id===forged.decision.id).ignored_arguments,['approvers','classes','preparedBy']);
+  const answer=await c.tool(tool,args,{version});assert.equal(answer.result?.isError,false);assert.deepEqual(facts(answer),standard);
   assert.equal(answer.decision.disposition,held?'review':'autonomous');
   assert.deepEqual(answer.result.structuredContent,{incidentId:incident.id,id:comment.id,version:comment.version+1,deleted:false});
   await edited(comment,args,before,owner.id,c.agentId);
   const audited=(await auditRows(c)).rows.find(row=>row.id===answer.decision.id);
   assert.deepEqual(audited.resource,{kind:'incident',id:incident.id});assert.equal(audited.outcome,'done');
-  for(const field of ['preparedBy','approvers','classes'])assert.ok(audited.ignored_arguments.includes(field));
   const reviews=(await c.personJson('/agents/api/reviews')).reviews;
   assert.equal(reviews.filter(row=>row.decision_id===answer.decision.id).length,held?1:0);
   const after=await snapshot(),replay=await c.tool(tool,args,{version});assert.equal(replay.result?.isError,false);
@@ -123,7 +126,7 @@ export async function proveCommentEditing({c,native,db,providerRequests,reviewer
  const approvalPolicy=autonomousPolicy();approvalPolicy.rules.push({id:'standard-approval',class:'standard',do:'approval',approver:['person:'+reviewer.sub],wait:'PT1H'},{id:'destruction-blocked',class:'destructive',do:'blocked'});
  await c.adopt(approvalPolicy);
  const comment=await create(),args=argsFor(comment),before=await snapshot(),pending=await c.tool(tool,args);
- assert.deepEqual(facts(pending),standard);assert.equal(pending.decision.disposition,'approval');assert.deepEqual(await snapshot(),before);
+ shownClasses(pending,standard);assert.equal(pending.decision.disposition,'approval');assert.deepEqual(await snapshot(),before);
  const approvalPath='/agents/api/approvals/'+pending.result._meta['com.runeditrun/approval'].id;
  const {approval}=await c.personJson(approvalPath),decision={revision:approval.revision,summary_sha256:approval.summary_sha256};
  assert.ok(approval.summary.items.includes('Text: '+args.text));assert.ok(approval.summary.items.includes('Expected comment version: '+comment.version));

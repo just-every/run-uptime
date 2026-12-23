@@ -1,5 +1,5 @@
 import type { CallResult, Runtime, ToolContext } from './types.ts'
-import { ToolRefusal } from './errors.ts'
+import { refused } from './answers.ts'
 import { retiredDigest } from './retired-refs.ts'
 import { rosterRetirementStatements } from '../business-settings/retire.ts'
 
@@ -22,7 +22,9 @@ export interface AgentArtifact {
   unrelated?: string
   retire?: { refs: string }
 }
-export interface AgentArtifactMap { artifacts: readonly AgentArtifact[] }
+/** `decisions` selects one column of decision ids about the subject. It runs once, and a match may then name the
+ * JSON list as the parameter `decisions` instead of repeating the search of the whole audit in every selection. */
+export interface AgentArtifactMap { artifacts: readonly AgentArtifact[]; decisions?: { sql: string; params: readonly string[] } }
 export interface AgentErasureOptions {
   secret: string
   /** The existing native subject/installation fence. Native effects must enforce it in their transaction too. */
@@ -52,7 +54,7 @@ export async function erasedReplay(rt: Runtime, agent: string, key: string, oper
   return null
 }
 export async function captureFence(rt: Runtime, name: string, args: Record<string, unknown>, ctx: ToolContext) {
-  if (await rt.options.erasure?.fenced(name, args, ctx)) throw new ToolRefusal('subject_erasure_in_progress')
+  if (await rt.options.erasure?.fenced(name, args, ctx)) throw refused('subject_erasure_in_progress')
 }
 /** Check every installed agent table and every column, including future migrations. */
 export async function checkAgentArtifacts(db: D1Database, map: AgentArtifactMap) {
@@ -91,10 +93,6 @@ function replacements(table: string, row: Row, tombstone: Tombstone): Row {
     return { state: outcome(String(row.state)), saved: JSON.stringify({ ...retained(old, tombstone), expires_at: old.expires_at }), approvals: JSON.stringify(marks), result: refusal, version: 0 }
   }
   if (table === 'agent_door_reviews') return { state: outcome(String(row.state)), saved: JSON.stringify(retained(parse(row.saved), tombstone)), marked_by: null }
-  if (table === 'agent_door_events') {
-    const old = parse(row.event)
-    return { uri: '', event: JSON.stringify({ id: row.id, at: old.at, ...retained(old, tombstone) }) }
-  }
   if (table === 'agent_door_usage') return { classes: JSON.stringify((parse(row.classes) ?? []).map((item: any) => ({
     class: item.class,
     // Keep the non-personal accounting dimensions used by usage()/scopeMatches.
@@ -108,6 +106,51 @@ function replacements(table: string, row: Row, tombstone: Tombstone): Row {
   if (table === 'agent_door_agents') return { name: '', specialist: null, sponsor: '', sponsor_name: '', revoked: 1, window: 0, requests: 0, tombstone: marker }
   throw new Error('agent_erasure_unsupported_table:' + table)
 }
+// Bind cells directly: no JSON round trip for the snapshot or retained text.
+// Group only whole rows, within D1's parameter and aggregate value budgets.
+function* bindingGroups(rows: Cell[][]) {
+  const encoder = new TextEncoder()
+  let group: Cell[][] = [], count = 0, bytes = 0
+  for (const row of rows) {
+    const size = row.reduce<number>((sum, cell) => sum + (typeof cell === 'string' ? encoder.encode(cell).length : 8), 0)
+    if (row.length > 100 || size > 2_000_000) throw new Error('agent_erasure_row_too_large')
+    if (count + row.length > 100 || bytes + size > 2_000_000) {
+      yield group
+      group = []
+      count = bytes = 0
+    }
+    group.push(row)
+    count += row.length
+    bytes += size
+  }
+  if (group.length) yield group
+}
+
+function eventUpdates(db: D1Database, rows: Row[], tombstone: Tombstone) {
+  const changes: Cell[][] = []
+  for (const row of rows) {
+    const old = parse(row.event)
+    if (old.tombstone) continue
+    changes.push([row._rowid!, JSON.stringify({ id: row.id, at: old.at, ...retained(old, tombstone) })])
+  }
+  const updates: D1PreparedStatement[] = []
+  for (const group of bindingGroups(changes)) {
+    const values = group.map(() => '(?,?)').join(',')
+    updates.push(db.prepare(`WITH changes(rid,receipt) AS (VALUES ${values})
+      UPDATE agent_door_events SET uri='',event=changes.receipt FROM changes WHERE agent_door_events.rowid=changes.rid`)
+      .bind(...group.flat()))
+  }
+  return updates
+}
+
+const ordered = (sql: string) => 'WITH related(id) AS (' + sql + ') SELECT DISTINCT id FROM related WHERE id IS NOT NULL ORDER BY id'
+/** The decision ids about one subject, as the JSON list a match binds. */
+export async function relatedDecisions(db: D1Database, map: AgentArtifactMap, subject: Record<string, Cell>) {
+  const { sql, params } = map.decisions!
+  for (const key of params) if (!(key in subject)) throw new Error('agent_erasure_subject_value:' + key)
+  return JSON.stringify((await db.prepare(ordered(sql)).bind(...params.map(key => subject[key]!)).all<{ id: string }>()).results.map(row => row.id))
+}
+
 /** Compile redaction into the seed's EXISTING native-erasure transaction.
  * The snapshot guard refuses a changed selection, rather than erasing a stale read.
  * Checkpoints come from BASE-DATA-003's existing portability custody.
@@ -116,7 +159,8 @@ export async function agentErasureStatements(input: {
   db: D1Database; map: AgentArtifactMap; subject: Record<string, Cell>; secret: string; tombstone: Tombstone
   checkpoint(): Promise<D1PreparedStatement[]>
 }): Promise<D1PreparedStatement[]> {
-  const { db, map, subject, secret, tombstone } = input
+  const { db, map, secret, tombstone } = input
+  let { subject } = input
   await checkAgentArtifacts(db, map)
   const refs: string[] = []
   for (const item of map.artifacts.filter(item => item.retire)) {
@@ -128,6 +172,12 @@ export async function agentErasureStatements(input: {
     refs.push(...values)
   }
   const out: D1PreparedStatement[] = []
+  if (map.decisions) {
+    const { sql, params } = map.decisions, ids = await relatedDecisions(db, map, subject)
+    subject = { ...subject, decisions: ids }
+    out.push(db.prepare('SELECT CASE WHEN (SELECT json_group_array(id) FROM (' + ordered(sql) + '))=? THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END')
+      .bind(...params.map(key => subject[key]!), ids))
+  }
   // Materialize every selection before changing a table another selection joins.
   const selections = await Promise.all(map.artifacts.filter(item => item.match).map(async item => {
     const params = item.match!.params.map(key => {
@@ -141,23 +191,31 @@ export async function agentErasureStatements(input: {
   for (const { item, params, rows } of selections) {
     out.push(db.prepare('SELECT CASE WHEN (SELECT json_group_array(rowid) FROM (SELECT rowid FROM ' + quote(item.table) + ' WHERE ' + item.match!.sql + ' ORDER BY rowid))=? THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END')
       .bind(...params, JSON.stringify(rows.map(row => row._rowid).sort((a, b) => Number(a) - Number(b)))))
-    for (const row of rows) {
-      const equal = item.columns.map(column => quote(column) + ' IS ?').join(' AND ')
-      out.push(db.prepare('SELECT CASE WHEN EXISTS(SELECT 1 FROM ' + quote(item.table) + ' WHERE rowid=? AND ' + equal + ') THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END')
-        .bind(row._rowid!, ...item.columns.map(column => row[column]!)))
+    const equal = item.columns.map(column => quote(column) + ' IS ?').join(' AND ')
+    const unchanged = 'EXISTS(SELECT 1 FROM ' + quote(item.table) + ' WHERE rowid=? AND ' + equal + ')'
+    for (const group of bindingGroups(rows.map(row => [row._rowid!, ...item.columns.map(column => row[column]!)]))) {
+      const checks = group.map(() => unchanged).join(' AND ')
+      out.push(db.prepare(`SELECT CASE WHEN ${checks} THEN 1 ELSE json_extract('[]', '$[agent_erasure_scope_changed') END`)
+        .bind(...group.flat()))
     }
   }
   if (refs.length || selections.some(selection => selection.rows.length)) out.push(...await input.checkpoint())
-  for (const { item, rows } of selections) for (const row of rows) {
-    const oldMarker = item.table === 'agent_door_calls' ? parse(row.outcome)?.fields?.tombstone
-      : parse(row.row ?? row.saved ?? row.event ?? row.tombstone)?.tombstone ?? (item.table === 'agent_door_agents' ? parse(row.tombstone) : null)
-    if (oldMarker) continue
-    if (item.table === 'agent_door_calls') out.push(db.prepare('INSERT INTO agent_door_replay_aliases(agent,alias,call_id,tombstone) VALUES(?,?,?,?) ON CONFLICT(agent,alias) DO NOTHING')
-      .bind(row.agent!, await replayAlias(secret, String(row.key)), row.decision_id!, JSON.stringify(tombstone)))
-    const set = replacements(item.table, row, tombstone)
-    out.push(db.prepare('UPDATE ' + quote(item.table) + ' SET ' + Object.keys(set).map(column => quote(column) + '=?').join(',') + ' WHERE rowid=?')
-      .bind(...Object.values(set), row._rowid!))
-    if (item.table === 'agent_door_calls') out.push(db.prepare('DELETE FROM agent_door_calls WHERE rowid=? AND expires_at<=?').bind(row._rowid!, Date.parse(tombstone.at)))
+  for (const { item, rows } of selections) {
+    if (item.table === 'agent_door_events') {
+      out.push(...eventUpdates(db, rows, tombstone))
+      continue
+    }
+    for (const row of rows) {
+      const oldMarker = item.table === 'agent_door_calls' ? parse(row.outcome)?.fields?.tombstone
+        : parse(row.row ?? row.saved ?? row.tombstone)?.tombstone ?? (item.table === 'agent_door_agents' ? parse(row.tombstone) : null)
+      if (oldMarker) continue
+      if (item.table === 'agent_door_calls') out.push(db.prepare('INSERT INTO agent_door_replay_aliases(agent,alias,call_id,tombstone) VALUES(?,?,?,?) ON CONFLICT(agent,alias) DO NOTHING')
+        .bind(row.agent!, await replayAlias(secret, String(row.key)), row.decision_id!, JSON.stringify(tombstone)))
+      const set = replacements(item.table, row, tombstone)
+      out.push(db.prepare('UPDATE ' + quote(item.table) + ' SET ' + Object.keys(set).map(column => quote(column) + '=?').join(',') + ' WHERE rowid=?')
+        .bind(...Object.values(set), row._rowid!))
+      if (item.table === 'agent_door_calls') out.push(db.prepare('DELETE FROM agent_door_calls WHERE rowid=? AND expires_at<=?').bind(row._rowid!, Date.parse(tombstone.at)))
+    }
   }
   for (const ref of new Set(refs)) {
     const digest = await retiredDigest(ref)
@@ -168,6 +226,9 @@ export async function agentErasureStatements(input: {
       ['agent_door_calls', ['outcome']], ['agent_door_events', ['event']],
     ] as const) for (const column of columns) out.push(db.prepare('UPDATE ' + quote(table) + ' SET ' + quote(column) + '=replace(' + quote(column) + ',?,(SELECT json_quote(marker) FROM agent_door_retired_refs WHERE digest=?)) WHERE instr(' + quote(column) + ',?)>0')
       .bind(JSON.stringify(ref), digest, JSON.stringify(ref)))
+    // A lasting yes ends with the person who gave it.
+    if (map.artifacts.some(item => item.table === 'agent_door_standing_approvals'))
+      out.push(db.prepare("DELETE FROM agent_door_standing_approvals WHERE ? IN ('person:'||owner,'person:'||native_owner,'person:'||revoked_by)").bind(ref))
   }
   // The erased operator's Business roster entry (bs_team and the stored signed document) goes in the same transaction.
   if (refs.length) out.push(...await rosterRetirementStatements(db, refs, tombstone) as unknown as D1PreparedStatement[])

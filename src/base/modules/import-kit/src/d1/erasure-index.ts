@@ -7,6 +7,7 @@ import { requestContext } from './budget.ts';
 import { atomic, authorize, guard, sql } from './database.ts';
 import { exactRows, jobColumns, jsonChunks } from './sets.ts';
 import { loadPlans, planGuards } from './plans.ts';
+import { retainedSql } from './retained-values.ts';
 
 export const targetIdentity = (destination: string, kind: string, id: string): string => sha256(canonicalJson([destination, kind, id]));
 export function planIndex(plan: ImportPlan, id: string) {
@@ -24,7 +25,7 @@ export function erasedIndexGuards(plan:ImportPlan):D1Sql[]{
   return jsonChunks(planIndex(plan,'').filter(row=>plan.entries[row.ordinal].erased)).map(body=>guard(sql("NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE NOT EXISTS(SELECT 1 FROM ik_d1_erased_sources s WHERE s.destination=? AND s.identity=json_extract(e.value,'$.source_identity')) OR NOT EXISTS(SELECT 1 FROM ik_d1_erased_targets t WHERE t.destination=? AND t.identity=json_extract(e.value,'$.target_identity')))",body,plan.destination,plan.destination)));
 }
 export function planIndexRows(plan: ImportPlan, id: string): D1Sql[] {
-  return jsonChunks(planIndex(plan, id), 1500000).map(chunk => sql("INSERT INTO ik_d1_plan_index(job_id,ordinal,source_identity,target_identity) SELECT json_extract(value,'$.job_id'),json_extract(value,'$.ordinal'),json_extract(value,'$.source_identity'),json_extract(value,'$.target_identity') FROM json_each(?)", chunk));
+  return jsonChunks(planIndex(plan, id), 1500000).map(chunk => retainedSql(["INSERT INTO ik_d1_plan_index(job_id,ordinal,source_identity,target_identity) SELECT json_extract(value,'$.job_id'),json_extract(value,'$.ordinal'),json_extract(value,'$.source_identity'),json_extract(value,'$.target_identity') FROM json_each(", ')'], [chunk], [0]));
 }
 export function retainPlanIndex(plan: ImportPlan, id: string): D1Sql[] {
   return [...planIndexRows(plan, id), sql('INSERT INTO ik_d1_indexed_jobs(job_id,fingerprint) VALUES(?,?)', id, plan.fingerprint)];

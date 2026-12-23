@@ -1,4 +1,4 @@
-import {ToolRefusal} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {readCredential,type CredentialRow} from '../domain/notification-credentials.server.ts'
 // @ts-ignore Canonical deployment endpoint shared with setup.

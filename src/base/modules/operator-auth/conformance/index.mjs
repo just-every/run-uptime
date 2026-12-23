@@ -154,7 +154,7 @@ export function registerOperatorAuthConformance({ test, adapter }) {
         assertStatus(response, 202);
         const link = await capturedLink(runtime);
         const token = link.searchParams.get('token');
-        checkMail((await runtime.mails()).at(-1), { kind, productName, token });
+        checkMail((await runtime.mails()).at(-1), { kind, productName, inviter: 'Conformance Owner', token });
         const path = `${link.pathname}${link.search}`;
         const preview = await runtime.call(path);
         const headers = [...preview.headers];
@@ -216,11 +216,13 @@ export function registerOperatorAuthConformance({ test, adapter }) {
 
     const admitted = await runtime.call('/auth/magic-link', post({ email: config.OWNER_EMAIL }, undefined, { ip: '192.0.2.30' }));
     assertStatus(admitted, 202);
-    const emailLimit = await runtime.call('/auth/magic-link', post({ email: config.OWNER_EMAIL }, undefined, { ip: '192.0.2.31' }));
-    assertStatus(emailLimit, 429);
     const ipLimit = await runtime.call('/auth/magic-link', post({ email: 'another@example.test' }, undefined, { ip: '192.0.2.30' }));
     assertStatus(ipLimit, 429);
     equal((await runtime.mails()).length, 1, 'limited or disallowed requests do not send');
+    // One source that ran out does not lock the address for its holder, who asks from elsewhere.
+    const holder = await runtime.call('/auth/magic-link', post({ email: config.OWNER_EMAIL }, undefined, { ip: '192.0.2.31' }));
+    assertStatus(holder, 202);
+    equal((await runtime.mails()).length, 2, 'the holder of the address still gets a link');
   });
 
   scenario('local review rejects forwarded-Host spoofing at issue and session admission', { localReview: true, noMail: true }, async (runtime, config) => {
@@ -259,8 +261,9 @@ export function registerOperatorAuthConformance({ test, adapter }) {
         const link = await capturedLink(runtime);
         assertStatus(await runtime.call(`${link.pathname}${link.search}`), 200);
       } else {
-        assertStatus(response, 503);
-        equal((await json(response)).error, 'mail_unavailable', `${mailStatus} is not reported as accepted`);
+        assertStatus(response, 202);
+        const other = await runtime.call('/auth/magic-link', post({ email: 'nobody@example.test' }));
+        equal(JSON.stringify([other.status, await json(other)]), JSON.stringify([202, await json(response)]), `${mailStatus} does not tell a known address from another`);
         const link = await capturedLink(runtime);
         assertStatus(await runtime.call(`${link.pathname}${link.search}`), 400);
       }

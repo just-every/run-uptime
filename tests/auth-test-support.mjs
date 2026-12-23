@@ -30,11 +30,25 @@ export function sessionCookie(response){
  assert.equal(response.status,303,'Base issues a session only after successful owner admission');
  const cookie=response.headers.get('set-cookie');assert.ok(cookie,'Base session cookie required');assert.ok(/HttpOnly/.test(cookie),'Base session is HttpOnly');return cookie.split(';')[0];
 }
+// A sign-in mail leaves after its request was answered: wait up to three seconds for what `find` looks for.
+export async function arrives(find,what='the sign-in mail left the Worker'){
+ for(const deadline=Date.now()+3000;Date.now()<deadline;await new Promise(resolve=>setTimeout(resolve,20))){const found=await find();if(found)return found}
+ assert.fail(what);
+}
+// Asking again for a link this process has already read returns the newest there is.
+const readLinks=new Set();
+// An invitation names who invites, where that person has a name to show.
+export const invitationSubject=/^You're invited to | invites you to /;
 export async function deliveredLink(call,{email,kind='magic'}){
- const all=await readDeliveredMessages();
- const entry=all.findLast(({message})=>message.personalizations.some(p=>p.to.some(to=>to.email===email)) && (kind==='invite'?message.subject.startsWith("You're invited"):message.subject.startsWith('Your sign-in link')));
- assert.ok(entry,'provider received the requested authentication message');
- return new URL(entry.text.match(/https?:\/\/[^\s]+/)[0]);
+ let link;
+ for(const deadline=Date.now()+3000;;await new Promise(resolve=>setTimeout(resolve,20))){
+  const entry=(await readDeliveredMessages()).findLast(({message})=>message.personalizations.some(p=>p.to.some(to=>to.email===email)) && (kind==='invite'?invitationSubject.test(message.subject):message.subject.startsWith('Your sign-in link')));
+  link=entry?.text.match(/https?:\/\/[^\s]+/)[0];
+  if(link&&!readLinks.has(link)||Date.now()>deadline)break;
+ }
+ assert.ok(link,'provider received the requested authentication message');
+ readLinks.add(link);
+ return new URL(link);
 }
 export async function finishSetup(origin,cookie,fetcher=fetch){
  await completeSecondFactor(origin,cookie,fetcher);

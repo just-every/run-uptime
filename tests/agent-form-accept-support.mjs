@@ -1,4 +1,4 @@
-import {includeRelayExpectation} from './agent-relay-state-support.mjs';
+import {closedRequest,closedSummary,includeRelayExpectation,shownClasses} from './agent-relay-state-support.mjs';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
@@ -117,7 +117,7 @@ export async function proveFormAccept({c,native,db,origin,cookie,sponsorId,provi
    const args={id:record.id,version:record.revision,expected_revision:record.revision,idempotency_key:randomUUID()};
    assert.equal(await db.prepare('SELECT key FROM agent_door_calls WHERE agent=? AND key=?').bind(c.agentId,args.idempotency_key).first(),null);
    const pending=await c.tool(tool,args,{version});
-   assert.deepEqual(pending.decision.classes.map(({class:kind,facts})=>({class:kind,facts})),[
+   shownClasses(pending,[
     {class:'live',facts:{measure:1,service:'synthetic-uptime-form'}},
    ]);
    let completed=pending;
@@ -165,16 +165,17 @@ export async function proveFormAccept({c,native,db,origin,cookie,sponsorId,provi
 
     const approved=await native(path+'/approve',{revision:view.revision,summary_sha256:view.summary_sha256});
     assert.equal(approved.approval.state,'executed');assert.equal(approved.approval.revision,view.revision);
-    assert.deepEqual(approved.approval.summary,view.summary);assert.equal(approved.approval.summary_sha256,view.summary_sha256);
+    assert.deepEqual(approved.approval.summary,closedSummary(view.summary));assert.equal(approved.approval.summary_sha256,view.summary_sha256);
     assert.deepEqual(approved.approval.approvals.map(mark=>({person:mark.person,ref:mark.ref})),[{person:sponsorId,ref:'sponsor'}]);
     const stored=await db.prepare('SELECT * FROM agent_door_approvals WHERE id=?').bind(handle.id).first();
-    assert.equal(stored.saved,approval.saved,'the native person executes exactly the saved action');
+    assert.deepEqual(JSON.parse(stored.saved),closedRequest(saved),'the native person executes exactly the saved action');
     const receipt=JSON.parse(stored.result).receipt;
     assert.equal(receipt.approval_id,handle.id);assert.deepEqual(receipt.approved_by,[sponsorId]);
     assert.equal(receipt.prepared_by.agent.id,c.agentId);assert.equal(receipt.prepared_by.for.id,sponsorId);
     completed=await c.tool(tool,args,{version,requestState});
     assert.equal(completed.result.isError,false);
-    assert.deepEqual(completed.result._meta['com.runeditrun/receipt'],{...receipt,decision:pending.decision});
+    assert.deepEqual(completed.result._meta['com.runeditrun/receipt'],{...receipt,
+     decision:{...pending.decision,classes:pending.decision.classes.map((item,index)=>({...item,facts:saved.classes[index].facts}))}});
     const {rows,differs}=await auditRows(c);assert.equal(differs,0);
     const executions=rows.filter(row=>row.decision_id===pending.decision.id);
     assert.equal(executions.length,1);assert.equal(executions[0].outcome,'done');

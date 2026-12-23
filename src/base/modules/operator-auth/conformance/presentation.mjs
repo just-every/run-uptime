@@ -48,8 +48,8 @@ export async function checkConfirmation(response, { kind, productName, minutes =
   }
 }
 
-export function checkMail(message, { kind, productName, token }) {
-  expect(message.subject === (kind === 'invite' ? `You're invited to ${productName}` : `Your sign-in link for ${productName}`), 'plain mail subject');
+export function checkMail(message, { kind, productName, inviter, token }) {
+  expect(message.subject === (kind === 'invite' ? `${inviter} invites you to ${productName}` : `Your sign-in link for ${productName}`), 'plain mail subject');
   expect(!message.subject.includes(token), 'subject contains no credential');
   for (const part of [message.text, message.html]) {
     expect(typeof part === 'string' && part.includes(`This link works once and expires in ${kind === 'invite' ? '7 days' : '15 minutes'}.`), 'multipart expiry');

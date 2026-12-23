@@ -67,8 +67,8 @@ export async function redactedNativeFields(kind: string, id: string, context: D1
     if (row.targetKind === kind && row.targetId === id) continue;
     const next = value === row.value ? row : { ...row, value };
     survivors.push(next);
-    if (next !== row) after.push(...targetGuards(targets, row, destination, row.targetKind, row.targetId), ...targets.write(next));
-    after.push(...targetGuards(targets, next, destination, row.targetKind, row.targetId));
+    // A row left as it is needs no guard of its own: the set guards before and after hold it.
+    if (next !== row) after.push(...targetGuards(targets, row, destination, row.targetKind, row.targetId), ...targets.write(next), ...targetGuards(targets, next, destination, row.targetKind, row.targetId));
   }
   const final = targets.matchesMany ? targets.matchesMany(survivors, destination).map(guard)
     : [guard(targets.matchesCount!(survivors.length, destination)), ...survivors.flatMap(row => targetGuards(targets, row, destination, row.targetKind, row.targetId))];

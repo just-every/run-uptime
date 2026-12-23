@@ -18,7 +18,8 @@ operator ids or require inactivity for `inactiveDays`. Owners and invitations
 cannot be targets.
 
 Inactivity uses `oa_operators.last_signin_at`, retained when sessions are deleted.
-An insert trigger advances it when an OA session is created. For new accounts
+An insert trigger advances it when an OA session is created, and use that renews
+a session advances it too, so a person who keeps one session for a month is not inactive. For new accounts
 that have never signed in, account creation is used; both the account creation
 and sign-in cutoffs must pass. This measures sign-in, not activity in the seed's
 domain. Legacy accounts receive a conservative timestamp at migration time,

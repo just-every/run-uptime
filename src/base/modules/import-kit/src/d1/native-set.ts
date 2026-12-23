@@ -25,7 +25,8 @@ export class ImportSizeLimitError extends Error {
   readonly targetKinds: string[];
   constructor(code: string, targetKinds: string[]) { super(code); this.name = 'ImportSizeLimitError'; this.targetKinds = targetKinds; }
 }
-function bytes(guards: D1Sql[]): number {
+/** The bytes these guards take in one read, Infinity where one alone exceeds a D1 limit. */
+export function guardBytes(guards: D1Sql[]): number {
   try { return batchBytes(packGuards(guards, true)); }
   catch (error) { if (error instanceof Error && sizeCodes.has(error.message)) return Infinity; throw error; }
 }
@@ -34,7 +35,7 @@ function bytes(guards: D1Sql[]): number {
  * the custody fence outweighs the whole native snapshot. */
 export function sizeLimit(error: unknown, native: NativeGuard[], custody: D1Sql[], limit: number): unknown {
   if (!(error instanceof Error) || !sizeCodes.has(error.message)) return error;
-  const single = native.find(entry => bytes([entry.guard]) > limit);
+  const single = native.find(entry => guardBytes([entry.guard]) > limit);
   if (single) return new ImportSizeLimitError(error.message, single.kinds);
   const groups = new Map<string, { kinds: string[]; guards: D1Sql[] }>();
   for (const entry of native) {
@@ -42,7 +43,7 @@ export function sizeLimit(error: unknown, native: NativeGuard[], custody: D1Sql[
     const key = JSON.stringify(entry.kinds), group = groups.get(key) ?? { kinds: entry.kinds, guards: [] };
     group.guards.push(entry.guard); groups.set(key, group);
   }
-  const [largest] = [...groups.values()].map(group => ({ kinds: group.kinds, size: bytes(group.guards) })).sort((a, b) => b.size - a.size);
-  const blamesCustody = !largest || bytes(custody) >= bytes(native.map(entry => entry.guard));
+  const [largest] = [...groups.values()].map(group => ({ kinds: group.kinds, size: guardBytes(group.guards) })).sort((a, b) => b.size - a.size);
+  const blamesCustody = !largest || guardBytes(custody) >= guardBytes(native.map(entry => entry.guard));
   return new ImportSizeLimitError(error.message, blamesCustody ? [] : largest.kinds);
 }

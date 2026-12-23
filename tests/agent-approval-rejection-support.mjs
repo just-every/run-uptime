@@ -5,7 +5,7 @@ import {accessToken,autonomousPolicy,heldPolicy} from '../src/base/modules/agent
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
-import {includeRelayExpectation} from './agent-relay-state-support.mjs';
+import {closedRequest,closedSummary,includeRelayExpectation,shownClasses} from './agent-relay-state-support.mjs';
 
 // Extend the existing emitted-Worker journey. All person decisions use the
 // signed-in native owner; the enrolled private runner is deliberately unpolled.
@@ -108,7 +108,7 @@ export async function proveApprovalRejection({c,native,db,origin,sponsorId,provi
  }
  function pendingWire(answer,version) {
   assert.equal(answer.status,200);assert.equal(answer.decision.disposition,'approval');assert.equal(answer.decision.revision,c.revision);
-  assert.deepEqual(answer.decision.classes.map(({class:kind,facts})=>({class:kind,facts})),facts);
+  shownClasses(answer,facts);
   assert.equal(answer.result.structuredContent,undefined);assert.equal(answer.result._meta['com.runeditrun/receipt'],undefined);
   let handle;
   if(version==='2025-11-25') {
@@ -176,9 +176,13 @@ export async function proveApprovalRejection({c,native,db,origin,sponsorId,provi
 
   const decision={revision:view.revision,summary_sha256:view.summary_sha256};
   const rejectionStart=Date.now(),rejected=await native(path+'/reject',decision),rejectionEnd=Date.now();
-  assert.deepEqual(rejected.approval,{...view,state:'rejected'},'the person rejects exactly the saved revision and summary');
+  const {declined}=rejected.approval,declinedAt=Date.parse(declined.at);
+  assert.equal(declined.person,sponsorId,'the record names who said no');assert.ok(declinedAt>=rejectionStart&&declinedAt<=rejectionEnd);
+  assert.deepEqual(rejected.approval,{...view,state:'rejected',summary:closedSummary(view.summary),declined},'the person rejects exactly the saved revision and summary');
   const rejectedState=await snapshot(),rejectedExpected=structuredClone(waiting);
-  rejectedExpected.agent_door_approvals=ordered(waiting.agent_door_approvals.map(row=>row.id===handle.id?{...row,state:'rejected',version:row.version+1}:row));
+  const closed=rejectedState.agent_door_approvals.find(row=>row.id===handle.id);
+  assert.deepEqual(JSON.parse(closed.saved),{...closedRequest(saved),declined},'a rejected request keeps no arguments');
+  rejectedExpected.agent_door_approvals=ordered(waiting.agent_door_approvals.map(row=>row.id===handle.id?{...row,state:'rejected',version:row.version+1,saved:closed.saved}:row));
   addEvent(rejectedExpected,waiting,rejectedState,'approval.decided',handle,pending.decision.id,rejectionStart,rejectionEnd,true);
   relay(rejectedExpected,waiting,rejectedState,1);unchanged(rejectedExpected,rejectedState);
   const rpcIds=new Set([pending.body.id]);
@@ -195,7 +199,8 @@ export async function proveApprovalRejection({c,native,db,origin,sponsorId,provi
    assert.equal(retry.result._meta['com.runeditrun/receipt'],undefined,'no execution receipt');
    assert.equal(retry.result._meta['com.runeditrun/approval'],undefined,'no second pending approval');
    assert.deepEqual(retry.result._meta['com.runeditrun/error'],{code:'approval_rejected'});
-   assert.deepEqual(retry.result.content.map(item=>JSON.parse(item.text)),[{code:'approval_rejected'}],'wire content contains only the refusal');
+   const [{message,next,...said},...more]=retry.result.content.map(item=>JSON.parse(item.text));
+   assert.deepEqual([said,more],[{code:'approval_rejected'},[]],'wire content contains only the refusal');assert.ok(message&&next);
    const retryExpected=structuredClone(beforeRetry);
    addAudit(retryExpected,beforeRetry,afterRetry,retry,args,retryStart,retryEnd,original);
    admission(retryExpected,beforeRetry,afterRetry,retryStart,retryEnd);relay(retryExpected,beforeRetry,afterRetry,1);unchanged(retryExpected,afterRetry);
@@ -217,7 +222,7 @@ export async function proveApprovalRejection({c,native,db,origin,sponsorId,provi
   const approvedDecision={revision:approvedView.revision,summary_sha256:approvedView.summary_sha256};
   const approved=await native(approvedPath+'/approve',approvedDecision);
   assert.equal(approved.approval.state,'executed');assert.equal(approved.approval.revision,approvedView.revision);
-  assert.deepEqual(approved.approval.summary,approvedView.summary);assert.equal(approved.approval.summary_sha256,approvedView.summary_sha256);
+  assert.deepEqual(approved.approval.summary,closedSummary(approvedView.summary));assert.equal(approved.approval.summary_sha256,approvedView.summary_sha256);
   assert.deepEqual(approved.approval.approvals.map(mark=>({person:mark.person,ref:mark.ref})),[{person:sponsorId,ref:'person:'+c.person.sub}]);
   const completed=await c.tool(tool,approvedArgs,{version}),receipt=completed.result._meta['com.runeditrun/receipt'];
   assert.equal(completed.result.isError,false);assert.equal(completed.result.structuredContent.id,approvedControl.id);

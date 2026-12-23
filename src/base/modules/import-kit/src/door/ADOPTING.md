@@ -78,6 +78,13 @@ Owner history and undo must include jobs from either authority.
    already-imported target for catch-up, `list` must read the native set in a
    fixed number of queries, and large imports need a compact `matchesMany`
    (see Pitfalls).
+   **Erased people.** A later file can still hold somebody erased here. If the
+   source has records that belong to a person or name one (conversations,
+   bookings, reactions), declare `withoutErased` beside `parse` and `mapping`,
+   for both mounts; without it such a file is refused. See
+   [README.md](README.md#somebody-erased-is-still-in-a-later-file). Show
+   `leftOut.reason` in review.
+
    **Undo policy.** An adapter declaring `preparePreservedUndo` automatically
    selects `preserve-conflicts` for each new door job, on both operator and
    grant mounts. An adapter without that method keeps the kit's `strict`
@@ -138,7 +145,7 @@ Owner history and undo must include jobs from either authority.
 
    **Several import sources.** One namespace per source (for example one per
    vendor). Keep **one** server-owned allow-list, `importSource(name)`, that
-   returns a fresh `{parse, mapping, ownerPrincipalId?, intake?}` for a listed
+   returns a fresh `{parse, mapping, ownerPrincipalId?, intake?, withoutErased?}` for a listed
    name and `null` otherwise; step 4 passes the same function to the grant mount. Build
    the owner handler per request from it and refuse anything else before the
    door runs. An entry may supply a mapping that needs that request's whole
@@ -163,29 +170,16 @@ Owner history and undo must include jobs from either authority.
      return createImportOperatorHandler({...runtime(env), ...source, namespace: name})(request);
    }
    ```
-4. **Settings and grants.** The door is off until a settings row enables it;
-   the owner's settings action writes it with
-   `writeImportDoorSettings(db, installationId, {enabled}, ownerPredicate)`.
-   This flag controls Business grants, not the owner's own imports.
-   **Recommended consent path: owner opt-in.** On an install RER provisions for
-   a Business plan, `RER_IMPORT_DOOR` is `on`, and grants still stay closed
-   until the owner turns **Business imports** on at Move in (step 5's screen,
-   through that settings action). Never write an enabled row on the owner's
-   behalf. Until then every grant route answers 404 and the owner's own imports
-   work as usual.
-   `enableDoorAtFirstClaim(db, installationId, ownerPredicate)` remains
-   available for a seed that instead opens the door at the first owner claim
-   when the variable is exactly `on`: call it from the path that completes the
-   first owner claim (bootstrap or signed) **and** from every later owner path
-   while the variable is `on`: the claim's already-initialized answer, and
-   owner sign-in or session start. Pass the door key and a predicate that holds
-   once that owner exists. The claim and the enable are separate commits and
-   the claim cannot complete twice, so the later calls are what heal a failure
-   between them; without them the door stays closed until the owner turns it
-   on in settings. It enables the door only while no settings row exists, so
-   never write a disabled row before the first claim on such an install; it
-   never reopens a door the owner turned off.
-   Self-host `rer deploy` never sets the variable. Read the grant mount's claim
+4. **Settings and grants.** A signed Business link opens the grant mount by
+   itself; pass `setting: env.RER_IMPORT_DOOR`, and see “Imports in an app linked
+   to a Business” in `modules/agent-door/ADOPTING.md`. For an app without that
+   link, a seed with a trusted Business claim can use `defaultEnabledWhen` to
+   admit signed grants after the designated owner completes setup. Base checks this server-owned SQL predicate in each
+   transaction. A stored owner choice takes precedence. A seed can instead
+   persist its initial choice with `enableDoorAtFirstClaim` or require explicit
+   opt-in. The owner's settings action uses `writeImportDoorSettings`.
+
+   Read the grant mount's claim
    configuration from `RER_OWNER_CLAIM_ISSUER`, `RER_OWNER_CLAIM_INSTALLATION_ID`,
    `RER_OWNER_CLAIM_APP_ORIGIN`, `RER_OWNER_CLAIM_PUBLIC_KEYS` and the owner
    email; RER sets that trust on Business installs whatever the claim mode. If the seed
@@ -197,18 +191,15 @@ Owner history and undo must include jobs from either authority.
    each verified grant's namespace before writing anything, parses with that
    entry, and refuses an unlisted namespace with 403 `unknown_import_source`.
    Dispatch this grant handler **before** the operator
-   handler. Enable only through an owner
-   settings action or `enableDoorAtFirstClaim` under the owner's provisioning
-   approval. Keep durable key
-   revocations and show them in that settings row; re-enabling never unrevokes.
+   handler. Keep durable key revocations and show them with the effective
+   setting. Re-enabling grants preserves every existing revocation.
    A seed route RER reads outside the door (Uptime's runner status) verifies
    its request with `verifyRerGrant(request, claimConfig, action)` from
    `index.ts`; see README.md.
 5. **Move-in screen.** Call POST `/api/operator/import/{uploads,plan,apply,status,
    reconcile,undo}` with the current owner cookie, exact `Origin` and normal
-   seed CSRF headers. Show the **Business imports** setting here (step 4): it
-   starts off, and the owner's switch is what opens the door to Business
-   grants. Bodies and results are in [README.md](README.md). Without declared
+   seed CSRF headers. Show the effective **Business imports** setting from
+   step 4 and give the owner a way to change it. Bodies and results are in [README.md](README.md). Without declared
    intake, upload original bytes through the existing JSON chunk protocol.
    With intake, POST the full raw stream to the same uploads route with
    `Content-Type: application/octet-stream`, `X-Import-Format` and `X-Import-Name`;
@@ -216,8 +207,10 @@ Owner history and undo must include jobs from either authority.
    JSON chunk envelopes or a client sanitizer/hash for that source. Show the
    returned counts, rejections, differences and each
    `CREDENTIAL_REMOVED` diagnostic (a credential value the door removed from that
-   record), and each named source refusal's `details.reason`, then
-   require the owner's review before posting `{planId, reviewedFingerprint}`.
+   record) and `CREDENTIAL_RECORD_LEFT_OUT` diagnostic (a record that did not come
+   in; no count holds it), and each named source refusal's `details.reason`. Apply the reviewed
+   fingerprint with `{planId, reviewedFingerprint}`. When the company requires
+   review, wait for its confirmation before submitting the plan.
    Repeat bounded apply calls with that fingerprint until `job.state` is
    `completed`; reconcile from native data and expose Undo. Never mint an import
    grant for this screen. Use `readImportDoorHistory` with the current owner
@@ -240,7 +233,7 @@ Owner history and undo must include jobs from either authority.
    reads. Cover anonymous/non-owner and cross-origin refusal, no-write planning,
    fingerprint refusal, apply/reconcile/undo, native edit protection, session
    revocation during mutation, disabled/revoked grants, owner undo while Business
-   is off, grants staying closed under `RER_IMPORT_DOOR=on` until the owner
+   is off, an explicitly disabled door staying closed until the owner
    turns Business imports on (or, if the seed uses `enableDoorAtFirstClaim`,
    the door opening at the first claim and staying closed without the
    variable), and erasure of retained door custody. No test
@@ -259,8 +252,7 @@ Business later, add those three grant files, `modules/owner-claim/verify.mjs`
 and its dependency `modules/operator-auth/loopback.mjs`, then configure its
 trusted ring with RER's claim installation id, pass your existing door key as
 the grant mount's `installationId` (and, with several sources, your
-`importSource` as its `source`), mount the grant handler first and explicitly
-opt in. Earlier owner imports then stay in history, and Business catches up on
+`importSource` as its `source`), mount the grant handler first and configure its activation as in step 4. Earlier owner imports then stay in history, and Business catches up on
 their lineage instead of re-creating them. The existing grant signature, nonce,
 scope, expiry and approval rules do not change.
 
@@ -384,7 +376,8 @@ both mounts, including a grant allow-list entry. The reader receives the verifie
 and returns a `ParsedRecord[]` (or a promise of it). Bound archive expansion while
 reading, inspect every member for credentials, and reject malformed or unsupported
 archives; thrown errors become a non-secret 422 `source_raw_reader_failed`.
-The door validates returned records, retains the exact original archive and binds
+The door validates returned records, retains the exact original archive (withheld
+when a returned record held a credential) and binds
 it to the reviewed fingerprint. Raw sources cannot declare `intake`, which changes
 custody bytes. Chunk uploads have at most 1,024 chunks of 64 KiB: a 64 MiB
 (67,108,864-byte) ceiling, also the default owner quota. Signed quotas can reduce

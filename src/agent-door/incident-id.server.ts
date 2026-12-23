@@ -1,5 +1,6 @@
 import type {Bindings} from '../domain/control.server.ts'
-import {ToolRefusal,type ToolDefinition} from '../base/modules/agent-door/index.ts'
+import type {ToolDefinition} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal,isRefusal} from './refusal.server.ts'
 
 // An incident is known by its opening event's ID. Uptime also shows its key and its recovery event's ID, so the incident
 // tools take those as well.
@@ -42,7 +43,7 @@ function wrapped(tool:ToolDefinition,field:string,resolve:Resolve,hint:(id:strin
  const step=(run:any)=>async(args:Record<string,unknown>,...rest:unknown[])=>{
   try{return await run(await resolved(args),...rest)}
   catch(error){
-   if(error instanceof ToolRefusal&&error.code==='not_found'&&!error.details.reason&&typeof args[field]==='string')throw new ToolRefusal(error.code,error.message,{...error.details,reason:hint(args[field])})
+   if(isRefusal(error)&&error.code==='not_found'&&!error.details.reason&&typeof args[field]==='string')throw new ToolRefusal(error.code,error.message,{...error.details,reason:hint(args[field])})
    throw error
   }
  }

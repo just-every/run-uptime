@@ -72,7 +72,6 @@ export async function executeErasureStage(context: D1ImportContext, id: string, 
     }
   }
   if (compiler.unsafeOriginals) throw new Error('IMPORT_NATIVE_STAGE_ORIGINAL_BYTES_REFUSED');
-  if (!context.storage.targets.stagingPublication || !spec.snapshotGuards.length) throw new Error('IMPORT_NATIVE_STAGING_ADAPTER_REQUIRED');
   const jobs = [...compiler.jobs.values()], anchor = jobs[0];
   if (!anchor) throw new Error('IMPORT_ERASURE_STAGE_ANCHOR_REQUIRED');
   const baseline = [...compiler.baseline(), ...spec.snapshotGuards.map(row => guardPredicate(row) ? row : guard(row))];

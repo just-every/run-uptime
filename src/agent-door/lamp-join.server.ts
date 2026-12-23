@@ -1,4 +1,5 @@
-import {ToolRefusal,type ClassAndFacts,type ToolContext} from '../base/modules/agent-door/index.ts'
+import type {ClassAndFacts,ToolContext} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {authority} from './authority.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'

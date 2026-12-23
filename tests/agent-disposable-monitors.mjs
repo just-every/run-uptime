@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import surface from '../agent-surface.json' with {type:'json'};
 import {accessToken,autonomousPolicy,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {createProtocol,errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
-import {authRequest,sessionCookie,testAuthBindings} from './auth-test-support.mjs';
+import {authRequest,emailSignIn,sessionCookie,testAuthBindings} from './auth-test-support.mjs';
 import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
 import {freePort} from '../scripts/local-ports.mjs';
@@ -38,7 +38,9 @@ async function start(installation,boot=migratedWorker){
 try{
  await start(installationId,previous?.migratedWorker);
  const call=authRequest(origin);
- const cookie=sessionCookie(await call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId}),displayName:'Drill owner',returnTo:'/app'}));
+ sessionCookie(await call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId}),displayName:'Drill owner',returnTo:'/app'}));
+ // The owner decides from a session he confirmed by mail.
+ const cookie=await emailSignIn(origin,{bindings,secondFactor:false});
  const settings=await sign('rer-business-settings+jwt',{sub:installationId,business,owner_id:sub,rev:1,values:{},logo:null,team:null});
  assert.equal((await call('/api/rer/business-settings',{settings})).status,200);
  const native={request:fetch,origin,cookie},http=nativeHttp(native);
@@ -95,9 +97,11 @@ try{
  for(const installation of [randomUUID(),installationId]){
   await worker.dispose();await start(installation);
   signer.installationId=installation;
-  await c.adopt(autonomousPolicy());
-  assert.equal((await ok('monitors.read',{id})).id,id);
-  if(installation!==installationId)ownerRemoval(await invoke(dispose,cleanup));
+  if(installation===installationId){await c.adopt(autonomousPolicy());assert.equal((await ok('monitors.read',{id})).id,id);continue}
+  // The store stays with the installation whose policy it holds, so another one is refused before any call of its agents.
+  await assert.rejects(c.adopt(autonomousPolicy()),/policy_stale/);
+  const foreign=await invoke(dispose,cleanup);
+  assert.notEqual(foreign.result?.isError,false,JSON.stringify(foreign.result));assert.equal(foreign.result?.structuredContent,undefined);
  }
  const archived=await http.json('/api/archive');
  if(!previous)await restoredWithoutGrant(directory,archived,id);
@@ -153,9 +157,10 @@ try{
  assert.equal(errorCode(await invoke(dispose,removal,{token:await accessToken(c,{consent:randomUUID()})})),'not_found');
  for(const installation of [randomUUID(),installationId]){
   await worker.dispose();await start(installation);signer.installationId=installation;
-  await c.adopt(autonomousPolicy());
-  if(installation!==installationId)assert.equal(errorCode(await invoke(dispose,removal)),'not_found');
-  else assert.deepEqual(await ok(dispose,removal),removed);
+  if(installation===installationId){await c.adopt(autonomousPolicy());assert.deepEqual(await ok(dispose,removal),removed);continue}
+  await assert.rejects(c.adopt(autonomousPolicy()),/policy_stale/);
+  const foreign=await invoke(dispose,removal);
+  assert.notEqual(foreign.result?.isError,false);assert.equal(JSON.stringify(foreign.message).includes(removed.receiptId),false,'another installation reads no receipt');
  }
  await c.adopt(autonomousPolicy(),{paused:true});
  assert.equal(errorCode(await invoke(dispose,removal)),'agents_paused');

@@ -1,32 +1,47 @@
 // Base's own accounts: operators, roles, invitations and sessions in the oa_
 // store, behind the accounts adapter interface (./adapter.mjs).
 import { deny } from '../errors.mjs';
-import { opaqueToken, hashToken } from '../crypto.mjs';
+import { opaqueToken, hashToken, markedFor, markedToken } from '../crypto.mjs';
 import { safeReturnTo, normalizeEmail, emailDomain } from '../policy.mjs';
 import { requireOrigin, requireLoopback, readCookie, sessionCookie } from '../http.mjs';
 import { devAdmitted } from '../dev-admission.mjs';
 import { emailAllowed, isActiveOperator } from './roles.mjs';
-import { trustedEmail } from '../identity/principal.mjs';
-import { demoEffectsEnabled } from '../../demo/effects.mjs';
+import { verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 
-export function oaSessions({ config, store, clock }) {
+export function oaSessions({ config, store, clock, recordUse = false }) {
   const hash = (purpose, token) => hashToken(config.SESSION_SECRET, purpose, token);
-  async function newSession(kind = 'native') {
-    const token = opaqueToken();
+  // `person` is the id of the operator who showed at this sign-in that they are there. The token says so itself.
+  async function newSession(kind = 'native', person) {
+    const token = person === undefined ? opaqueToken() : await markedToken(hash, 'person:' + person);
     const seconds = kind === 'review' ? config.reviewSeconds : kind === 'oidc' ? Math.min(config.sessionSeconds, 86400) : config.sessionSeconds;
     return { id: crypto.randomUUID(), token, hash: await hash('session', token), expiresAt: clock() + seconds * 1000 };
   }
+  // A native or password session in use carries on for sessionSeconds from its
+  // last use, up to sessionMaxSeconds from its sign-in. Every other kind keeps
+  // the end it was given.
+  const renewable = session => ['native', 'password'].includes(session.kind);
+  const fixedEnd = session => session.createdAt + config.sessionMaxSeconds * 1000;
+  // At most one write an hour for a session, however often it is used.
+  const renewStep = Math.min(3600000, config.sessionSeconds * 125);
+  async function renew(session, digest, now) {
+    const expiresAt = Math.min(now + config.sessionSeconds * 1000, fixedEnd(session));
+    if (!renewable(session) || expiresAt - session.expiresAt < renewStep) return session;
+    return { ...session, expiresAt: await store.renewSession(digest, now, expiresAt, recordUse) ?? session.expiresAt };
+  }
   function completed(session, record, returnTo) {
     if (!record) deny('invalid_or_expired', 400);
+    // The browser keeps the cookie to the fixed end; the stored session decides whether it still counts.
+    const cookieEnd = renewable(record) ? Math.max(record.expiresAt, fixedEnd(record)) : record.expiresAt;
     return { session: { id: record.id, kind: record.kind, createdAt: record.createdAt, expiresAt: record.expiresAt }, operator: record.operator,
-      cookie: sessionCookie(session.token, config, Math.max(0, Math.floor((record.expiresAt - clock()) / 1000))), returnTo: safeReturnTo(returnTo) };
+      cookie: sessionCookie(session.token, config, Math.max(0, Math.floor((cookieEnd - clock()) / 1000))), returnTo: safeReturnTo(returnTo) };
   }
   async function authenticate(request) {
     requireOrigin(request, config);
     const token = readCookie(request, config);
     if (!token) return null;
     const digest = await hash('session', token);
-    const session = await store.session(digest, clock());
+    const now = clock();
+    const session = await store.session(digest, now);
     if (!session || !isActiveOperator(session.operator, config.allowList)) return null;
     // A dev session counts only behind the local key gate, on every request.
     if (session.kind === 'dev' && !await devAdmitted(request, session.id)) return null;
@@ -34,9 +49,11 @@ export function oaSessions({ config, store, clock }) {
       requireLoopback(request);
       if (config.review?.enabled !== true || session.operator.email !== normalizeEmail(config.review.operatorEmail)) return null;
     }
-    return { ...session, hash: digest };
+    return { ...await renew(session, digest, now), hash: digest };
   }
-  return { hash, newSession, completed, authenticate };
+  /** Whether the sign-in that made this browser's session showed its operator. */
+  const showedPerson = (request, session) => markedFor(hash, 'person:' + session.operatorId, readCookie(request, config));
+  return { hash, newSession, completed, authenticate, showedPerson };
 }
 
 function personOf(operator, ownerFlag = operator.role === 'owner' && operator.status === 'active') {
@@ -45,10 +62,6 @@ function personOf(operator, ownerFlag = operator.role === 'owner' && operator.st
 
 export function createOaAccounts({ config, store, clock, sessions, rolePolicy }) {
   const visible = operator => operator && emailAllowed(operator.email, config.allowList) ? personOf(operator) : null;
-  function verifiedOwnerEmail(person, principal) {
-    if (!config.local && !demoEffectsEnabled() && person.owner && person.email === config.OWNER_EMAIL &&
-      !principal.amr?.includes('dev') && trustedEmail(principal, clock()) === person.email) return person.email;
-  }
   return {
     async identityEnabled() { return !!(await store.first('SELECT idp_sign_in FROM oa_auth_settings WHERE singleton=1'))?.idp_sign_in; },
     async currentBoundSubject({ personId, issuer }) {
@@ -61,13 +74,13 @@ export function createOaAccounts({ config, store, clock, sessions, rolePolicy })
       return store.bind({ issuer, subject, operatorId: person.id, expectedVersion: person.version, associated, now: clock() });
     },
     async issueSession({ person, principal, returnTo }) {
-      const session = await sessions.newSession('oidc');
-      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedOwnerEmail(person, principal) });
+      const session = await sessions.newSession('oidc', person.id);
+      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedPrincipalMailbox(config, person, principal, clock) });
       return record ? sessions.completed(session, record, returnTo) : null;
     },
     async bindAndIssueSession({ person, principal, returnTo }) {
-      const session = await sessions.newSession('oidc');
-      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, associated: principal.associatedEmail !== undefined, establish: true, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedOwnerEmail(person, principal) });
+      const session = await sessions.newSession('oidc', person.id);
+      const record = await store.issueBound({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, associated: principal.associatedEmail !== undefined, establish: true, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, operatorId: person.id, expectedVersion: person.version, session, now: clock(), verifiedOwnerEmail: verifiedPrincipalMailbox(config, person, principal, clock) });
       return record ? sessions.completed(session, record, returnTo) : null;
     },
     async acceptInvitation({ person, principal, returnTo }) {
@@ -76,7 +89,7 @@ export function createOaAccounts({ config, store, clock, sessions, rolePolicy })
       const inviter = await store.operator(invitation.issuerId);
       if (!isActiveOperator(inviter, config.allowList) || inviter.version !== invitation.issuerVersion
         || !await rolePolicy({ actor: inviter, action: 'operators:invite', role: person.role })) return null;
-      const session = await sessions.newSession('oidc');
+      const session = await sessions.newSession('oidc', person.id);
       const record = await store.acceptByBinding({ issuer: principal.issuer, subject: principal.subject, sid: principal.sid ?? null, expectedGeneration: principal.providerGeneration ?? null, providerPin: principal.providerPin, tokenId: invitation.id, operatorId: person.id,
         expectedVersion: person.version, inviter, session, now: clock() });
       return record ? sessions.completed(session, record, returnTo ?? invitation.returnTo) : null;

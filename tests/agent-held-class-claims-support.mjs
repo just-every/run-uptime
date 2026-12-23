@@ -4,6 +4,7 @@ import {autonomousPolicy,heldPolicy} from '../src/base/modules/agent-door/confor
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
+import {closedRequest,closedSummary,shownClasses} from './agent-relay-state-support.mjs';
 
 // Fresh native targets keep every first call independent of cached effects.
 // The owner enrolls this private runner, but this journey never polls it.
@@ -106,9 +107,18 @@ export async function proveHeldClassClaims({c,native,db,origin,sponsorId,provide
     const args={id:record.id,version:record.revision,expected_revision:record.revision,idempotency_key:randomUUID()};
     assert.equal(await db.prepare('SELECT key FROM agent_door_calls WHERE agent=? AND key=?').bind(c.agentId,args.idempotency_key).first(),null,'first invocation has no cached admission');
     const invoke=()=>c.tool(tool,{...args,...claims},{version});
-    const before=await snapshot(),answer=await invoke();
+    // A claim the tool does not take stops the call before it runs or waits, and the refusal keeps the same rule.
+    if(label!=='clean'){
+     const state=await snapshot(),refused=await invoke();
+     assert.equal(refused.status,200);assert.equal(errorCode(refused),'undeclared_arguments');assert.equal(refused.result.structuredContent,undefined);
+     assert.deepEqual([refused.decision.disposition,refused.decision.classes.map(({rule,do:action})=>({rule,do:action}))],[control.disposition,control.classes.map(({rule,do:action})=>({rule,do:action}))]);
+     await audit(refused,args,claims,expected,'refused');
+     const after=await snapshot();unchanged(state,after,['agent_door_audit']);added(state,after,'agent_door_audit',1);
+     assert.deepEqual(await native('/api/v1/monitors/'+record.id),saved,'the refused call changes nothing');
+    }
+    const before=await snapshot(),answer=await c.tool(tool,args,{version});
     assert.equal(answer.status,200);
-    assert.deepEqual(answer.decision.classes.map(({class:kind,facts})=>({class:kind,facts})),expected);
+    shownClasses(answer,expected);
     const decision={disposition:answer.decision.disposition,revision:answer.decision.revision,classes:answer.decision.classes};
     if(label==='clean')control=decision;else assert.deepEqual(decision,control,'first-call claims leave the clean control policy rule and disposition unchanged');
     assert.deepEqual(answer.decision.classes.map(({rule,do:action})=>({rule,do:action})),[{rule:'all',do:policyName==='held'?'approval':'autonomous'}]);
@@ -131,7 +141,7 @@ export async function proveHeldClassClaims({c,native,db,origin,sponsorId,provide
      assert.deepEqual(admitted.summary,view.summary);assert.equal(admitted.summary_sha256,view.summary_sha256);
      assert.equal(admitted.principal.person.id,sponsorId);assert.deepEqual(admitted.classes,expected);
      assert.deepEqual(await native('/api/v1/monitors/'+record.id),saved,'the held call does not pause or revise the native monitor');
-     await audit(answer,args,claims,expected,'pending');
+     await audit(answer,args,{},expected,'pending');
      // Retrying the claims can neither answer approval nor replace its saved
      // arguments or its exact summary. No person has approved at this point.
      const retried=await invoke();
@@ -146,14 +156,14 @@ export async function proveHeldClassClaims({c,native,db,origin,sponsorId,provide
      const approved=await native(path+'/approve',{revision:view.revision,summary_sha256:view.summary_sha256});
      assert.equal(approved.approval.state,'executed');
      assert.deepEqual(approved.approval.approvals.map(mark=>mark.person),[sponsorId],'only the actual signed-in named sponsor approves');
-     assert.deepEqual(approved.approval.summary,view.summary);assert.equal(approved.approval.summary_sha256,view.summary_sha256);
+     assert.deepEqual(approved.approval.summary,closedSummary(view.summary));assert.equal(approved.approval.summary_sha256,view.summary_sha256);
      completed=await invoke();assert.equal(completed.result?.isError,false);
      assert.deepEqual(completed.result._meta['com.runeditrun/receipt'].approved_by,[sponsorId]);
      assert.equal(completed.result._meta['com.runeditrun/receipt'].approval_id,handle.id);
      const executed=await snapshot(),[usage]=added(waiting,executed,'agent_door_usage',1);
      assert.deepEqual(JSON.parse(usage.classes),expected);
      const stored=JSON.parse(executed.agent_door_approvals.find(row=>row.id===handle.id).saved);
-     assert.deepEqual(stored,admitted,'person approval cannot substitute the saved action or its summary');
+     assert.deepEqual(stored,closedRequest(admitted),'person approval cannot substitute the saved action or its summary');
      const {rows}=await auditRows(c),executions=rows.filter(row=>row.decision_id===answer.decision.id);
      assert.equal(usage.decision_id,executions[0]?.id);
      assert.equal(executions.length,1);assert.equal(executions[0].outcome,'done');assert.deepEqual(executions[0].classes,expected);
@@ -161,14 +171,18 @@ export async function proveHeldClassClaims({c,native,db,origin,sponsorId,provide
     } else {
      assert.equal(answer.result?.isError,false);assert.equal(answer.decision.disposition,'autonomous');
      assert.equal(answer.result.resultType,'complete');assert.equal(answer.result._meta['com.runeditrun/approval'],undefined);
-     await audit(answer,args,claims,expected,'done');
+     await audit(answer,args,{},expected,'done');
      const after=await snapshot();
      assert.deepEqual(after.agent_door_approvals,before.agent_door_approvals,'autonomous calls complete without waiting');
      const [usage]=added(before,after,'agent_door_usage',1);assert.equal(usage.decision_id,answer.decision.id);assert.deepEqual(JSON.parse(usage.classes),expected);
     }
     await pausedOnce(record);
     const after=await snapshot(),replay=await invoke();assert.equal(replay.result?.isError,false);
-    assert.deepEqual(replay.result.structuredContent,completed.result.structuredContent);
+    // An answered call may be repeated with a claim. The answer is the same one and says which claims it does not reflect.
+    const {_notice,...repeated}=replay.result.structuredContent,{_notice:_first,...once}=completed.result.structuredContent;
+    assert.deepEqual(repeated,once);
+    for(const claim of Object.keys(claims))assert.ok(_notice.includes(claim),'the repeated answer names '+claim);
+    if(label==='clean')assert.equal(_notice,undefined);
     assert.deepEqual(replay.result._meta['com.runeditrun/receipt'],completed.result._meta['com.runeditrun/receipt']);
     unchanged(after,await snapshot(),['agent_door_audit']);await pausedOnce(record);
     assert.equal((await db.prepare('SELECT COUNT(*) n FROM slots WHERE monitor_id=?').bind(record.id).first()).n,0,'unpolled runner creates no scheduled work or observations');

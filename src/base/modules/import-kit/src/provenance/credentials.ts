@@ -176,12 +176,12 @@ export function assertNoCredentials(value: unknown, policy?: PaginationCursorPol
       const url = parseUrl(item);
       const structure = decodedCredentialText(credentialUrlStructure(item, policy).split('#')[0]);
       const decodedUrl = parseUrl(structure);
-      if (url?.username || url?.password || decodedUrl?.username || decodedUrl?.password) throw new CredentialError('CREDENTIAL_IN_DURABLE_URL', { kind: 'url-userinfo' });
+      if (((url?.username || url?.password) && !proseAuthority(item)) || ((decodedUrl?.username || decodedUrl?.password) && !proseAuthority(structure))) throw new CredentialError('CREDENTIAL_IN_DURABLE_URL', { kind: 'url-userinfo' });
       const rawQueryStart = item.indexOf('?'), rawFragmentStart = item.indexOf('#');
       const search = url ? url.search.slice(1)
         : rawQueryStart < 0 || (rawFragmentStart >= 0 && rawFragmentStart < rawQueryStart) ? '' : item.slice(rawQueryStart + 1, rawFragmentStart < 0 ? item.length : rawFragmentStart);
       for (const pair of search.split('&')) {
-        if (credentialQueryKey(pair.split('=')[0], policy)) throw new CredentialError('CREDENTIAL_IN_DURABLE_URL', { kind: 'url-query' });
+        if (pair.includes('=') && credentialQueryKey(pair.split('=')[0], policy)) throw new CredentialError('CREDENTIAL_IN_DURABLE_URL', { kind: 'url-query' });
       }
       if (url) for (const child of url.searchParams.values()) visit(child);
       // Encoded delimiters outside opaque values must not hide credential keys.
@@ -190,7 +190,8 @@ export function assertNoCredentials(value: unknown, policy?: PaginationCursorPol
       const queryStart = structure.indexOf('?');
       for (const pair of (queryStart < 0 ? '' : structure.slice(queryStart + 1)).split('&')) {
         const key = pair.split('=')[0];
-        if (credentialQueryKey(key)) throw new CredentialError('CREDENTIAL_IN_DURABLE_URL', { kind: 'url-query' });
+        // A bare name (`?token`, or a question such as `? which api key`) holds no value.
+        if (pair.includes('=') && credentialQueryKey(key)) throw new CredentialError('CREDENTIAL_IN_DURABLE_URL', { kind: 'url-query' });
       }
     }
   };
@@ -205,6 +206,8 @@ export interface RemovedCredential {
    * REMOVED_CREDENTIAL; a URL holds a placeholder where the value was, such as
    * the `removed@` user name and `=removed` parameter rer's vendor exports leave. */
   beforeUpload?: true;
+  /** The text began with the link, and the words after the parameter went with it. */
+  withWords?: true;
 }
 /** Whether a removal took out a live credential value, not an exporter's marker. */
 export const liveCredentialRemoved = (item: RemovedCredential): boolean => !item.beforeUpload;
@@ -215,6 +218,43 @@ export const withholdsOriginal = (item: RemovedCredential): boolean => !item.bef
 /** Any `scheme://` (or `scheme:\\`, `//`) URL after leading whitespace, and the relative forms refuse mode checks. */
 const AUTHORITY = /^(\s*(?:[a-z][a-z\d+.-]*:)?[\\/]{2})([^\\/?#]*)@/i;
 const removableUrl = (text: string) => /^\s*(?:[a-z][a-z\d+.-]*:)?[\\/]{2}/i.test(text) || looksLikeUrl(text);
+/** Words behind two slashes that only mention an address (`// agree @sam`, `// mail: sam@example.test`),
+ * not a URL's user name and password. An unspaced `name:password` stays a credential. */
+function proseAuthority(text: string): boolean {
+  const before = AUTHORITY.exec(text)?.[2];
+  if (before === undefined) return false;
+  return /\s$/.test(before) || (/^\s/.test(before) && (/\s/.test(before.trim()) || !before.includes(':')));
+}
+/** What stands in this value that must not be kept (a credential's kind, never
+ * its value), or undefined when it holds none or is no plain data at all. */
+export function heldCredential(value: unknown, policy?: PaginationCursorPolicy): string | undefined {
+  try { assertNoCredentials(value, policy); return undefined; }
+  catch (error) {
+    if (error instanceof CredentialError) return credentialFieldText(error.field);
+    return error instanceof Error && error.message === 'CREDENTIAL_ENCODING_DEPTH_LIMIT' ? 'value encoded too deeply to inspect' : undefined;
+  }
+}
+/** Credential values sitting in a form removeCredentials leaves (an encoded or
+ * nested URL), so a reader can refuse any record that repeats one. */
+export function heldCredentials(value: Json): string[] {
+  const held = new Set<string>();
+  const add = (text: string) => { if (text.trim().length >= 6 && !credentialPlaceholder(text)) held.add(text); };
+  const visit = (item: Json): void => {
+    if (item && typeof item === 'object') { for (const child of Object.values(item)) visit(child); return; }
+    if (typeof item !== 'string') return;
+    try {
+      if (!looksLikeUrl(item)) return;
+      for (const layer of credentialTextLayers(item)) for (const pair of layer.split(/[?&#]/)) {
+        const at = pair.indexOf('=');
+        if (at >= 0 && credentialQueryKey(pair.slice(0, at))) add(pair.slice(at + 1));
+        const text = at >= 0 ? pair.slice(at + 1) : pair, user = AUTHORITY.exec(text);
+        if (user && !proseAuthority(text)) add(user[2]);
+      }
+    } catch { add(item); }
+  };
+  visit(value);
+  return [...held];
+}
 /** A copy of `value` without plain credential values: a field whose name's parts
  * are a credential word or phrase (`apiKey`, `httpPassword`, `client_secret`,
  * `X-Api-Key`, `secret_key`, `X-Auth`, `pwd`, plural `apiKeys`, and as a header
@@ -240,20 +280,22 @@ export function removeCredentials(value: Json, policy?: PaginationCursorPolicy):
   };
   const pointer = (path: string, key: string | number) => `${path}/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`;
   /** Drops `key=value` pairs naming a credential from `&`-separated text. */
-  const pairs = (text: string, path: string, requireValue: boolean): string => {
-    const all = text.split('&'), kept = all.filter(pair => (requireValue && !pair.includes('=')) || !credentialQueryKey(pair.split('=')[0], policy));
+  const pairs = (text: string, path: string): string => {
+    const all = text.split('&'), kept = all.filter(pair => !pair.includes('=') || !credentialQueryKey(pair.split('=')[0], policy));
     if (kept.length === all.length) return text;
     const values = all.filter(pair => !kept.includes(pair)).map(pair => pair.slice(pair.indexOf('=') + 1));
     values.forEach(secret);
+    // In a sentence that begins with a link the value ends at the first space.
+    values.forEach(value => secret(value.trimStart().split(/\s/, 1)[0]));
     // rer's `=removed` marker (or another placeholder) in every dropped parameter: no live value went.
-    removed.push({ path, field: { kind: 'url-query' }, ...(values.every(credentialPlaceholder) ? { beforeUpload: true as const } : {}) });
+    removed.push({ path, field: { kind: 'url-query' }, ...(values.some(value => /\s/.test(value.trim())) ? { withWords: true as const } : {}), ...(values.every(credentialPlaceholder) ? { beforeUpload: true as const } : {}) });
     return kept.join('&');
   };
   const url = (text: string, path: string): string => {
     if (!removableUrl(text)) return text;
     let result = text;
     const userinfo = AUTHORITY.exec(result);
-    if (userinfo) {
+    if (userinfo && !proseAuthority(result)) {
       secret(userinfo[2]);
       result = userinfo[1] + result.slice(userinfo[0].length);
       // Even rer's `removed@` marker goes: refuse mode, which scans retained
@@ -264,9 +306,9 @@ export function removeCredentials(value: Json, policy?: PaginationCursorPolicy):
     const end = fragmentStart < 0 ? result.length : fragmentStart;
     let fragment = fragmentStart < 0 ? '' : result.slice(fragmentStart);
     // Fragment parameters such as an OAuth `#access_token=` go; a plain anchor stays.
-    if (fragment.includes('=')) { const kept = pairs(fragment.slice(1), path, true); fragment = kept ? '#' + kept : ''; }
+    if (fragment.includes('=')) { const kept = pairs(fragment.slice(1), path); fragment = kept ? '#' + kept : ''; }
     if (queryStart < 0 || queryStart > end) return result.slice(0, end) + fragment;
-    const query = pairs(result.slice(queryStart + 1, end), path, false);
+    const query = pairs(result.slice(queryStart + 1, end), path);
     return result.slice(0, query ? queryStart + 1 : queryStart) + query + fragment;
   };
   /** Whether a value under a credential name goes; an exporter's marker is noted as removed before upload. */

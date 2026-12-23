@@ -17,10 +17,11 @@ export async function apply(options: Options, signed: SettingsDocument, supplied
   if (before.stopped) throw new SettingsError('not_found', 404);
   if (document.rev <= before.rev) return Response.json(ack(await snapshot(db), business), { status: 409, headers: { 'cache-control': 'no-store' } });
   if (before.document && (JSON.parse(before.document) as SettingsDocument).business !== document.business) throw new SettingsError('business_binding_mismatch');
-  if (before.owner_id && document.owner_id && before.owner_id !== document.owner_id) throw new SettingsError('business_owner_binding_mismatch');
+  // A Stop stores no owner and touches no one, so who owns either side now never holds it back.
+  if (!document.detached && before.owner_id && document.owner_id && before.owner_id !== document.owner_id) throw new SettingsError('business_owner_binding_mismatch');
   const ownerId = document.owner_id ?? before.owner_id;
   const storedTeam = await managed(db);
-  if (ownerId && storedTeam.some(row => row.businessId === ownerId)) throw new SettingsError('business_owner_binding_mismatch');
+  if (!document.detached && ownerId && storedTeam.some(row => row.businessId === ownerId)) throw new SettingsError('business_owner_binding_mismatch');
   const oldLogo = await db.prepare('SELECT sha256 FROM bs_logo WHERE singleton=1').first<{sha256: string}>();
   let bytes: Uint8Array<ArrayBuffer> | undefined;
   if (!document.detached && document.logo) {

@@ -1,4 +1,5 @@
-import {ToolRefusal,type ClassAndFacts,type ToolContext} from '../base/modules/agent-door/index.ts'
+import type {ClassAndFacts,ToolContext} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {authority} from './authority.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
@@ -12,7 +13,7 @@ import {classifyStorage} from '../domain/storage-error.ts'
 export const connectOwnerInput={type:'object' as const,properties:{
  name:{type:'string',minLength:1,maxLength:100,description:'What Settings calls it. Defaults to Owner email.'},enabled:{type:'boolean'},
 },required:[] as string[],additionalProperties:false}
-// The door drops arguments it does not declare, so the answer names who is alerted: an address sent here changes nothing.
+// The answer names who is alerted. The door refuses an address sent here before anything runs.
 const recipient="the owner's own sign-in address"
 const nameOf=(a:any)=>typeof a.name==='string'?a.name:'Owner email'
 

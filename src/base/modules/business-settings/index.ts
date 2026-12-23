@@ -113,8 +113,8 @@ export function createBusinessSettings(options: Options) {
         if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...noStore, allow: 'POST' } });
         if (config.audience !== 'self-host' && url.origin !== config.audience) throw new SettingsError('invalid_settings');
         const envelope = await body(request);
-        const ownerEmail = await options.team?.ownerEmail?.() ?? null;
-        const document = await verify(envelope.settings, config, ownerEmail);
+        const ownerEmails = await options.team?.ownerEmails?.() ?? [await options.team?.ownerEmail?.() ?? null].filter(value => value !== null);
+        const document = await verify(envelope.settings, config, ownerEmails);
         return await apply(options, document, envelope.logo);
       }
       if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405, headers: { ...noStore, allow: 'GET, HEAD' } });

@@ -1,4 +1,4 @@
-import {ToolRefusal} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import {FILE_FIELDS} from '../domain/definitions/format.ts'
 // @ts-ignore Native monitor validation is JavaScript shared with the runner.
 import {validateDefinition} from '../domain/policy.mjs'

@@ -13,6 +13,7 @@ import { discover, exchange, readJson, GrantRejected } from './network.mjs';
 import { parseIdToken, knowsKey, verifyIdToken, principalOf } from './jwt.mjs';
 import { PRESETS, MINIMUM_PROVIDER_VERSION } from './presets.mjs';
 import { refuseInProduction } from '../principal.mjs';
+import { sourceNetwork } from '../../source-network.mjs';
 export { OidcError } from './errors.mjs';
 export { PRESETS, MINIMUM_PROVIDER_VERSION } from './presets.mjs';
 
@@ -155,7 +156,7 @@ export function createOidcProviders({ admission, db, config: input, clientIp, fe
       check(typeof ip === 'string' && ip.length > 0 && ip.length <= 256, 'oidc_client_address_unavailable', 503);
       const now = clock();
       const window = Math.floor(now / 900000);
-      const bucket = await keyedHash(config.transactionSecret, 'start-limit', `${provider.id}\0${provider.issuer}\0${provider.clientId}\0${ip}\0${window}`);
+      const bucket = await keyedHash(config.transactionSecret, 'start-limit', `${provider.id}\0${provider.issuer}\0${provider.clientId}\0${sourceNetwork(ip)}\0${window}`);
       await store.limit(bucket, (window + 1) * 900000, config.startLimit);
       const { link, view } = await current(provider);
       const state = random(); const binding = random(); const verifier = random(); const nonce = random();

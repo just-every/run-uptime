@@ -54,7 +54,10 @@ export async function proveCurrentRevision({c,native,db,sponsorId,providerReques
    assert.equal(refused.message.error,undefined,'native conflict is a tool refusal');
    assert.equal(refused.result.resultType,'complete');assert.equal(refused.result.isError,true);
    assert.deepEqual(refused.result._meta['com.runeditrun/error'],conflict,'metadata names the independently read native revision');
-   assert.deepEqual(refused.result.content,[{type:'text',text:JSON.stringify(conflict)}],'agent-readable error agrees with structured metadata');
+   assert.equal(refused.result.content.length,1);assert.equal(refused.result.content[0].type,'text');
+   const {message,next,...said}=JSON.parse(refused.result.content[0].text);
+   assert.deepEqual(said,conflict,'agent-readable error agrees with structured metadata');
+   assert.ok(message.includes(String(current.revision))&&next,'the refusal names the current revision and what to do next');
    assert.equal(refused.result._meta['com.runeditrun/decision'],null,'stale revision precedes a policy execution decision');
    for(const field of ['structuredContent','requestState','inputRequests'])assert.equal(refused.result[field],undefined,'no success or pending execution');
    for(const field of ['com.runeditrun/receipt','com.runeditrun/approval','com.runeditrun/review'])assert.equal(refused.result._meta[field],undefined,'no execution, approval or review receipt');

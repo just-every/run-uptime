@@ -17,7 +17,7 @@ import { definePersonas } from './personas.mjs';
 import { cliSession } from './cli-session.mjs';
 import { signInRefusal } from './refusal.mjs';
 import { representation } from '../representation.mjs';
-import { decorateLabel } from '../../demo/label.mjs';
+import { decorateLabel, RUNNING_PATH } from '../../demo/label.mjs';
 import { oneClickPage } from '../signin/one-click.mjs';
 import { hasInvitedPeople } from './invited.mjs';
 import { personaSessions, redeemPersona } from './persona-entry.mjs';
@@ -56,6 +56,8 @@ export function withDevIdentity(worker, { bindings = env => env, config: authCon
       registerDevAdmission(scoped ? async (r, id) => await gate.admitsSession(r) ||
         (typeof id === 'string' && !r.headers.has(DEV_KEY_HEADER) && await scoped.admits(r, id)) : null);
       const path = new URL(request.url).pathname;
+      // An open page asks whether this copy still runs; the answer itself is all it needs.
+      if (path === RUNNING_PATH) return new Response(null, { status: 204, headers });
       if (path === '/__dev/key') {
         if (!gate) return devNotFound();
         // The guidance names `rer dev --as <email>` only when the app has someone to take.

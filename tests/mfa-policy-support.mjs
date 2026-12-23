@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {authenticatorCode,completeSecondFactor,factorRequest} from './mfa-auth-support.mjs';
-import {emailSignIn,sessionCookie} from './auth-test-support.mjs';
+import {deliveredLink,emailSignIn,sessionCookie} from './auth-test-support.mjs';
 import {readDeliveredMessages} from './mail-provider-fixture.mjs';
 import {main as mfaCommand} from '../scripts/mfa.mjs';
 
@@ -41,7 +41,7 @@ export async function proveMfaPolicy({origin,bindings,call,cookie,DB}){
  const latest=await emailSignIn(origin,{bindings,secondFactor:false});assert.equal((await call('/api/overview',undefined,{cookie:latest})).status,403);const latestMfa=factorRequest(origin,latest);assert.equal((await latestMfa('/recovery/verify',{code:state.recoveryCodes.shift()})).status,200);assert.equal((await call('/api/overview',undefined,{cookie:latest})).status,200,'last owner recovers with a single-use code');
  // Base role membership comes through real invitation + confirmation.
  const email='synthetic-mfa-member@example.test';assert.equal((await call('/auth/invite',{email,displayName:'Synthetic MFA member',role:'member'},{cookie})).status,202);
- const delivered=(await readDeliveredMessages()).findLast(m=>m.origin===origin&&m.message.subject.startsWith("You're invited")&&m.message.personalizations.some(p=>p.to.some(t=>t.email===email)));assert.ok(delivered);const link=new URL(delivered.text.match(/https?:\/\/[^\s]+/)[0]);
+ const link=await deliveredLink(call,{email,kind:'invite'});assert.equal(link.origin,origin);
  const memberCookie=sessionCookie(await call('/auth/confirm',{token:link.searchParams.get('token')})),memberMfa=factorRequest(origin,memberCookie);assert.equal((await call('/api/overview',undefined,{cookie:memberCookie})).status,403);const memberState=await completeSecondFactor(origin,memberCookie);assert.ok(memberState);assert.equal((await call('/api/overview',undefined,{cookie:memberCookie})).status,401,'enrollment does not grant a product role');
  const memberId=(await DB.prepare('SELECT id FROM oa_operators WHERE email=?').bind(email).first()).id;assert.equal((await mfa('/reset',{operatorId:memberId})).status,200);assert.equal((await memberMfa('/status')).status,401,'owner reset revokes the member session');assert.equal((await DB.prepare('SELECT COUNT(*) n FROM uptime_mfa_factors WHERE operator_id=?').bind(memberId).first()).n,0);
  // Reset/erasure have no residual factor authority. Erasure keeps opaque audit.

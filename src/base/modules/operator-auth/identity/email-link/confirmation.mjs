@@ -2,7 +2,7 @@ import { escapeHtml } from '../../http.mjs';
 import { pageResponse } from '../../page.mjs';
 import { linkExpiry } from './expiry.mjs';
 
-const HEADINGS = { invite: 'Accept your invitation to', magic: 'Confirm sign-in to', step_up: "Confirm it's you in", owner: 'Sign in as the owner of' };
+const HEADINGS = { invite: 'Accept your invitation to', magic: 'Confirm sign-in to', step_up: "Confirm it's you in", email: 'Confirm your new sign-in address for', owner: 'Sign in as the owner of' };
 
 export async function confirmationResponse({ branding, preview, token, method, action = '/auth/confirm' }) {
   const product = escapeHtml(branding.productName);

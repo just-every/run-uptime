@@ -5,6 +5,7 @@ import { DoorError, type DoorAction } from './protocol.ts';
 import { assertion, snapshotHeld, sql, statement, transact } from './store.ts';
 import { approvalCaption } from './failures.ts';
 import { reserveReturn } from '../d1/budget.ts';
+import { liftImportsOff } from '../../../owner-claim/import-switch.mjs';
 
 const actions: Record<DoorAction, ImportAction[]> = {
   uploads: [], plan: ['plan', 'read'], apply: ['create', 'apply', 'read'],
@@ -45,8 +46,11 @@ export function kitContext(request: DoorRequest, snapshot: Pick<DoorSnapshot, 'k
  * owner session or the owner's provisioning approval in this same database. */
 export async function writeImportDoorSettings(db: D1Database, installationId: string, changes: {enabled: boolean; revokedKids?: string[]}, ownerPredicate: D1Sql): Promise<void> {
   if (!installationId || typeof changes.enabled !== 'boolean' || changes.revokedKids?.some(k => !/^[A-Za-z0-9_-]{1,64}$/.test(k))) throw new DoorError('invalid_settings', 400);
+  // The owner's "off" on the Agents page ends with this "on".
+  const lifted = changes.enabled ? await liftImportsOff(db) : null;
   await transact(db, ownerPredicate, [
     sql('INSERT INTO ik_door_settings(installation_id,enabled) VALUES(?,?) ON CONFLICT(installation_id) DO UPDATE SET enabled=excluded.enabled', installationId, changes.enabled ? 1 : 0),
+    ...(lifted ? [lifted] : []),
     ...(changes.revokedKids ?? []).map(kid => sql('INSERT OR IGNORE INTO ik_door_revoked_keys(installation_id,kid) VALUES(?,?)', installationId, kid)),
   ]);
 }

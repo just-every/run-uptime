@@ -202,8 +202,8 @@ await withDrillInstallation(async({c,cookie,native,origin,restart,db,sponsorId})
  assert.equal((await call('update',liveRename)).status,401);
  assert.equal((await native('/api/v1/monitors/'+liveRename.id)).revision,liveRename.version);
  const denied=await c.decideApproval(awaiting);
- assert.equal(denied.status,409);
- assert.equal(denied.body.code,'approval_expired');
+ assert.equal(denied.status,200);
+ assert.deepEqual([denied.body.approval.state,denied.body.approval.code],['refused','approval_authority_lost']);
  assert.equal((await native('/api/monitors/'+id+'/revisions'))[0].definition.enabled,false);
  assert.equal(outbound,0);
  console.log('PASS standing paused flow saves, policy review, pause, capacity, activation proof, restart and revocation');

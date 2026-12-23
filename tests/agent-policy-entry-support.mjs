@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
+import {shownClasses} from './agent-relay-state-support.mjs';
 import {policyEnvelope} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 
@@ -40,8 +41,11 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  assert.deepEqual((await adopted.json()).adopted,{seq:payload.seq,revision:payload.revision});
  c.seq=payload.seq;c.revision=payload.revision;
  const before=await snapshot(),callsBefore=c.calls.length;
- const {adopted_at:adoptedAt,...storedEnvelope}=JSON.parse(before.agent_door_state[0].envelope);
- assert.ok(Number.isInteger(adoptedAt),'the door records when it first adopted the sequence');
+ const adoptions=before.agent_door_events.filter(row=>row.uri===`${origin}/agents/policy/${payload.seq}`);
+ assert.equal(adoptions.length,1,'the door records when it first adopted the sequence');
+ assert.ok(Number.isFinite(Date.parse(JSON.parse(adoptions[0].event).at)));
+ const {receipt_sha256:receipt,...storedEnvelope}=JSON.parse(before.agent_door_state[0].envelope);
+ assert.match(receipt,/^[a-f0-9]{64}$/,'the door keeps the digest of the exact signed policy');
  assert.deepEqual(storedEnvelope,payload,'the signed null document is the current policy envelope');
  assert.deepEqual(before.agent_door_agents,[]);
  assert.deepEqual(before.agent_door_audit,[]);
@@ -55,12 +59,14 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  const error=refused.result._meta['com.runeditrun/error'];
  const setupUrl=`${c.signer.issuer}/business/${encodeURIComponent(c.business)}/settings/policy`;
  assert.equal(error.setup_url,setupUrl,'the refusal links to the bound Business policy settings');
- assert.deepEqual(JSON.parse(refused.result.content[0].text),error,'agent-readable content carries the same refusal and setup link');
+ const {message,next,...said}=JSON.parse(refused.result.content[0].text);
+ assert.deepEqual(said,error,'agent-readable content carries the same refusal and setup link');
+ assert.match(message,/no answer yet/);assert.ok(next.includes(setupUrl),'the answer says where a person can set the policy');
  for(const field of ['structuredContent','requestState','inputRequests'])assert.equal(refused.result[field],undefined,'no success or pending result');
  for(const field of ['com.runeditrun/receipt','com.runeditrun/approval','com.runeditrun/review'])assert.equal(refused.result._meta[field],undefined,'no execution or review handle');
  assert.equal(refused.decision.disposition,'unset');
  assert.equal(refused.decision.revision,payload.revision);
- assert.deepEqual(refused.decision.classes.map(({class:kind,facts})=>({class:kind,facts})),[{class:'standard',facts:{measure:1}}],'the valid paused name edit was classified without scheduling or request effects');
+ shownClasses(refused,[{class:'standard',facts:{measure:1}}],'the valid paused name edit was classified without scheduling or request effects');
  assert.ok(refused.decision.classes.every(row=>row.rule===null&&row.do==='unset'));
  const after=await snapshot();
  assert.deepEqual(Object.keys(after),Object.keys(before),'no durable table is created or removed');
@@ -75,7 +81,7 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  const audit=JSON.parse(after.agent_door_audit[0].row);
  assert.equal(audit.agent.id,c.agentId);assert.equal(audit.sponsor.id,sponsor.id);
  assert.equal(audit.door,'mcp');assert.equal(audit.tool,'uptime.monitors.update');assert.equal(audit.idempotency_key,args.idempotency_key);
- assert.deepEqual(audit.resource,{kind:'monitor',id:monitor.id});
+ assert.deepEqual(audit.resource,{kind:'monitor',id:monitor.id});assert.deepEqual(audit.classes,[{class:'standard',facts:{measure:1}}]);
  assert.equal(audit.decision,'unset');assert.equal(audit.outcome,'refused');assert.equal(audit.code,'policy_unset');
  assert.equal(audit.revision,payload.revision);
  assert.equal(audit.approval,null);assert.equal(audit.review,null);

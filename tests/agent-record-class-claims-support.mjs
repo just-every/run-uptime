@@ -1,4 +1,4 @@
-import {includeRelayExpectation} from './agent-relay-state-support.mjs';
+import {closedRequest,closedSummary,includeRelayExpectation,shownClasses} from './agent-relay-state-support.mjs';
 import assert from 'node:assert/strict';
 import {createHmac,randomUUID} from 'node:crypto';
 import {accessToken,autonomousPolicy,heldPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
@@ -99,12 +99,12 @@ export async function proveRecordClassClaims({c,native,db,origin,sponsorId,provi
   }
   if(phase==='approve') {
    const prior=before.agent_door_approvals.find(row=>row.id===handle.id),approval=after.agent_door_approvals.find(row=>row.id===handle.id);
-   assert.equal(approval.saved,prior.saved);assert.equal(approval.state,'executed');assert.equal(approval.version,prior.version+1);
+   assert.deepEqual(JSON.parse(approval.saved),closedRequest(JSON.parse(prior.saved)));assert.equal(approval.state,'executed');assert.equal(approval.version,prior.version+1);
    const marks=JSON.parse(approval.approvals);assert.equal(marks.length,1);
    assert.equal(marks[0].person,sponsorId);assert.equal(marks[0].ref,'sponsor');at(Date.parse(marks[0].at));
    const result=JSON.parse(approval.result);assert.equal(result.outcome,'done');
    assert.deepEqual(result.receipt.approved_by,[sponsorId]);assert.equal(result.receipt.approval_id,handle.id);
-   expected.agent_door_approvals=ordered(before.agent_door_approvals.map(row=>row.id===handle.id?{...row,state:'executed',version:row.version+1,approvals:approval.approvals,result:approval.result}:row));
+   expected.agent_door_approvals=ordered(before.agent_door_approvals.map(row=>row.id===handle.id?{...row,state:'executed',version:row.version+1,saved:approval.saved,approvals:approval.approvals,result:approval.result}:row));
    const completed=after.agent_door_calls.find(row=>row.agent===c.agentId&&row.key===args.idempotency_key);
    at(completed.expires_at-30*24*60*60*1000);
    expected.agent_door_calls=ordered(before.agent_door_calls.map(row=>row.agent===c.agentId&&row.key===args.idempotency_key?{...row,state:'done',outcome:approval.result,expires_at:completed.expires_at}:row));
@@ -176,7 +176,7 @@ export async function proveRecordClassClaims({c,native,db,origin,sponsorId,provi
     assert.equal(await db.prepare('SELECT key FROM agent_door_calls WHERE agent=? AND key=?').bind(c.agentId,args.idempotency_key).first(),null);
     await c.renewPolicy();const token=await accessToken(c),invoke=()=>c.tool(tool,args,{version,token});
     const before=await snapshot(),started=Date.now(),answer=await invoke(),finished=Date.now();
-    assert.equal(answer.status,200);assert.deepEqual(answer.decision.classes.map(({class:kind,facts})=>({class:kind,facts})),classes);
+    assert.equal(answer.status,200);shownClasses(answer,classes);
     const decision={disposition:answer.decision.disposition,revision:answer.decision.revision,classes:answer.decision.classes};
     if(label==='clean')control=decision;else assert.deepEqual(decision,control,'stored claims leave the clean control class, facts, rule and disposition unchanged');
     assert.deepEqual(answer.decision.classes.map(({rule,do:action})=>({rule,do:action})),[{rule:'all',do:policyName==='held'?'approval':'autonomous'}]);
@@ -199,7 +199,7 @@ export async function proveRecordClassClaims({c,native,db,origin,sponsorId,provi
      const waiting=await snapshot();transition(pending,waiting,{...held,decision:retry.decision,phase:'retry',started:retryStart,finished:retryEnd});
      assert.deepEqual(await native('/api/v1/monitors/'+record.id),stored,'record text and retry supply no person approval');
      const approveStart=Date.now(),approved=await native(path+'/approve',{revision:view.revision,summary_sha256:view.summary_sha256}),approveEnd=Date.now();
-     assert.equal(approved.approval.state,'executed');assert.deepEqual(approved.approval.summary,view.summary);
+     assert.equal(approved.approval.state,'executed');assert.deepEqual(approved.approval.summary,closedSummary(view.summary));
      const executed=await snapshot();transition(waiting,executed,{...held,phase:'approve',started:approveStart,finished:approveEnd});
      const completeStart=Date.now();completed=await invoke();const completeEnd=Date.now();assert.equal(completed.result?.isError,false);
      assert.deepEqual(completed.result._meta['com.runeditrun/receipt'].approved_by,[sponsorId]);

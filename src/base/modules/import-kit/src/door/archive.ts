@@ -1,16 +1,17 @@
-import { readRawSource } from './raw.ts';
+import { readRawSourceRemovals } from './raw.ts';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { canonicalJson, sha256 } from '../provenance/identity.ts';
 import { readFileSourceRemovals } from '../readers/file.ts';
 import { planD1Import } from '../d1/jobs.ts';
-import type { ImportPlan, IntakeCustody } from '../types.ts';
+import type { ImportPlan, IntakeCustody, SourceBundle } from '../types.ts';
 import type { DoorRequest } from './types.ts';
 import { kitContext } from './authority.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, sql, transact } from './store.ts';
 import { bundleBytes, text, uploadRow } from './uploads.ts';
-import { refuseErased } from './planning.ts';
+import { erasedRecords } from './erased.ts';
+import { forget } from './planning.ts';
 import { sourceRefusal } from './refusals.ts';
 import { intakeIdentity, intakeState } from './intake-policy.ts';
 
@@ -40,18 +41,19 @@ async function archivesInstalled(request: DoorRequest): Promise<void> {
  * archive keeps exact bytes, so a bundle the reader had to remove a live
  * credential value from is refused rather than kept; the markers rer's vendor
  * exports leave (`[removed]`, `removed@`, `=removed`) hold none, so they archive. */
-async function readArchive(request: DoorRequest, name: string, bytes: Uint8Array, id: string, bundleSha256: string, intake?: IntakeCustody): Promise<ImportPlan> {
+async function readArchive(request: DoorRequest, name: string, bytes: Uint8Array, id: string, bundleSha256: string, intake?: IntakeCustody, check?: (source: SourceBundle) => Promise<void>): Promise<ImportPlan> {
   const options = request.options, access = request.access;
   if (!!intake !== !!options.intake || (intake && intake.allowlistSha256 !== intakeIdentity(options.intake!))) throw new DoorError('archive_intake_changed',409);
   const kitNamespace = 'door-archive:' + sha256(canonicalJson([access.namespace, bundleSha256, id]));
   try {
     const limits = {...options.limits, maxBytes: Math.min(options.limits?.maxBytes ?? access.maxBytes, access.maxBytes), maxRecords: Math.min(options.limits?.maxRecords ?? access.maxRecords, access.maxRecords)};
     const {source, liveCredentialsRemoved} = options.format === 'raw'
-      ? {source: await readRawSource(options,{name,bundle_sha256:bundleSha256,total_bytes:bytes.length},bytes,kitNamespace,limits),liveCredentialsRemoved:false}
+      ? await readRawSourceRemovals(options,{name,bundle_sha256:bundleSha256,total_bytes:bytes.length},bytes,kitNamespace,limits)
       : await readFileSourceRemovals({namespace: kitNamespace, name, bytes, format: intake ? 'ndjson' : options.format, parse: options.parse, credentials: 'remove'},limits);
     if (liveCredentialsRemoved) throw new DoorError('archive_holds_credentials', 422,
       {reason: 'The bundle holds credential values, and an archive keeps its exact bytes, so it is not kept. Export again with credential values removed (rer\'s vendor exports remove them) and archive that.'});
     if (intake) source.intake = intake;
+    await check?.(source);
     return await planD1Import(source, options.mapping, kitContext(request, {id, kitNamespace, plan: {mappingVersion: options.mapping.version} as ImportPlan}));
   } catch (error) { throw sourceRefusal(error) ?? error; }
 }
@@ -104,9 +106,13 @@ export async function archive(request: DoorRequest, input: Record<string, unknow
   if (!held?.n) throw new DoorError('upload_bytes_withheld', 410, {reason: 'The upload\'s bytes are no longer held: they went when it was planned or refused. Upload the bundle again and archive it before planning.'});
   const bytes = await bundleBytes(request, upload), id = randomUUID();
   const intake = intakeState(upload.intake_json)?.custody;
-  const plan = await readArchive(request, upload.name, bytes, id, upload.bundle_sha256, intake);
-  // An upload holding an erased record is refused and goes, as plan does.
-  await refuseErased(request, upload, plan);
+  // An archive cannot leave a record out of its exact bytes, so one holding an
+  // erased record is not kept, and the upload goes. Planning leaves them out.
+  const plan = await readArchive(request, upload.name, bytes, id, upload.bundle_sha256, intake, async source => {
+    if (!(await erasedRecords(request, source)).length) return;
+    await forget(request, upload);
+    throw new DoorError('source_erased', 409, {reason: 'This file holds records of somebody whose data was erased here, and an archive keeps a file\'s exact bytes, so it was not kept. To import it, upload it again and plan it: the erased records are left out.'});
+  });
   const row = {id, tool, taken_at: takenAt, bundle_sha256: upload.bundle_sha256, total_bytes: upload.total_bytes};
   await transact(db, request.authority, [
     assertion(sql('EXISTS(SELECT 1 FROM ik_door_uploads WHERE id=? AND bundle_sha256=? AND total_chunks=(SELECT count(*) FROM ik_door_chunks WHERE upload_id=?))', upload.id, upload.bundle_sha256, upload.id)),

@@ -4,6 +4,18 @@ Import `withDemo` first in the Worker entry and wrap the worker with
 `withDemo(worker, { seed })`. It changes behavior only with `RER_DEMO=1`.
 Production build/deploy refuses that setting; ordinary builds keep real effects.
 
+The Worker refuses it too, because a demo lets its visitor in as the owner. It
+ignores `RER_DEMO`, says so in its log and runs as the real tool, with real
+sign-in and real effects, when it carries a deployment's identity
+(`RER_DEPLOY_FINGERPRINT`, `RER_DEPLOY_SOURCE`, `RER_VERSION`), when it is linked
+to a Business and not local (`RER_INSTALLATION_ID`, `RER_BUSINESS_TRUST`), or when
+its store had an owner before the demo began. A demo therefore starts on an empty
+store: its first request writes a `started` mark in `rer_demo` before anyone
+claims it, and until that is settled no fence is lifted. Only `rer dev --demo`,
+which serves this computer from a throwaway store, may find its owner already
+there. A seed with its own accounts passes `owner`, which also answers that
+question.
+
 - Public internet reads and checks run for real: pages, feeds, previews and
   monitor probes against any URL. GET, HEAD and OPTIONS use the real network.
   A check using POST uses `fetchDemoRead(url, init)` to declare read intent.
@@ -44,6 +56,27 @@ Production build/deploy refuses that setting; ordinary builds keep real effects.
   a keyboard stop; keyboard focus reveals the full link above clipping ancestors.
   The full name is also its accessible name and title. The host keeps ownership
   of its responsive layout.
+
+## Owner-claim-status door
+
+`withDemo` also mounts Base's owner-claim-status door (`owner-claim-status.mjs`) on every seed, demo or not: the
+optional stronger binding of one installation to one Business. When the deploy set `RER_OWNER_CLAIM_*`,
+`POST /api/rer/owner-claim-status` answers Run Edit Run's signed grant (ES256 under `RER_OWNER_CLAIM_PUBLIC_KEYS`, bound
+to the issuer, installation, app origin and `OWNER_EMAIL`, at most 300 seconds) with the installation's active native
+owner, its import switch and the deployment. Without those settings it answers 404. It writes nothing. While the signed
+Business link is in force the switch reads open, also in a seed without import-kit tables, until the owner turns
+[imports](../agent-door/ADOPTING.md#imports-in-an-app-linked-to-a-business) off, agents are paused or the link ends.
+The answer's `rer-import-switch` header names what the switch says: `open`, `off`, `paused`, `ended`, `deployment` or
+`unlinked`. A release without the switch sends no such header.
+Without a link a seed without import-kit tables reports nothing revoked and the import door closed. Pass
+`importDoor: env => ({ key, enabled })` to report one door's revoked keys, and its switch while there is no link;
+otherwise every door's revoked keys count and an unlinked seed reads open only where a door row is enabled.
+
+A seed that carries its own door keeps it: an answer marked `rer-owner-claim-door: seed` (every answer of
+`foundation/runtime/owner-claim-status.ts`) stands, and the path is never answered twice. A seed's 503 also stands:
+a busy seed (an overloaded store, a Durable Object reset) may not have reached its own door, so Base's door never
+answers over it. Any other answer a seed gives on this path is replaced by Base's door, so no session or origin guard
+stands in front of the signed read.
 
 Public sockets, WebSockets and event streams remain usable for checks. The
 local sockets guard and hosted egress retain a small direct mail/SMS denylist;

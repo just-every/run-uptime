@@ -2,11 +2,17 @@ import { isLoopbackHost } from '../operator-auth/http.mjs';
 import { effectSuccess } from './responses.mjs';
 
 const readRequests = new WeakSet();
-let installed = false;
+// A demo asked for with RER_DEMO is 'asked' until the Worker has read its store, then 'on' or 'refused'
+// (./index.mjs). While it is only asked, external writes are already mocked and no fence is lifted yet.
+let installed = false, state = 'off';
+export function decideDemo(accepted) { state = accepted ? 'on' : 'refused'; }
+/** Whether external writes are mocked now. */
+export function demoEffectsMocked() { return state === 'asked' || state === 'on'; }
 
-// Shared runtime consumers may honour suppressed results only while the demo
-// guard is installed. This keeps Node-side authoring imports free of Workers APIs.
-export function demoEffectsEnabled() { return installed; }
+// Shared runtime consumers may honour suppressed results, and lift the owner's
+// fences, only in an accepted demo. This keeps Node-side authoring imports free
+// of Workers APIs.
+export function demoEffectsEnabled() { return state === 'on'; }
 
 // Read intent stays in memory, never in a header the remote server could use.
 export function fetchDemoRead(input, init) {
@@ -33,9 +39,10 @@ export function guardConnect(address) {
 
 export function installDemoEffects() {
   if (installed) return;
-  installed = true;
+  installed = true; state = 'asked';
   const send = globalThis.fetch;
   globalThis.fetch = async function demoFetch(input, init) {
+    if (!demoEffectsMocked()) return send(input, init);
     const read = input instanceof Request && readRequests.has(input);
     let request = new Request(input, init);
     if (read) readRequests.add(request);
@@ -61,11 +68,15 @@ export function installDemoEffects() {
       if (read) readRequests.add(request);
     }
   };
-  if (typeof globalThis.navigator?.sendBeacon === 'function') globalThis.navigator.sendBeacon = () => true;
+  if (typeof globalThis.navigator?.sendBeacon === 'function') {
+    const beacon = globalThis.navigator.sendBeacon;
+    globalThis.navigator.sendBeacon = (...args) => demoEffectsMocked() || beacon.apply(globalThis.navigator, args);
+  }
   const net = globalThis.process?.getBuiltinModule?.('node:net');
   if (net?.Socket) {
     const open = net.Socket.prototype.connect;
     net.Socket.prototype.connect = function connect(...args) {
+      if (!demoEffectsMocked()) return open.apply(this, args);
       const [first, second] = Array.isArray(args[0]) ? args[0] : args;
       const options = first !== null && typeof first === 'object' ? first : { port: first, host: typeof second === 'string' ? second : undefined };
       if (options.path !== undefined && options.port === undefined) return open.apply(this, args);

@@ -55,10 +55,11 @@ The registered cases prove:
 - local review issuance and subsequent session/private-API checks reject
   attacker-controlled Host values even when forwarded-Host headers claim
   loopback;
-- allow-list masking and independent IP/email rate limits before mail effects;
-- accepted, rejected and uncertain IF-056 mail results. Only `accepted` makes
-  the link usable; rejected or uncertain delivery revokes it and returns
-  `mail_unavailable`;
+- allow-list masking and rate limits per source before mail effects, which do not
+  lock an address for its holder elsewhere;
+- accepted, rejected and uncertain IF-056 mail results. A definite refusal revokes
+  the link, and the answer stays the 202 every address gets. The adapter's `call`
+  returns after the work the Worker passed to `waitUntil`;
 - optionally, owner-authorized provider sign-in enablement through the public
   settings route, then a first verified OIDC admission into an existing unbound owner
   through `admitVerifiedIdentity`, followed by access through the same native

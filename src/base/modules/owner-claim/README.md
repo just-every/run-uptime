@@ -6,6 +6,9 @@ application using a five-minute Run Edit Run signature. It calls the existing
 The owner never receives that token. An existing operator or bootstrap ledger
 permanently prevents another claim, including after the consumed claim expires.
 
+`business-open.mjs` checks the Business's signature on an Open, which shows that
+the linked owner is there. See [operator-auth](../operator-auth/README.md#an-open-that-proves-the-owner).
+
 ## Adopting this module
 
 1. Copy `modules/owner-claim/` and `modules/operator-auth/` together as source;
@@ -95,7 +98,7 @@ GET/HEAD writes zero and issues no cookie. The page sends
 installation checks the popup source and exact application origin before sending
 `{type:'rer-owner-claim',token}` to that origin. The consumer accepts only that
 opener and exact issuer, retains the token in its in-memory form, clears its
-opener, and waits for the owner to press Claim your workspace. Native form POST
+opener and submits the signed claim. The trusted opener can supply a `displayName` alongside the token. An installation that sets `reviewBeforeClaim: true` offers the owner a profile review before submission. Native form POST
 carries the token in the body and the exact Origin; its 303 supplies the existing
 auth cookie and a safe local redirect. JSON POST accepts the same `token`, optional
 `displayName` and `returnTo` fields. It accepts no email/config overrides.

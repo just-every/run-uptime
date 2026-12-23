@@ -28,7 +28,8 @@ import {monitorProof} from './proof.server.ts'
 import {operatorAuth} from '../domain/operator-auth.server.ts'
 import {erase} from '../domain/erasure.server.ts'
 import {recogniseFile,exportDefinitions} from '../domain/definitions/index.server.ts'
-import {ToolRefusal,type ToolDefinition,type ToolContext,type ClassAndFacts,type ClassId,type JsonSchemaObject} from '../base/modules/agent-door/index.ts'
+import type {ToolDefinition,ToolContext,ClassAndFacts,ClassId,JsonSchemaObject} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal,isRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {getCheck} from '../domain/monitor-row.server.ts'
 import {save,get,grants,renameRunningMonitor} from '../domain/control.server.ts'
@@ -47,7 +48,7 @@ import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './a
 import {historyWindow} from './history-window.server.ts'
 import {listIncidents} from './incident-list.server.ts'
 import * as reads from './reads.server.ts'
-import {preparedRead} from './prepared-read.ts'
+import {preparedRead} from '../base/modules/agent-door/prepared-read.ts'
 import {D1_OVERLOAD_RETRY_SECONDS,D1_OVERLOADED_MESSAGE,isD1Overloaded} from '../domain/d1-overload.ts'
 import {monitorUpdateEffects,runningNameEdit} from './monitor-update-effects.server.ts'
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
@@ -86,7 +87,7 @@ const actor=(ctx:ToolContext)=>({kind:'feature' as const,ref:agentActorRef(ctx.a
 async function current(env:Bindings,ctx:ToolContext,id:string){await authority(env,ctx,'read',[id]);const row=await get(env,id);if(!row)throw unavailable();return row}
 // Native HTTP responses serialize optional fields away. The tool boundary
 // returns that same JSON value before Base validates its output schema.
-function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;
+function nativeRefusal(error:unknown):never{if(isRefusal(error))throw error;
  if(error instanceof DefinitionFileError||error instanceof ReportInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(error instanceof FlowCapacityError)throw new ToolRefusal('active_flow_limit',error.message)
  if(error instanceof MaintenanceInputError)throw new ToolRefusal(error.status===409?'revision_conflict':'native_operation_refused',error.message,{reason:error.message.slice(0,1000)})

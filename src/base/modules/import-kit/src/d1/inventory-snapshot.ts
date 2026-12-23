@@ -23,6 +23,12 @@ export class InventorySnapshot {
     }
     return [...new Set(values)].flatMap(value => index!.get(value) ?? []);
   }
+  /** Every job a row of this snapshot belongs to. */
+  jobs(): Set<string> {
+    const jobs = new Set<string>();
+    for (const [table, rows] of this.tables) for (const row of rows) jobs.add(table === 'ik_jobs' ? row.id : row.job_id);
+    return jobs;
+  }
 }
 export async function readInventorySnapshot(ids: string[], db: D1Database, codec?: D1PlanCodec, revisions=false,fence?:D1Sql): Promise<InventorySnapshot> {
   const snapshot = new InventorySnapshot(), owners = new Set(ids);
@@ -49,6 +55,8 @@ export async function readInventorySnapshot(ids: string[], db: D1Database, codec
     for (const row of frontier) { history.push(row); knownHistory.add(row.id); }
     const missing = [...new Set(frontier.map(row => row.job_id))].filter(id => !knownOwners.has(id));
     for (const owner of await (revisions?revisionJobs(missing,db,fence):read('ik_jobs', 'id', missing))) { jobs.push(owner); knownOwners.add(owner.id); }
+    // A bounded inventory validates the originals of every owner it reaches, these too.
+    if (revisions && missing.length) for (const table of ['ik_original_sets', 'ik_originals', 'ik_d1_original_chunks']) snapshot.tables.get(table)!.push(...await read(table, 'job_id', missing));
   }
   const provenance = [...snapshot.tables.get('ik_provenance')!, ...snapshot.tables.get('ik_d1_history')!];
   const successors = [...new Set(provenance.filter(row => row.successor_id !== undefined).map(row => row.successor_id))];

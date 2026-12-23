@@ -53,6 +53,8 @@ try{
  const claimed=await call('/auth/owner-claim',{token:claim,displayName:'Riley Owner',returnTo:'/app'});let cookie=sessionCookie(claimed);
  assert.equal((await (await call('/setup/state')).json()).state,'claimed','the signed claim finishes first run before any owner visit or Business profile');
  assert.equal((await call('/setup',undefined,{cookie})).headers.get('location'),'/app/monitors');
+ // A claim shows that somebody holds the deployment. The owner decides from a session he confirmed by mail.
+ cookie=await emailSignIn(origin,{bindings,secondFactor:false});
  const settings=await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{v:1,iss:issuer,aud:origin,sub:installationId,business,email:bindings.OWNER_EMAIL,owner_id:sub,jti:randomUUID(),iat,exp:iat+300,rev:1,values:{},logo:null,team:null});
  const paired=await call('/api/rer/business-settings',{settings});assert.equal(paired.status,200);assert.equal((await paired.json()).rev,1);
  const surface={seed:'uptime',specialist:'monitoring-operator',tools:['uptime:read','uptime:evidence','uptime:operate','definitions:preview','events:read'].map(scope=>({scope}))};
@@ -143,7 +145,9 @@ try{
  await c.adopt(autonomousPolicy(),{paused:true});
  const replayPaused=await c.tool('uptime.monitors.pause',replayArgs);
  assert.equal(errorCode(replayPaused),'agents_paused');assert.equal(replayPaused.result.structuredContent,undefined);
- assert.equal((await targetAudit(replayArgs.idempotency_key,'agents_paused')).decision,'paused');
+ // Under Pause no tool code runs, so the record names the tool, the agent and its person, and no monitor.
+ const pausedRow=(await auditRows(c)).rows.findLast(row=>row.idempotency_key===replayArgs.idempotency_key);
+ assert.deepEqual([pausedRow.code,pausedRow.decision,pausedRow.tool,pausedRow.resource,pausedRow.agent.id,pausedRow.sponsor.id],['agents_paused','paused','uptime.monitors.pause',null,c.agentId,sponsor.id]);
  const blocked=autonomousPolicy();blocked.rules=[{id:'all',class:'*',do:'blocked'}];await c.adopt(blocked);
  const replayBlocked=await c.tool('uptime.monitors.pause',replayArgs);
  assert.equal(errorCode(replayBlocked),'policy_blocked');assert.equal(replayBlocked.result.structuredContent,undefined);

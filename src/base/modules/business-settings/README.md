@@ -80,6 +80,11 @@ type Trust = {
 An omitted `email` must be supplied by `team.ownerEmail()`. If both exist, the
 payload must match both. This owner binding is required even for documents
 without a team; a seed without an adapter must include `email` in trust.
+An adapter's optional `team.ownerEmails()` returns every address the current
+owner is known by, so a Business that still signs with the address the owner
+claimed the tool with is heard after they change their sign-in address here.
+A Stop (`detached:true`) changes no setting and no person, so it needs the
+signature, issuer, audience and subject, and never the owner's address or ID.
 Hosted requests must also arrive at the configured audience origin.
 
 The closed JWS header is `{alg:"ES256",typ:"rer-business-settings+jwt",kid}`.

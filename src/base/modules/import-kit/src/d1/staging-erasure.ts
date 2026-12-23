@@ -8,6 +8,15 @@ export async function stagedSourceIdentities(digest: string, context: D1ImportCo
   const { results } = await context.storage.database.prepare('SELECT DISTINCT i.source_identity FROM ik_d1_staging_index i JOIN ik_d1_staging s ON s.id=i.stage_id WHERE s.destination=? AND i.target_identity=? UNION SELECT DISTINCT i.source_identity FROM ik_d1_native_staging_index i JOIN ik_d1_native_staging s ON s.id=i.stage_id WHERE s.destination=? AND i.target_identity=?').bind(context.destination, digest, context.destination, digest).all<{ source_identity: string }>();
   return results.map(row => row.source_identity);
 }
+/** Marks the private values of an erasure too large for one call among the staged
+ * creations of ik_d1_staging (see erasure-publication.ts). They are transport:
+ * never tallied as custody, and never part of a selection. */
+export const ERASURE_STAGE_LAYOUT = 'person-erasure-v1';
+export const notErasureStage = `layout_hash<>'${ERASURE_STAGE_LAYOUT}'`;
+/** Every committed erasure removes the staged values of all others in its
+ * destination: they hold the custody it has just changed, so an abandoned one
+ * keeps nobody's data and one still being prepared starts again. */
+export const clearErasureStages = (destination: string): D1Sql[] => [sql('DELETE FROM ik_d1_staging WHERE destination=? AND layout_hash=?', destination, ERASURE_STAGE_LAYOUT)];
 export function stageErasure(destination: string, digest: string, identities: string[], ownStage?:string): { before: D1Sql[]; after: D1Sql[]; final:D1Sql[] } {
   // This closure guard catches an index registration or publication race that
   // introduces a source not covered by the public-plan snapshot above.

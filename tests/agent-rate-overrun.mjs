@@ -144,7 +144,9 @@ try{
     assert.match(retry,/^[1-9][0-9]*$/,'Retry-After is positive integral seconds');
     assert.equal(Number(retry),expectedRetry,'Retry-After matches the remaining fixed minute');
     assert.deepEqual(Object.keys(refused.message).sort(),['error','id','jsonrpc']);
-    assert.deepEqual(refused.message.error.data,{code:'rate_limited'},'no success, decision, pending approval or review handle');
+    const {message,next,...facts}=refused.message.error.data;
+    assert.deepEqual(facts,{code:'rate_limited',retry_after:expectedRetry,limit:600},'no success, decision, pending approval or review handle');
+    assert.match(message,/600 requests per minute/);assert.ok(next.startsWith(`Wait ${expectedRetry} seconds`),'the refusal says when to call again');
     assert.deepEqual(await snapshot(),before,
      'refusal preserves every durable product, revision, scheduling, notification, credential, audit, approval, review, usage, idempotency and custody row, including counters');
     assert.deepEqual(providerRequests,networkBefore,'no provider traffic from the refused write');

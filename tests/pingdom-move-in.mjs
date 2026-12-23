@@ -33,8 +33,8 @@ function capture(ids,silences={},at=then,failures=1){
 
 await withScheduledInstallation(async f=>{
  const c=f.c,site=id=>`site-${id}.example.test`;
- const adopt=async(revoked)=>{
-  const {policy,payload}=await policyEnvelope(c,autonomousPolicy(),{exp:seconds()+7*day,revoked});
+ const adopt=async(options)=>{
+  const {policy,payload}=await policyEnvelope(c,autonomousPolicy(),options);
   assert.equal((await c.request('/api/rer/agent-policy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({policy})})).status,200);
   Object.assign(c,{adoptedPolicy:payload,seq:payload.seq,revision:payload.revision});
  };
@@ -50,7 +50,8 @@ await withScheduledInstallation(async f=>{
   assert.equal(apply.status,200,JSON.stringify(apply.data));
   return {reviewed,receipt:apply.data,ids:Object.fromEntries(apply.data.checks.map(check=>[check.source,check.target]))};
  };
- const next=async()=>{f.advance(minute);f.visits.length=0;assert.equal(await f.run(),true);return [...f.visits].sort()};
+ // The Business signs its policy again every few minutes, as it does for a company.
+ const next=async()=>{f.advance(minute);await c.renewPolicy();f.visits.length=0;assert.equal(await f.run(),true);return [...f.visits].sort()};
  const states=async()=>Object.fromEntries((await f.agent('uptime.monitors.list')).data.items.map(row=>[row.name,row.current.state]));
  await adopt();
  assert.equal((await f.owner('/api/business-import-settings',{enabled:true,revokedKeyIds:[]})).status,200);
@@ -65,13 +66,13 @@ await withScheduledInstallation(async f=>{
  assert.deepEqual(left.map(loss=>[loss.kind,loss.id]),[['window',92]]);assert.match(left[0].reason,/"Weekly restart".*at most 366 days/);
  for(let i=0;i<2;i++)assert.deepEqual(await next(),[]);
  assert.deepEqual(await states(),{'Site 801':'Unknown','Site 802':'Unknown'});
- // The company withdrew the agent's consent before the update: the update starts nothing.
+ // The company has paused its agents when the update arrives: the update starts nothing.
  const update=async()=>f.db.batch(splitSql(await readFile('migrations/0119_pingdom_import_authority.sql','utf8')).map(sql=>f.db.prepare(sql)));
- await adopt({agents:[],consents:[c.consent]});
+ await adopt({paused:true});
  await update();
- for(let i=0;i<2;i++)assert.deepEqual(await next(),[],'withdrawn authority stays withdrawn');
- // With its consent standing, both run from the next minute. Nobody paused or resumed anything.
- await adopt({agents:[],consents:[]});
+ for(let i=0;i<2;i++)assert.deepEqual(await next(),[],'the update lifts no pause');
+ // With its agents working again, both run from the next minute. Nobody paused or resumed a check.
+ await adopt();
  for(let i=0;i<2;i++)assert.deepEqual(await next(),[site(801),site(802)]);
  assert.deepEqual(await states(),{'Site 801':'Healthy','Site 802':'Healthy'});
 
@@ -131,5 +132,12 @@ await withScheduledInstallation(async f=>{
  const yes=await move('stage',{capture:capture([801,802,803],{},then+3600,2),replace:[801]},'uptime:import uptime:operate uptime:read');assert.equal(yes.status,200,JSON.stringify(yes.data));
  const shown=await move('preview',{stage_id:yes.data.stageId},'uptime:import uptime:operate uptime:read');
  assert.deepEqual(shown.data.broughtBack?.map(row=>[row.name,row.keptEdits,row.replacedEdits]),[['Site 801',[],['timeoutMs']],['Site 803',[],undefined]],JSON.stringify(shown.data));
+ // A consent the company withdrew stays withdrawn. The same update on a store without the record gives it back and starts nothing.
+ const recorded=async()=>f.db.prepare("SELECT count(*) AS n FROM agent_door_relay WHERE decision_id IN (SELECT id FROM agent_door_audit WHERE json_extract(row,'$.tool')='uptime.pingdom.apply')").first('n');
+ assert.deepEqual(await next(),[site(802)]);const applied=await recorded();assert.ok(applied);
+ await adopt({revoked:{agents:[],consents:[c.consent]}});
+ await f.db.batch(['DROP TRIGGER uptime_pingdom_import_authority','DELETE FROM agent_door_relay'].map(sql=>f.db.prepare(sql)));
+ await update();assert.equal(await recorded(),applied);
+ for(let i=0;i<2;i++)assert.deepEqual(await next(),[],'withdrawn authority stays withdrawn');
  console.log('PASS checks moved from Pingdom are visited from the next minute, also those an earlier version left standing still, an outage reaches the imported contact, undo stops them all, and a second move picks up where the first ended');
 });

@@ -10,30 +10,69 @@ embedded agents, and `emit(event)` for native person actions. `handle` returns
 `null` outside its routes; the edition keeps its existing router. Public exports
 also include `defineTool`, `ToolRefusal`, `operatorAuthPeople` and runtime types.
 Keep this code out of browser bundles. Apply `schema/agent-door.sql` through a
-new numbered edition migration before using the database-backed runtime. The policy singleton is
-created only by an adopted policy or a person changing a setting, so a fresh
-or reset installation remains empty for archive restore.
+new numbered edition migration before using the database-backed runtime. The policy singleton
+is created on demand when recording policy or pause state or acquiring a decision lease.
+A fresh or reset installation has no policy row before one of these operations.
+
+An approved local agent can use its granted tool scopes immediately. The default local policy requires owner approval for payments and personal provider steps. A company can configure approval, review or denial for its other tools through the local policy endpoint. A paired installation uses the Business’s signed policy and honors its revocation, pause and expiry.
+
+With `ownKeys`, the owner of a tool lets their own agent in without a Business. On `/agents/keys` they make a key with a name, "Look only" or "Look and work", and an end date at most 90 days ahead, and get the address, the key and the lines that add it to Claude Code and Codex. The key is shown once and kept as a digest. Its calls take the same path as any other agent's: policy, approvals, Pause and audit. It carries no owner's right, so it cannot approve a request or make another key. The owner sees when each key was last used and what it did last, and stops it at once. A key also ends when its maker's role or status changes. [How a seed takes it](ADOPTING.md#let-the-owners-own-agent-in).
 
 ## Routes
 
 | Route | Purpose |
 | --- | --- |
 | `POST /mcp` | Discovery, tools, resources, prompts and subscription streams. `paths` can add aliases; the token audience remains the canonical `/mcp` URI. |
-| `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Canonical MCP resource, trusted authorization server, scopes and the longest bearer lifetime the door admits. |
+| `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Canonical MCP resource, trusted authorization server and scopes. |
 | `POST /api/rer/agent-decisions` | Signed Business pull of public decision projections; see the relay wire below. |
+| `POST /api/rer/native-approval-read`, `POST /api/rer/standing-approvals-read` | Signed Business pulls of one waiting request and of the owner's lasting yeses, [for their Today](ADOPTING.md#show-waiting-requests-in-the-business). |
 | `POST /api/rer/agent-policy` | Signed Business policy envelope; body `{"policy":"<JWS>"}`. |
+| `POST /api/rer/agent-grants` | Installer-issued agent grant; body `{"request":"<JWS>"}` signed by the deployer-set `installer` key ring. Dark without one. |
 | `GET /agents` and `GET /agents/approvals/:id` | Signed-in Agents page and exact pending action. |
+| `GET /agents/keys`, `GET` / `POST /agents/api/keys` | With `ownKeys`: the owner lists the keys of agents they run themselves, and makes one with `{"name","access":"look" or "work","days":1..90}`. The 201 answer is the only one that carries the key. 404 without `ownKeys`, 403 for anyone but an owner, and `person_proof_required` to make one from a session that [only reads](ADOPTING.md#let-the-owner-answer-without-mail). |
 | `GET /agents/api/state`, `/agents/api/audit`, `/agents/api/agents` | Private person-session state, audit and agent inventory reads. |
 | `POST /agents/api/agents/:id/revoke` | Owner revocation of a recorded agent. |
 | `GET` / `PUT /agents/api/policy` | Standalone owner policy read and complete-document confirmation; PUT body `{"document":{...}}`. Paired policy is managed by Business. |
+| `GET /agents/api/policy/head` | Paired installation owner only. Compare the committed signed policy and exclusions using [head fingerprints](ADOPTING.md#confirming-a-business-withdrawal). |
 | `POST /agents/api/pause` | Owner local Pause; body `{"paused":true}` or `false`. |
-| `GET /agents/api/approvals[/:id]`, `POST /agents/api/approvals/:id/approve` or `/reject` | Pending reads and named-person decisions; POST body includes the exact saved `revision` and `summary_sha256`. |
-| `GET /agents/api/reviews`, `POST /agents/api/reviews/:id/reviewed`, `/flag` or `/undo` | Review list, person marks and native reversal where supported. |
+| `POST /agents/api/imports/off` or `/on` | Owner only: closes [imports in an app linked to a Business](ADOPTING.md#imports-in-an-app-linked-to-a-business), or opens them again. 404 without a link. |
+| `GET /agents/api/approvals[?after=:cursor]`, `GET /agents/api/approvals/:id`, `POST /agents/api/approvals/:id/approve` or `/reject` | Approval history and named-person decisions. The POST body includes the exact saved `revision` and `summary_sha256`. `/reject` also takes an optional `reason` of up to 1,000 characters, which the agent reads with the refusal. A decided approval can carry `declined` (`name`, `at`, `reason`) and an executed one `links` to its results. |
+| `GET /agents/standing/:id`, `GET /agents/api/standing[/:id]`, `POST /agents/api/standing/:id/take-back` | The signed-in owner's own [lasting yeses](ADOPTING.md#ask-before-the-first-customer-send) and how to end one. 404 when no tool declares a kind. For a waiting first send, `/approve` also takes `"yes":"once"` or `"standing"`; without it the approval covers that one request. |
+| `GET /agents/api/reviews[?after=:cursor]`, `POST /agents/api/reviews/:id/reviewed`, `/flag` or `/undo` | Review list, person marks and native reversal where supported. |
+
+These doors read a body before its signature can be checked, so each counts the bytes as they arrive and stops at its limit,
+whatever a header says: 2,000,000 for a policy (what one D1 row holds; 413 `body_too_large` with `max_bytes`), 8 KiB for an
+installer's grant (413), a relay pull, and an answer sent from an Agents page.
+
+### Finding older work
+
+On `/agents`, use **Older approvals** or **Older reviews** even if the first
+page is empty. Each link advances one queue and keeps the other's position
+(`approvalsAfter` and `reviewsAfter`). **Newest approvals** and **Newest reviews**
+return to the head of that queue. The dashboard shows pending approvals and
+open or flagged reviews. The lists also include visible history.
+
+Both list APIs keep their original response shape, `{"approvals":[...]}` or
+`{"reviews":[...]}`. Follow the same-origin relative `Link` header, for example
+`Link: </agents/api/approvals?after=202>; rel="next"`, with the person's session.
+**Stop only when the link is absent.** Each request checks visibility for up to
+200 stored rows, newest first, and reads one extra row to detect more work.
+Even several consecutive windows can be empty. The cursor marks the last
+position scanned, exclusive on the next read. New arrivals stay above that
+position. Each request uses current permissions and state. Supply a single
+positive safe decimal integer without leading zeros or omit the cursor.
+Invalid cursors return 400.
 
 Person API mutations require the application Origin and native person session;
 an Authorization header cannot stand in for that session. The edition supplies
 its native sign-in and specialist prompts. The module does not create a second
 application sign-in system.
+
+Live review list items and mark responses include `version`. Each successful
+mark advances it once, including a repeat by the same person at the same time.
+To bind a native D1 write to a review checked before an external read, use
+[`reviewedSnapshot` and `reviewGuard`](ADOPTING.md#guard-a-native-write-with-a-review).
+Existing stores need the review version migration before switching Workers.
 
 ## Wire and authority
 
@@ -63,15 +102,71 @@ reads pass through policy, review, approval and audit. They enforce current
 native visibility; unknown and invisible records share the unavailable result.
 The reference raw people read tools conservatively carry `sensitive` because
 they expose native detail fields; its workspace witness returns fingerprints.
-External content can carry untrusted result metadata:
+A tool whose answers can hold words from outside the company (a customer's note, a sender's name, a file) declares
+`untrusted: true`. Its answers, and the refusals it raises itself, then carry
 
 ```json
 {"_meta":{"com.runeditrun/untrusted":true}}
 ```
+
+and one sentence beside them, for clients that show an agent no metadata: in `_notice` of a structured result with room
+for it, else as a second text item, and in `notice` of a refusal. The door's instructions tell the agent what the mark
+means before any call. The events list is always marked. A resource read carries the mark on the record it returns. A
+refusal that quotes such words from a tool without the mark says so itself, and one that quotes none from a marked tool
+may say `false`: `new ToolRefusal(code, message, details, { untrusted: true })`. The door's own refusals are never marked.
+
 Embedded calls supply explicit principal scopes and use the same execution
 pipeline and audit attribution. Resource authorization, events and subscriptions
 retain the originating agent/client and scopes; `currentScopes` can intersect
 these with current native grants, including at approval execution.
+
+A saved Business approval lasts as long as the policy rule says, up to 30 days
+(`wait: 'P30D'`, also the door's own default). It does not end with the bearer
+that asked. A No, Stop, Pause and withdrawn access end it: a revoked token,
+consent or agent, a sponsor who is gone, an unpaired installation. Its private
+binding retains the identifiers needed to recheck the original grant without
+storing the bearer. The signed retirement route accepts a token for 31 days
+after its expiry, so revoking it later still closes what it asked for. Resume
+and a new token cannot revive a closed request.
+
+Renewing the policy envelope changes nothing. If the policy itself changed, the
+door decides the request again at the time of the yes. What is now blocked does
+not run and answers `policy_blocked`. If other people must now approve, or the
+target or facts changed, it answers `approval_evidence_changed` and the agent
+asks again. If the current envelope is missing or late, the yes answers 409
+`policy_unavailable` and the request keeps waiting. A pending decision past its
+deadline returns 409 `approval_expired`. The original expired bearer receives
+401. The same call with the same key and any live bearer of that agent returns
+the pending request, and later its receipt. It never runs twice. A completed
+read needs live original authority to read again.
+The door checks Business reads before and after native execution and again
+after bookkeeping, before returning the answer. On a reread the polling
+credential and the saved approval must both remain valid. Losing either
+withholds the payload, resource links and receipt. A polling credential can
+expire without cancelling the original approval.
+
+An approval of a read names the records of the answer it was given for. Asking
+again with the same `requestState` reads them anew: a removed record stays away
+and a field of a named record shows its present value. A record that was added
+later is left out, and the answer says so in its notice; the agent sees it by
+making the call without `requestState`, which asks again under the current
+policy. Records are told apart by `id`, `uri` or `email`, else by their whole
+value. If the answer cannot be held to those records, it is refused with
+`approval_evidence_changed`. A `fixedRead` tool keeps its own exact comparison,
+so the pages of one approved report do not ask again.
+
+Only `pending` accepts a decision. During `executing`, a retry reports
+`approval_executing` without another prompt. An unconfirmed execution reports
+`approval_uncertain` and needs native reconciliation. A withdrawal can close
+a hold with `approval_authority_lost`. Older unbound Business holds close with
+`approval_unbound`. No retry substitutes a new grant. See the
+[required migration and native batch guard](ADOPTING.md#saved-business-approvals)
+for transaction boundaries and the limits of missed delivery.
+
+Use `ctx.approvalBatch` for a single guarded effect. A seed that dispatches
+during the live approval can [queue, claim and settle](ADOPTING.md#queue-claim-and-settle-in-one-saved-execution)
+with `approvalStages(ctx)`. The seed owns the command journal and receipt
+verification. A lost reply requires reconciliation before any further action.
 
 Access/security tools may declare a checked target-only `widens: false` contract
 with a native grant-subset journey instead of sponsor escalation. Tools declaring
@@ -81,7 +176,9 @@ runtime hooks, wire reference and test module declarations.
 
 Business access tokens are ES256 `at+jwt` credentials verified against existing
 owner-claim trust, with the canonical MCP audience, sponsor, agent, scopes and
-at most 24 hours' lifetime (advertised as `bearer_max_lifetime_seconds` in the resource metadata) and a required `consent` id. A token that outlasts the door's default short lifetime carries no policy claim, so the door ends it itself on Business Stop, unpairing and the next adopted policy revision, each on the next request. Such a token issued in the 30 seconds after a policy revision is adopted is refused for its whole life, because the door takes the later of its own clock and the envelope's signed issue time as the adoption time and assumes one issuer clock signs both the envelope and the token; the issuer mints a new one after that window. Resolve `sub` only
+at most 24 hours' lifetime and a required `consent` id. The resource metadata
+advertises that limit as `bearer_max_lifetime_seconds`, and a bearer longer than
+15 minutes ends when a newer policy is adopted. Resolve `sub` only
 through the durable Business-person mapping, never the token's email. Business
 must send settings `owner_id` and team `id` values equal to token `sub` before
 minting access tokens. `operatorAuthPeople` uses the module-owned settings
@@ -89,33 +186,43 @@ mapping and re-reads each native operator with the same admission predicate as
 native sessions, including `AUTH_ALLOW_LIST`. Later reads use `people.person(id)`;
 changes of email cannot transfer an agent or pending approval. Local credentials require an explicit edition adapter; a rejected
 recognizable Business credential cannot fall through to it. Local credential
-issuance remains adopter work. When Business is stopped (a signed `detached:true` document or the owner's stop)
+issuance remains adopter work, with two exceptions. With an `installer` option the
+door mints the installing agent its own scoped, audited, owner-revocable grant for a declared job
+([ADOPTING.md](ADOPTING.md#installer-issued-agent-grants)). With `ownKeys` a signed-in owner makes
+[keys for their own agents](ADOPTING.md#let-the-owners-own-agent-in). When Business is stopped (a signed `detached:true` document or the owner's stop)
 the door ends everything it derived from Business: no Business token is admitted for any subject (every method
 answers 401 with its resource-metadata challenge and open subscriptions close on their next tick), a call admitted
 with a Business token (`Principal.source: 'business'`) that was held for approval or waiting for admission is refused
 as `sponsor_unavailable` without a native effect, and `person:` and `role:` approver and reviewer refs match nobody.
 A principal saved by rer 0.2.95 or earlier has no `source`; approval execution treats one that has a `consent` id and was not
 held through the embedded door as Business-admitted (those versions admitted a Business token only with a consent id and
-never gave a local credential one), so such an approval ends with its Business too, with no migration.
+never gave a local credential one), so these holds also receive the safe upgrade treatment.
 `sponsor` refs, seed credentials, native sessions and embedded invocations are unchanged, and the subject mapping
 stays, so a validly signed envelope that names Business people is still adopted and its Pause and revoked lists apply.
-`PeopleAdapter.businessStopped()` is required; `operatorAuthPeople` reads `bs_settings.stopped`,
-including in Base's maintained seed, and answers `false` only for a present singleton row with `stopped=0`
-(an install with no settings row has never been paired and counts as stopped). A Business token is also
-refused with 401 until a signed policy envelope binds this installation's Business: before the first
-envelope there is no Business to compare the token's `business` claim with. Business should adopt an
-envelope (a `document: null` one leaves the policy unset) before its agents connect. Business token admission, `person:`/`role:` reference resolution,
+`PeopleAdapter.provesPerson(request)` is optional. When an edition supplies it, a session for which it does not answer
+`true` still reads, pauses agents and withdraws access, and gets 403 `person_proof_required` for approve, reject, reviewed, flag, undo,
+letting paused agents go on, letting records come in again and making a key for an own agent. The pages show where to open the tool in place of those buttons. A held call whose Business has stopped can
+still be answered, because the answer only closes it. A yes that would leave it waiting for other approvers is refused as well. See [ADOPTING.md](ADOPTING.md#let-the-owner-answer-without-mail).
+
+`PeopleAdapter.provenNow(request)` is optional. When an edition supplies it, making a key for an own agent also needs it to answer
+`true` (403 `step_up_required`), because the key outlives the session. The page then offers a link by mail in place of the form.
+
+`PeopleAdapter.businessStopped()` is required. The shared `operatorAuthPeople`
+adapter answers `false` only when the applied settings row has `stopped=0` and
+its Business, issuer and installation subject match
+the adopted policy. Each receiver checks the audience against the tool's own
+address. Send signed settings before the first policy. A Business
+token receives 401 until both documents bind that installation. A policy
+envelope with `document: null` leaves the policy unset.
+Business token admission, `person:`/`role:` reference resolution,
 held Business calls and signed decision-relay pulls require this reader to positively return `false`.
 A missing or non-function method, thrown or rejected read, `true`, `undefined` or any nonboolean answer
 uses the same refusal as a stopped Business: token admission returns 401, references match nobody,
 held calls refuse `sponsor_unavailable`, and the relay returns empty 404. Adoption conformance checks
-all four paths after signed detachment with the old policy and trust retained. This runtime correction
-needs no migration and leaves the default seed adapter's behavior unchanged. A signed envelope may include
+all four paths after signed detachment with the old policy and trust retained. A signed envelope may include
 `revoked: { agents: string[], consents: string[] }`; these refuse the next call
-and expire affected pending approvals. Business delivery of those lists remains
-platform work.
-
-A door returned to a release that predates the adoption time must first drop it from the stored policy, because that release refuses a same-sequence renewal of a policy that carries it: `UPDATE agent_door_state SET envelope=json_remove(envelope,'$.adopted_at') WHERE id=1`, or Business adopts a new policy sequence straight after the return. After any upgrade to a door with this change, Business adopts a new policy sequence at once, so long bearers issued before it end.
+and close affected pending approvals. All subsequent signed heads must retain
+every previous exclusion, even after expiry or Resume.
 
 The policy catalogue, validator and decision function derive from platform
 commit `72aa71c03d943b53ed43dc73cac17d412c00d8fb`, paths
@@ -126,12 +233,21 @@ Every carried class needs a catch-all answer. Across classes, unset refuses;
 otherwise blocked, approval, review, autonomous is the order of strictness.
 
 Signed policy adoption verifies the existing owner-claim issuer, app audience,
-installation subject, ring and revision signature. A greater sequence replaces
-the envelope; equal sequence with later issue time may change only `iat`/`exp`,
-retaining all authority and the exact revision signature. Before requests the
+installation subject, ring and revision signature. With Business settings
+installed, a missing or mismatched applied document returns 409 without
+installing a head. Stop retains the document for matching policy deliveries.
+A greater sequence may replace the head of the same issuer, installation and
+Business if it preserves all exclusions and the signature of any reused current
+revision. An equal sequence with later issue time may change only `iat`/`exp`,
+retaining all authority and the exact revision signature. Either may name a new
+audience after the tool moved, for example from its first address to its own
+domain: the audience must always be the address the tool answers at now, so
+sign the next policy and settings for that address. Before requests the
 verifier renews an envelope with less than 60 seconds left, keeping its 300-second lifetime. The closed
 answer is `{"adopted":{"seq":n,"revision":r},"door":{"classes":[{"class":"standard","tools":["seed.area.verb"]}]}}`,
-where `revision` can be null. Resources also contribute declared classes. A
+where `revision` can be null. On success `Rer-Adopted-Policy-Sha256` identifies
+the precise compact JWS committed by this request. An HTTP 409 requires
+reconciliation. Resources also contribute declared classes. A
 Business rule with `max_per_day` must name a `seed`; unscoped daily limits are
 refused as `policy_document_invalid` with the rule's `.seed` path, because this
 installation cannot reserve company-wide usage. A named `person:` ref must
@@ -216,9 +332,22 @@ Retry the original call with a new JSON-RPC ID and unchanged state; URL or form
 `approval_required` with the pending URL instead. Actual named-person approval
 is checked through the person door. The saved summary and its canonical JSON
 SHA-256 identify exactly what the person decides. Missing or stale hashes get
-`approval_summary_mismatch`. The final approval state is `executed` or `refused`
-(with its code), alongside `pending`, `rejected` and `expired`; completion has its
-own audit row linked by `decision_id`. Approved runs expose `ctx.approvers`.
+`approval_summary_mismatch`. A pending approval can expire or be rejected.
+An approved call passes through `executing` to `executed`, `refused` (with its
+code) or `uncertain`. Completion has its own audit row linked by `decision_id`. Approved runs expose `ctx.approvers`.
+
+A waiting call keeps its arguments, because it runs from them. Once it has run,
+been refused, been rejected or expired, the record drops them. It keeps the
+tool, agent, sponsor, approvers and their marks, times, the argument digest, the
+summary hash, the outcome and a summary without personal details;
+`summary.withheld` names what was removed. The digest still tells a repeated
+call from a changed one, and a repeat returns its saved answer. A call that
+expires undecided drops its arguments when the next call is held, decided or
+polled, or in the scheduled `expireReplayCalls`. `heldCallErasure` removes one
+person from held calls and saved answers; see ADOPTING.md.
+The review of a read never keeps what was looked for: it says who read, when,
+with which tool and on which native record, and `summary.withheld` names the
+arguments, text and contact details left out.
 Undo is a reviewer act with `UndoContext.agent: null` and a person actor.
 
 Mutating tools require `idempotency_key`; `expected_revision` is optional for
@@ -251,24 +380,64 @@ Admission reservations prevent concurrent calls from exceeding daily policy sums
 
 | Response | Meaning |
 | --- | --- |
+| 200 JSON-RPC error `-32000`, `data.code = policy_behind` | The signed grant requires a later Business policy. [Wait for adoption](ADOPTING.md#grants-that-arrive-before-policy) before retrying the same request. Applies to discovery, calls and retries. |
+| 200 JSON-RPC error `-32000` on `tools/list`, `data.code = policy_unavailable` | Expired Business policy hides otherwise visible tools. Retry after signed renewal if the grant remains valid. A filtered empty list still succeeds. |
 | 400 `HeaderMismatch` (`-32020`) | Required transport header is missing or disagrees with the body. |
 | 400 `UnsupportedProtocolVersion` (`-32022`) | Error data lists `supported` and `requested` versions. |
 | 401 with Bearer `resource_metadata` challenge | Missing, invalid, expired or revoked agent authority. |
 | 403 `insufficient_scope` | Challenge identifies the needed scope. |
 | 403 for foreign Origin | Request cannot cross the application's Origin boundary. |
-| 413 | MCP body exceeds the configured byte capacity. |
+| 413 | MCP body exceeds the configured byte capacity. `body_too_large` carries `max_bytes` and, when the request declared its length, `sent_bytes`. The credential is checked before the body is read. |
 | 429 `rate_limited`, with `Retry-After` | Per-agent request capacity exceeded. |
-| Tool result `isError:true` | Stable business code in the result error metadata; for example `policy_unset`, `policy_unavailable`, `agents_paused`, `policy_blocked`, `self_escalation`, `approval_rejected`, `approval_expired`, `idempotency_conflict` or `revision_conflict`. |
+| Tool result `isError:true` with code `approval_required` (clients before 2026-07-28) | The call waits for a person and has not failed. The text JSON says `status:"pending"` and gives `approval.id`. Send the same call with the same key after the person has answered. `isError` stays, because these clients reject any other result without `structuredContent`. |
+| Any other tool result `isError:true` | Text content `{code, message, next, ...fields}`; the stable code also sits in the result error metadata; for example `policy_unset`, `policy_unavailable`, `agents_paused`, `policy_blocked`, `self_escalation`, `approval_rejected`, `approval_expired`, `idempotency_conflict` or `revision_conflict`. |
 
 The CLI conformance installation intercepts supported mail-provider requests only at the paid network edge; native invitation authorization and database effects still run. Other outbound effects are refused unless the adopter supplies its network adapter.
 
-The tool error metadata has this shape:
+Every refused or held answer tells the agent what happened and what it can do next. A tool result's text content
+and a JSON-RPC error's `data` are `{code, message, next, ...fields}`; the JSON-RPC `message` is the same sentence
+(`HeaderMismatch` and `UnsupportedProtocolVersion` keep their protocol names there). `message` says what happened;
+`next` names the call, field or time that moves the agent on, or the one step only a person can take, where, and that
+the agent carries on with the rest. Embedded `invoke` returns the same `message` and `next` on its `CallResult`.
+
+The words come from one table, `doorAnswers` in `answers.ts`, keyed by code. A seed adds its own codes, or replaces
+the door's words for one, with `createAgentDoor({ answers: { code: { message, next } } })`; an entry can also be a
+function of the refusal's fields. `new ToolRefusal(code, message, details)` requires its message, which names the
+record and replaces the table's; `details.next` replaces the table's `next` for that one refusal,
+and `details.again_from` says that [the reason ends by itself](ADOPTING.md#say-when-a-refusal-ends-by-itself). Generic seed codes
+`not_found`, `forbidden`, `conflict` and the `invalid_*` family have door entries already.
+
+### Arguments
+
+`invalid_arguments` names up to six places to correct in one answer. Each entry in `problems` has the `field`, as a
+path such as `copy.offer.href` or `items[2].id`, a `reason` (`missing` or `invalid`) and `expected`, which completes
+"must be ...". `field` and `reason` repeat the first one, and `more_problems: true` says there are others. Values are
+never repeated. For `anyOf` and `oneOf` the answer lists the forms the schema allows. It goes into one of them only
+when the value's type or a fixed field such as `kind` rules out the rest.
+
+An argument the tool does not declare never reaches the tool. The caller is told in the same answer:
+
+- A new write is refused with `undeclared_arguments`, after policy and before any effect or approval request.
+  `arguments` names what to correct and `accepts` lists what the tool takes. The same idempotency key still works.
+- A read, a saved answer and an embedded call that continues an admitted operation go ahead with a notice. It is in
+  `_notice` in the structured result, which some clients show their model instead of the text, and in
+  `_meta["com.runeditrun/notice"]`. `tools/list` publishes `_notice` as an optional string for tools whose output
+  schema is closed. When a schema has no room for it, the notice is a second text item. A held read carries it with the
+  approval request, and embedded `invoke` returns it as `notice`.
+
+The caller chose those names, so an answer repeats at most eight, and only plain identifiers of up to 64 characters. It
+counts the rest. The audit row keeps the first twenty names in `ignored_arguments`, each up to 64 characters, and says how
+many more there were. It shortens a tool name over 200 and a resource address over 2,048 characters, and says how long it
+was. Arguments get this detail only after access,
+Pause, Stop and an unavailable policy have been answered.
+
+The tool error metadata keeps the bare code and fields:
 
 ```json
 {"_meta":{"com.runeditrun/error":{"code":"policy_unset"}}}
 ```
 
-Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients), `approval_rejected`, `approval_expired`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`), `invalid_arguments` and `output_invalid`. Native `ToolRefusal` codes pass through unchanged. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
+Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
 Local policy returns `policy_document_invalid` with `path`, `policy_incomplete` with `problems`, or `policy_managed_by_business`.
 
 Provider spend caps are **not enforced**. Standalone saves containing
@@ -279,8 +448,27 @@ The state is `"none"` for an explicit no-cap answer and null without a spend ans
 Estimates, reservations and `budget_exhausted` remain follow-up work.
 
 Default MCP capacity is **600 requests per minute per agent** and
-**1,048,576 body bytes**, configurable through `limits`. These protect request
-rate and size; they are not daily business-volume policy. Subscriptions poll
+**8,388,608 body bytes** (8 MiB), configurable through `limits`. These protect request
+rate and size; they are not daily business-volume policy.
+
+The body limit is set by Worker memory. One isolate has 128 MB and can serve
+several calls at once; a full 8 MiB call holds about 60 MB at its peak before
+the tool runs. A tool that parses its file into many objects needs its own lower
+`maxLength`. A call that waits for a person is stored in one D1 row, which holds
+2,000,000 bytes, so its arguments can be at most **1,800,000 bytes**. A larger one is
+refused with `held_call_too_large` and nobody is asked. A file larger than either limit
+goes in parts, each its own call with its own key.
+
+One agent can leave at most **200 calls** waiting, with **36,000,000 bytes** of
+arguments together. The next one is refused with `too_many_waiting`: it did not run,
+nobody was asked, and its key works later. The answer carries `waiting`, `max_waiting`,
+`waiting_bytes`, `max_bytes`, `sent_bytes` and `ends_first`, the link of the request that
+ends first, with its `business_request` where it has one. There is room again when a
+person answers or declines a request, or one ends. What already waits is never dropped,
+and the same call again still finds its own request. An agent cannot take a request
+back; the person declines it on the Agents page.
+
+Subscriptions poll
 retained events every **one second** and close after at most **120 seconds**;
 reopen the subscription and use the cursor-based events tool for replay. The
 first SSE message acknowledges the honored notification filter; subsequent
@@ -300,7 +488,7 @@ browser and native journey are separate evidence.
 
 Remaining work includes full clause and tier and role and UI parity, Business delivery of grant narrowing,
 Business revocation delivery, provider-spend caps and byte budgets, long jobs,
-outside-mail attribution, standalone credential issuance,
+outside-mail attribution, standalone credential issuance beyond installer grants and owners' own keys,
 self-host delivery, stranger-specialist completion, generated agent docs, and
 adoption of this shared policy source by the platform. Editions must report
 these gaps rather than infer them from passing module checks.

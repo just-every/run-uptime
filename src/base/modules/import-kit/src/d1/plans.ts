@@ -23,10 +23,14 @@ export interface StoredPlan {
    * chunk of a large plan was. */
   fence?: number;
 }
-/** A stored plan larger than this is fenced by its custody revision instead of
- * resending every chunk in each guard, and is created through bounded staging. */
+/** A stored plan larger than this is created through bounded staging. */
 export const LARGE_PLAN_BYTES = 4 * 1024 * 1024;
-const large = (envelope: any): boolean => envelope?.d1Plan === 1 && Number.isSafeInteger(envelope.size) && envelope.size > LARGE_PLAN_BYTES;
+/** A stored plan of more than one canonical chunk is fenced by its custody
+ * revision instead of resending every chunk in each guard. A batch names an
+ * owner plan once per target it supersedes or restores: twenty targets of one
+ * 2 MiB plan resent in full would pass D1's 32 MiB request. */
+const FENCED_PLAN_BYTES = 128 * 1024;
+const large = (envelope: any): boolean => envelope?.d1Plan === 1 && Number.isSafeInteger(envelope.size) && envelope.size > FENCED_PLAN_BYTES;
 const snapshots = new WeakMap<ImportPlan, StoredPlan>();
 // Reserve room for JSON row metadata and D1's whole-result two-byte strings.
 // Measure the actual JSON-encoded row ceiling before choosing a page size:

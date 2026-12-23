@@ -26,6 +26,9 @@ export interface ManagedMember extends TeamState {
 export interface Guard { sql: string; args: unknown[] }
 export interface TeamAdapter {
   ownerEmail?(): Promise<string | null>;
+  /** Every address the current owner is known by: their sign-in address, and the one they claimed this installation with
+   * where they changed it since. The Business keeps signing with the address it knows. Absent: `ownerEmail()` alone. */
+  ownerEmails?(): Promise<string[]>;
   /** One-way forms under which an erasure by an older release of this seed stored a roster address (an opaque
    * placeholder it renamed the `bs_team` row to, for instance). Never the address itself. The module treats a
    * stored row under such a form as the listed person's row, and a tombstone of such a form as theirs, so a

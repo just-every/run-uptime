@@ -80,7 +80,7 @@ export async function proveOversizeNoEffect({c,native,db,origin,providerRequests
     for(const table of ['agent_door_audit','agent_door_approvals','agent_door_reviews','agent_door_usage','public_rate_limits'])assert.ok(Object.hasOwn(before,table),table+' is included in complete durable state');
     const refused=await send({version,token,body:oversized,mode,max});
     assert.equal(refused.status,413,`${policy} ${version} ${mode}: oversized native edit is refused`);
-    assert.equal(refused.body.error.message,'Body too large');
+    assert.match(refused.body.error.message,new RegExp(`the ${max} bytes this app takes in one request\\. Nothing ran\\.$`));
     assert.equal(refused.body.result,undefined,'no success, pending action, approval or review is returned');
     const after=await snapshot();
     assert.deepEqual(Object.keys(after),Object.keys(before),'no durable table is added or removed');

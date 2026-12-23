@@ -1,4 +1,4 @@
-import {ToolRefusal} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {rumReport,rumSites,rumVisits} from '../domain/rum/sites.server.ts'
 import {authority,type Context} from './authority.server.ts'

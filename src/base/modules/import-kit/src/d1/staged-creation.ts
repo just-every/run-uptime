@@ -57,7 +57,7 @@ function layout(plan: ImportPlan, context: D1ImportContext, operationKey: string
 /** A row's worst-case share of D1's batch encoding: its JSON text is bound as a
  * string, so escaped again, then counted in UTF-8 or at two bytes per UTF-16
  * unit once any wide character is present. */
-const cost = (text: string): number => { const bound = JSON.stringify(text); return Math.max(Buffer.byteLength(bound), 2 * bound.length); };
+export const rowCost = (text: string): number => { const bound = JSON.stringify(text); return Math.max(Buffer.byteLength(bound), 2 * bound.length); };
 const insert = (table: Table, stageId: string, body: string): D1Sql => sql(`INSERT INTO ik_d1_staging_${table}(stage_id,${columns[table].join(',')}) SELECT ?,${columns[table].map((_, i) => `json_extract(value,'$[${i}]')`).join(',')} FROM json_each(?)`, stageId, body);
 const revisionIs = (stage: StageBinding, revision: number) => guard(sql('EXISTS(SELECT 1 FROM ik_d1_staging WHERE id=? AND revision=?)', stage.id, revision));
 
@@ -76,7 +76,7 @@ function writes(stage: StageBinding, table: Table, rows: Row[], start: number): 
     revision += count; statements = []; batchCost = 0; count = 0;
   };
   for (const row of rows) {
-    const text = JSON.stringify(row), size = Buffer.byteLength(text) + 1, weight = cost(text);
+    const text = JSON.stringify(row), size = Buffer.byteLength(text) + 1, weight = rowCost(text);
     if (count && batchCost + weight > budget) flush();
     if (parts.length && bytes + size > PACKED_JSON_BYTES) statement();
     parts.push(text); bytes += size; batchCost += weight; count++;

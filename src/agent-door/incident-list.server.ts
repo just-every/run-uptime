@@ -1,4 +1,4 @@
-import {ToolRefusal} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import type {AgentAccess} from '../domain/access.server.ts'
 import type {CredentialAuthority} from '../domain/api-keys/model.server.ts'

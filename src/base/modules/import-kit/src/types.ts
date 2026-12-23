@@ -19,9 +19,10 @@ export interface ReaderLimits { maxBytes?: number; maxRecords?: number; maxRecor
 export interface ParsedRecord { kind: string; sourceId: string; payload: Json; pointer?: string }
 /** 'refuse' (the default) rejects a source holding a credential value; 'remove'
  * drops each plain credential value, keeps the record, reports it per record as
- * a CREDENTIAL_REMOVED diagnostic and withholds the original bytes. */
+ * a CREDENTIAL_REMOVED diagnostic and withholds the original bytes; a record it
+ * cannot clean is left out and named by a CREDENTIAL_RECORD_LEFT_OUT diagnostic. */
 export type SourceCredentialPolicy = 'refuse' | 'remove';
-export interface FileSourceInput { paginationCursorPolicy?: PaginationCursorPolicy; credentials?: SourceCredentialPolicy; namespace: string; name: string; bytes: Uint8Array | AsyncIterable<Uint8Array>; format: 'json' | 'ndjson'; parse: (value: Json, index: number) => ParsedRecord | ParsedRecord[] }
+export interface FileSourceInput { paginationCursorPolicy?: PaginationCursorPolicy; credentials?: SourceCredentialPolicy; namespace: string; name: string; bytes: Uint8Array | AsyncIterable<Uint8Array>; format: 'json' | 'ndjson'; parse: (value: Json, index: number) => ParsedRecord | ParsedRecord[] | Promise<ParsedRecord | ParsedRecord[]> }
 /** Object keys are decoded strings; array indices are numbers. */
 export type JsonPathSegment = string | number;
 export interface ApiPageContext { readonly numericLexemes: Readonly<Record<string, string>> }

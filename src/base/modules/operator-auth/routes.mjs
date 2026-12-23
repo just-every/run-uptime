@@ -1,7 +1,7 @@
 import { terminalHelp } from './terminal-guidance.mjs';
 import { rejectedResponse } from './rejected-response.mjs';
 import { identitySettingsPage } from './accounts/settings-page.mjs';
-import { settingsRefusalPage } from './page.mjs';
+import { pageResponse, settingsRefusalPage } from './page.mjs';
 import { representation } from './representation.mjs';
 import { confirmationResponse } from './identity/email-link/confirmation.mjs';
 import { createOidcHandler } from './identity/oidc/index.mjs';
@@ -10,10 +10,18 @@ import { securityHeaders, requireLoopback } from './http.mjs';
 import { safeReturnTo } from './policy.mjs';
 import { readInput, readParameters } from './input.mjs';
 import { OWNER_SIGNIN_PATH } from './owner-signin-grant.mjs';
-import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL } from './mail-proof.mjs';
+import { OWNER_KEY_PATH, OWNER_KEY_SIGNIN_PATH } from './owner-key.mjs';
+import { MAIL_PROOF_PATH } from './mail-proof.mjs';
+import { mailProofRoute } from './mail-proof-route.mjs';
 const ONE_CLICK_REFUSED = 'This sign-in link did not open here. Open the link from the app itself, or run ~/.local/bin/rer dev --as followed by the email address from the project folder.' + ' ' + terminalHelp;
 function json(value, status = 200) { return Response.json(value, { status, headers: securityHeaders() }); }
-function seeOther(location, cookie) { return new Response(null, { status: 303, headers: { ...securityHeaders(), ...(cookie ? { 'Set-Cookie': cookie } : {}), Location: location } }); }
+// Each cookie goes in a header of its own.
+function withCookies(status, headers, ...cookies) {
+  const response = new Response(null, { status, headers: { ...securityHeaders(), ...headers } });
+  for (const cookie of cookies) if (cookie) response.headers.append('Set-Cookie', cookie);
+  return response;
+}
+const seeOther = (location, ...cookies) => withCookies(303, { Location: location }, ...cookies);
 // A native HTML form (the sign-in page before any script) gets a page back; an
 // API caller gets JSON.
 const formPost = request => (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() === 'application/x-www-form-urlencoded';
@@ -30,22 +38,21 @@ export function createAuthHandler(auth) {
   const handleAuth = async function(request) {
     const url = new URL(request.url);
     const path = url.pathname;
-    let form = false;
+    let form = false, opening = false;
     try {
       const providerResponse = await oidc?.(request);
       if (providerResponse) return providerResponse;
       if (!path.startsWith('/auth/')) return null;
-      if (path === MAIL_PROOF_PATH) {
-        if (!auth.ownerMailProof || url.search) return json({ error: 'not_found' }, 404);
-        if (request.method === 'HEAD') return new Response(null, { headers: { ...securityHeaders(), 'rer-mail-proof': MAIL_PROOF_PROTOCOL,
-          'rer-mail-proof-availability': auth.ownerMailProof.availability(request) } });
-        if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-        return json(await auth.ownerMailProof.send(request, await readInput(request)));
+      if (path === '/auth/business-open' && auth.businessOpen) {
+        opening = request.method === 'POST';
+        return await auth.businessOpen.begin(request);
       }
+      if (path === MAIL_PROOF_PATH) return await mailProofRoute(request, url, auth.ownerMailProof);
       if (path === '/auth/one-click' && auth.oneClick) {
         const value = await auth.oneClick.enter(request, readParameters(url.searchParams));
         return seeOther(value.returnTo, value.cookie);
       }
+      if (path === OWNER_KEY_PATH || path === OWNER_KEY_SIGNIN_PATH) return auth.ownerKey ? await auth.ownerKey(request) : json({ error: 'not_found' }, 404);
       if (path.startsWith('/auth/oidc/')) return json({ error: 'not_found' }, 404);
       if (path === '/auth/review-session') requireLoopback(request);
       if (path === '/auth/confirm' && ['GET', 'HEAD'].includes(request.method)) {
@@ -54,7 +61,7 @@ export function createAuthHandler(auth) {
         return await confirmationResponse({ branding: auth.presentation, preview, token, method: request.method });
       }
       // Composition without the owner link, email or name change (native accounts) does not own these paths.
-      if ((path === OWNER_SIGNIN_PATH && !auth.confirmOwnerSignIn) || (path === '/auth/email' && !auth.changeEmail) || (path === '/auth/display-name' && !auth.changeDisplayName)) return json({ error: 'not_found' }, 404);
+      if ((path === OWNER_SIGNIN_PATH && !auth.confirmOwnerSignIn) || (path === '/auth/email' && !auth.changeEmail) || (path === '/auth/operator/email' && !auth.decideEmail) || (path === '/auth/display-name' && !auth.changeDisplayName)) return json({ error: 'not_found' }, 404);
       if (path === OWNER_SIGNIN_PATH && ['GET', 'HEAD'].includes(request.method)) {
         const token = readParameters(url.searchParams).token ?? null;
         const preview = await auth.previewOwnerSignIn(request, token);
@@ -83,8 +90,8 @@ export function createAuthHandler(auth) {
           : request.method === 'HEAD' ? new Response(null, { headers: { ...securityHeaders(), 'content-type': 'application/json' } }) : json(value);
       }
       if (path === '/auth/providers' && request.method === 'GET') return json(await auth.listProviders(request));
-      const posts = new Set(['/auth/bootstrap', '/auth/magic-link', '/auth/confirm', '/auth/signout', '/auth/invite', '/auth/invite/cancel', '/auth/review-session',
-        '/auth/policy/approve', '/auth/policy/revoke', '/auth/operator/status', '/auth/operator/role', '/auth/session/revoke', '/auth/step-up', '/auth/domain-rules', '/auth/providers/unlink', '/auth/providers/relink', '/auth/settings/identity', '/auth/settings/business', '/auth/setup-complete', OWNER_SIGNIN_PATH, '/auth/email', '/auth/display-name']);
+      const posts = new Set(['/auth/bootstrap', '/auth/owner-magic-link', '/auth/magic-link', '/auth/confirm', '/auth/signout', '/auth/invite', '/auth/invite/cancel', '/auth/review-session',
+        '/auth/policy/approve', '/auth/policy/revoke', '/auth/operator/status', '/auth/operator/role', '/auth/session/revoke', '/auth/step-up', '/auth/domain-rules', '/auth/providers/unlink', '/auth/providers/relink', '/auth/settings/identity', '/auth/settings/business', '/auth/setup-complete', OWNER_SIGNIN_PATH, '/auth/email', '/auth/operator/email', '/auth/display-name']);
       if (!posts.has(path)) return json({ error: 'not_found' }, 404);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
       const query = readParameters(url.searchParams);
@@ -108,6 +115,8 @@ export function createAuthHandler(auth) {
         }
         case '/auth/setup-complete': return json(await auth.completeLocalSetup(request));
         case '/auth/bootstrap': { const value = await auth.bootstrap(request, input); return seeOther(value.returnTo, value.cookie); }
+        case '/auth/owner-magic-link':
+          return auth.requestOwnerMagicLink ? json(await auth.requestOwnerMagicLink(request, input), 202) : json({ error: 'not_found' }, 404);
         case '/auth/magic-link': {
           const result = await auth.requestMagicLink(request, input);
           const people = await auth.oneClick?.people(request);
@@ -121,8 +130,15 @@ export function createAuthHandler(auth) {
           return form ? seeOther(notice(auth, 'sent', { returnTo: safeReturnTo(input.returnTo) === '/app' ? undefined : safeReturnTo(input.returnTo), provider: result.requiredProvider })) : json(result, 202);
         }
         case '/auth/confirm': { const value = await auth.confirmLink(request, input); return seeOther(value.returnTo, value.cookie); }
-        case OWNER_SIGNIN_PATH: { const value = await auth.confirmOwnerSignIn(request, input); return seeOther(value.returnTo, value.cookie); }
-        case '/auth/email': return json(await auth.changeEmail(request, input));
+        case OWNER_SIGNIN_PATH: {
+          opening = !!auth.businessOpen && Object.hasOwn(input, 'businessOpen');
+          const value = opening
+            ? await auth.businessOpen.complete(request, input) : await auth.confirmOwnerSignIn(request, input);
+          return seeOther(value.returnTo, value.cookie, value.proofCookie);
+        }
+        // 202: a link went to the new address, which counts once it is confirmed there. 200: the changed operator.
+        case '/auth/email': { const value = await auth.changeEmail(request, input); return json(value, value.status === 'confirm_sent' ? 202 : 200); }
+        case '/auth/operator/email': return json(await auth.decideEmail(request, input));
         case '/auth/display-name': return json(await auth.changeDisplayName(request, input));
         case '/auth/review-session': { const value = await auth.issueReviewSession(request, input); return seeOther(value.returnTo, value.cookie); }
         case '/auth/step-up': {
@@ -133,7 +149,7 @@ export function createAuthHandler(auth) {
         case '/auth/invite/cancel': return json(await auth.cancelInvitation(request, input.operatorId));
         case '/auth/signout': {
           const result = await auth.signOut(request);
-          return new Response(null, { status: 204, headers: { ...securityHeaders(), 'Set-Cookie': result.cookie } });
+          return withCookies(204, {}, result.cookie, result.proofCookie);
         }
         case '/auth/operator/status': return json(await auth.setOperatorStatus(request, input.operatorId, input.status));
         case '/auth/operator/role': return json(await auth.setRole(request, input.operatorId, input.role));
@@ -143,6 +159,14 @@ export function createAuthHandler(auth) {
         case '/auth/providers/relink': return json(await auth.relinkProvider(request, input));
       }
     } catch (error) {
+      if (opening && error instanceof AuthError && representation(request) === 'html') {
+        const mismatch = error.code === 'account_mismatch';
+        return pageResponse({ branding: auth.presentation, status: error.status,
+          heading: mismatch ? 'You’re signed in with a different account' : 'Couldn’t open this tool',
+          content: mismatch
+            ? '<p>Your account hasn’t changed. To open this tool as the owner, sign out here first, then open it again from the Business.</p><a class="action" href="/app">Go to your account</a>'
+            : '<p>Return to the Business and press Open again.</p>' });
+      }
       if (['/auth/settings/identity', '/auth/settings/business'].includes(path) && representation(request) === 'html') {
         const code = error instanceof AuthError ? error.code : 'auth_unavailable';
         const status = error instanceof AuthError ? error.status : 503;

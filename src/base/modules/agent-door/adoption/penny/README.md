@@ -1,14 +1,18 @@
 # Penny agent erasure adoption
 
-`penny-map.ts` is the complete map used with Penny's scratch snapshot on
-branch `refs/heads/cloud/sd-door-adopt-penny-1`. Its native subjects
-are customer records, not operators; operator erasure and restore custody keep
+`penny-map.ts` covers the current door schema with replay custody.
+Its native subjects are customer records. Operator erasure and restore custody keep
 their independent holds. `0106_agent_erasure_custody.sql` is additive after 0105.
 Do not change applied migrations.
 
 Copy this runtime and map into Penny's existing `base/modules/agent-door` tree.
-Apply the migration and update Penny's schema inventory for the new agents
-`tombstone` and calls `expires_at` columns. Use the matching portability runtime:
+Apply the missing deltas in [the upgrade guide](../../ADOPTING.md#refreshing-a-copy-older-than-0296).
+For the custody step use 0106, which adds the agents `tombstone`, calls
+`expires_at` and replay aliases. Do not add those twice. Include installer grants
+(0048), access revocations (0049) and [review versions](../../ADOPTING.md#guard-a-native-write-with-a-review)
+(0051) where missing in a new numbered migration. Update the native inventory
+and run `checkAgentArtifacts(db, pennyAgentArtifacts)` before enabling erasure.
+Use the matching portability runtime:
 its mandatory bookkeeping exclusion removes aliases from every archive/export
 and omits alias tables from restore, even with an explicit include policy.
 

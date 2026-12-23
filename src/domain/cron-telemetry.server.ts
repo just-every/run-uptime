@@ -87,7 +87,7 @@ export class CronTrace{
   // Record binding round trips, including provider queue time. Never emit SQL or values.
   const call=async<T>(method:string,sql:string,operation:()=>Promise<T>)=>{
    const start=Date.now();
-   const lock=sql.startsWith('UPDATE agent_door_state SET decision_lock=?,');
+   const lock=sql.startsWith('INSERT INTO agent_door_state(id,decision_lock,');
    const policy=sql.startsWith('SELECT * FROM agent_door_state WHERE id=1');
    const name=lock?'decisionLock':policy?'policyRead':this.#phase??'binding';
    if(lock)this.#lockStart??=start;

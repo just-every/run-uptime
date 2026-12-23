@@ -1,7 +1,7 @@
 import type { CompanyPolicyDecision, NativeTarget, Runtime, ToolContext, ClassAndFacts } from './types.ts'
 import type { Decision } from './policy/decide.ts'
-import { approverRefs, durationSeconds } from './policy/document.ts'
-import { ToolRefusal } from './errors.ts'
+import { approverRefs, durationSeconds, type ApproverRef } from './policy/document.ts'
+import { refused } from './answers.ts'
 
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -21,6 +21,17 @@ export function restrictDecision(policy: Decision, native?: CompanyPolicyDecisio
     wait: approval && durationSeconds(policy.wait)! < durationSeconds(native.wait)! ? policy.wait : native.wait }
 }
 
+/** The rule id of the door's own question before a new kind of customer send (standing.ts). No policy rule asked. */
+export const STANDING_RULE = 'ask-customer-send'
+/** The policy let the call run and the door holds it. The agent's bearer can end long before the owner answers. */
+export function holdDecision(decision: Decision, ref: ApproverRef = 'role:owner'): Decision {
+  const runs = (item: Decision['classes'][number]) => item.do === 'autonomous' || item.do === 'review'
+  const send = decision.classes.findIndex(item => item.class === 'external' && runs(item))
+  const held = send < 0 ? decision.classes.findIndex(runs) : send
+  return { ...decision, result: 'approval', approvers: [ref], wait: 'P30D', deciding: { class: decision.classes[held]!.class, rule: STANDING_RULE },
+    classes: decision.classes.map((item, index) => index === held ? { ...item, rule: STANDING_RULE, do: 'approval' } : item) }
+}
+
 export async function companyDecision(rt: Runtime, tool: string, args: Record<string, unknown>, classes: ClassAndFacts[], target: NativeTarget | null, policy: Decision, ctx: ToolContext): Promise<CompanyPolicyDecision | undefined> {
   if (!rt.options.companyPolicy) return undefined
   let answer: unknown
@@ -28,7 +39,7 @@ export async function companyDecision(rt: Runtime, tool: string, args: Record<st
     const { emit: _emit, approvers: _approvers, ...identity } = ctx
     answer = await rt.options.companyPolicy.decide(freeze(structuredClone({ tool, args, classes, target, policy })), Object.freeze(identity))
   } catch {
-    throw new ToolRefusal('company_policy_unavailable')
+    throw refused('company_policy_unavailable')
   }
   try {
     if (!answer || typeof answer !== 'object' || Array.isArray(answer)) throw new Error()
@@ -41,6 +52,6 @@ export async function companyDecision(rt: Runtime, tool: string, args: Record<st
     }
     return freeze(structuredClone(answer)) as CompanyPolicyDecision
   } catch {
-    throw new ToolRefusal('company_policy_invalid')
+    throw refused('company_policy_invalid')
   }
 }

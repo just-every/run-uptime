@@ -4,6 +4,10 @@
 // consumes it (accounts/owner-signin.mjs). Only this digest is stored.
 export const OWNER_SIGNIN_SECONDS = 900;
 export const OWNER_SIGNIN_PATH = '/auth/owner-signin';
+/** The id prefix of a grant an owner key minted when the key itself was made without a fresh proof: such a grant signs
+ * the owner in, and its session is not a fresh proof. Every other grant is one. */
+export const OWNER_KEY_GRANT = 'key-signin:';
+export const grantProvesOwner = id => !id.startsWith(OWNER_KEY_GRANT);
 export async function ownerSigninDigest(token) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`owner-signin\0${token}`));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');

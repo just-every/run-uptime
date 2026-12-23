@@ -1,4 +1,4 @@
-import {includeRelayExpectation} from './agent-relay-state-support.mjs';
+import {includeRelayExpectation,shownClasses} from './agent-relay-state-support.mjs';
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {randomUUID} from 'node:crypto';
@@ -87,7 +87,7 @@ export async function proveDestinationNameEffects({c,native,db,origin,cookie,pro
    const before=await snapshot(),started=Date.now();
    const answer=await c.tool(tool,input,{version,token,...(mode==='unproved'?{}:{proofReference})});
    const ended=Date.now(),after=await snapshot();
-   assert.deepEqual(answer.decision.classes.map(({class:cls,facts})=>({class:cls,facts})),standard);
+   shownClasses(answer,standard);
    assert.equal(answer.decision.disposition,policy==='held'?'review':'autonomous');
    if(mode==='unproved'){assert.equal(errorCode(answer),'native_proof_required');assert.equal(answer.result.structuredContent,undefined)}
    else {assert.equal(answer.result?.isError,false,errorCode(answer));assert.deepEqual(answer.result.structuredContent,{updated:true});assert.equal(answer.result.resultType,'complete');}

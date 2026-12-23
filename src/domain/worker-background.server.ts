@@ -80,16 +80,16 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
 
 async function sweepCustody(env:Bindings,now:number){
  const due=await env.DB.prepare(`SELECT
-   EXISTS(SELECT 1 FROM agent_door_calls WHERE expires_at<=?1) AS replay,
    EXISTS(SELECT 1 FROM pingdom_move_stage WHERE expires_at<=?1) AS pingdom,
    (EXISTS(SELECT 1 FROM notification_credentials WHERE retired_at IS NULL AND ciphertext IS NULL AND unavailable_at IS NULL)
     OR EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace='uptime-notifications'
       AND lower(substr(destination_hash,1,8))<>'hmac-v1:' AND lower(substr(destination_hash,1,12))<>'unavailable:')) AS custody`)
-  .bind(now).first<{replay:number;custody:number;pingdom:number}>();
+  .bind(now).first<{custody:number;pingdom:number}>();
  const steps=new IndependentSteps();
  if(due?.pingdom)await steps.run('custody.pingdom',()=>env.DB.prepare('DELETE FROM pingdom_move_stage WHERE expires_at<=?').bind(now).run());
- if(due?.replay)await steps.run('custody.replays',async()=>{
-  const {expireReplayCalls}=await import('../base/modules/agent-door/erasure.ts');
+ // Saved answers past their replay window, and what a held call carried once that call can no longer run.
+ await steps.run('custody.replays',async()=>{
+  const {expireReplayCalls}=await import('../base/modules/agent-door/index.ts');
   await expireReplayCalls({options:{db:env.DB},now:()=>now});
  });
  if(due?.custody)await steps.run('custody.credentials',async()=>{

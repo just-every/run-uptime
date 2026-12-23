@@ -1,4 +1,4 @@
-import {relaySnapshotGuard} from './agent-relay-state-support.mjs';
+import {relaySnapshotGuard,shownClasses} from './agent-relay-state-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -91,9 +91,10 @@ export async function proveCommentDeletion({c,native,db,proof,providerRequests,r
   await refused({...args,version:comment.version-1,idempotency_key:randomUUID()},'revision_conflict',{version});
   await refused({...args,id:other.incident.id,idempotency_key:randomUUID()},'not_found',{version});
   await refused({...args,text:'synthetic-uptime-conflicting-add',idempotency_key:randomUUID()},'invalid_arguments',{version});
-  // Neither these ignored claims nor comment text supplies the count or consent.
-  const invoke=()=>c.tool(tool,{...args,comment_count:0,confirmed:true,destructive:false},{version});
-  const answer=await invoke();assert.deepEqual(facts(answer),classes);
+  // A count or consent the caller claims is not an argument of this tool: the call stops before it runs or waits.
+  const claims={comment_count:0,confirmed:true,destructive:false},claimed=await refused({...args,...claims},'undeclared_arguments',{version});
+  assert.deepEqual((await auditRows(c)).rows.find(row=>row.id===claimed.decision.id).ignored_arguments,Object.keys(claims));
+  const answer=await c.tool(tool,args,{version});shownClasses(answer,classes);
   assert.equal(answer.decision.disposition,held?'approval':'autonomous');
   const audited=(await auditRows(c)).rows.find(row=>row.id===answer.decision.id);
   assert.deepEqual(audited.resource,{kind:'incident',id:incident.id});
@@ -118,12 +119,13 @@ export async function proveCommentDeletion({c,native,db,proof,providerRequests,r
    const again=await c.personRequest(approvalPath+'/approve',{method:'POST',headers:{Cookie:reviewer.cookie},body:JSON.stringify(decision)});
    assert.equal((await again.json()).approval.state,'executed');assert.deepEqual(await snapshot(),saved);
   } else {assert.equal(answer.result?.isError,false);await deleted(comment,before,[])}
-  const after=await snapshot(),replay=await invoke();assert.equal(replay.result?.isError,false);
-  assert.deepEqual(replay.result.structuredContent,{incidentId:incident.id,id:comment.id,version:comment.version+1,deleted:true});
+  const after=await snapshot(),replay=await c.tool(tool,{...args,...claims},{version});assert.equal(replay.result?.isError,false);
+  const {_notice,...repeated}=replay.result.structuredContent;for(const claim of Object.keys(claims))assert.ok(_notice.includes(claim),'the repeated answer names '+claim);
+  assert.deepEqual(repeated,{incidentId:incident.id,id:comment.id,version:comment.version+1,deleted:true});
   assert.deepEqual(facts(replay),classes);assert.deepEqual(await snapshot(),after,'exact-key replay has no second native deletion effect');
   await refused({...args,idempotency_key:randomUUID()},'not_found',{version});
   const deniedPolicy=autonomousPolicy();deniedPolicy.rules.push({id:'destruction-blocked',class:'destructive',do:'blocked'});await c.adopt(deniedPolicy);
-  await refused({...args,comment_count:0,confirmed:true,destructive:false},'policy_blocked',{version});
+  await refused({...args,...claims},'policy_blocked',{version});
   await c.adopt(autonomousPolicy());
   // Current native authority is required even for the retained exact-key result.
   const noScope=await accessToken(c,{scope:'uptime:read'});

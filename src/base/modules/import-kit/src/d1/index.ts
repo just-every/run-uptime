@@ -40,6 +40,7 @@ export { readD1ImportOriginals } from './originals.ts';
 export { canonicalJson, sha256 } from '../provenance/identity.ts';
 export { PLAN_BYTES_LIMIT, PlanTooLargeError, planContentBytes } from '../plan/size.ts';
 export { ImportSizeLimitError } from './native-set.ts';
+export { readD1SelectedImport } from './selected-import.ts';
 import type { D1ImportContext } from './types.ts';
 import type { PersistedImport } from '../types.ts';
 import { authorize, readAtomic, guard, sql } from './database.ts';

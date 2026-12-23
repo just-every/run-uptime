@@ -37,8 +37,10 @@ export async function reusedSourceGuards(entry: PlanEntry, ownerId: string, cont
   guards.push(...exactRows('ik_d1_entries', ['job_id','ordinal','source_identity','owner_job_id','effects_hash'], [decision]));
 }
 /** Complete inventory closure, validated once with bounded set reads. No cache
- * survives this preflight; exact full-field snapshots fence the atomic batch. */
-export async function inventoryGuards(job: ImportJob, plan: ImportPlan, context: D1ImportContext, snapshot?: InventorySnapshot): Promise<D1Sql[]> {
+ * survives this preflight; exact full-field snapshots fence the atomic batch.
+ * `fenced`: the caller fences the snapshot's jobs by custody revisions instead,
+ * so the same validation runs and the rows' contents are not encoded again. */
+export async function inventoryGuards(job: ImportJob, plan: ImportPlan, context: D1ImportContext, snapshot?: InventorySnapshot, fenced = false): Promise<D1Sql[]> {
   const db = context.storage.database, guards: D1Sql[] = snapshot ? [] : await guardErasedSources(plan, context.storage.database);
   if (!Number.isSafeInteger(job.checkpoint) || job.checkpoint < 0 || job.checkpoint > job.total) throw new Error('CHECKPOINT_CONFLICT');
   const read = (table: string, key: string, values: string[]) => snapshot ? Promise.resolve(snapshot.rows(table, key, values)) : selectKeys(db, table, key, values);
@@ -58,7 +60,7 @@ export async function inventoryGuards(job: ImportJob, plan: ImportPlan, context:
   guards.push(...exactRows('ik_sources', claimColumns, reusedClaims));
   guards.push(...exactRows('ik_d1_entries', ['job_id','ordinal','source_identity','owner_job_id','effects_hash'], reusedEntries));
   const all = [...provenance, ...history, ...reusedActive, ...reusedHistory];
-  const state = await provenanceSet(all, context, guards, [job.id, ...reusedOwners], entries.map(r => r.source_identity), snapshot);
+  const state = await provenanceSet(all, context, fenced ? undefined : guards, [job.id, ...reusedOwners], entries.map(r => r.source_identity), snapshot);
   let expectedEffects = 0;
   const expectedClaims = new Set([...provenance, ...history].filter(r => !r.reversed).map(r => r.source_identity));
   for (const [ordinal, recorded] of entries.entries()) {

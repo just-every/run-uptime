@@ -1,6 +1,7 @@
 import { businessSettingsControls } from '../business-settings.mjs';
 // Native composition never constructs an OA account/session store. The seed
 // selects its tenant in these adapters, before any request is handled.
+import { verifiedLinkMailbox, verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 import { AuthError, deny } from '../errors.mjs';
 import { accountsAdapter, person } from './adapter.mjs';
 import { emailAllowed } from './roles.mjs';
@@ -25,7 +26,7 @@ function validate(value, required, optional = []) {
   if (!value || typeof value !== 'object' || required.some(k => typeof value[k] !== 'function') || optional.some(k => value[k] !== undefined && typeof value[k] !== 'function')) throw new AuthError('invalid_native_adapter', 503);
 }
 
-export function createNativeAuth({ businessSettings, accounts, proofs, db, config, clock, hooks, mailSender, clientIp, fetch, waitUntil }) {
+export function createNativeAuth({ businessSettings, companyName, accounts, proofs, db, config, clock, hooks, mailSender, clientIp, fetch, waitUntil }) {
   accountsAdapter(accounts);
   validate(accounts, ACCOUNT_METHODS, OPTIONAL);
   validate(proofs, PROOF_METHODS);
@@ -38,7 +39,11 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
   };
   // Filtering is shared; the adapter must repeat these authority conditions in
   // every mutation transaction (a read here alone cannot fence a racing change).
-  const admittedAccounts = Object.fromEntries(['findByEmail', 'findBinding', 'bind', 'issueSession', 'revokeSession', 'owner', 'bindAndIssueSession', 'acceptInvitation', 'requiredProvider', 'currentBoundSubject', 'identityEnabled'].filter(key => typeof accounts[key] === 'function').map(key => [key, (...args) => accounts[key](...args)]));
+  const admittedAccounts = Object.fromEntries(['findByEmail', 'findBinding', 'bind', 'revokeSession', 'owner', 'acceptInvitation', 'requiredProvider', 'currentBoundSubject', 'identityEnabled'].filter(key => typeof accounts[key] === 'function').map(key => [key, (...args) => accounts[key](...args)]));
+  for (const method of ['bindAndIssueSession', 'issueSession']) {
+    admittedAccounts[method] = input => accounts[method]({ ...input,
+      verifiedOwnerEmail: verifiedPrincipalMailbox(config, input.person, input.principal, clock) });
+  }
   admittedAccounts.identityEnabled = async () => await accounts.identityEnabled() === true;
   admittedAccounts.findByEmail = async email => visible(await accounts.findByEmail(email));
   admittedAccounts.findBinding = async principal => visible(await accounts.findBinding(principal));
@@ -57,10 +62,10 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
     }
     return session;
   }
-  const email = createEmailLinkLifecycle({ config, clock, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm, persistence: {
+  const email = createEmailLinkLifecycle({ config, companyName, clock, waitUntil, mailSender, clientIp, hash, hooks: { beforeMagicLink: hooks.beforeMagicLink }, afterConfirm: admission.afterConfirm, persistence: {
     limits: (...a) => proofs.limits(...a), authenticate, requiredProvider: email => accounts.requiredProvider(email),
-    byEmail: async email => visible(await accounts.findByEmail(email)),
-    token: input => proofs.token(input), revokeLink: (...a) => proofs.revokeLink(...a),
+    owner: () => accounts.owner(), byEmail: async email => visible(await accounts.findByEmail(email)),
+    token: input => proofs.token(input), ownerToken: proofs.ownerToken && (input => proofs.ownerToken(input)), revokeLink: (...a) => proofs.revokeLink(...a),
     async authorizedLink(request, digest) {
       const link = await proofs.preview(digest, clock());
       if (!link || !emailAllowed(link.email, config.allowList)) return null;
@@ -71,7 +76,7 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
     },
     async consumeLink({ request, digest, approval, now }) {
       await admission.requireRoute(approval.person);
-      return proofs.consumeLink({ request, digest, person: approval.person, now, returnTo: safeReturnTo(approval.link.returnTo) });
+      return proofs.consumeLink({ request, digest, person: approval.person, now, verifiedOwnerEmail: verifiedLinkMailbox(config, approval.link, approval.person.owner), returnTo: safeReturnTo(approval.link.returnTo) });
     },
     stepUpPreview: (...a) => proofs.stepUpPreview(...a), stepUpChallenge: (...a) => proofs.stepUpChallenge(...a),
     consumeStepUp: (...a) => proofs.consumeStepUp(...a), revokeStepUp: (...a) => proofs.revokeStepUp(...a), steppedUp: (...a) => proofs.steppedUp(...a),
@@ -115,7 +120,7 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
     ...Object.fromEntries(['invite', 'listOperators', 'cancelInvitation', 'setOperatorStatus', 'setRole', 'listSessions', 'revokeSession',
       'listDomainRules', 'setDomainRule', 'unlinkProvider', 'relinkProvider', 'mintCredential', 'authenticateCredential'].map(k => [k, unavailable])),
     native: true, presentation: config.branding, emailSignInAvailable: Boolean(mailSender), accounts, admission, providers,
-    requestMagicLink: email.requestMagicLink, previewLink: email.previewLink, confirmLink: email.confirmLink,
+    requestMagicLink: email.requestMagicLink, requestOwnerMagicLink: email.requestOwnerMagicLink, previewLink: email.previewLink, confirmLink: email.confirmLink,
     requestStepUp: email.requestStepUp, requireStepUp: email.requireStepUp,
     ...legacyAdmission({ admission, config, policyVersion }),
     getSession,

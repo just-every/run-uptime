@@ -6,7 +6,8 @@ import {usage, usageToday} from '../base/modules/agent-door/audit.ts'
 import {policyRefusal, policyState} from '../base/modules/agent-door/policy-store.ts'
 import {decide} from '../base/modules/agent-door/policy/decide.ts'
 import {revoked} from '../base/modules/agent-door/execution.ts'
-import {createAgentDoor, ToolRefusal, type AgentDoorOptions, type ClassId, type ToolContext, type ToolDefinition} from '../base/modules/agent-door/index.ts'
+import {createAgentDoor, type AgentDoorOptions, type ClassId, type ToolContext, type ToolDefinition} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal, isRefusal} from './refusal.server.ts'
 import {mutationGuard} from '../domain/audit.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {agentActorRef} from '../domain/agent-actor.ts'
@@ -40,7 +41,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  if ((origin && origin !== options.origin) || request.headers.get('sec-fetch-site') === 'cross-site') return respond({error: 'origin_refused'}, 403)
  if (request.headers.get('content-type') !== 'application/json') return respond({error: 'json_required'}, 415)
  const rt = {options, tools: options.tools, now: Date.now}
- const state = await policyState(rt), principal = await authenticate(options, request, state.business)
+ const state = await policyState(rt), principal = await authenticate(options, request, state.business, state)
  if (!principal || principal.source !== 'business' || revoked(state, principal)) return respond({error: 'business_agent_required'}, 401)
  if (!principal.scopes.includes(IMPORT_SCOPE)) return respond({error: 'insufficient_scope'}, 403)
  if (step !== 'undo' && !await doorOpen(env)) return respond({error: 'import_disabled'}, 403)
@@ -155,7 +156,7 @@ async function previewOrReplay(env: Bindings, stage: {id: string; agentRef: stri
  } catch (error) { return moveRefusal(error) }
 }
 function moveRefusal(error: unknown): never {
- if (error instanceof ToolRefusal) throw error
+ if (isRefusal(error)) throw error
  if (error instanceof Error && 'status' in error && error.status === 400) {
   throw new ToolRefusal('pingdom_move_refused', error.message, {reason: error.message})
  }

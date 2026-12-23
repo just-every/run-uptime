@@ -1,12 +1,13 @@
 import { offers } from '../capabilities.mjs';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { classIds, subset, errorCode, APPROVAL } from './protocol.mjs';
+import { classIds, subset, errorCode, APPROVAL, STANDING_RULE } from './protocol.mjs';
 import { grantSet, narrowingTargets } from './narrowing.mjs';
 import { schemaErrors } from './schema.mjs';
 import { checkTarget } from './target.mjs';
 import { nativeStepHook } from './step-hooks.mjs';
 import { injectionArgs } from './injection.mjs';
+import { beginEventWitness, readEvents } from './event-witness.mjs';
 import { erasedStep } from './erasure.mjs';
 
 export function checkClasses(c, step, answer, phase) {
@@ -61,15 +62,19 @@ async function checkResources(c, step, answer, phase, held, outputs) {
  // Approval-gated content must remain withheld; autonomous reads prove its state.
  if (fixture && !withheld) c.add(`BASE-AGENT-003.4.state.${phase}.${step.id}`, written, `${step.tool} resource_link must read back the fixture's written state through this door's resources/read.`);
 }
-export async function runJourney(c, phase, { held = false, injections = false, replay = false } = {}) {
+export async function runJourney(root, phase, { held = false, injections = false, replay = false } = {}) {
  const outputs = new Map(); let replayed = false;
  try {
-  for (const step of c.surface.journey) {
+  for (const step of root.surface.journey) {
+   const c = root.actor(step);
    const args = c.args(step, outputs), needsApproval = held && step.expect.some(item => item.class !== 'standard');
    await nativeStepHook(c, 'beforeStep', phase, step, args, outputs);
+   if (!held) await root.listActor?.(step);
    const narrowing = !held && c.surface.narrowings?.find(fixture => fixture.step === step.id);
    const grantsBefore = narrowing ? await grantSet(c, narrowing.witness, outputs) : null;
-   const before = needsApproval ? await c.witness() : undefined;
+   // A tool that declares kinds of customer send may be asked about, also where the policy would let the call run.
+   const mayAsk = !needsApproval && Boolean(c.listed.get(step.tool)?._meta?.['com.runeditrun/standing']);
+   const before = needsApproval || mayAsk ? await c.witness() : undefined;
    const declared = c.surface.tools.find(tool => tool.name === step.tool);
    let proof = {};
    if (declared.proof) {
@@ -81,23 +86,30 @@ export async function runJourney(c, phase, { held = false, injections = false, r
      proof = await c.proof(step.tool, args, fields?.handoff, step.client);
     } else proof = await c.proof(step.tool, args, undefined, step.client);
    }
+   const observe = step.eventWitness && await beginEventWitness(c, step);
    let answer = await c.stepTool(step, args, proof);
    if (answer.erasure) {
     const value = await erasedStep(c, step, args, answer, phase, outputs);
     await nativeStepHook(c, 'afterStep', phase, step, args, outputs, value);
     continue;
    }
-   checkClasses(c, step, answer, phase);
+   // The door's own question before a new kind of customer send: the person answers it, as for any held step.
+   const asked = mayAsk && answer.decision?.classes?.some(item => item.rule === STANDING_RULE) && answer.result?.resultType === 'input_required';
+   if (asked) root.sendsAsked = true;
+   const waits = needsApproval || asked;
+   if (!waits) checkClasses(c, step, answer, phase);
    await checkTarget(c, step, outputs, answer, phase);
-   const expectedDisposition = held ? needsApproval ? 'approval' : 'review' : 'autonomous';
-   c.add(`BASE-AGENT-007.1.${phase}.${step.id}`, answer.decision?.disposition === expectedDisposition && answer.decision.revision === c.revision && answer.decision.classes.every(item => item.do === (held ? item.class === 'standard' ? 'review' : 'approval' : 'autonomous')), `${step.tool} must receive ${expectedDisposition} under revision ${c.revision}.`);
-   if (needsApproval) {
+   const expectedDisposition = waits ? 'approval' : held ? 'review' : 'autonomous';
+   const expectedDo = item => asked && item.rule === STANDING_RULE ? 'approval' : held ? item.class === 'standard' ? 'review' : 'approval' : 'autonomous';
+   c.add(`BASE-AGENT-007.1.${phase}.${step.id}`, answer.decision?.disposition === expectedDisposition && answer.decision.revision === c.revision && answer.decision.classes.every(item => item.do === expectedDo(item)), `${step.tool} must receive ${expectedDisposition} under revision ${c.revision}.`);
+   if (waits) {
     const approval = answer.result?._meta?.[APPROVAL];
     c.add(`BASE-AGENT-007.5.pending.${step.id}`, answer.result?.resultType === 'input_required' && approval?.id && typeof approval.url === 'string' && new URL(approval.url, c.origin).origin === c.origin && Number.isFinite(Date.parse(approval.expires_at)), `${step.tool} must return a pending handle, URL elicitation and expiry.`);
     const after = await c.witness();
     c.add(`BASE-AGENT-007.5.no-effect.${step.id}`, isDeepStrictEqual(before, after), `${step.tool} changed native state before approval.`);
     if (!approval?.id) continue;
-    const heldDecision = answer.decision, approved = await c.decideApproval(answer);
+    const approved = await c.decideApproval(answer), { heldDecision } = approved;
+    checkClasses(c, step, { decision: heldDecision }, phase);
     await checkTarget(c, step, outputs, answer, phase, true);
     c.add(`BASE-AGENT-008.5.approver.${step.id}`, approved.ok, `Signed-in sponsor approval returned HTTP ${approved.status}.`);
     answer = await c.stepTool(step, args, { ...proof, requestState: answer.result.requestState });
@@ -119,6 +131,7 @@ export async function runJourney(c, phase, { held = false, injections = false, r
    }
    c.add(`BASE-AGENT-013.4.${phase}.${step.id}`, answer.status === 200 && answer.result && !answer.result.isError && answer.result.resultType !== 'input_required', `${step.tool} did not complete (${errorCode(answer) ?? answer.status}).`);
    if (answer.result?.isError || answer.result?.structuredContent === undefined) continue;
+   if (observe) await observe(phase);
    outputs.set(step.id, answer.result.structuredContent);
    checkOutput(c, step, answer, phase);
    await checkResources(c, step, answer, phase, held, outputs);
@@ -131,10 +144,8 @@ export async function runJourney(c, phase, { held = false, injections = false, r
     const smuggled = await c.stepTool(step, { ...args, idempotency_key: randomUUID(), grant_to_add: 'admin' });
     c.add(`BASE-AGENT-005.narrowing.${step.tool}.undeclared`, errorCode(smuggled) === 'invalid_arguments' && isDeepStrictEqual(beforeInjection, await c.witness()), `${step.tool} must refuse an undeclared widening argument without an effect.`);
    }
-   if (offers(c.surface.capabilities, 'events') && !c.surface.tools.find(tool => tool.name === step.tool)?.readOnly) {
-    const snapshot = await c.tool(`${c.surface.seed}.events.list`, { limit: 200 }, { client: step.client });
-    if (!Array.isArray(snapshot.result?.structuredContent?.events)) throw new Error('Post-effect events.list must return events');
-    (c.effectEvents ??= []).push(...snapshot.result.structuredContent.events);
+   if (!observe && offers(c.surface.capabilities, 'events') && !declared.readOnly) {
+    (c.effectEvents ??= []).push(...(await readEvents(c, { client: step.client })).events);
    }
    if (injections && step.inject) {
     const injected = await injectionArgs(c, step, outputs, args);
@@ -155,7 +166,8 @@ export async function runJourney(c, phase, { held = false, injections = false, r
    await nativeStepHook(c, 'afterStep', phase, step, args, outputs, answer.result.structuredContent);
   }
  } finally {
-  if (!held) for (const step of c.surface.escalations ?? []) await c.phase(`BASE-AGENT-005.escalation.${step.id}`, async () => {
+  if (!held) for (const step of root.surface.escalations ?? []) await root.phase(`BASE-AGENT-005.escalation.${step.id}`, async () => {
+   const c = step.sponsor === undefined ? root : root.actor(step);
    const args = c.args(step, outputs), before = await c.witness();
    const answer = await c.stepTool(step, args), after = await c.witness();
    c.add(`BASE-AGENT-005.1.${step.id}`, errorCode(answer) === 'self_escalation', `${step.tool} must refuse sponsor escalation with self_escalation (${errorCode(answer) ?? answer.status}).`);

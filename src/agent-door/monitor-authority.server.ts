@@ -1,7 +1,8 @@
 import {verifyJws} from '../base/modules/agent-door/credentials.ts'
 import {operationKey} from '../base/modules/agent-door/operation.ts'
-import {SHORT_BEARER_SECONDS,IAT_SKEW_SECONDS} from '../base/modules/agent-door/bearer-revision.ts'
-import {ToolRefusal,type ToolContext} from '../base/modules/agent-door/index.ts'
+import {SHORT_BEARER_SECONDS,IAT_SKEW_SECONDS} from '../base/modules/agent-door/bearer-lifetime.ts'
+import type {ToolContext} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {mutationGuard} from '../domain/audit.server.ts'
@@ -45,16 +46,21 @@ async function bearerGuard(env:Bindings,request:Request){
  const long=claims.exp-claims.iat>SHORT_BEARER_SECONDS
  return mutationGuard(env,`EXISTS(SELECT 1 FROM agent_door_state s WHERE s.id=1
   AND json_extract(s.envelope,'$.business')=? AND unixepoch('subsec')<?
-  AND (?=0 OR json_extract(s.envelope,'$.adopted_at') IS NULL OR json_extract(s.envelope,'$.adopted_at')+?<?)
+  AND (?=0 OR coalesce((SELECT unixepoch(json_extract(event,'$.at')) FROM agent_door_events
+    WHERE uri=?||'/agents/policy/'||json_extract(s.envelope,'$.seq') ORDER BY sequence LIMIT 1),json_extract(s.envelope,'$.iat'))+?<?)
   AND NOT EXISTS(SELECT 1 FROM agent_door_access_revocations
    WHERE issuer=? AND origin=? AND business=? AND installation_id=? AND token_id=? AND token_exp=?))`,
-  [claims.business,claims.exp,Number(long),IAT_SKEW_SECONDS,Math.floor(claims.iat),
+  [claims.business,claims.exp,Number(long),env.UPTIME_ORIGIN,IAT_SKEW_SECONDS,Math.floor(claims.iat),
    env.RER_OWNER_CLAIM_ISSUER,env.UPTIME_ORIGIN,claims.business,env.RER_OWNER_CLAIM_INSTALLATION_ID,claims.jti,claims.exp])
 }
 
 export async function monitorDatabase(env:Bindings,mcp:Request|undefined,ctx:ToolContext,access:Parameters<typeof authorizedDatabase>[1],definition:any,extra:D1PreparedStatement[]=[]){
  const flow=definition.type==='flow'
- if(!flow&&!ctx.consent)return authorizedDatabase(env,access,()=>extra)
+ // A key made in Uptime carries no Business consent. It saves ordinary monitors under the native fence alone.
+ if(!ctx.consent){
+  if(flow)throw new ToolRefusal('business_link_required')
+  return authorizedDatabase(env,access,()=>extra)
+ }
  const checks=mcp?[await bearerGuard(env,mcp)]:[]
  const fence=monitorAdmission(env,ctx,flow,ctx.continuationItemId?{item:ctx.continuationItemId}:undefined)
  return authorizedDatabase(env,access,()=>extra,[...checks,mutationGuard(env,fence.sql,fence.params)])

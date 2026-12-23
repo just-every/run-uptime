@@ -50,6 +50,22 @@ export function includeRelayExpectation(expected,before,after,business) {
  }
 }
 
+// The door tells an agent the facts of a call once that call is done. Until then its answer names only the classes, and the
+// audit and the owner's page keep the facts, which each caller checks there.
+export function shownClasses(answer,classes,message='the answer names the classes, and their facts only once the call is done') {
+ const done=answer.result?.isError===false&&answer.result.resultType!=='input_required';
+ assert.deepEqual(answer.decision?.classes.map(({class:cls,facts})=>({class:cls,facts})),
+  done?classes:classes.map(item=>({class:item.class,facts:{}})),message);
+}
+
+// A request that was decided keeps who, when, which record and what was done. The arguments, the names in it and the
+// company authority it waited with are gone.
+export function closedSummary({target,arguments:sent,...kept}) {
+ const {id,...named}=target;
+ return {...kept,target:{id},withheld:[...Object.keys(named).map(name=>'target.'+name),...(sent===undefined?[]:['arguments'])]};
+}
+export function closedRequest({args,reads,businessAuthority,...kept}) {return {...kept,summary:closedSummary(kept.summary)}}
+
 export function relaySnapshotGuard(business) {
  let previous;
  return current=>{

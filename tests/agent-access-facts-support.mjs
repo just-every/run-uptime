@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {deliveredLink,sessionCookie} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
+import {shownClasses} from './agent-relay-state-support.mjs';
 import {autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
@@ -68,17 +69,17 @@ export async function proveAccessFacts({c,native,call,origin,cookie}) {
  })).reference});
  const invoke=(args,options)=>c.tool(tool,{...args,expected_revision:args.version,idempotency_key:randomUUID()},options);
  const facts=(answer,direction)=>{
-  assert.deepEqual(answer.decision?.classes.map(({class:cls,facts})=>({class:cls,facts})),[
+  shownClasses(answer,[
    {class:'access',facts:{measure:1,direction}},
   ],'MCP computes exactly one affected person and the independently observed direction');
  };
- async function audit(answer,member,outcome) {
+ async function audit(answer,member,outcome,direction) {
   const {rows,differs}=await auditRows(c);assert.equal(differs,0);
   const row=rows.find(row=>row.id===answer.decision.id);
   assert.ok(row);assert.deepEqual(row.resource,{kind:'operator',id:member.id});
   assert.equal(row.agent.id,c.agentId);assert.equal(row.sponsor.id,owner.id);
   assert.equal(row.outcome,outcome);
-  assert.deepEqual(row.classes,answer.decision.classes.map(({class:cls,facts})=>({class:cls,facts})));
+  assert.deepEqual(row.classes,[{class:'access',facts:{measure:1,direction}}]);
   return rows;
  }
  async function onlyTargetChanged(before,member,next) {
@@ -121,7 +122,7 @@ export async function proveAccessFacts({c,native,call,origin,cookie}) {
   const after=await onlyTargetChanged(all,member,{role:nextRole,scopes:nextScopes});
   assert.equal(after.revision,before.revision+1);
   const direction=observedDirection(before,after);facts(answer,direction);
-  await audit(answer,member,'done');
+  await audit(answer,member,'done',direction);
   if(label==='role-widen') {
    const unchanged=await roster(),stale=await invoke(args,await proof(args));
    assert.equal(errorCode(stale),'revision_conflict');
@@ -142,7 +143,7 @@ export async function proveAccessFacts({c,native,call,origin,cookie}) {
  const pending=await invoke(args,await proof(args));facts(pending,'widens');
  assert.equal(pending.decision.disposition,'approval');assert.equal(pending.result.resultType,'input_required');
  assert.equal(pending.result.structuredContent,undefined);
- await audit(pending,heldMember,'pending');
+ await audit(pending,heldMember,'pending','widens');
  assert.deepEqual(await roster(),all,'held widening changes no member authority');
  const handle=pending.result._meta['com.runeditrun/approval'];
  const path='/agents/api/approvals/'+encodeURIComponent(handle.id);
@@ -157,13 +158,13 @@ export async function proveAccessFacts({c,native,call,origin,cookie}) {
  const narrowed=await invoke(narrowArgs,await proof(narrowArgs));
  assert.equal(narrowed.result?.isError,false);assert.equal(narrowed.decision.disposition,'autonomous');
  const narrowAfter=await onlyTargetChanged(narrowAll,narrowingMember,narrowArgs);
- facts(narrowed,observedDirection(narrowBefore,narrowAfter));await audit(narrowed,narrowingMember,'done');
+ const narrowing=observedDirection(narrowBefore,narrowAfter);facts(narrowed,narrowing);await audit(narrowed,narrowingMember,'done',narrowing);
  assert.deepEqual(await read(heldMember),before,'permitted narrowing cannot release another member’s pending widening');
  const approvalBefore=await roster();
  const approved=await c.decideApproval(pending);
  assert.equal(approved.ok,true);assert.equal(approved.body.approval.state,'executed');
  const heldAfter=await onlyTargetChanged(approvalBefore,heldMember,args);
- facts(pending,observedDirection(before,heldAfter));
+ assert.equal(observedDirection(before,heldAfter),'widens');
  const {rows}=await auditRows(c),execution=rows.findLast(row=>row.decision_id===pending.decision.id);
  assert.ok(execution);assert.equal(execution.outcome,'done');
  assert.deepEqual(execution.resource,{kind:'operator',id:heldMember.id});

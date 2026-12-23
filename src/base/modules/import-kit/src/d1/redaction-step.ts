@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { D1FieldRedaction, D1ImportContext, D1RetirementProgress, D1Sql } from './types.ts';
-import { packGuards, remaining, D1RequestLimitError } from './budget.ts';
-import { authority, finalAuthority, guard, readonlyChecks, prepare, sql } from './database.ts';
+import { remaining, D1RequestLimitError } from './budget.ts';
+import { guard } from './database.ts';
 import type { SourceRecord } from '../types.ts';
 import { targetErasure } from './erasure.ts';
+import { publishErasure } from './erasure-publication.ts';
+import type { ErasureCustody } from './custody-fence.ts';
 import { exactRows } from './sets.ts';
 import { batchRows } from './read-results.ts';
-import { batchBytes } from './transport.ts';
-import { RPC_LIMIT } from '../../../d1-transport/index.mjs';
 import type { EntryRange } from './field-redaction.ts';
 import { addMatches, revisionsAfter, STEP_JOBS, writeProgress, type JobRevision, type RedactionPage, type RedactionProgress } from './retirement-steps.ts';
 import { tallyJournal, tallyBefore, tallyStores, tallyWithdraw } from './retirement-tally.ts';
@@ -33,7 +33,7 @@ export interface LineageSever { target: string; select: (record: SourceRecord) =
  * that request still has room, otherwise in the next one, so every committed
  * step stays inside the limit and the erasure reaches its final step. With
  * `sever`, each step also severs the door lineage's copies in the jobs it reads. */
-export async function redactionSteps(fields: readonly D1FieldRedaction[], context: D1ImportContext, fence: D1Sql[], progress: RedactionProgress, pending: JobRevision[], failed?: Overflow, sever?: LineageSever): Promise<D1RetirementProgress> {
+export async function redactionSteps(fields: readonly D1FieldRedaction[], context: D1ImportContext, fence: D1Sql[], progress: RedactionProgress, pending: JobRevision[], custody: ErasureCustody, failed?: Overflow, sever?: LineageSever): Promise<D1RetirementProgress> {
   let { span, page } = progress, unsized = failed, attempts = failed ? 1 : 0;
   for (;;) {
     let job = page && pending.find(item => item.id === page!.job);
@@ -50,7 +50,7 @@ export async function redactionSteps(fields: readonly D1FieldRedaction[], contex
     const jobs = job ? [job] : pending.slice(0, span), range = page && job ? { from: page.from, to: Math.min(page.from + page.count, job.total) } : undefined;
     const start = remaining(context);
     let done: Awaited<ReturnType<typeof redactionStep>>;
-    try { done = await redactionStep(fields, context, fence, progress, jobs, range, sever); }
+    try { done = await redactionStep(fields, context, fence, progress, jobs, custody, range, sever); }
     catch (error) {
       if (!(error instanceof D1RequestLimitError)) throw error;
       attempts++;
@@ -103,10 +103,10 @@ function smaller(span: number, page: RedactionPage | undefined, pending: JobRevi
  * lineage copy) together with the native rows they own. Jobs found free of both
  * are fenced at the revision read before their plans. The caller's native
  * statements wait for the final step, which also proves no other row holds one. */
-async function redactionStep(fields: readonly D1FieldRedaction[], context: D1ImportContext, fence: D1Sql[], progress: RedactionProgress, jobs: JobRevision[], range?: EntryRange, sever?: LineageSever) {
+async function redactionStep(fields: readonly D1FieldRedaction[], context: D1ImportContext, fence: D1Sql[], progress: RedactionProgress, jobs: JobRevision[], custody: ErasureCustody, range?: EntryRange, sever?: LineageSever) {
   const db = context.storage.database, destination = context.destination;
   const erasure = await targetErasure(undefined, context, { fields, ...sever ? { source: sever.select } : {} }, new Set(),
-    { selection: { jobs: jobs.map(job => job.id), clean: new Map(), complete: false, ...range ? { range } : {} }, owned: true, ...sever ? { sever: sever.target } : {} });
+    { selection: { jobs: jobs.map(job => job.id), clean: new Map(), complete: false, ...range ? { range } : {} }, owned: true, ...sever ? { sever: sever.target } : {} }, custody);
   const holding = new Set(erasure.jobs), free = jobs.filter(job => !holding.has(job.id) && job.revision !== null);
   const clean = new Map(progress.clean), matched = addMatches(progress.matched, erasure.fieldMatches), revisions = new Map(jobs.map(job => [job.id, job.revision]));
   // A page leaves its job pending until its last page.
@@ -117,16 +117,16 @@ async function redactionStep(fields: readonly D1FieldRedaction[], context: D1Imp
     const recordedAt = new Date().toISOString(), touched = { destination, jobs: [...holding].sort(), streams: [] as string[] };
     touched.streams = (await db.prepare('SELECT DISTINCT stream_id AS id FROM ik_d1_stream_pages WHERE job_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(touched.jobs)).all<{ id: string }>()).results.map(row => row.id).sort();
     const stores = await tallyStores(db);
-    const prefix = packGuards([authority(context, 'erase'), ...tallyBefore(stores, receiptId, touched), ...tallyWithdraw(stores, touched), ...erasure.before,
-      ...exactRows('ik_d1_custody_states', ['job_id', 'revision'], free.map(job => ({ job_id: job.id, revision: job.revision }))), ...sever?.fence.map(guard) ?? []]);
-    const suffix = [...packGuards([...erasure.after, ...tallyJournal(stores, receiptId, touched, { recordedAt, recordsErased: erasure.decisions.length, jobsRetired: 0, streamsRetired: 0 }, true),
-      authority(context, 'erase'), sql('DELETE FROM ik_d1_assertions')]), ...readonlyChecks(erasure.final), revisionsAfter(touched.jobs), finalAuthority(context, 'erase')];
-    const needed = prefix.length + fence.length + suffix.length, batch = [...prefix, ...fence, ...suffix];
-    if (needed > remaining(context)) throw overflow(needed);
-    // The batch must also fit one D1 RPC: a step too large in bytes is sized down like one too large in statements.
-    if (batchBytes(batch) > RPC_LIMIT) throw new D1RequestLimitError();
-    const results = await db.batch(batch.map(statement => prepare(db, statement)));
-    for (const row of batchRows(results[results.length - 2]) as { job_id: string; revision: number }[]) {
+    // A step of several jobs that is too large in bytes is sized down like one too
+    // large in statements; one job's rewritten plan is staged when it needs to be.
+    const { read } = await publishErasure(context, {
+      before: [...tallyBefore(stores, receiptId, touched), ...tallyWithdraw(stores, touched), ...erasure.before,
+        ...exactRows('ik_d1_custody_states', ['job_id', 'revision'], free.map(job => ({ job_id: job.id, revision: job.revision }))), ...sever?.fence.map(guard) ?? []],
+      native: [], checkpoint: fence,
+      after: [...erasure.after, ...tallyJournal(stores, receiptId, touched, { recordedAt, recordsErased: erasure.decisions.length, jobsRetired: 0, streamsRetired: 0 }, true)],
+      final: erasure.final,
+    }, { custody: erasure.custody, returnReads: 0, smaller: jobs.length > 1, refusal: overflow, read: revisionsAfter(touched.jobs) });
+    for (const row of batchRows(read) as { job_id: string; revision: number }[]) {
       revisions.set(row.job_id, row.revision);
       if (!range) clean.set(row.job_id, row.revision);
     }

@@ -8,14 +8,16 @@ import {withDrillInstallation} from './agent-drill-journey.mjs';
 // A new installation's owner's agent points alerts at the owner, sends a drill and reads back whether it arrived.
 const mail=[],apiKey=randomUUID(),watched='https://watcher.example.test/ping/'+randomUUID();let calls=0;
 await withDrillInstallation(async({c,db,cookie,bindings,worker})=>{
+ mail.length=0; // The owner's own sign-in link.
  const http=nativeHttp({request:fetch,origin:c.origin,cookie});
  const ok=async(name,args)=>{const answer=await c.tool('uptime.destinations.'+name,args);assert.equal(answer.result?.isError,false,name+' '+errorCode(answer));return answer.result.structuredContent};
  const made=(await c.tool('uptime.monitors.create',{definition:{name:'Shop',type:'http',url:'https://shop.example.com/',enabled:false}})).result.structuredContent;
  assert.deepEqual([made.alerts.reaches,made.warnings.map(warning=>warning.code)],[[],['outage_reaches_nobody']],'a check that alerts nobody says so');
  assert.match(made.warnings[0].reason,/uptime\.destinations\.propose/);
  assert.deepEqual([made.watchedFrom.externalCheck.host,made.watchedFrom.externalCheck.chosen],['example.com','built_in_default']);
- const joined=await ok('connect_owner',{address:'someone.else@example.test'});
- assert.deepEqual([joined.kind,joined.enabled,joined.recipient,joined.existing],['email',true,"the owner's own sign-in address",false],'an address the agent sends is never used');
+ assert.equal(errorCode(await c.tool('uptime.destinations.connect_owner',{address:'someone.else@example.test'})),'undeclared_arguments','an address the agent sends is never used');
+ const joined=await ok('connect_owner',{});
+ assert.deepEqual([joined.kind,joined.enabled,joined.recipient,joined.existing],['email',true,"the owner's own sign-in address",false]);
  assert.ok(!JSON.stringify(joined).includes(bindings.OWNER_EMAIL),'the address stays in Uptime');
  const {id}=joined,read=()=>ok('read',{id});
  let seen=await read();

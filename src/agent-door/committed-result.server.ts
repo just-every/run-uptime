@@ -13,7 +13,7 @@ import type {CallResult, Principal, Runtime, ToolContext, ToolDefinition} from '
 export async function committedResult(rt:Runtime,tool:ToolDefinition,args:Record<string,unknown>,ctx:ToolContext,claim:{decision_id:string;created_at:number;outcome:string|null}){
  if(!tool.committedResult||rt.now()>=claim.created_at+REPLAY_WINDOW_MS)return null
  const cached:CallResult|null=claim.outcome&&JSON.parse(claim.outcome)
- if(cached&&cached.outcome!=='pending'&&cached.code!=='execution_failed')return null
+ if(cached&&cached.outcome!=='pending'&&!['execution_failed','approval_uncertain'].includes(cached.code??''))return null
  const admission=await rt.options.db.prepare('SELECT row,evidence FROM agent_door_audit WHERE id=?').bind(claim.decision_id).first<{row:string;evidence:string}>()
  if(!admission)return null
  const row:AuditRow=JSON.parse(admission.row)
@@ -25,7 +25,7 @@ export async function committedResult(rt:Runtime,tool:ToolDefinition,args:Record
  let executionId=row.id, approvalId:string|undefined
  if(row.decision==='approval'){
   const entry=await rt.options.db.prepare(`SELECT id,saved,approvals FROM agent_door_approvals
-   WHERE json_extract(saved,'$.decision_id')=? AND json_extract(result,'$.outcome') IS NOT 'done' AND state IN ('executing','executed','refused')`).bind(row.id).first<{id:string;saved:string;approvals:string}>()
+   WHERE json_extract(saved,'$.decision_id')=? AND json_extract(result,'$.outcome') IS NOT 'done' AND state IN ('executing','executed','refused','uncertain')`).bind(row.id).first<{id:string;saved:string;approvals:string}>()
   const execution=await rt.options.db.prepare("SELECT id FROM agent_door_audit WHERE json_extract(row,'$.decision_id')=? AND json_extract(row,'$.tool')=?").bind(row.id,tool.name).first<{id:string}>()
   if(!entry||!execution)return null
   const saved:SavedApproval=JSON.parse(entry.saved),marks:ApprovalMark[]=JSON.parse(entry.approvals)
@@ -43,7 +43,7 @@ export async function committedResult(rt:Runtime,tool:ToolDefinition,args:Record
   const writes=[rt.options.db.prepare(`UPDATE agent_door_calls SET state='done',outcome=${stored.sql},expires_at=coalesce(expires_at,?)
    WHERE agent=? AND key=? AND decision_id=? AND outcome IS ?`).bind(stored.value,claim.created_at+REPLAY_WINDOW_MS,ctx.agent.id,key,row.id,claim.outcome)]
   if(approvalId)writes.push(rt.options.db.prepare(`UPDATE agent_door_approvals SET state='executed',result=${stored.sql}
-   WHERE id=? AND state IN ('executing','refused') AND json_extract(saved,'$.tombstone') IS NULL`).bind(stored.value,approvalId))
+   WHERE id=? AND state IN ('executing','refused','uncertain') AND json_extract(saved,'$.tombstone') IS NULL`).bind(stored.value,approvalId))
   await rt.options.db.batch(writes)
   await recoverAudit(rt,executionId,result,true)
  }}

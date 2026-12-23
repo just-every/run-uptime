@@ -25,6 +25,17 @@ export function originalStorage(plan: ImportPlan, id: string, version: number) {
   });
   return { rows, chunks };
 }
+/** The original set a job keeps after a write that only deletes originals, when a
+ * custody revision fences the bytes read before it: rows and positions, and that
+ * a withdrawn original has none, without sending any bytes again. */
+export function retainedCustodyGuards(plan: ImportPlan, id: string): D1Sql[] {
+  const version = originalVersions.get(plan) ?? 3, { rows, chunks } = originalStorage(plan, id, version);
+  const originals = ['job_id','kind','original_key','name','sha256','size'], withheld = rows.filter(row => row.bytes === null);
+  return [guard(sql('EXISTS(SELECT 1 FROM ik_original_sets WHERE job_id=? AND version=?)', id, version)),
+    ...exactRows('ik_originals', originals, rows, sql('job_id=?', id), PACKED_JSON_BYTES),
+    ...exactRows('ik_originals', ['job_id','kind','original_key','bytes'], withheld, undefined, PACKED_JSON_BYTES),
+    ...exactRows('ik_d1_original_chunks', ['job_id','kind','original_key','ordinal'], chunks, sql('job_id=?', id), PACKED_JSON_BYTES)];
+}
 /** `encoded` is the plan's stored form when it is not a loaded snapshot (creation). */
 export function custodyGuards(plan: ImportPlan, id: string, encoded = storedPlanSnapshot(plan, id)): D1Sql[] {
   const version = originalVersions.get(plan) ?? 3, { rows, chunks } = originalStorage(plan, id, version);

@@ -1,10 +1,10 @@
 import { tokenRevoked } from '../agent-access-revocation/index.ts'
 import { businessRunning } from './business-state.ts'
-import type { AgentDoorOptions, Principal } from './types.ts'
-import { IAT_SKEW_SECONDS, SHORT_BEARER_SECONDS, issuedBeforeCurrentPolicy } from './bearer-revision.ts'
-
-/** The longest Business bearer this door admits. Stop, sponsor loss and every policy revision are read per request, so expiry is not the control. */
-export const BEARER_MAX_LIFETIME_SECONDS = 86400
+import { CATALOGUE } from './policy/catalogue.ts'
+import { document_sha256 } from './policy/document.ts'
+import type { AgentDoorOptions, PolicyState, Principal } from './types.ts'
+import { INSTALLER_TOKEN, installerPrincipal } from './installer-grants.ts'
+import { BEARER_MAX_LIFETIME_SECONDS, IAT_SKEW_SECONDS, SHORT_BEARER_SECONDS, issuedBeforePolicy } from './bearer-lifetime.ts'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -68,10 +68,41 @@ export async function verifyJws(
   }
 }
 
+/** Private admission evidence. Never retain the signed assertion or its header. */
+export interface BusinessAuthority {
+  issuer: string; origin: string; installation: string; business: string; subject: string; tokenId: string; exp: number
+}
+
+export interface Admission extends Pick<PolicyState, 'seq' | 'revision' | 'document'> {
+  businessAuthority?: BusinessAuthority
+  policyBehind?: boolean
+}
+
+// Only an envelope can install policy. A signed access grant can require a
+// minimum sequence, including for changes that leave the revision untouched.
+async function checkPolicy(value: unknown, installation: string, admission: Admission): Promise<boolean> {
+  if (!record(value) || value.installation_id !== installation || value.receiver !== undefined || admission.seq === null) return false
+  const { seq, revision, catalogue, document_sha256: digest } = value
+  if (revision === null) {
+    if (catalogue !== null || digest !== null) return false
+    // Platform's LEFT JOIN returns all nulls before the first control row.
+    if (seq === null) return true
+  } else if (!Number.isSafeInteger(revision) || Number(revision) < 1 || catalogue !== CATALOGUE ||
+    typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return false
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return false
+  if (seq === admission.seq) {
+    return revision === admission.revision &&
+      digest === (admission.document ? await document_sha256(admission.document) : null)
+  }
+  admission.policyBehind = seq > admission.seq
+  return true
+}
+
 export async function authenticate(
   options: AgentDoorOptions,
   request: Request,
   business: string | null,
+  admission: Admission,
 ): Promise<Principal | null> {
   try {
     const authorization = request.headers.get('authorization')
@@ -95,17 +126,26 @@ export async function authenticate(
         typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.iat > now + IAT_SKEW_SECONDS ||
         claims.exp <= now || claims.exp <= claims.iat || claims.exp - claims.iat > BEARER_MAX_LIFETIME_SECONDS) return null
       if (!nonempty(claims.consent)) return null
-      if (claims.exp - claims.iat > SHORT_BEARER_SECONDS && await issuedBeforeCurrentPolicy(options, claims.iat)) return null
+      if (claims.exp - claims.iat > SHORT_BEARER_SECONDS && await issuedBeforePolicy(options, admission.seq, claims.iat)) return null
       const person = await options.people.sponsor({ sub: claims.sub })
       // A token outlives no change of address: its email must still be the subject's current native email.
       if (!person?.active || person.email.trim().toLowerCase() !== claims.email) return null
       if (await tokenRevoked(options, claims.business, claims.jti, claims.exp)) return null
+      // Legacy signed credentials can omit the entire policy claim.
+      if (claims.policy !== undefined && (claims.seed !== options.seed ||
+        !await checkPolicy(claims.policy, options.trust.installationId, admission))) return null
+      admission.businessAuthority = {
+        issuer: options.trust.issuer, origin: options.origin, installation: options.trust.installationId,
+        business: claims.business, subject: claims.sub, tokenId: claims.jti, exp: claims.exp,
+      }
       return {
         person, source: 'business',
         agent: { id: claims.act.sub, name: claims.act.name, specialist: claims.act.specialist as string | null | undefined },
         scopes: claims.scope === '' ? [] : claims.scope.split(' '), clientId: claims.client_id, consent: claims.consent,
       }
     }
+    // An installer grant token is answered only by its own table, never by the seed's credentials.
+    if (bearer && INSTALLER_TOKEN.test(bearer)) return /^Bearer[ \t]+[^\s]+$/i.test(authorization!) ? await installerPrincipal(options, bearer) : null
     const local = await options.localCredentials?.(request)
     if (!local || !nonempty(local.sponsor.id) || !nonempty(local.agent.id) || !nonempty(local.agent.name) ||
       (local.agent.specialist !== undefined && local.agent.specialist !== null && !nonempty(local.agent.specialist)) ||

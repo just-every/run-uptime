@@ -112,15 +112,16 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | Path | Method | Input / result |
 | --- | --- | --- |
 | `/auth/bootstrap` | POST | token, displayName, returnTo?; 303 with cookie and safe Location |
+| `/auth/owner-magic-link` | POST | `{email}`; the owner-only door used by `rer signin --mail`. Returns the same 202 for another valid address. Only the current active installation owner may receive a link here. |
 | `/auth/magic-link` | POST | email, returnTo?; 202 `{status:'accepted', requiredProvider?}` for admitted/unknown/disallowed address. A native HTML form post (URL-encoded) gets a 303 back to the sign-in page with `notice=sent` instead. |
 | `/auth/confirm?token=…` | GET/HEAD | 200 confirmation form, or 400 expired/invalid; **no writes, no session cookie** |
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
 | `/auth/session` | GET | session and operator, or 401 |
 | `/auth/signout` | POST | `{}`; revoke current session, clear cookie, 204 |
-| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
+| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. When the inviting session does not show its owner (`provesPerson`), the returned link has another token than the undelivered mail and signs in without showing its person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
 | `/auth/invite/cancel` | POST | operatorId; cancel pending invitation, return inactive operator, 200 |
 | `/auth/operators` | GET | authorized operator list |
-| `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`) |
+| `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`); 403 `owner_restores_access` when an owner or the Business removed the person and the caller is not an owner |
 | `/auth/operator/role` | POST | operatorId, role |
 | `/auth/sessions?operatorId=…` | GET | authorized session metadata, no credentials |
 | `/auth/session/revoke` | POST | sessionId; 204 |
@@ -131,8 +132,13 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/providers/unlink`, `/auth/providers/relink` | POST | provider; owner only, step-up |
 | `/auth/oidc/<id>/start`, `/auth/oidc/<id>/callback` | POST / GET | each provider's own routes (see [identity/oidc](identity/oidc/README.md)) |
 | `/auth/owner-signin?token=…` | GET/HEAD | 200 owner sign-in confirmation for a live `rer signin` link, or 400 invalid/used/expired; **no writes** |
-| `/auth/owner-signin` | POST | token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
-| `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 409 `email_in_use` |
+| `/auth/business-open` | HEAD | No-store capability probe for a mounted, migrated OA installation |
+| `/auth/business-open` | POST | Business form navigation, returns a browser proof and the tool’s own auto-submitting form |
+| `/auth/owner-signin` | POST | Business grant ID with its browser proof, or a manual owner link token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
+| `/auth/owner-key` | GET / POST | the signed-in active owner's key page; POST makes an owner key (shown once, 201); replacing a live one needs a fresh step-up proof and ends it; signed out, 303 to sign-in; see "The owner key" |
+| `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
+| `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 202 `confirm_sent` once a link went to the new address, 403 `owner_decides_email` where no mail reaches it |
+| `/auth/operator/email` | POST | operatorId, email; owner only, fresh step-up proof, only where no mail reaches the address (409 `confirm_by_mail` otherwise) |
 | `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
 
 Unknown `/auth/*` paths return 404. Unsupported methods return 405. Except for invalid/expired confirmation GET/HEAD documents, known public
@@ -232,9 +238,28 @@ Cookies are host-only, Path=/, HttpOnly, SameSite=Lax; production uses Secure an
 `__Host-operator_session`. Explicit `local:true` allows only literal localhost,
 127.0.0.1 or [::1] and uses `operator_session_local_<port>` (for example
 `operator_session_local_8787`): browsers keep cookies per host, not per port, so
-checkouts side by side on one loopback host each keep their own session. Session expiry defaults to
-7 days (maximum 30), sign-in and step-up links to 15 minutes (maximum 60), and
-invitations to 7 days; no silent sliding renewal.
+checkouts side by side on one loopback host each keep their own session. Sign-in and step-up links
+default to 15 minutes (maximum 60) and invitations to 7 days.
+
+A session left unused ends after `sessionSeconds`: 7 days by default, at most 30. A `native` (email link, setup,
+owner link) or `password` session in use carries on, up to `sessionMaxSeconds` from its sign-in: 30 days by default
+and at most. `getSession` and every other authenticated call move the end, at most once an hour, so a session can end
+up to an hour less than seven days after its last use. Provider sessions still end after 24 hours, review sessions
+after an hour and local `dev` sessions after `sessionSeconds`.
+
+- Only `oa_sessions.expires_at` moves, only later, and only for a session that is live in that statement. Revoking,
+  sign-out, a deactivated person and a changed role end it at once, and no later request brings it back.
+- `created_at` stays the real sign-in, so renewal is never a step-up proof. A tool that keeps its own proof per
+  session, such as a second factor, must give that proof its own end: the session can now outlive seven days.
+- The cookie's `Max-Age` runs to the fixed end and the cookie is never reissued. The stored session decides.
+- A tool that sets only `sessionSeconds` keeps that as a fixed end; set `sessionMaxSeconds` too to let use renew it.
+  Someone who comes once a week can pass seven days by minutes: `sessionSeconds: 8 * 86400` with
+  `sessionMaxSeconds: 30 * 86400` covers that.
+- There is no migration. A session from before this change is renewed too, but its browser drops the cookie at the
+  seven days it was issued with, so each person signs in once more. Native account adapters keep their own expiry.
+
+An agent needs none of this: its access is a grant at the tool's agent door (`modules/agent-door`), without a session.
+
 `returnTo` must be a local absolute path; unsafe values become `/app`. It is stored
 with the token, and cannot be replaced on confirmation. Auth methods never return
 raw link tokens. `CompletedSession.cookie` is server-only and must only be emitted
@@ -251,6 +276,15 @@ same email/role resends it and revokes older links; an existing active or
 ordinarily inactive operator conflicts. An inactive operator with a durable
 cancellation marker can be reinvited as described below. Unknown addresses never
 become operators through sign-in.
+
+What an owner took away, only an owner gives back. Each removal, and each
+cancelled invitation, records the operator and the remover's role in
+`oa_auth_audit` in the same transaction. An admin can switch on again a person an
+admin switched off. For a person whom an owner, an owner's scheduled policy or
+the Business removed, an admin's reactivation and new invitation answer 403
+`owner_restores_access`. A removal made before this record existed has none, so
+its reactivation is the owner's too. The Business restores its own members by
+listing them again.
 
 `cancelInvitation(request, operatorId)` uses the existing `operators:deactivate`
 policy with the pending operator as target. It changes only an `invited` operator
@@ -300,9 +334,25 @@ invitations, even after restoration; an authorized operator must issue a fresh
 link. Signing out or revoking just the issuing browser session does not invalidate
 an invitation whose issuer still has authority.
 
-Durable fixed-window limits pair the client-IP resolver with a normalized email;
-defaults are 30 per IP and 5 per email per 15 minutes. `limitWindowSeconds`,
-`ipLimit` and `emailLimit` configure those defaults. Bootstrap, magic link,
+Durable fixed-window limits count a source and a normalized email; defaults are
+30 per source and 5 per email per 15 minutes. A source is one IPv4 address or one
+IPv6 /64 network. `limitWindowSeconds`, `ipLimit` and `emailLimit` configure those
+defaults.
+
+Anybody can type an address on the sign-in page, so a sign-in link's email limit
+counts one source and one address together: 5 per 15 minutes and 30 a day
+(`emailLimit` × 6). Its holder is never locked out by what somebody else asked
+for. One mailbox takes 20 sign-in mails a day (`emailLimit` × 4), whoever asks;
+after that one goes out every half link lifetime (7½ minutes), so the mailbox
+always holds a link that still works. The sign-in page tells people to open the
+latest one.
+
+`/auth/magic-link` answers 202 for every address before it looks the address up.
+Pass `waitUntil`: without it the answer waits for the mail, and its timing tells
+who has an account. A mail that could not go is one line in the Worker log
+(`Sign-in mail not sent`), and only a tool with no mail set up answers 503.
+
+Bootstrap, magic link,
 invitation, confirmation and review use separate scopes. Bootstrap uses only
 the client-IP budget: its configured owner email is shared by every caller,
 so wrong setup tokens from one client cannot exhaust another client's budget.
@@ -310,9 +360,12 @@ The same bootstrap policy applies to signed owner claims. Confirmation limits bi
 the presented opaque token instead of the address. `clientIp` is mandatory;
 unavailable addresses fail closed (503). Header trust belongs to the deployment
 boundary. Do not trust X-Forwarded-For.
-Periodically prune old oa_limits rows and expired tokens/sessions in an
-edition-owned maintenance job; preserve referenced rows or delete referencing
-sessions first. Never delete oa_bootstrap as maintenance.
+Call `expireSignInRows(db)` and `auth.expireLimits()` from a scheduled job, as the
+default seed's Worker does. The first removes sessions, links, step-up proofs,
+one-time owner links and credentials that ended more than 30 days ago, and
+provider round trips once they expire. It keeps the owner key, open invitations,
+the audit record and the sign-out ledger. The second removes the counters of
+finished windows. Never delete oa_bootstrap as maintenance.
 
 Default applied: **owner/admin/member**. Owner manages all operators; admin invites
 members and manages members; members view/revoke their own sessions. Only owners
@@ -335,17 +388,45 @@ one confirmation URL; the HTML part presents it as a button with inline mail-saf
 styling. The body sets Arial; its centered main content has a 480px maximum width
 and 32px by 24px padding. The “Confirm” link opens a page; the copy says “Open this link to review and confirm”.
 Both parts direct readers to press Confirm on that page and explain single use and configured expiry.
-The invitation subject is “You're invited to Example”; no subject includes a
-credential. The product name is escaped in HTML and is plain text in the subject
+The invitation subject is “Ada Owner invites you to Example at Cedar Works”, and
+the mail starts with the same sentence and the address Ada signs in with. The
+company is the name in `businessSettings`, or what `companyName()` answers. An
+invitation that no signed-in person pressed, from the Business team list or an
+agent, says “Cedar Works invites you to Example”. Where no company is known, or
+the product is named after it, the mail leaves it out, down to “You're invited to
+Example”. Sign-in and confirmation mail name the company the same way. A name
+with invisible or direction-changing characters is left out, and a person's name
+that could pass for an address or a link gives way to their address. Nothing the
+invited person or an anonymous visitor typed is in a mail. No subject includes a
+credential. Every name is escaped in HTML and is plain text in the subject
 and text part. Delivery results still control revocation as described below.
 
 Mail consumes actual IF-056-MAIL-v1 `createMailSender(config).send(message)`;
-`deliveryId` is the token record UUID. No parallel transport or implicit outbox
+`deliveryId` is the token record UUID. Sign-in and confirmation links carry
+`kind: 'auth'`, so a relay can tell mail the person asked for; an invitation carries
+no `kind`. Refresh `modules/mail` together with this module: an older copy refuses
+`kind`, and the link then goes without it. No parallel transport or implicit outbox
 exists. Missing or failing transport revokes the link and reports
 `mail_unavailable`; retries require a new link. An uncertain result keeps the link live, single use, and answers as
 sent. An owner's invitation is the one exception to revocation: its link stays live and is handed to that owner
 (see `/auth/invite`). Explicit development results are
 accepted only in local mode. Auth never claims mailbox receipt.
+
+Editions that keep a nonportable `oa_owner_mailboxes` row and a durable local
+restore sequence can set `AuthConfig.ownerMailRestoreGenerationSql`. Supply a
+static, parameter-free SELECT from edition source that returns one nonnegative
+SQLite INTEGER named `generation` on the auth database. Every committed
+restore, including one by a supported predecessor, must advance the sequence
+in the restore transaction. It must survive retention. Return no rows or NULL
+when the edition cannot determine the generation. Use zero for a known fresh
+installation only.
+
+Use the same config for `createOperatorAuth`, `createIdpOwnerClaimHandler`
+and a separately mounted `createOwnerMailProofHandler`. Native account
+adapters using `verifiedOwnerMailboxStatements` pass the query as its fourth
+argument. Base evaluates the query in the verified session or grant batch and
+again in the nonce reservation. Missing or ambiguous generations authorize
+zero deliveries. Without this option Base uses its local mail authority table.
 
 Identity providers verify the whole protocol and hand the admission a verified
 principal; [identity/oidc/README.md](identity/oidc/README.md) describes them. The
@@ -410,8 +491,10 @@ posts to it comes back to this page with a notice and the email link instead of
 being redirected away. Its `form-action` allows exactly this origin plus each
 visible provider's authorization origin, since the start route redirects there.
 
-Two hooks on `createOperatorAuth({hooks})` keep a seed's own sign-in work in place:
+Three hooks on `createOperatorAuth({hooks})` keep a seed's own sign-in work in place:
 
+- `mailReaches({email})` says whether the seed's sender can reach an address;
+  absent, a configured sender reaches everyone.
 - `beforeMagicLink({request, email, operator})` runs before an email link is sent
   to an active operator; returning `false` sends nothing (the public answer is
   unchanged).
@@ -514,6 +597,112 @@ Creating a server-declared owner dev persona also requires the signed-in owner's
 fresh local proof in addition to the checkout key. Its creation repeats the actor
 session/version fence in the database write.
 
+## Opening a tool from the Business
+
+For hosted OA accounts with a real `oa_operators` table, apply
+`accounts/schema/business-open.sql` under a new migration number, after
+`owner-signin.sql`. Mount both paths above and preserve the response CSP,
+cookies, form body and Origin. Native account adapters and operator views need
+their own integration. Keep any product-specific MFA checks on the final POST.
+Include the grant in product-specific erasure plans by operator ID. The
+delete trigger also removes transient grants under older plans. Portability
+excludes the table and clears outstanding grants at restore.
+
+The Business authorizes the owner’s Open against its current installation and
+writes a separate row in the tool’s own D1. A bare HEAD returns 204 with
+`RER-Business-Open: 1` when the running handler and both tables are present.
+The issuer must verify the destination independently. A failed probe with the
+new table present stops issuance. For rollback restore the prior issuer first.
+Pre-Business-Open issuers and positively identified unmigrated tools keep
+the manual confirmation flow.
+
+The issuer must mint only for the active owner whose ID matches the current
+`oa_bootstrap` singleton claim. Both tool POSTs and the session insert require
+that same match. Co-owners may exist. A missing or invalid claim stops automatic
+entry even with just one remaining owner. Never substitute another operator or
+issue a manual link on this failure. Agent pairing grants no sign-in authority.
+
+Only a top-level form POST from the recorded HTTPS issuer to the exact tool
+origin can start this exchange. The token stays out of URLs. The tool returns
+a script restricted by hash and a short-lived HttpOnly proof bound to this
+grant. The same-origin owner POST sees the current account even when its Lax
+cookie was absent on the first POST. It refuses an account switch, rechecks
+the claimed owner, version, allow list, origins and at most
+60-second lifetime, and consumes the grant once with the native session and
+`owner:business-open` audit entry. This grants no step-up or mailbox proof.
+Email, invitation and manual sign-in links still require confirmation.
+
+### An Open that proves the owner
+
+The row above is written with the deployment's Cloudflare credentials, so alone
+it proves no more than `rer signin` does. The Business can add its signature.
+Pass `businessOpenProof` from `../owner-claim/business-open.mjs` to
+`createOperatorAuth`. While a running Business links an owner to this
+installation, the HEAD answer then also carries `RER-Business-Open-Signed: 1`,
+and the Business sends one more form field, `signed`, beside `token`: a compact
+ES256 JWS by a key of the installation's `RER_OWNER_CLAIM_PUBLIC_KEYS`, with
+header `{alg:"ES256", typ:"rer-business-open+jwt", kid}` and exactly these
+members:
+
+```
+{ v: 1, iss: <Business origin>, aud: <tool origin>, installationId,
+  sub: <the owner's Business id, as in bs_settings.owner_id>,
+  jti: <the id of the oa_business_opens row>, iat, exp /* at most 60 s later */ }
+```
+
+Both tool POSTs check it. A wrong statement refuses the Open and no session
+begins. An Open without one still signs in, and proves nothing more.
+
+The tool's database never holds the statement, not even a hash of it. It stays
+in the owner's browser, in `__Host-business-open-proof`: HttpOnly, Secure,
+SameSite=Lax, for this host only, for as long as the session cookie. A seal under
+`SESSION_SECRET` ties it to the one Open and to the session that Open began, so
+beside any other session it counts for nothing: an earlier Open, `rer signin` in
+the same browser, or a session row changed in the database. A second Open
+replaces it and sign-out clears it. `businessOpen.complete` and `signOut` return
+it as `proofCookie`; the routes here send it, and an application that answers
+these paths itself sends it as a `Set-Cookie` of its own. A statement over 3800
+characters is refused, because a browser would drop the cookie. It needs no
+migration. Keep request and response cookies out of logs, as for the session.
+
+`provenWhereMailReaches(request)` is the one question before a session takes the
+whole backup or makes something that outlives it. It answers yes to a fresh
+proof, to a sign-in within the last 10 minutes for which `provesPerson` answers
+yes, and to a person no mail reaches, who has no such proof to give. Otherwise
+answer 403 `step_up_required` and offer `POST /auth/step-up`. The default seed
+asks it at `/api/portability` and for the keys of the owner's own agents.
+
+`provesPerson(request)` answers whether the session shows that its person is
+there: an email link, an identity provider, a password, or a signed Open. The
+claim's own session, `rer signin`, the owner key and local review sessions do
+not. For an Open the statement is checked again on every call, so the answer
+ends with sign-out, a change of owner or linked owner, a stopped Business and a
+revoked key. Second factors stay the application's own check on its session.
+
+The database can end this answer and never gives it. A mailed link, an identity
+provider and a password leave their mark in the session token itself: part of
+the token is keyed with `SESSION_SECRET` for that one operator. So a session row
+that is rewritten to say it began another way still answers no, and so does a
+link `rer signin --as` writes, of any rer version. An invitation link handed to
+the inviting owner because its mail was not delivered carries the mark only when
+that owner's own session answers yes. A `deferredEmailSignIn` session has no
+mark, and neither has a session that began before this version: its person signs
+in once more.
+
+What this cannot stop:
+
+- Whoever can replace the tool's Worker, or answers at its address, can decide in
+  its name: that code sees every request, and could leave the check out. So the
+  proof is worth as much as the care for the deployment's Cloudflare account, its
+  domain and its DNS.
+- Whoever holds `SESSION_SECRET` and can write the database can make a session
+  marked for any operator. A signed Open still needs the Business's key.
+- Whoever can write the database can change what a yes is about: roles, email
+  addresses, provider bindings, the linked owner, the stored company policy that
+  says which calls wait for a yes, and the records themselves. The proof guards
+  the answer, not the database. An address changed there, or by a `rer signin`
+  session, receives that person's sign-in mail.
+
 ## Owner sign-in without mail (`rer signin`)
 
 An owner whose mail does not work yet, or whose `OWNER_EMAIL` was mistyped, gets
@@ -544,13 +733,73 @@ is unchanged. Native accounts (`createNativeAuth`) do not mount this route.
 A wrong sign-in email is corrected in the app: `POST /auth/email {email}`
 changes the signed-in operator's own address after a fresh proof (a step-up
 link to the current address, a recent email-link sign-in, or a `rer signin`
-link). It revokes unused links sent to the old address and keeps sessions and
-provider bindings. An address another operator holds is refused with
-`email_in_use`. `STEP_UP_ACTIONS` gains `email:change`.
+link) and a proof of the new address: a link goes there (202 `confirm_sent`) and
+the address counts once that link is confirmed in the session that asked. Until
+then nothing changes, the address stays free for its real holder, and the answer
+does not say whether another operator has it; the confirmation then refuses with
+`email_in_use`. The change revokes unused links sent to the old address, keeps
+sessions and provider bindings, writes `operators:email-confirmed` to
+`oa_auth_audit` and tells the old address.
+
+Where no mail reaches the new address, an owner decides it. Their own changes at
+once after the fresh proof, also when the sender refuses the mail, so a wrong
+`OWNER_EMAIL` is still correctable. Anyone else gets `owner_decides_email`, and
+the owner sets it with `POST /auth/operator/email {operatorId, email}` for an
+active operator who is not an owner; both write `operators:email-decided`. A
+seed whose sender reaches only some addresses says so with the hook
+`mailReaches({email})` (Base's Business relay reaches the owner only). Local
+development and demo mail reaches no one. `STEP_UP_ACTIONS` has `email:change`.
 
 A name is corrected the same way, without a step-up: `POST /auth/display-name
 {displayName}`. First-run `/setup` shows the owner's name as an editable field
 that saves through it. Native accounts do not mount this route.
+
+## The owner key (sign-in without mail or rer)
+
+The owner's own durable way in, for an app with mail off, a new device, or an
+expired session: the signed-in owner opens `/auth/owner-key` and presses "Make an
+owner key". The page shows a 160-bit key once (eight groups of four Crockford
+base32 characters) to keep in a password manager. Later, the sign-in page's
+"Sign in with your owner key" (`/auth/owner-key/signin`) takes it; case, spaces
+and dashes do not matter.
+
+A key is worth what it was made with:
+
+- **The first key** needs only the owner's session, so an owner without mail is
+  never locked out. It signs the owner in, and that sign-in is not a fresh proof.
+- **Replacing a live key** needs a fresh proof (`step_up_required`, 403): a mailed
+  confirmation link (action `owner-key:replace`), a `rer signin` link, or a
+  sign-in with a key that was itself made with a proof. The old key stops working.
+- **A key made with a fresh proof** counts as one when it is used. Keys made
+  before this rule sign in and do not.
+
+Making or replacing a key writes `owner:key-made` or `owner:key-replaced` to
+`oa_auth_audit` in the same transaction and, where mail works, mails the owner a
+notice. A notice that cannot be sent never undoes the key. Signing out or ending
+sessions does not end the key, because it may be the owner's only way in; the
+page says so, and that a new key ends the old one.
+
+The key never opens a session itself. It mints the one-time grant `rer signin`
+writes and completes it through `/auth/owner-signin`, so the session and its audit
+record (`owner:signin-link`) are those of a `rer signin` link. Only the key's SHA-256 is stored, as a row of
+`oa_owner_signins` whose id starts with `owner-key:` and whose expiry is ten years
+away: every owner-signin consumer accepts only grants within 15 minutes and hashes
+under its own domain, so a key row is never usable as a link, and no seed needs a
+new table. The key admits only while its operator is an active owner in
+`oa_operators` (it sleeps while the owner is demoted or deactivated). The table
+is transient in archives: after a move the owner makes a new key.
+
+Base's composition serves both routes and puts the link on the sign-in page. A
+seed with its own auth mounts `createOwnerKeyHandler({db, config, owner, signIn})`
+ahead of its dispatcher: `owner(request)` returns the signed-in active owner's
+id, and `signIn(request, token)` passes `ownerSigninRequest(request, token)` to the
+seed's own `/auth/owner-signin` (omitted, the owner presses Confirm on the usual
+confirmation page). It also passes `freshProof(request)` (its own
+`requireStepUp(request, 'owner-key:replace')` as true or false), `mailedProof`,
+`record` (the audit statement) and `made` (the notice); without `freshProof` a live
+key is never replaced. Its own `/auth/owner-signin` records a fresh proof only when
+`grantProvesOwner(grant.id)`. The seed links its sign-in page to
+`/auth/owner-key/signin` and its settings to `/auth/owner-key`.
 
 ## Local dev identity and the key gate
 
@@ -695,6 +944,9 @@ and browser checks.
 The sign-in page fills in its email field from `?login_hint=<email>` (a complete
 address; anything else is ignored; never submitted for the visitor), so a link
 from the platform's Open app or a seed's own page can pass the claimed owner.
+For a sign-in alias that cannot serve the owner key destination, pass
+`showOwnerKeyLink: false` to `createSignInHandler`. This hides only the
+secondary link on that page. It leaves the owner key routes unchanged.
 
 Wire `config.branding` with the seed's `productName`, `accentColor` and
 `signInPath`; the defaults are `your workspace`, `#334155` and `/signin`. Pass

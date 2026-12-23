@@ -5,8 +5,8 @@ import {incidentNoteScope} from '../../domain/api-keys/model.server.ts'
 import {boundedRequest} from '../bounded-body.server.ts'
 import {localAuthority} from '../authority.server.ts'
 import {installerJob, installerSettings} from './settings.server.ts'
-import {INSTALLER_TOKEN, installerPrincipal, issueInstallerGrant, validateInstaller} from './installer-grants.ts'
-import type {AgentDoorOptions} from './types.ts'
+import {INSTALLER_TOKEN, installerPrincipal, issueInstallerGrant, validateInstaller} from '../../base/modules/agent-door/installer-grants.ts'
+import type {AgentDoorOptions} from '../../base/modules/agent-door/types.ts'
 
 function grantOptions(env: Bindings, door: AgentDoorOptions, settings: NonNullable<ReturnType<typeof installerSettings>>) {
  // The native grant scope maps to this one tool. The ordinary MCP metadata

@@ -7,7 +7,7 @@ import { bootstrapTransaction } from './transaction.mjs';
 import { confirmationPage } from './page.mjs';
 export { OwnerClaimError, verifyOwnerClaim } from './verify.mjs';
 
-export function createOwnerClaimHandler({ db, authConfig, clientIp, clock = Date.now, ...input }) {
+export function createOwnerClaimHandler({ db, authConfig, clientIp, clock = Date.now, reviewBeforeClaim = false, ...input }) {
   const config = configureClaim(input);
   const auth = configure(authConfig);
   if (auth.origin !== config.appOrigin || auth.OWNER_EMAIL !== config.expectedEmail
@@ -20,7 +20,7 @@ export function createOwnerClaimHandler({ db, authConfig, clientIp, clock = Date
       requireOrigin(request, auth);
       // Credential URLs are never accepted, including legacy query transport.
       if (url.search || url.hash) throw new OwnerClaimError('invalid_input', 400);
-      if (request.method === 'GET' || request.method === 'HEAD') return confirmationPage(config, request.method === 'HEAD');
+      if (request.method === 'GET' || request.method === 'HEAD') return confirmationPage(config, request.method === 'HEAD', reviewBeforeClaim);
       requirePost(request, auth);
       const data = await readInput(request);
       if (Object.keys(data).some(key => !['token', 'displayName', 'returnTo'].includes(key))) throw new OwnerClaimError('invalid_input', 400);

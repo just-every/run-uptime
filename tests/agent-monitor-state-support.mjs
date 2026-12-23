@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {autonomousPolicy} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
+import {shownClasses} from './agent-relay-state-support.mjs';
 
 // Continue the registered emitted-Worker journey with independent native
 // records. No classifier, class declaration or expected-output helper is used.
@@ -16,7 +17,6 @@ export async function proveMonitorStateEffects({c,native,db,proof}) {
  const owner=await native('/api/access/self');
  const read=id=>native('/api/monitors/'+id+'/revisions');
  const invoke=args=>c.tool(tool,{...args,expected_revision:args.version});
- const classes=answer=>answer.decision.classes.map(({class:cls,facts})=>({class:cls,facts}));
  const live=[{class:'live',facts:{measure:1,service:'synthetic-uptime-state'}}];
  const snapshot=async()=>{
   const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf*' ORDER BY name").all()).results;
@@ -39,11 +39,11 @@ export async function proveMonitorStateEffects({c,native,db,proof}) {
   assert.equal(visible.revision,record.revision+1);assert.equal(visible.name,name);
   assert.equal(visible.enabled,record.definition.enabled);
  }
- async function audit(answer,id,outcome) {
+ async function audit(answer,id,outcome,classes) {
   const {rows,differs}=await auditRows(c);assert.equal(differs,0);
   const row=rows.find(row=>row.id===answer.decision.id);
   assert.ok(row);assert.equal(row.outcome,outcome);
-  assert.deepEqual(row.resource,{kind:'monitor',id});assert.deepEqual(row.classes,classes(answer));
+  assert.deepEqual(row.resource,{kind:'monitor',id});shownClasses(answer,classes);assert.deepEqual(row.classes,classes);
   return rows;
  }
  const blocked=autonomousPolicy();blocked.rules.push({id:'live-blocked',class:'live',do:'blocked'});
@@ -51,9 +51,8 @@ export async function proveMonitorStateEffects({c,native,db,proof}) {
  const args={id:paused.id,version:paused.revision,definition:{name:'synthetic-uptime-2'},idempotency_key:randomUUID()};
  const changed=await invoke(args);
  assert.equal(changed.result?.isError,false);assert.equal(changed.decision.disposition,'autonomous');
- assert.deepEqual(classes(changed),[{class:'standard',facts:{measure:1}}]);
  assert.deepEqual((await invoke(args)).result.structuredContent,changed.result.structuredContent,'exact-key replay returns the same paused edit');
- await oneRevision(paused,args.definition.name);await audit(changed,paused.id,'done');
+ await oneRevision(paused,args.definition.name);await audit(changed,paused.id,'done',[{class:'standard',facts:{measure:1}}]);
  const after=await snapshot();
  const stale=await invoke({...args,idempotency_key:randomUUID()});
  assert.equal(errorCode(stale),'revision_conflict');assert.deepEqual(await snapshot(),after,'a stale paused revision cannot overwrite native records');
@@ -61,8 +60,8 @@ export async function proveMonitorStateEffects({c,native,db,proof}) {
 
  const runningArgs={...args,id:running.id,version:running.revision,idempotency_key:randomUUID()};
  const before=await snapshot(),refused=await invoke(runningArgs);
- assert.equal(errorCode(refused),'policy_blocked');assert.deepEqual(classes(refused),live);
- assert.equal(refused.result.structuredContent,undefined);await audit(refused,running.id,'refused');
+ assert.equal(errorCode(refused),'policy_blocked');
+ assert.equal(refused.result.structuredContent,undefined);await audit(refused,running.id,'refused',live);
  assert.deepEqual(await snapshot(),before,'live-blocked running edit changes no native record');
  console.log('PROBE SURFACE-002 running-name-blocked: equivalent MCP name edit -> live with native monitor target, policy_blocked and unchanged native records');
 
@@ -71,8 +70,8 @@ export async function proveMonitorStateEffects({c,native,db,proof}) {
  const heldArgs={...runningArgs,idempotency_key:randomUUID()},heldBefore=await snapshot();
  const pending=await invoke(heldArgs);
  assert.equal(pending.decision.disposition,'approval');assert.equal(pending.result.resultType,'input_required');
- assert.deepEqual(classes(pending),live);assert.equal(pending.result.structuredContent,undefined);
- await audit(pending,running.id,'pending');
+ assert.equal(pending.result.structuredContent,undefined);
+ await audit(pending,running.id,'pending',live);
  assert.deepEqual(await snapshot(),heldBefore,'waiting for native person approval changes no native record');
  const handle=pending.result._meta['com.runeditrun/approval'];
  const {approval}=await c.personJson('/agents/api/approvals/'+encodeURIComponent(handle.id));

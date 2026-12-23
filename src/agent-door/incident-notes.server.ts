@@ -4,7 +4,8 @@ import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {addComment,changeComment} from '../domain/incident-work/comments.server.ts'
 import {findIncident,IncidentWorkError} from '../domain/incident-work/common.server.ts'
 import {commentOrigin,savedAgentComment,type CommentOrigin} from '../domain/incident-work/comment-origin.server.ts'
-import {ToolRefusal,type ToolContext,type ClassAndFacts,type JsonSchemaObject} from '../base/modules/agent-door/index.ts'
+import type {ToolContext,ClassAndFacts,JsonSchemaObject} from '../base/modules/agent-door/index.ts'
+import {ToolRefusal} from './refusal.server.ts'
 import {authority} from './authority.server.ts'
 
 const id={type:'string',minLength:1,maxLength:512}

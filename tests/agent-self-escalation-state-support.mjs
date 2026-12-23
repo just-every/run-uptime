@@ -109,7 +109,8 @@ export async function proveSelfEscalationState({c,native,call,db,origin,cookie,p
    const finished=Date.now(),after=await snapshot();
    assert.equal(refused.status,200);assert.equal(errorCode(refused),'self_escalation');
    assert.equal(refused.result.isError,true);assert.equal(refused.result.resultType,'complete');
-   assert.deepEqual(JSON.parse(refused.result.content[0].text),{code:'self_escalation'});
+   const {message,next,...said}=JSON.parse(refused.result.content[0].text);
+   assert.deepEqual(said,{code:'self_escalation'});assert.ok(message&&next,'the refusal says what happened and what to do next');
    for(const field of ['structuredContent','requestState','inputRequests'])assert.equal(refused.result[field],undefined,'refusal returns no success or pending work');
    for(const field of ['com.runeditrun/receipt','com.runeditrun/approval','com.runeditrun/review'])assert.equal(refused.result._meta[field],undefined,'refusal returns no execution, approval or review handle');
    assert.deepEqual(refused.decision,{id:refused.decision.id,disposition:'self_escalation',revision:c.revision,classes:[]});

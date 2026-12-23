@@ -40,10 +40,12 @@ export function trust(input: string | Trust): Trust {
     return value as unknown as Trust;
   } catch { throw new SettingsError('invalid_trust', 503); }
 }
-export function payload(value: unknown, config: Trust, ownerEmail: string | null): SettingsDocument {
+/** `ownerEmails` are the addresses the installation knows its owner by. They bind everything a document changes except
+ * a Stop: that one only ends the connection, so the signature, issuer, audience and installation are enough. */
+export function payload(value: unknown, config: Trust, ownerEmails: string[]): SettingsDocument {
   const p = closed(value, ['v', 'iss', 'aud', 'sub', 'business', 'email', 'jti', 'iat', 'exp', 'rev', 'values', 'logo', 'team'], ['owner_id', 'detached']);
   const now = Math.floor(Date.now() / 1000);
-  if (p.v !== 1 || p.iss !== config.issuer || p.aud !== config.audience || p.sub !== config.subject || !email(p.email) || p.email !== (config.email ?? ownerEmail) || (ownerEmail && p.email !== ownerEmail) || !text(p.business, 256) || !text(p.jti, 256) || !integer(p.iat) || !integer(p.exp) || p.iat > now + 30 || p.exp <= now || p.exp <= p.iat || p.exp - p.iat > 86400 || typeof p.rev !== 'number' || !Number.isSafeInteger(p.rev) || (p.detached !== undefined && p.detached !== true)) fail();
+  if (p.v !== 1 || p.iss !== config.issuer || p.aud !== config.audience || p.sub !== config.subject || !email(p.email) || (p.detached !== true && !(config.email ? p.email === config.email && (!ownerEmails.length || ownerEmails.includes(p.email)) : ownerEmails.includes(p.email))) || !text(p.business, 256) || !text(p.jti, 256) || !integer(p.iat) || !integer(p.exp) || p.iat > now + 30 || p.exp <= now || p.exp <= p.iat || p.exp - p.iat > 86400 || typeof p.rev !== 'number' || !Number.isSafeInteger(p.rev) || (p.detached !== undefined && p.detached !== true)) fail();
   if (Object.hasOwn(p, 'owner_id') && !identity(p.owner_id)) fail();
   validateValues(p.values);
   if (p.logo !== null) {

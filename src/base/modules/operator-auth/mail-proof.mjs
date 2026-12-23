@@ -1,3 +1,4 @@
+import { reserveProof } from './mail-proof-reservation.mjs';
 import { constantEqual, hashToken, validToken } from './crypto.mjs';
 import { deny } from './errors.mjs';
 import { requirePost } from './http.mjs';
@@ -27,9 +28,9 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
   const { RER_DEPLOY_FINGERPRINT: fingerprint, RER_VERSION: { id: versionId }, RER_DEPLOY_VERSION: version } = deployment;
   const mode = deliveryMode(deployment);
   const provider = deployment.MAIL_PROVIDER?.trim();
-  // 'none': this Worker sends no real mail (a demo, or no provider). 'unverifiable': it sends
-  // mail, but not through a sender the proof can confirm, so smoke fails and names the Worker.
-  const configured = deployment.RER_DEMO === '1' || !provider || ['none', 'development'].includes(provider) ? 'none'
+  // Only an explicit non-delivering mode can skip the send. An incomplete
+  // production binding must stay visible to the checkout running smoke.
+  const configured = deployment.RER_DEMO === '1' || ['none', 'development'].includes(provider) ? 'none'
     : mode && mailSender && config.MAIL_FROM ? 'available' : 'unverifiable';
   // Older smoke clients cannot read a production relay receipt. They must stop before sending.
   const availability = request => configured === 'available' && mode === 'rer' && request.headers.get('rer-mail-proof') !== MAIL_PROOF_PROTOCOL
@@ -46,7 +47,7 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
 
     const key = `mail-proof:${nonce}`;
     const window = Math.floor(expiresAt / (config.limitWindowSeconds * 1000));
-    if (!await reserveProof(store, mode, key, window, config.OWNER_EMAIL)) {
+    if (!await reserveProof(store, mode, key, window, config.OWNER_EMAIL, config.ownerMailRestoreGenerationSql)) {
       if (await store.first('SELECT key FROM oa_limits WHERE key=?', [key])) deny('invalid_mail_proof', 403);
       return { ...proof, status: 'unverified' };
     }
@@ -65,24 +66,4 @@ export function ownerMailProof({ config, store, clock, mailSender, deployment })
     return { ...proof, status: 'accepted', mode, providerMessageId };
   }
   return { availability, send };
-}
-
-async function reserveProof(store, mode, key, window, email) {
-  // The walk relay checks the destination against the verified Business owner.
-  if (mode === 'recorder') return store.first('INSERT OR IGNORE INTO oa_limits(key,window,count) VALUES(?,?,1) RETURNING key', [key, window]);
-  if (mode === 'rer' && await store.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='oa_owner_mailboxes'")) {
-    const reserved = await store.first(`INSERT OR IGNORE INTO oa_limits(key,window,count)
-      SELECT ?,?,1 FROM oa_owner_mailboxes m
-      JOIN oa_mail_proof_owner o ON o.id=m.operator_id AND o.version=m.operator_version AND o.email=m.email
-      WHERE m.email=? RETURNING key`, [key, window, email]);
-    if (reserved) return reserved;
-  }
-  // A production proof spends the request only while the installation's IdP
-  // claim still names the active owner's current mailbox.
-  const tables = await store.first("SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('oc_owner_claims','oc_idp_grants')");
-  if (tables.n !== 2) return false;
-  return store.first(`INSERT OR IGNORE INTO oa_limits(key,window,count)
-    SELECT ?,?,1 FROM oc_owner_claims c JOIN oc_idp_grants g ON g.jti=c.jti AND g.sector_id=c.installation_id
-    JOIN oa_bootstrap b ON b.claim_id=c.operator_id JOIN oa_operators o ON o.id=c.operator_id
-    WHERE c.completed=1 AND o.status='active' AND o.role='owner' AND o.email=c.email AND c.email=? RETURNING key`, [key, window, email]);
 }

@@ -1,4 +1,4 @@
-import { configureClaim } from '../../../owner-claim/verify.mjs';
+import { boundGrant, OwnerClaimError, signedGrant, verifyRerGrant as verifyRerRead } from '../../../owner-claim/verify.mjs';
 import type { OwnerClaimConfig } from '../../../owner-claim/verify.mjs';
 
 import { DoorError } from './protocol.ts';
@@ -7,46 +7,11 @@ export type { DoorAction, DoorGrant } from './protocol.ts';
 import type { DoorGrant } from './protocol.ts';
 
 function fail(): never { throw new DoorError('invalid_grant'); }
-const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const requiredKeys = ['v', 'iss', 'aud', 'installationId', 'email', 'jti', 'iat', 'exp', 'action', 'namespace', 'maxBytes', 'maxChunks', 'maxRecords'];
 const optionalKeys = ['fingerprint', 'approvalRecordId', 'approvedAt', 'catchup'];
 const actions: readonly string[] = ['uploads', 'plan', 'apply', 'status', 'reconcile', 'undo', 'cancel', 'archive', 'restore-check'];
-
-function decode(segment: string): Uint8Array<ArrayBuffer> {
-  if (!/^[A-Za-z0-9_-]+$/.test(segment)) fail();
-  try {
-    const raw = atob(segment.replaceAll('-', '+').replaceAll('_', '/'));
-    if (btoa(raw).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') !== segment) fail();
-    return Uint8Array.from(raw, c => c.charCodeAt(0));
-  } catch { return fail(); }
-}
-
-function json(segment: string): Record<string, unknown> {
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(decode(segment));
-    const value: unknown = JSON.parse(text);
-    if (!object(value)) fail();
-    // Walk whole string tokens so colons or escaped quotes inside values cannot
-    // masquerade as members. Compare decoded keys, including escaped aliases.
-    const keys = new Set<string>();
-    for (let i = 0; i < text.length; i++) {
-      if (text[i] !== '"') continue;
-      const start = i++;
-      while (i < text.length && text[i] !== '"') {
-        if (text[i] === '\\') i++;
-        i++;
-      }
-      const end = i + 1;
-      let next = end;
-      while (next < text.length && /\s/.test(text[next])) next++;
-      if (text[next] !== ':') continue;
-      const key = JSON.parse(text.slice(start, end)) as string;
-      if (keys.has(key)) fail();
-      keys.add(key);
-    }
-    return value;
-  } catch { return fail(); }
-}
+/** The owner-claim verifier refuses with OwnerClaimError; the door answers with the same code and status as DoorError. */
+const doorFailure = (error: unknown) => error instanceof OwnerClaimError ? new DoorError(error.code, error.status) : error;
 
 function quota(value: unknown, max: number): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= max;
@@ -59,21 +24,10 @@ function approved(value: Record<string, unknown>): boolean {
   return Number.isFinite(date.getTime()) && date.toISOString() === value.approvedAt;
 }
 
-/** Payload members every RER grant carries, checked against the server-owned claim config. */
-const baseKeys = ['v', 'iss', 'aud', 'installationId', 'email', 'jti', 'iat', 'exp', 'action'];
-function bound(value: Record<string, unknown>, config: Readonly<OwnerClaimConfig>, now: number): boolean {
-  return value.v === 1 && value.iss === config.issuer && value.aud === config.appOrigin
-    && value.installationId === config.installationId && value.email === config.expectedEmail
-    && typeof value.jti === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.jti)
-    && typeof value.iat === 'number' && typeof value.exp === 'number'
-    && Number.isSafeInteger(value.iat) && Number.isSafeInteger(value.exp) && value.iat >= 0
-    && value.iat - now <= 30 && value.exp > now && value.exp > value.iat && value.exp - value.iat <= 300;
-}
-
 function validateGrant(value: Record<string, unknown>, config: Readonly<OwnerClaimConfig>, now: number): Readonly<DoorGrant> {
   if (requiredKeys.some(key => !Object.hasOwn(value, key))
     || Object.keys(value).some(key => !requiredKeys.includes(key) && !optionalKeys.includes(key))
-    || !bound(value, config, now)
+    || !boundGrant(value, config, now)
     || typeof value.action !== 'string' || !actions.includes(value.action)
     || typeof value.namespace !== 'string' || !value.namespace || value.namespace !== value.namespace.trim()
     || value.namespace.length > 256 || /[\x00-\x1f\x7f-\x9f]/.test(value.namespace)
@@ -92,40 +46,13 @@ function validateGrant(value: Record<string, unknown>, config: Readonly<OwnerCla
   return Object.freeze(value) as unknown as Readonly<DoorGrant>;
 }
 
-/** Signature and header check shared by every RER grant: ES256 under the
- * owner-claim key ring, with the exact `rer-import-grant+jwt` header. */
-async function signed(token: unknown, input: OwnerClaimConfig & { now?: number }): Promise<{ payload: Record<string, unknown>; kid: string; config: Readonly<OwnerClaimConfig>; now: number }> {
-  const configKeys = ['issuer', 'installationId', 'appOrigin', 'expectedEmail', 'publicKeys', 'now'];
-  if (!object(input) || Reflect.ownKeys(input).some(key => typeof key !== 'string' || !configKeys.includes(key))) throw new DoorError('invalid_configuration', 503);
-  let config: Readonly<OwnerClaimConfig>;
-  try { config = configureClaim(input); }
-  catch { throw new DoorError('invalid_configuration', 503); }
-  const now = input.now === undefined ? Math.floor(Date.now() / 1000) : input.now;
-  if (!Number.isSafeInteger(now) || now < 0) throw new DoorError('invalid_configuration', 503);
-  if (typeof token !== 'string' || token.length > 8192) fail();
-  const parts = token.split('.');
-  if (parts.length !== 3) fail();
-  const header = json(parts[0]);
-  if (Object.keys(header).length !== 3 || !['alg', 'typ', 'kid'].every(key => Object.hasOwn(header, key))
-    || header.alg !== 'ES256' || header.typ !== 'rer-import-grant+jwt'
-    || typeof header.kid !== 'string' || !Object.hasOwn(config.publicKeys, header.kid)) fail();
-  const kid = header.kid as string;
-  const signature = decode(parts[2]);
-  if (signature.length !== 64) fail();
-  try {
-    const key = await crypto.subtle.importKey('jwk', config.publicKeys[kid], { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    const message = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
-    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, message)) fail();
-  } catch { fail(); }
-  return { payload: json(parts[1]), kid, config, now };
-}
-
 export async function verifyImportGrant(
   token: string,
   input: OwnerClaimConfig & { now?: number },
 ): Promise<{ grant: Readonly<DoorGrant>; kid: string }> {
-  const { payload, kid, config, now } = await signed(token, input);
-  return { grant: validateGrant(payload, config, now), kid };
+  let signed: Awaited<ReturnType<typeof signedGrant>>;
+  try { signed = await signedGrant(token, input); } catch (error) { throw doorFailure(error); }
+  return { grant: validateGrant(signed.payload, signed.config, signed.now), kid: signed.kid };
 }
 
 /** A verified RER-signed read outside the import door. */
@@ -139,7 +66,7 @@ export interface RerGrant {
  * `Authorization: Bearer <grant>`: the door's ES256 `rer-import-grant+jwt`
  * under the same owner-claim key ring, whose payload is exactly `{v, iss, aud,
  * installationId, email, jti, iat, exp, action}` with `action` equal to the
- * route's own action. Door actions are reserved for the door, and a door grant
+ * route's own action (owner-claim/verify.mjs). Door actions are reserved for the door, and a door grant
  * (namespace and quotas) is refused here. The request must be addressed to the
  * claim's app origin. Nonces are not recorded: use it for reads whose repeat
  * within the grant's 300 seconds discloses nothing more. Revocation lives in
@@ -151,12 +78,7 @@ export async function verifyRerGrant(
   claimConfig: OwnerClaimConfig & { now?: number },
   action: string,
 ): Promise<{ grant: Readonly<RerGrant>; kid: string }> {
-  if (typeof action !== 'string' || !/^[a-z][a-z0-9-]{0,62}$/.test(action) || actions.includes(action)) throw new DoorError('invalid_configuration', 503);
-  const authorization = request.headers.get('Authorization');
-  if (!authorization?.startsWith('Bearer ')) throw new DoorError('grant_required', 401);
-  const { payload, kid, config, now } = await signed(authorization.slice(7), claimConfig);
-  if (Object.keys(payload).length !== baseKeys.length || baseKeys.some(key => !Object.hasOwn(payload, key))
-    || !bound(payload, config, now) || payload.action !== action) fail();
-  if (new URL(request.url).origin !== config.appOrigin) throw new DoorError('grant_binding_mismatch');
-  return { grant: Object.freeze(payload) as unknown as Readonly<RerGrant>, kid };
+  if (typeof action !== 'string' || actions.includes(action)) throw new DoorError('invalid_configuration', 503);
+  try { return await verifyRerRead(request, claimConfig, action); }
+  catch (error) { throw doorFailure(error); }
 }

@@ -305,9 +305,11 @@ with `IMPORT_PLAN_TOO_LARGE`, naming the 1,000-query paid-plan limit.
 `totalStatements` and `mutationStatements` retain the individual statement
 counts, and `mutationExecutions` counts mutation batch calls.
 The door shares one budget across all its kit calls in one HTTP request; later
-apply, resume and undo requests are distinct Worker invocations. Erasure retains
-its existing 1,000-statement work ceiling, counting every batch member as well
-as reads. An explicit `maxStatements` may tighten that separate ceiling.
+apply, resume and undo requests are distinct Worker invocations. An erasure in
+steps (`resumable` with fields, or an `operationKey`) and one with `maxBatchBytes`
+also keep a 1,000-statement work ceiling, counting every batch member as well as
+reads. An explicit `maxStatements` may tighten that separate ceiling. A plain
+erasure counts calls only, like every other operation.
 
 The port counts queries over the entire public invocation (including
 nested resume reads and atomic batches), caps them at 1,000 and
@@ -574,7 +576,16 @@ already applied an earlier `d1RetirementSchema` applies `d1RetirementAppendOnly`
 retirements in archives. Restoring an archive made before the erasure brings
 nothing back: the native rows are fenced by the erasure module's
 `nativeStatements`, and import custody by the checkpoint. Without an operation
-key this remains a single transaction. A bounded call supplies an operation key
+key this is a single transaction at every size; the kit README has the
+[recipe](../../README.md#erasing-a-person-however-much-was-imported). Every job it
+reads is fenced by its custody revision, captured before the first read, so the
+plans it read are not sent back. Above 8 MiB the values it writes go first to
+`ik_d1_staging` and `ik_d1_staging_chunks`, under the layout `person-erasure-v1`,
+and the transaction names them there. Each is stored under its own digest, so a
+repeated call sends only what is missing. These rows hold rewritten plans, never
+the erased person; every completed erasure deletes all of them for its
+destination. An attempt that finds its custody changed wrote nothing and is
+planned again, up to six times in one call. A bounded call supplies an operation key
 as described below; omitting it with `maxBatchBytes` raises
 `IMPORT_RETIREMENT_OPERATION_KEY_REQUIRED`.
 
@@ -609,6 +620,9 @@ D1 transport's UTF-8, JSON escaping and whole-call string-width accounting. It
 admits a useful future step and the indivisible publication, without charging
 all future staging batches to this request. `admissionOnly: true` compiles using
 real reads and writes nothing. Its pending descriptor does not create a job.
+What it stages is the kit's own saved plans, so an adapter without `stagingRead`
+and `stagingPublication` can use it: the tool's rows are compared and changed in
+the final publication. An import or undo that stages native rows still needs both.
 
 `phase: 'pending'` reports the operation id and verified index/value counts. A
 later invocation recompiles the custody generation and obtains its offset from

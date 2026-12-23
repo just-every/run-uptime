@@ -18,6 +18,7 @@ export interface OwnerClaimHandlerOptions extends OwnerClaimConfig {
   db: Database;
   /** Includes server-only SESSION_SECRET and optional SETUP_TOKEN; after token retirement the claim route returns 409. */
   authConfig: AuthConfig;
+  reviewBeforeClaim?: boolean;
   clientIp: (request: Request) => string | Promise<string>;
   /** Milliseconds, default Date.now. */
   clock?: () => number;

@@ -7,19 +7,19 @@ export interface ByteBudget { used: number; max: number }
 /** One pull at a time; closes the iterator on decoding, parsing, size or cancellation failure. */
 export async function consumeBytes(
   bytes: Uint8Array | AsyncIterable<Uint8Array>, budget: ByteBudget, location: SourceLocation,
-  consume: (chunk: Uint8Array) => void, signal?: AbortSignal,
+  consume: (chunk: Uint8Array) => void | Promise<void>, signal?: AbortSignal,
 ): Promise<{ sha256: string; size: number; original: { status: 'available'; base64: string } }> {
   const hash = createHash('sha256');
   const original = new OriginalBytes();
   let size = 0;
-  const accept = (chunk: Uint8Array): void => {
+  const accept = (chunk: Uint8Array) => {
     checkAbort(signal);
     if (!(chunk instanceof Uint8Array)) fail('INVALID_SOURCE_CHUNK', location);
     if (chunk.byteLength > budget.max - budget.used) fail('SOURCE_BYTE_LIMIT', location);
     budget.used += chunk.byteLength; size += chunk.byteLength;
-    hash.update(chunk); original.append(chunk); consume(chunk);
+    hash.update(chunk); original.append(chunk); return consume(chunk);
   };
-  if (bytes instanceof Uint8Array) accept(bytes);
+  if (bytes instanceof Uint8Array) await accept(bytes);
   else {
     let iterator: AsyncIterator<Uint8Array>;
     try { iterator = bytes[Symbol.asyncIterator](); } catch { fail('INVALID_SOURCE_STREAM', location); }
@@ -31,7 +31,7 @@ export async function consumeBytes(
         try { result = await abortable(Promise.resolve(iterator.next()), signal); }
         catch { checkAbort(signal); fail('SOURCE_READ_FAILED', location); }
         if (result.done) { complete = true; break; }
-        accept(result.value);
+        await accept(result.value);
       }
     } finally {
       if (!complete && iterator.return) {
