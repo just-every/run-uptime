@@ -93,6 +93,8 @@ try {
  const imports = [...(await client.text()).matchAll(/^import "(\/[^"]+)";/gm)];
  assert.ok(imports.length > 0, 'the Vite client imports its env module');
  for (const [, specifier] of imports) assert.equal((await fetch(origin + specifier)).status, 200, 'the Vite client import ' + specifier + ' is served');
+ // A copy left running keeps product data only. Local tracing grew without end and held private check-in addresses.
+ assert.ok(!(await readdir(join(scratch.root, '.wrangler/state/v3'))).includes('observability'), 'a local start keeps no request traces');
  const resetActive = scratch.start('node', [rer, 'reset', '--yes', '--non-interactive']);
  try { assert.equal((await resetActive.done).code, 4); } finally { await scratch.stop(resetActive); }
  browser = await chromium.launch({...(process.env.UPTIME_BROWSER_EXECUTABLE?{executablePath:process.env.UPTIME_BROWSER_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']}); const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();

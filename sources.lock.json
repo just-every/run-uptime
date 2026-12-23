@@ -3199,7 +3199,7 @@
       "executable": false
     },
     "scripts/local/targets.mjs": {
-      "sha256": "73a9d562fef4a0dd0a88d81f8d6f84f0dfc78f38c73877dd339b88a283469654",
+      "sha256": "1561b8f30b9e6f49ff2a740822920897fd66dfece2ef8ae90114a6a00ba46ed5",
       "executable": false
     },
     "scripts/local/transfer-checkpoint.mjs": {
@@ -8591,7 +8591,7 @@
       "executable": false
     },
     "tests/command-journey.mjs": {
-      "sha256": "8debf3552a74fbeb4235b4cee8ccf165a53f448bb50da2a54322d9512765137f",
+      "sha256": "30c633879fa946f3b10cdf32f948c1f404301c392a1e592cbb219d5983a4c9ec",
       "executable": false
     },
     "tests/company-first-run.mjs": {

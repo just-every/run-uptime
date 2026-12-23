@@ -1,6 +1,6 @@
 import {demoEnvironment,runtimeEnvironment} from './demo-state.mjs';
 import { readLocalSettings, validateLocalConfiguration } from '../local-settings.mjs';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { priorOwnerEmails } from './prior-owner.mjs';
 import { installationFailure } from '@runeditrun/rer/failures';
@@ -38,10 +38,13 @@ export async function runtimeTarget(context, development) {
  // Setup migrates before it starts the app. A dev or preview start on a copy that has since pulled a new migration does the
  // same before anything serves, so saved data never meets a Worker that expects a newer schema. Nothing pending is a no-op.
  if (!demo && ['dev', 'preview'].includes(context.verb)) { const [command, args] = migrationCommand(state); await context.run('Applying database migrations', command, args, { step: 'start' }); }
+ // Local tracing is off below: it kept every request, private check-in addresses included, and never removed one, so a copy
+ // left watching a website filled the disk within days. This clears what an earlier start left; no product data lives there.
+ await rm(join(state, 'v3/observability'), { recursive: true, force: true });
  // Managed dev and preview serve the origin through a proxy to an internal loopback port.
  const hostname = runtimePort ? '127.0.0.1' : new URL(origin).hostname.replace(/^\[|\]$/g, '');
  const port = String(runtimePort ?? new URL(origin).port);
- const runtime = { ...runtimeEnvironment(), ...demoEnv, X_LOCAL_EXPLORER: 'false', UPTIME_LOCAL_ORIGIN: origin, UPTIME_LOCAL_HOST: hostname, UPTIME_LOCAL_PORT: port, UPTIME_LOCAL_PERSIST: state, UPTIME_LOCAL_SETTINGS: join(root, 'data/local-secrets.json') };
+ const runtime = { ...runtimeEnvironment(), ...demoEnv, X_LOCAL_EXPLORER: 'false', X_LOCAL_OBSERVABILITY: 'false', UPTIME_LOCAL_ORIGIN: origin, UPTIME_LOCAL_HOST: hostname, UPTIME_LOCAL_PORT: port, UPTIME_LOCAL_PERSIST: state, UPTIME_LOCAL_SETTINGS: join(root, 'data/local-secrets.json') };
  const grantPath = join(state, 'synthetic-grant.json');
  // Synthetic monitors name the synthetic port, so a relaunch keeps the port its grant records.
  const syntheticPort = await syntheticPortFor(process.env.UPTIME_SYNTHETIC_PORT, grantPath, context.helperPort);
