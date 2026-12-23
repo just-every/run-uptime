@@ -11,7 +11,7 @@ import {sha,same} from './runner-crypto.ts'
 export async function issueHeartbeatKey(env:Bindings,id:string,actor:AuditActor=automated,exempt=false){
  let monitor=await get(env,id);
  if(!monitor||monitor.definition.type!=='heartbeat')throw Error('Heartbeat monitor required');
- monitor=await save(env,monitor.definition,id,actor); // Rotation starts a new immutable revision without inherited receipts.
+ monitor=await save(env,monitor.definition,id,actor,undefined,undefined,{keepHeartbeatToken:false}); // Rotation starts a new immutable revision without inherited receipts.
  if(!monitor)throw Error('Heartbeat monitor unavailable');
  const token=crypto.randomUUID()+crypto.randomUUID(),urlToken=crypto.randomUUID()+crypto.randomUUID();
  await env.DB.batch([mutationGuard(env,'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)',[id,monitor.revision]),env.DB.prepare('INSERT INTO heartbeat_authority(monitor_id,revision,token_hash,url_token_hash,last_sequence,received_at) VALUES(?,?,?,?,0,NULL) ON CONFLICT(monitor_id) DO UPDATE SET revision=excluded.revision,token_hash=excluded.token_hash,url_token_hash=excluded.url_token_hash,last_sequence=0,received_at=NULL,last_completed_id=NULL,started_at=NULL').bind(id,monitor.revision,await sha(token),await sha(urlToken)),auditStatement(env,actor,'credential_rotate','credential'),...(exempt?[auditStatement(env,actor,'step_up_exempt_heartbeat','monitor')]:[])]);

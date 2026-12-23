@@ -129,6 +129,13 @@ try{
  assert.equal(paused.status,200,await paused.clone().text());
  const slots=async()=>(await db.prepare('SELECT COUNT(*) n FROM slots WHERE monitor_id=?').bind(fleet).first()).n,before=await slots();
  await judged(fleet);assert.equal(await slots(),before,'a paused heartbeat is not judged');
+ // Pausing and resuming keep the check-in address. The time paused is not a missed check-in: the job starts a new period.
+ assert.equal((await call(keyed.capabilityPath)).status,400,'a paused heartbeat takes no call');
+ const mailed=mail.length;
+ assert.equal((await send('PATCH',`/api/monitors/${fleet}`,{name:'Fleet heartbeat',type:'heartbeat',heartbeat:settings,enabled:true},cookie)).status,200);
+ assert.equal(await judged(fleet),'Unknown','a resumed heartbeat waits for its next call');assert.equal(mail.length,mailed,'resuming sends no alert');
+ const again=await call(keyed.capabilityPath);assert.equal(again.status,200,await again.clone().text());
+ assert.equal(await judged(fleet),'Healthy','the same address counts after a pause');
 
  // The deploy names the company's Lamp: the factorless owner connects its intake address in the default signed JSON,
  // audited; another URL, another format, and any change, rotate or erase of it still ask.
