@@ -2,11 +2,30 @@
 
 ## Unreleased
 
+A company can now move here from Better Stack or UptimeRobot, and back, with a written order for both. Everybody who is to hear of an outage hears of it once, also when their receiver was down as it began, and hears when it is over.
+
+Look at this once after the update: who is warned of expiring certificates and domains. Such a warning, and the notice of a renewal, used to go to every contact that was switched on. It now goes only to the contacts and teams of the monitor's own alert route. These people no longer get it:
+- a contact that a selected route does not name, whether the route is set for the monitor, its service, its group or as the default in Settings › Alerts;
+- a contact that a route names only as a fallback contact;
+- everybody, for a monitor whose selected route names no contact at all, or none that is switched on.
+
+To go on warning somebody, name that contact in the route of the monitor; it then hears of that monitor's outages too. For monitors without a route of their own nothing changes while the default is all enabled destinations. A route's filters, delays, quiet hours, reminders and fallbacks do not hold these warnings back. A route's teams, and a contact taken over from Pingdom that a route names, now get them; they did not before. A client named only in the routes of its own monitors no longer hears of another client's certificate.
+
 Uptime no longer gives up on an on-call tool that is down when the outage starts. It used to try six times in about five minutes and then dropped the alarm. Now it goes on offering the same alarm every few minutes, until the tool takes it or the outage is over. The event ID stays the same, so nothing is paged twice, and nothing arrives after the outage. A retry limit you saved yourself still ends the delivery. When a contact does not take an alarm, the owner is told in another way after about two minutes, and once more when it is taken or over.
 
 A maintenance window no longer silences an outage that began before it. The all-clear used to wait for the end of the window, and a contact who should be told later was never told. Now such an outage goes on as usual: it closes as soon as checks pass, everyone who took its alarm hears so at once, and contacts with a delay and reminders follow while it lasts. A failure that begins during the window still opens nothing and tells nobody. If you save a window that began before the outage, its later contacts and reminders wait, because the work may have caused it. A window that also pauses the checks can show no recovery, so it reports none; the first checks after it decide. To quiet an outage from before the work, acknowledge it or stop its follow-up.
 
 You can now see in which hours of the week an outage would tell nobody. Quiet hours of the contacts and of the route can leave such hours, and a fallback contact does not step in for a contact that is only held. Previewing, saving or opening an alert route names them in your time zone, and says when a clock change will move them. An agent finds them under unheard in uptime.routes.read, uptime.routes.preview and uptime.routes.update, and for every existing check in uptime.monitors.list and uptime.monitors.read. Nothing is refused and nobody is told at other times than before.
+
+A contact whose first notice failed now gets the reminders set for it, and the all-clear if it took one. That holds for destinations that are tried only once, such as a text message company, and also where a fallback contact stepped in. A notice that comes late, for example after quiet hours, counts for the reminder that is due less than half an interval later.
+
+Moving in. The Better Stack plan names every monitor, keeps timeouts up to 60 seconds and two monitors of one name, checks from the regions this installation has, and makes a TLS monitor of a certificate reminder. The guides for Better Stack and UptimeRobot give the order of the switch and the way back. Several reviewed route changes can be applied one after the other, and the page on which an owner approves one says in plain words who is told.
+
+Plainer words. An incident mail begins with what happened. An agent reads why a job or a certificate check failed. A check-in job's page says that a hosted installation judges it without a private runner. A webhook template can use alert.title to tell a reminder from the first notice; templates you saved stay as they are. Drills that a hosted installation sends to Slack and webhooks carry their confirmation link.
+
+There is no migration, and no dependency or setting changes.
+
+To undo, return the code to v0.5.97 on the same stores. Certificate and domain warnings go to every enabled contact again. An alarm that is still being offered then ends after its next try or two, and a contact whose first notice failed gets no reminders. Never rewind data or replay checks, approvals or deliveries.
 
 ## 0.5.97 — 2026-12-23
 

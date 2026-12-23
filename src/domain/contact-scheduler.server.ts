@@ -53,10 +53,12 @@ export async function refreshContactQuiet(env:Bindings,id?:string){
  }));
 }
 // A first notice that failed or stayed uncertain is never sent again, but the reminders chosen for this contact still come:
-// each is a new message, and this contact is the one that has not heard of the outage. With a fallback chain another contact
-// takes over instead.
+// each is a new message, and this contact is the one that has not heard of the outage. A fallback contact that steps in does not
+// change that: it may not take its notice either.
 // At most one queued reminder per original contact. A send which missed
 // several slots covers them up to its own start, including a delayed initial.
+// One that came late also covers the slot that follows in less than half the
+// interval, so that nobody hears the same twice within minutes.
 const sameContact=`${contactMatch('r')} AND json_extract(r.event,'$.kind')='reminder'`
 const repeatReady=`${active} AND ${incidentReady('t')}
  AND s.next_at<=${databaseNow} AND s.repeat_ms>0 AND t.state<>'imported-inactive'
@@ -66,8 +68,7 @@ const repeatReady=`${active} AND ${incidentReady('t')}
   NOT ${withdrawn('t')} AND EXISTS(SELECT 1 FROM notification_jobs initial
    LEFT JOIN integration_deliveries di ON di.namespace='uptime-notifications' AND di.id=initial.id
    WHERE initial.id=t.id AND (${effectiveState('initial','di')}='accepted' OR (${effectiveState('initial','di')} IN ('rejected','uncertain')
-    AND EXISTS(SELECT 1 FROM notification_delivery_attempts tried WHERE tried.delivery_id=initial.id)
-    AND NOT EXISTS(SELECT 1 FROM alert_fallback_chains chain WHERE chain.event_id=initial.event_id))))
+    AND EXISTS(SELECT 1 FROM notification_delivery_attempts tried WHERE tried.delivery_id=initial.id))))
   AND NOT EXISTS(SELECT 1 FROM notification_jobs r LEFT JOIN integration_deliveries dr ON dr.namespace='uptime-notifications' AND dr.id=r.id
    WHERE ${sameContact} AND ${effectiveState('r','dr')} IN ('queued','sending'))))`
 export async function advanceContactSchedules(env:Bindings){
@@ -85,12 +86,14 @@ export async function advanceContactSchedules(env:Bindings){
  ]);
  const rows=await env.DB.prepare(`SELECT s.*,t.event,t.event_id,t.destination_id,t.destination_name,t.kind,t.credential_id,
    (SELECT MAX(a.started_at) FROM notification_jobs r JOIN notification_delivery_attempts a ON a.delivery_id=r.id
-     WHERE r.id=t.id OR (${sameContact})) last_start
+     WHERE r.id=t.id OR (${sameContact})) last_start,
+   (SELECT MAX(a.started_at) FROM notification_jobs r JOIN notification_delivery_attempts a ON a.delivery_id=r.id
+     WHERE a.outcome_category IN ('accepted','uncertain') AND (r.id=t.id OR (${sameContact}))) last_heard
    FROM alert_contact_schedules s JOIN notification_jobs t ON t.id=s.trigger_job_id
    WHERE s.next_at<=? AND ${repeatReady} ORDER BY s.next_at LIMIT 100`).bind(now,proof.json).all<any>();
  for(const row of rows.results){
   const future=row.due_at+(Math.floor((now-row.due_at)/row.repeat_ms)+1)*row.repeat_ms
-  if(JSON.parse(row.event).kind==='trigger'&&row.last_start!==null&&row.last_start>=row.next_at){
+  if(JSON.parse(row.event).kind==='trigger'&&(row.last_start!==null&&row.last_start>=row.next_at||row.last_heard!==null&&row.last_heard>row.next_at-row.repeat_ms/2)){
    await env.DB.prepare('UPDATE alert_contact_schedules SET next_at=? WHERE trigger_job_id=? AND next_at=?').bind(future,row.trigger_job_id,row.next_at).run()
    continue
   }
