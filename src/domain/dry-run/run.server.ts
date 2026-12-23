@@ -135,18 +135,21 @@ async function replayed(switchedOn:()=>ReturnType<typeof switchedOnDefinitions>,
   return new Map(outages.map(outage=>[outage,silent('replay',false,`Uptime cannot switch this check on as it is saved: ${(error as Error).message}`)]))
  }
  const route=await sampler(),places=timings(definition,monitor.nextDue)
- const everyTime=(some:OldOutage[],at:(timing:number,less:number)=>Map<OldOutage,Outcome>)=>{
+ /** What `at` says of each outage, at every time the check could have run. */
+ const everyTime=(some:OldOutage[],at:(timing:number,outages:OldOutage[])=>Outcome[])=>{
   if(!some.length)return new Map<OldOutage,Outcome>()
-  const runs=places.map(timing=>at(timing,0))
+  const tried=(changed:OldOutage[])=>{const runs=places.map(timing=>at(timing,changed));return some.map((_,i)=>runs.map(run=>run[i]))},runs=tried(some)
   // The old service's times come from checks of its own, so an alert that needed the outage's last minute is not a certain one.
-  const close=some.some(o=>o.to!==null&&runs.every(run=>run.get(o)!.alertAt!==null)&&runs.some(run=>run.get(o)!.told!.some(t=>t.at>o.to!-MINUTE)))
-  const shorter=close?places.map(timing=>at(timing,MINUTE)):[]
-  return new Map(some.map(outage=>[outage,agreed(definition,runs.map(run=>run.get(outage)!),shorter.map(run=>run.get(outage)!))]))
+  const close=some.some((o,i)=>o.to!==null&&runs[i].every(run=>run.alertAt!==null)&&runs[i].some(run=>run.told!.some(t=>t.at>o.to!-MINUTE)))
+  const shorter=close?tried(some.map(o=>o.to===null?o:{...o,to:Math.max(o.from+1,o.to-MINUTE)})):[]
+  // A service that looks seldom, or waits for several bad results, notes the start of an outage late.
+  const older=some.some(o=>o.startLagMs>MINUTE)?tried(some.map(o=>o.startLagMs>MINUTE?{...o,from:Math.max(o.from-o.startLagMs,...some.map(p=>p.to!==null&&p.to<=o.from?p.to:-Infinity))}:o)):[]
+  return new Map(some.map((outage,i)=>[outage,agreed(definition,runs[i],shorter[i]??[],outage.startLagMs>MINUTE?older[i]:[],outage.startLagMs)]))
  }
  const all=outages.map(outage=>({outage,ways:(outage.failed??NO_ANSWER).failures.map(failure=>({failure,to:met(definition,failure,outage.failed??NO_ANSWER)}))}))
  const having=(kind:'outage'|'slow')=>all.filter(({ways})=>ways.some(way=>way.to===kind)).map(({outage})=>outage),down=having('outage'),slow=having('slow')
- const outage=everyTime(down,(timing,less)=>replayedAt(definition,timing,route,down,to,budget,less))
- const notice=everyTime(slow,(timing,less)=>new Map(slow.map(o=>[o,slowAt(definition,timing,route,o,to,budget,less)])))
+ const outage=everyTime(down,(timing,some)=>replayedAt(definition,timing,route,some,to,budget))
+ const notice=everyTime(slow,(timing,some)=>some.map(o=>slowAt(definition,timing,route,o,to,budget)))
  return new Map(all.map(({outage:o,ways})=>[o,either(ways.map(way=>({when:failureWords[way.failure],outcome:way.to==='outage'?outage.get(o)!:way.to==='slow'?notice.get(o)!:way.to})))]))
 }
 const NO_ANSWER:Failed={failures:['no_answer'],slowerThanMs:null,expected:null}
@@ -161,56 +164,59 @@ function either(ways:NonNullable<Outcome['either']>):Outcome{
 }
 
 /** An address that answers, but slowly: what the check's own slow rule would have told whom. It opens no incident. */
-function slowAt(definition:any,timing:number,route:Sampler,outage:OldOutage,to:number,budget:Budget,less:number):Outcome{
- const end=outage.to===null?to:Math.max(outage.from+1,outage.to-less),notice=slowNotice(definition,timing,outage.from,end,budget)
+function slowAt(definition:any,timing:number,route:Sampler,outage:OldOutage,to:number,budget:Budget):Outcome{
+ const notice=slowNotice(definition,timing,outage.from,outage.to??to,budget)
  if(!notice)return silent('replay',true,'the address is not slow for enough checks to bring a slow notice')
  const alert=hearing(route,definition,notice,to,()=>true,'slow')
  return {basis:'replay',seen:true,slow:true,incidentAt:null,alertAt:alert.at,endedAt:outage.to===null?null:notice.endedAt,today:true,covered:false,told:alert.told,untold:alert.untold,
   why:alert.at===null?`it would have opened a slow notice, but ${alert.why}`:'',better:alert.at===null?'old':undefined}
 }
 
-/** One answer from every time the check could have run. Where they differ, or a minute less would change it, nobody can tell. */
-function agreed(definition:any,runs:Outcome[],shorter:Outcome[]):Outcome{
+/** One answer from every time the check could have run. Where they differ, or a minute less or a start as much older as the
+ * old service can have missed would change it, nobody can tell. */
+function agreed(definition:any,runs:Outcome[],shorter:Outcome[],older:Outcome[],lag:number):Outcome{
  const [own]=runs,alerted=runs.filter(o=>o.alertAt!==null),seen=runs.every(o=>o.seen)
- if(!alerted.length)return {...(runs.find(o=>o.incidentAt!==null)??runs.find(o=>o.seen)??own),seen}
  const unsure=(why:string):Outcome=>({...silent('replay',seen,why,null),unsure:true})
+ if(!alerted.length)return older.some(o=>o.alertAt!==null)?unsure(`the outage can have begun up to ${duration(lag)} before its recorded start, and then it may have lasted long enough to alert`)
+  :{...(runs.find(o=>o.incidentAt!==null)??runs.find(o=>o.seen)??own),seen}
  if(alerted.length<runs.length)return unsure(`it runs every ${duration(definition.intervalMs)}, and only in ${alerted.length} of the ${runs.length} places that schedule can fall would it have alerted`)
  if(shorter.some(o=>o.alertAt===null))return unsure('the outage lasts only just long enough, and the recorded times are not exact to the minute')
- const times=alerted.map(o=>o.alertAt!),between:[number,number]=[Math.min(...times),Math.max(...times)]
+ if(older.some(o=>o.alertAt===null))return unsure(`the outage can have begun up to ${duration(lag)} before its recorded start, and then there may have been no alert`)
+ const times=[...alerted,...older].map(o=>o.alertAt!),between:[number,number]=[Math.min(...times),Math.max(...times)]
  // A contact counts as told only where every one of those times would have told them.
- const every=[...runs,...shorter],reached=(id:string)=>every.every(o=>o.told!.some(t=>t.id===id))
+ const every=[...runs,...shorter,...older],reached=(id:string)=>every.every(o=>o.told!.some(t=>t.id===id))
  const never=own.untold!.filter(u=>!every.some(o=>o.told!.some(t=>t.id===u.id))),named=new Map(every.flatMap(o=>o.told!).map(t=>[t.id,t.name]))
  const perhaps=[...named].filter(([id])=>!reached(id)).map(([id,name])=>({id,name,why:'only if the minutes fall right'}))
- return {...own,told:own.told!.filter(t=>reached(t.id)),untold:[...never,...perhaps],...(between[0]<between[1]&&!own.covered?{between}:{})}
+ return {...own,told:own.told!.filter(t=>reached(t.id)),untold:[...never,...perhaps],...(between[0]<between[1]&&!own.covered?{between,...(older.length?{older:true}:{})}:{})}
 }
 
-/** Every outage replayed with the check running at one place in its interval, and each outage `less` shorter. */
-function replayedAt(definition:any,timing:number,route:Sampler,outages:OldOutage[],to:number,budget:Budget,less=0):Map<OldOutage,Outcome>{
- const endOf=(o:OldOutage)=>o.to===null?to:Math.max(o.from+1,o.to-less)
+/** Every outage replayed with the check running at one place in its interval. */
+function replayedAt(definition:any,timing:number,route:Sampler,outages:OldOutage[],to:number,budget:Budget):Outcome[]{
+ const endOf=(o:OldOutage)=>o.to===null?to:Math.max(o.from+1,o.to)
  const result=replay(definition,timing,outages.map((o):Span=>[o.from,endOf(o)]),budget)
  for(const incident of result.incidents)if(outages.some(o=>o.to===null)&&(incident.endedAt??0)>=to)incident.endedAt=null
  const alerts=new Map(result.incidents.map(incident=>[incident,hearing(route,definition,incident,to,result.lastFailed)]))
  const slack=definition.timeoutMs*(definition.retries+1)
- return new Map(outages.map((outage):[OldOutage,Outcome]=>{
+ return outages.map((outage):Outcome=>{
   const end=endOf(outage),during=result.decisions.filter(d=>d.at>=outage.from&&d.at<end)
   // A check can be passed over while an incident is open, so the schedule says whether one was due.
   const seen=during.some(d=>d.candidate!=='Healthy')||(!during.length&&result.firstCheck(outage.from)<end)
   const incident=seen?result.incidents.find(i=>i.startedAt>=outage.from&&i.startedAt<=end+slack)??answering(result.incidents,outage.from,end,0):undefined
   if(incident){
    const alert=alerts.get(incident)!
-   return [outage,{basis:'replay',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:true,told:alert.told,untold:alert.untold,covered:incident.startedAt<outage.from&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}]
+   return {basis:'replay',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:true,told:alert.told,untold:alert.untold,covered:incident.startedAt<outage.from&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}
   }
   const every=duration(definition.intervalMs)
-  if(!seen&&!during.length&&activeMaintenance(definition,outage.from)?.mode==='pause')return [outage,silent('replay',false,'planned maintenance would have paused its checks',null)]
-  if(!seen)return [outage,during.length?silent('replay',false,'a second attempt passes before the check gives up'):silent('replay',false,`it runs every ${every} and no check was due in that time`)]
+  if(!seen&&!during.length&&activeMaintenance(definition,outage.from)?.mode==='pause')return silent('replay',false,'planned maintenance would have paused its checks',null)
+  if(!seen)return during.length?silent('replay',false,'a second attempt passes before the check gives up'):silent('replay',false,`it runs every ${every} and no check was due in that time`)
   // The checks it passed over would have answered as the one before them did.
   const decided=during.length?during:[result.decisions.findLast(d=>d.at<outage.from)!]
-  if(decided.some(d=>d.maintenance))return [outage,silent('replay',true,'planned maintenance would hold its alerts',null)]
+  if(decided.some(d=>d.maintenance))return silent('replay',true,'planned maintenance would hold its alerts',null)
   const next=decided.at(-1)!.at+definition.intervalMs
-  if(next<end&&activeMaintenance(definition,next)?.mode==='pause')return [outage,silent('replay',true,'planned maintenance paused its checks before enough of them had failed')]
-  if(decided.every(d=>d.candidate!=='Failing'))return [outage,silent('replay',true,'one location without a passing external check cannot confirm an outage')]
-  return [outage,silent('replay',true,definition.alarm?'too few checks fail to meet its alarm':`the outage ends before ${definition.confirmSlots} checks in a row fail`)]
- }))
+  if(next<end&&activeMaintenance(definition,next)?.mode==='pause')return silent('replay',true,'planned maintenance paused its checks before enough of them had failed')
+  if(decided.every(d=>d.candidate!=='Failing'))return silent('replay',true,'one location without a passing external check cannot confirm an outage')
+  return silent('replay',true,definition.alarm?'too few checks fail to meet its alarm':`the outage ends before ${definition.confirmSlots} checks in a row fail`)
+ })
 }
 
 /** Compares an old monitoring service's outages with Uptime, case by case, and keeps the answer on one page. It reads

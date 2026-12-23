@@ -12,6 +12,8 @@ export type Outcome={basis:Basis;seen:boolean;incidentAt:number|null;alertAt:num
  unsure?:boolean;
  /** The earliest and latest alert, where they depend on the minute the check runs on. `alertAt` is for its schedule today. */
  between?:[number,number];
+ /** They also depend on how long before its recorded start the outage really began. */
+ older?:boolean;
  /** The contacts of today's alert route, each with the time of the alert or with what kept it from going out. */
  told?:Told[];untold?:Untold[];
  /** What the check would have done, when it is off today and so does nothing. */
@@ -74,7 +76,11 @@ export function verdict({old,outcome}:Pick<Case,'old'|'outcome'>):Better{
  if(old!.toldNobody)return 'new'
  if(outcome.covered)return 'same'
  const [first,last]=outcome.between??[outcome.alertAt!,outcome.alertAt!],{alertedAt}=old!
- if(alertedAt!==null)return sooner(first-alertedAt)===sooner(last-alertedAt)?sooner(first-alertedAt):null
+ if(alertedAt!==null){
+  // Later at worst and about the same at best is later. Only a range from sooner to later leaves it open.
+  const ends=[sooner(first-alertedAt),sooner(last-alertedAt)]
+  return ends.includes('new')&&ends.includes('old')?null:ends.find(end=>end!=='same')??'same'
+ }
  // Without the old alert's time, only an alert before the outage it recorded is known to be the first.
  return last<=old!.from-SAME?'new':null
 }
@@ -93,7 +99,7 @@ function row(c:Case,service:string):CaseRow{
  let now
  // Where nobody was set up to hear of an incident, the incident is on record and only its alert is today's.
  const opened=outcome.incidentAt===null||!old?'':' '+after(outcome.incidentAt-from)
- const {between}=outcome,alerted=()=>between?`between ${duration(between[0]-from)} and ${duration(between[1]-from)} after it began`:after(outcome.alertAt!-from)
+ const {between}=outcome,alerted=()=>between?`between ${duration(between[0]-from)}${between[0]<from?' before':''} and ${duration(between[1]-from)} ${between[1]<from?'before':'after'} ${outcome.older?'its recorded start':'it began'}`:after(outcome.alertAt!-from)
  if(outcome.ifOn)now=`No alert: ${outcome.why}. If it were on: ${row({...c,outcome:outcome.ifOn},service).new}`
  else if(outcome.either)now=(outcome.unsure?`Cannot be told: ${outcome.why}. `:'')+outcome.either.map(way=>`If ${way.when}: ${row({...c,outcome:way.outcome},service).new}`).join('. ')
  else if(outcome.unsure)now=`Cannot be told: ${outcome.why}`
@@ -102,7 +108,7 @@ function row(c:Case,service:string):CaseRow{
  else now=`${outcome.slow?'No outage, but a slow notice':replayed?'Would have alerted':outcome.today?`Opened an incident${opened}; today\'s alert rules would have alerted`:'Alerted'} ${alerted()}${reached(outcome.told??[],from)}${outcome.endedAt===null?'':`; over after ${duration(outcome.endedAt-from)}`}${outcome.untold?.length?`. Not told: ${people(outcome.untold)}`:''}`
  const note=[c.note&&(/[.!?]$/.test(c.note)?c.note:c.note+'.'),c.listed>1?`Listed ${c.listed} times, counted once.`:'',c.sameAs?`One incident with case ${c.sameAs}.`:'',c.paused&&replayed&&!outcome.ifOn?'This check is off today; the answer takes it as switched on.':'',
   old&&outcome.alertAt===null&&outcome.better==='old'&&verdict(c)===null?`Whether ${service} told anyone was not given, so who did better is not judged.`:'',
-  old&&outcome.alertAt!==null&&verdict(c)===null?old.alertedAt===null?`When ${service} alerted was not given, so who was first is unknown.`:outcome.either?'Who was first depends on what the old check found wrong.':'Who was first depends on the minute the check runs on.':''].filter(Boolean).join(' ')
+  old&&outcome.alertAt!==null&&verdict(c)===null?old.alertedAt===null?`When ${service} alerted was not given, so who was first is unknown.`:outcome.either?'Who was first depends on what the old check found wrong.':outcome.older?'Who was first depends on when it really began and on the minute the check runs on.':'Who was first depends on the minute the check runs on.':''].filter(Boolean).join(' ')
  return {n:c.n,at:iso(from),title:c.title,address:c.address,watched:c.monitorId!==null,basis:outcome.basis,old:before,new:now,better:verdict(c),note}
 }
 
@@ -117,7 +123,7 @@ function measures(cases:Case[]):Measure[]{
  const won=(better:Better)=>pairs.filter(c=>verdict(c)===better).length
  const opened=outages.filter(c=>c.outcome.incidentAt!==null),together=opened.filter(c=>c.sameAs).length
  const list:Measure[]=[
-  {label:'Outages seen',old:String(n),new:String(seen),better:seen<n?'old':'same'},
+  {label:'Outages at least one check met',old:String(n),new:String(seen),better:seen<n?'old':'same'},
   {label:'Outages it opened an incident for',old:null,new:`${opened.length}${together?`, in ${plural(opened.length-together,'incident')}`:''}`,better:null},
   {label:'Outages alerted on',old:every?String(timed.length):timed.length?`${timed.length} known`:'not given',new:`${alerted.length}${unsure?`, and ${unsure} cannot be told`:''}`,better:more},
  ]
@@ -158,7 +164,7 @@ function limits(cases:Case[],{service,to,outside,covered}:Input){
  const unwatched=count(c=>!c.monitorId),untimed=count(c=>c.old!.alertedAt===null&&!c.old!.toldNobody),open=count(c=>c.old!.to===null),paused=replayed.filter(c=>c.paused).length,unsaid=replayed.filter(c=>!c.failureGiven).length,extras=cases.length-outages.length
  const today=cases.filter(c=>c.outcome.basis==='side_by_side'&&c.outcome.today).length,repeated=cases.reduce((n,c)=>n+c.listed-1,0)
  return [
-  replayed.length?`${replayed.length===outages.length?'Every outage was':`${replayed.length} of ${outages.length} outages were`} replayed from the times ${service} recorded, as if every Uptime location met the same failure throughout and its external check passed; only running both shows what Uptime would really have met. A start is when ${service} noticed, and the trouble may be older.`:'',
+  replayed.length?`${replayed.length===outages.length?'Every outage was':`${replayed.length} of ${outages.length} outages were`} replayed from the times ${service} recorded, as if every Uptime location met the same failure throughout and its external check passed; only running both shows what Uptime would really have met. A start is when ${service} noticed, and the trouble may be older; a case allows for that only where the events say by how much.`:'',
   replayed.length?`A replay cannot show outages ${service} missed or alerts Uptime would have raised by itself, and it cannot tell a false alarm of ${service} from an outage. Where the minute a check runs on decides whether or when it alerts, the case says so.`:'',
   [unsaid?`What ${service} found wrong is not given for ${plural(unsaid,'outage')}, so each was replayed as an address that did not answer. One that was only slow, showed the wrong text or failed a step of a journey may bring no alert from Uptime.`:'',
    untimed?`Whether and when ${service} alerted is not known for ${plural(untimed,'outage')}, so who did better is not judged there.`:''].filter(Boolean).join(' '),
