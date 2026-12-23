@@ -1,10 +1,31 @@
 # Follow an outage through Lamp
 
-Use the owner's paired agent in each installation. Lamp controls the public
-wording, publishing policy, subscription preferences and notification queue.
+Connect the two [by hand](#connect-by-hand), or with the owner's paired agent in each
+installation, which needs a Run Edit Run Business. Lamp controls the public wording, publishing policy, subscription preferences and notification queue.
 A successful intake can leave a private incident with no public update.
 
+## Connect by hand
+
+The two can go online in either order. On `workers.dev` addresses Lamp's page is
+`https://lamp-<environment>-page.<your subdomain>.workers.dev`, so `LAMP_INTAKE_ORIGIN` can
+be set on Uptime's first deploy, before Lamp exists.
+
+1. In Lamp, open **Settings → Connected tools**, choose **Uptime** and **Make the Uptime
+   address**. Copy the address and keep it private.
+2. In Uptime, open **Settings › Alerts**, choose **Add destination** and the type
+   **Webhook**, paste the address and keep the default signed JSON. With `LAMP_INTAKE_ORIGIN`
+   set, this needs no second factor while none is enrolled.
+3. Choose **Send test** on that destination. Lamp lists the test under **Connected tools**.
+4. The first alert from a monitor is refused as not picked yet, and the monitor then
+   appears by name in Lamp's Uptime form. Pick its component there. To have the first real
+   outage counted, do this with a throwaway page first.
+
+From then on a confirmed outage opens a private draft in Lamp. Customers see nothing until
+somebody publishes it. If the monitor recovers first, the draft closes itself.
+
 ## Connect a monitor
+
+These steps are for the paired agent.
 
 1. Read the monitor ID in Uptime. In Lamp, use `lamp.components.list` to
    select the component on the intended page. Call `lamp.alerts.connect_uptime`

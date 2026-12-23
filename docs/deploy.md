@@ -48,6 +48,8 @@ The command builds Uptime without your Cloudflare credentials in the build envir
 
 Before provisioning, `rer deploy` reads your Cloudflare Workers account settings. Workers Paid uploads include the `limits.cpu_ms` of `30000` from `wrangler.jsonc`. Workers Free uses Cloudflare’s default. If Cloudflare cannot confirm the plan, deployment stops. The dry run checks the compiled limit offline. Read the [Worker’s settings](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/script_and_version_settings/methods/get/) after deploying to confirm `result.limits.cpu_ms`.
 
+The one-minute schedule can take up to about two hours to start on a new deployment. `/health` shows it: `schedule.lastRunAt` is empty until the first run. Until then checks run only while somebody has the console open.
+
 When it finishes, it prints the hosted address with the Worker and environment, for example `deploy: https://uptime-monitor-production.your-subdomain.workers.dev (Worker uptime-monitor-production, environment production)`. With `--json` the same values are in the result.
 
 To build and inspect the resource plan first, run:
