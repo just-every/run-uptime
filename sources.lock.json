@@ -655,7 +655,7 @@
       "executable": true
     },
     "docs/getting-started.md": {
-      "sha256": "c81a8443569f954be073d0ae9296205dc5def26f5b693818532d5501688114eb",
+      "sha256": "1423b39dd6792d1f887dfab968b4fa1a05fe5a76f8de4ed5971a2047f6ec9c99",
       "executable": false
     },
     "docs/grafana/uptime-dashboard.json": {
@@ -663,7 +663,7 @@
       "executable": false
     },
     "docs/heartbeat-jobs.md": {
-      "sha256": "71a43eb4eb7cd57755dc1c8a35d9176ffc89e4d039f6d4cb7ecff55c97e84770",
+      "sha256": "c95a03d9c11bc01ae0cc0e22dbcb78f5712b17ce08babece55b4001f2dd0ed37",
       "executable": false
     },
     "docs/incident-api.md": {
@@ -715,7 +715,7 @@
       "executable": false
     },
     "docs/notifications.md": {
-      "sha256": "d78009615623ea32b783f40ba969864b081c4605b847553482667ff271f53c55",
+      "sha256": "44fd3bf1e6703b670f83946fc36bc77929ede39236ac4958d047a36fe00aedac",
       "executable": false
     },
     "docs/oncall-handoff.md": {

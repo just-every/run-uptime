@@ -44,6 +44,22 @@ If the company chooses to review first run itself, set `UPTIME_FIRST_RUN` to `re
 
 The local app checks targets while Uptime and its runner are running. Development mail is suppressed. For passkeys, use a localhost installation. [Start with passkeys](/docs/getting-started#start-with-passkeys) · [Deploy to Cloudflare](/docs/deploy)
 
+## Leave it watching from your own computer
+
+A local copy checks and alerts only while the computer is on, awake and online. If that is not enough, [deploy it](/docs/deploy). To rely on it here:
+
+- **Start it again by itself.** Nothing starts Uptime after the computer restarts. Have your scheduler run this line every few minutes, with your own checkout folder and port. While Uptime runs, the line changes nothing.
+
+  ```sh
+  cd "$HOME/run-uptime" && "$HOME/.local/bin/rer" dev --detach --port 8787
+  ```
+
+- **Keep the port.** `--port` makes a start fail when another program holds the port. Without it Uptime can start on the next free one, and a [scheduled job's check-in address](/docs/heartbeat-jobs) names the old one.
+- **Keep the credentials.** If a check uses [a private header or sign-in](/docs/runner), set `UPTIME_CREDENTIAL_DIR` on every start, in the scheduler's line too.
+- **Choose who is told.** This copy sends no email. In **Settings › Alerts**, choose **Add destination** and give a Slack incoming webhook or your own webhook. Links in those messages open only on this computer.
+
+Uptime's own checking counts as activity, so the 12-hour idle stop in [RUN-LOCALLY.md](https://github.com/just-every/run-uptime/blob/main/RUN-LOCALLY.md) does not end it.
+
 ## Stop it
 
 ```sh
