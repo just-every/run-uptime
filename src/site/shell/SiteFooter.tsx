@@ -13,6 +13,7 @@ export function SiteFooter({ variant = 'instance' }: { variant?: SiteVariant }) 
             <a href={links.docs}>Docs</a>
             {variant === 'site' && <a href={links.contract}>Contract</a>}
             <a href={links.source}>Source</a>
+            {variant === 'site' && <a href={links.justEvery}>Part of JustEvery</a>}
             {variant === 'instance' && <a href={links.signIn}>Sign in</a>}
             <span className="ut-footer-licence">MIT licensed</span>
           </nav>

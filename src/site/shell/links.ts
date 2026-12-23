@@ -7,6 +7,7 @@ export const links = {
   demo: 'https://demo.run-uptime.com/',
   limits: '/docs/limits',
   source: 'https://github.com/just-every/run-uptime',
+  justEvery: 'https://justevery.com/uptime/',
   signIn: '/login',
 } as const;
 
