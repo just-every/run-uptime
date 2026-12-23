@@ -1,6 +1,7 @@
 import {DefinitionFileError,boundEntries,jsonValues} from '../format.ts'
 import type {Importer} from './types.ts'
 import {thirdPartyService} from './third-party.ts'
+import {stateNotes} from './betterstack-notes.ts'
 // Saved https://betterstack.com/docs/uptime/listing-heartbeats-in-heartbeat-group/ pages.
 // Only documented heartbeat period/grace are mapped; source capabilities never travel.
 // DEPENDENCY-002 also reads two more saved Better Stack pages, for third-party services only:
@@ -22,7 +23,7 @@ function monitor(a:any){
  if(!a||typeof a.url!=='string'||typeof a.pronounceable_name!=='string'||!a.pronounceable_name.trim())return {refused:'A Better Stack monitor needs a url and a pronounceable_name.'};
  const third=thirdPartyService(a.url,a.pronounceable_name);
  if(third&&'definition' in third)return {definition:third.definition,differences:[...third.differences,NOT_CONVERTED]};
- return {unsupported:`This Better Stack ${typeof a.monitor_type==='string'?`${a.monitor_type.slice(0,40)} `:''}monitor is not a monitor of a provider status address in the catalog, and converting other Better Stack monitors is not built.`};
+ return {unsupported:`This Better Stack ${typeof a.monitor_type==='string'?`${a.monitor_type.slice(0,40)} `:''}monitor is in a file that also holds heartbeats or status page rows, where only provider status addresses are converted. Save the monitor pages in a file of their own: Uptime converts them there.`};
 }
 function resource(a:any){
  if(a?.resource_type!=='ThirdPartyService')return {unsupported:'Only third-party service rows of a Better Stack status page are read here; status pages themselves move to Lamp.'};
@@ -38,7 +39,7 @@ export const betterStackHeartbeatImporter:Importer={
   if(value.type==='monitor')return monitor(a);
   if(value.type==='status_page_resource')return resource(a);
   if(!a||typeof a.name!=='string'||!a.name.trim()||!Number.isInteger(a.period)||a.period<30||a.period>2678400||!Number.isInteger(a.grace)||a.grace<0||a.grace>86400)return {refused:'Heartbeat requires a name, period of 30 seconds to 31 days and grace of 0 to 24 hours.'};
-  const differences=['Imported paused. Issue a new Uptime URL and repoint the job; source URL and credentials are discarded. Contacts, teams, maintenance, history and source paging require separate reviewed migration.'];
+  const differences=[...stateNotes(a),'Imported paused. Issue a new Uptime URL and repoint the job; source URL and credentials are discarded. Teams and history are not transferred.'];
   differences.push('Local heartbeat policy: one scheduled missed-deadline result confirms failure and one scheduled success confirms recovery. Source alert delays, repeats and escalation settings are not converted; review them separately before activation.');
   differences.push(`Heartbeat schedule: expected period ${a.period} seconds plus ${a.grace} seconds grace. Missing that deadline is a missed run.`);
   if(a.cron||a.cron_expression||a.timezone||a.time_zone)differences.push('Source calendar fields are not part of this documented period/grace mapping. Review and configure an explicit local cron/time zone before activation.');
