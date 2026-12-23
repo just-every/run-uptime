@@ -13,7 +13,7 @@ import {agentActorRef} from '../domain/agent-actor.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {moveStageOwner, stagedPingdomMove, stagePingdomMove, STAGE_BYTES, type MoveInput} from '../domain/pingdom-move/stage.server.ts'
 import {moveReceipt, pingdomMove} from '../domain/pingdom-move/move.server.ts'
-import {undoPingdomMove} from '../domain/pingdom-move/undo.server.ts'
+import {editedSinceMove, undoPingdomMove} from '../domain/pingdom-move/undo.server.ts'
 import {authority} from './authority.server.ts'
 import {boundedRequest} from './bounded-body.server.ts'
 import {delegation} from './work.server.ts'
@@ -82,7 +82,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
 const operations = [
  {name: 'preview', title: 'Preview a staged Pingdom company move', classes: ['standard']},
  {name: 'apply', title: 'Apply a staged Pingdom company move with alerts held', classes: ['live', 'external']},
- {name: 'undo', title: 'Pause every imported Pingdom check and retain edits and evidence', classes: ['live']},
+ {name: 'undo', title: 'Pause every check the Pingdom move brought in, also those edited in Uptime since. Edits, alert lists and history stay', classes: ['live']},
 ] satisfies {name: string; title: string; classes: ClassId[]}[]
 
 export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
@@ -93,7 +93,10 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
    name: `uptime.pingdom.${name}`, title, description: title, scope: IMPORT_SCOPE, readOnly, exposure: 'invoke',
    inputSchema: {type: 'object', properties: args, required: Object.keys(args), additionalProperties: false},
    outputSchema: {type: 'object'}, classes, clauses: ['MIGRATE-002'], untrusted: true,
-   summary: () => ({target: {name: 'Pingdom company move'}, items: [title]}),
+   summary: async () => {
+    const edited = name === 'undo' ? await editedSinceMove(env) : []
+    return {target: {name: 'Pingdom company move'}, items: [title, ...(edited.length ? [`Edited in Uptime since the move, and stopped too: ${edited.length} checks`, ...edited.slice(0, 20)] : [])]}
+   },
    async classify(input, context, completed) {
     await authority(env, context, 'import', [], undefined, true)
     if (imports && !await doorOpen(env)) throw new ToolRefusal('import_disabled')

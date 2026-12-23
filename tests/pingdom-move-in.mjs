@@ -89,6 +89,7 @@ await withScheduledInstallation(async f=>{
  // Undo stops every check the move brought in, also the one whose route was opened. It keeps that edit and names it.
  const undo=await move('undo',{...first.reviewed,idempotency_key:randomUUID()});
  assert.deepEqual(undo.data.outcomes?.sort((a,b)=>Number(b.edited??0)-Number(a.edited??0)),[{monitorId:first.ids[801],outcome:'paused',edited:true},{monitorId:first.ids[802],outcome:'paused'}],JSON.stringify(undo.data));
+ assert.match(undo.data.notice,/one check you changed in Uptime since the move: "Site 801"\. It keeps your changes/);
  for(let i=0;i<2;i++)assert.deepEqual(await next(),[],'nothing the move brought in runs after its undo');
  assert.deepEqual((await f.owner(route)).data.policies.find(policy=>policy.scope==='monitor').filters,{});
 
