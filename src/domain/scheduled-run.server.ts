@@ -16,9 +16,11 @@ import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
 //  run-quiet:PART              when the owner last heard that PART works again
 //  run-history                 outcome is {version,gaps}: the version of this Worker the latest run had, new since `at`, and the last times runs
 //                              stood still. Written only when one of them changes.
+//  run-alarm-notice:TIME:KIND  a message about such alarms not handed over yet. v0.5.97 stops at a notice kind it does not know, so these
+//                              have a name of their own that it passes over.
 //  run-untaken:DELIVERY        an alarm its receiver did not take (untaken-alarms.server.ts)
 // `monitoring_watch` never travels in an archive, so none of this binds another release.
-const FAILING='run-failing:',NOTICE='run-notice:',QUIET='run-quiet:'
+const FAILING='run-failing:',NOTICE='run-notice:',ALARM_NOTICE='run-alarm-notice:',QUIET='run-quiet:'
 const COMPLETE='run-complete',PARTIAL='run-partial',HISTORY='run-history'
 const between=(prefix:string,column='id')=>`${column}>='${prefix}' AND ${column}<'${prefix.slice(0,-1)};'`
 const CHECK='check:'
@@ -118,7 +120,7 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
   ...(parts.size?[db.prepare(`INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) SELECT '${FAILING}'||json_extract(value,'$.part'),?,json_extract(value,'$.errorClass') FROM json_each(?)`).bind(now,JSON.stringify(failures))]:[]),
  ])
  const previous=latestRuns(before.results),last=previous[0]
- const owed=before.results.filter(row=>row.id.startsWith(NOTICE)).sort((a,b)=>a.at-b.at).slice(0,5)
+ const owed=before.results.filter(row=>row.id.startsWith(NOTICE)||row.id.startsWith(ALARM_NOTICE)).sort((a,b)=>a.at-b.at).slice(0,5)
  const rows=parts.size||before.results.some(row=>row.id.startsWith(FAILING))?(await db.prepare(failingRows).all<Row>()).results:[]
  const lastComplete=previous.find(row=>row.id===COMPLETE)?.at??null
  const due=last?overdueAt(last.at,last.outcome):null
@@ -163,11 +165,11 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
   const except=untaken.receivers,other=untaken.tell.length||untaken.ended.length?await ownerWay(env,parts.has('alerts'),except):null
   if(other){
    if(untaken.tell.length){
-    owe(`${NOTICE}${now}:untaken`,{kind:'untaken',way:other,except,alarms:untaken.tell.map(row=>row.alarm)})
+    owe(`${ALARM_NOTICE}${now}:untaken`,{kind:'untaken',way:other,except,alarms:untaken.tell.map(row=>row.alarm)})
     each("UPDATE monitoring_watch SET outcome='told' WHERE id IN(SELECT value FROM json_each(?))",untaken.tell.map(row=>row.id))
    }
    if(untaken.ended.length){
-    owe(`${NOTICE}${now}:ended`,{kind:'ended',way:other,except,ends:untaken.ended.map(row=>row.end)})
+    owe(`${ALARM_NOTICE}${now}:ended`,{kind:'ended',way:other,except,ends:untaken.ended.map(row=>row.end)})
     each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.ended.map(row=>row.id))
    }
    statements.push(write(QUIET+'untaken',now,'told'))
@@ -206,6 +208,7 @@ function wording(notice:Notice){
  return {title:'Part of Uptime has stopped working',explanation:`Failing: ${list}. The last run in which everything worked was ${notice.lastComplete?iso(notice.lastComplete):'not recorded'}. ${effect} This is about Uptime itself and says nothing about your sites. You get one more message when it works again.`}
 }
 
+const noticeKey=(id:string)=>id.slice(id.indexOf(':')+1)
 /** Mails the owner's sign-in address. The message is taken off the list before it leaves, so it is handed over at most once, and put
  * back only when the provider refused it. */
 async function mail(env:Bindings,noticeId:string,subject:string,text:string,now:number){
@@ -215,7 +218,7 @@ async function mail(env:Bindings,noticeId:string,subject:string,text:string,now:
  if(!taken)return
  let refused=false
  try{
-  const result=await sender.send({deliveryId:`scheduled-run:${noticeId.slice(NOTICE.length)}`,from:env.MAIL_FROM,to:[owner.email],subject,text})
+  const result=await sender.send({deliveryId:`scheduled-run:${noticeKey(noticeId)}`,from:env.MAIL_FROM,to:[owner.email],subject,text})
   refused=result.status==='rejected'||result.status==='rate_limited'
  }catch{/* What became of it is unknown: it is not sent again. */}
  if(refused)await env.DB.prepare('INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) VALUES(?,?,?)').bind(noticeId,now+5*MINUTE,taken.outcome).run()
@@ -228,7 +231,7 @@ async function send(env:Bindings,noticeId:string,notice:Notice,now:number){
   return
  }
  // The form of a stopped checker's warning, also for the message that it is over: releases before this one refuse to export any other.
- const id=`checker-stopped:schedule:${noticeId.slice(NOTICE.length)}`
+ const id=`checker-stopped:schedule:${noticeKey(noticeId)}`
  const event:NotificationEvent={schemaVersion:2,id,kind:'checker_stopped',eventType:'uptime.location.stopped',incidentKey:null,state:'warning',
   title,monitorId:null,monitorRevision:null,monitorName:'Uptime',url:'',slotId:null,observedAt:now,visibility:'private',evidenceRef:'/health',explanation,probes:[],consoleUrl:env.UPTIME_ORIGIN??''}
  await ensureNotificationCustody(env)
