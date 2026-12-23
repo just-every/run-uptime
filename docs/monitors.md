@@ -56,6 +56,8 @@ A DNS monitor asks public resolvers (Cloudflare and Google, over HTTPS), and if 
 
 A TLS monitor connects to a host (port 443 unless you set another) and checks that the certificate chain is trusted, covers the host name and is within its validity dates. It warns before expiry at stages you choose (30, 14 and 7 days by default), once per certificate and stage, naming the certificate and its accountable owner. Warnings go to the contacts and teams that the monitor's [alert route](/docs/notifications#route-an-incident-to-the-right-contacts) selects. A warning stays open until a renewed certificate, valid beyond every stage, is observed; then one renewal notice closes it. Expiry checks run at least hourly.
 
+A TLS monitor also goes Down when the server refuses the connection, not only for a bad certificate, and it stays Down until its next check, up to an hour later. If the site has planned maintenance, give its TLS monitor the same silence, and choose who its outages reach as for any other monitor.
+
 ### Domain registration expiry
 
 A domain monitor reads the registration's expiry date from the registry's RDAP service (found through IANA's bootstrap) and from the registrar's RDAP record the registry links. It keeps each source and when that source last updated. It warns before expiry (60, 30, 14 and 7 days by default) and follows each warning until a renewed expiry date is observed. A redacted or missing date, registry data that could not be read, or a registry and registrar that disagree by more than a day are Unknown, never healthy. Certificate renewal is not domain renewal.
