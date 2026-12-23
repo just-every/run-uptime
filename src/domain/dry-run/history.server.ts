@@ -4,7 +4,9 @@ import {ReportInputError} from '../reports/period.ts'
 import {refuse,sourceInstant,sourceText} from '../source-history/model.ts'
 
 export const EVENT_LIMIT=300,PERIOD_DAYS=366
-export type OldOutage={monitorIds:string[];address:string;from:number;to:number|null;alertedAt:number|null;note:string}
+export type OldOutage={monitorIds:string[];address:string;from:number;to:number|null;alertedAt:number|null;note:string;
+ /** How many of the given events were this same outage. */
+ listed:number}
 export type Watched={id:string;definition:any;enabled:boolean;name:string;nextDue:number;firstCheckAt:number|null}
 export type History={service:string;outages:OldOutage[];outside:number;
  /** What the imported history covers, by monitor. Null when the events were given with the request. */
@@ -43,9 +45,20 @@ function given(input:any,monitors:Watched[],from:number,to:number):History{
   if(start>=to||(end!==null&&end<from)){outside++;return []}
   const keys=event.address===undefined?[]:targets(event.address.trim())
   const found=event.address===undefined?monitors.filter(m=>m.id===event.monitorId):monitors.filter(m=>{const key=target(m.definition);return key!==null&&keys.includes(key)})
-  return [{monitorIds:found.map(m=>m.id),address:event.address?.trim()??monitorAddress(found[0].definition),from:start,to:end,alertedAt,note:sourceText(event.note,label+' note').slice(0,300)}]
+  return [{monitorIds:found.map(m=>m.id),address:event.address?.trim()??monitorAddress(found[0].definition),from:start,to:end,alertedAt,listed:1,note:sourceText(event.note,label+' note').slice(0,300)}]
  })
- return {service:sourceText(input.service,'service').trim()||'the old service',outages,outside,covered:null}
+ return {service:sourceText(input.service,'service').trim()||'the old service',outages:once(outages),outside,covered:null}
+}
+/** Overlapping pages of an export list one outage twice. The same address down from and to the same moments is one outage. */
+function once(outages:OldOutage[]){
+ const known=new Map<string,OldOutage>()
+ for(const outage of outages){
+  const key=JSON.stringify([outage.monitorIds.length?outage.monitorIds:outage.address,outage.from,outage.to]),first=known.get(key)
+  if(!first){known.set(key,outage);continue}
+  const alerts=[first.alertedAt,outage.alertedAt].filter(at=>at!==null)
+  Object.assign(first,{listed:first.listed+1,alertedAt:alerts.length?Math.min(...alerts):null,note:[...new Set([first.note,outage.note])].filter(Boolean).join('; ').slice(0,300)})
+ }
+ return [...known.values()]
 }
 
 /** The outages an earlier import stored. An open Pingdom outage is known only up to the end of its capture. */
@@ -58,7 +71,7 @@ async function imported(env:Bindings,monitors:Watched[],from:number,to:number):P
  if(rows.length>EVENT_LIMIT)throw new ReportInputError(`The imported history holds more than ${EVENT_LIMIT} outages in this period. Choose a shorter period.`,'period_too_long')
  const byId=new Map(monitors.map(m=>[m.id,m]))
  const outages=rows.filter(row=>byId.has(row.monitor_id)&&(row.ended_at===null||row.ended_at>=from)).map((row):OldOutage=>({monitorIds:[row.monitor_id],
-  address:monitorAddress(byId.get(row.monitor_id)!.definition),from:row.started_at,to:row.ended_at,alertedAt:null,note:String(row.root_cause??'').slice(0,300)}))
+  address:monitorAddress(byId.get(row.monitor_id)!.definition),from:row.started_at,to:row.ended_at,alertedAt:null,listed:1,note:String(row.root_cause??'').slice(0,300)}))
  const covered:NonNullable<History['covered']>=new Map()
  for(const batch of batches){
   const known=covered.get(batch.monitor_id)

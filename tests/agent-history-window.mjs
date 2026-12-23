@@ -147,6 +147,8 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   const beside=await rehearse(long,{monitorId:foreign.observedMonitor.id,from:early,to:early+600000});
   assert.doesNotMatch(beside.headline,/switched on/);
   assert.match(beside.examples.find(e=>e.new.includes('off today')).new,/^No alert: this check is off today\. If it were on: Would have alerted /);
+  const twice=await rehearse(long,long,event(early+602000,early+900000,early+610000));
+  assert.deepEqual([twice.cases,twice.examples.map(e=>e.note).filter(note=>/Listed 2 times, counted once\.|One incident with case 1\./.test(note)).length],[2,2]);
   assert.deepEqual(await snapshot(),before);
   const native=await http.json('/api/v1/monitors/'+id+'/uptime?'+new URLSearchParams({from,to,timeZone:'UTC'}));
   assert.deepEqual(a,native.availability);
