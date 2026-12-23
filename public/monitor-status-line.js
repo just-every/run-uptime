@@ -1,5 +1,5 @@
 import {missingCheckers,checkerRestart} from './monitor-status.js';
-import {escape,icon,shownState} from './console-format.js';
+import {escape,humaneDuration,icon,shownState} from './console-format.js';
 import {statusLine,clock,dayClock,joinNames,scheduleWarning} from './monitor-status.js';
 import {share} from './monitor-coverage.js';
 import {responseTime,locationNamer} from './monitor-rules.js';
@@ -24,7 +24,9 @@ function passing(m,data,seen){
  const day=m.availability?.last24h;
  if(!day||!Number.isFinite(day.observedMs)||day.observedMs<=0||!Number.isFinite(day.windowMs))return '';
  const young=Number.isFinite(seen.start)&&Number.isFinite(data.now)&&seen.start>data.now-day.windowMs;
- return `<p class="status-share" id="status-share"><strong>${escape(share(day.upMs,day.observedMs,Math.floor,{fixed:false}))}</strong> passing · ${young?`since ${escape(clock(seen.start))}`:'last 24 hours'}</p>`;
+ // The share counts observed time only, so it says how much of the day had no result: "100% passing" is no comfort when nobody looked.
+ const blind=!young&&day.unknownMs>=300000?` · Unknown for ${escape(humaneDuration(day.unknownMs))}`:'';
+ return `<p class="status-share" id="status-share"><strong>${escape(share(day.upMs,day.observedMs,Math.floor,{fixed:false}))}</strong> passing · ${young?`since ${escape(clock(seen.start))}`:'last 24 hours'}${blind}</p>`;
 }
 // A long word in the sentence (a JSON path) may break after its dots and brackets, so the sentence wraps inside the card.
 const breakable=text=>escape(text).replace(/[^\s<>&]{24,}/g,word=>word.replace(/([.[\]/])(?=.)/g,'$1<wbr>'));
