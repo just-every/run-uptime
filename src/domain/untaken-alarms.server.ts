@@ -61,9 +61,9 @@ function reason(last:{code:string|null;status:number|null}|null,code:string){
 const NAMED=10
 const listed=(items:string[])=>[...items.slice(0,NAMED),...(items.length>NAMED?[`and ${items.length-NAMED} more`]:[])].join('; ')
 const names=(items:{destination:string}[])=>{const all=[...new Set(items.map(item=>item.destination))];return all.length===1?all[0]:`${all.length} contacts`}
-const iso=(at:number)=>new Date(at).toISOString()
-export function untakenWording(alarms:Untaken[]){
- const line=(alarm:Untaken)=>`${alarm.monitor}, down since ${iso(alarm.since)}: ${alarm.destination} did not take the alarm (${alarm.reason})`
+/** `local` writes a time in the installation's own zone. */
+export function untakenWording(alarms:Untaken[],local:(at:number)=>string){
+ const line=(alarm:Untaken)=>`${alarm.monitor}, down since ${local(alarm.since)}: ${alarm.destination} did not take the alarm (${alarm.reason})`
  const again=alarms.filter(alarm=>alarm.offered===true),limited=alarms.filter(alarm=>alarm.offered==='limited'),last=alarms.filter(alarm=>!alarm.offered)
  return {title:`${names(alarms)} did not take ${alarms.length===1?'an alarm':`${alarms.length} alarms`}`,explanation:[
   again.length?`${listed(again.map(line))}. Uptime keeps offering ${again.length===1?'it':'them'} every few minutes until taken or the outage is over.`:'',
@@ -71,9 +71,9 @@ export function untakenWording(alarms:Untaken[]){
   last.length?`${listed(last.map(line))}. Uptime does not send ${last.length===1?'this one':'these'} again.`:'',
   `Do not count on ${new Set(alarms.map(alarm=>alarm.destination)).size===1?'that contact':'those contacts'} to have told anybody. You get one more message when ${again.length||limited.length?'the alarm is taken or ':''}the outage is over.`].filter(Boolean).join(' ')}
 }
-export function untakenEndWording(ends:UntakenEnd[]){
- const line=(end:UntakenEnd)=>end.how==='taken'?`${end.destination} took the alarm for ${end.monitor} at ${iso(end.at)}`:
-  end.how==='over'?`${end.monitor} recovered at ${iso(end.at)}; ${end.destination} never took the alarm and is not sent it any more`:
+export function untakenEndWording(ends:UntakenEnd[],local:(at:number)=>string){
+ const line=(end:UntakenEnd)=>end.how==='taken'?`${end.destination} took the alarm for ${end.monitor} at ${local(end.at)}`:
+  end.how==='over'?`${end.monitor} recovered at ${local(end.at)}; ${end.destination} never took the alarm and is not sent it any more`:
   `The alarm for ${end.monitor} was ended by a pause or by a person, not by passing checks; ${end.destination} never took it and is not sent it any more`
  const taken=ends.every(end=>end.how==='taken')
  return {title:taken?`${names(ends)} took ${ends.length===1?'the alarm':'the alarms'}`:ends.length===1?`${ends[0].monitor}: the alarm ${ends[0].how==='over'?'is over':'was ended'}`:'Alarms that were not taken have ended',explanation:listed(ends.map(line))+'.'}

@@ -74,6 +74,7 @@ await withScheduledInstallation(async f=>{
  assert.match((await f.agent('uptime.monitors.read',{id:docs})).data.current.reason,/schedule has not run since/);
  assert.equal(await f.run(),true);await next();await next();
  assert.equal(about(/did not run for a while/).length,1,'the owner learns of the gap once it is over');
+ assert.match(JSON.stringify(about(/did not run for a while/)[0]),/did not run between \w{3} \d{1,2}, \d{4}, .* and \w{3} \d{1,2}, \d{4}, .* It is running again/,'in the time zone of every other alert');
 
  // An agent updates Uptime, and no run comes for a while. It can read that and why, no old pass counts, and the owner is not mailed
  // unless it lasts or began before the update.
