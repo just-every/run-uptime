@@ -4,6 +4,8 @@ import {cronErrorClass} from './cron-telemetry.server.ts'
 import {ensureNotificationCustody} from './notification-credentials.server.ts'
 import {ownerAccount} from './owner-account.server.ts'
 import {mailSender} from './mail.server.ts'
+import {notificationLocalTime} from './notification-context.ts'
+import {notificationPreferences} from './notification-preferences.server.ts'
 import type {NotificationEvent} from './notification-content.ts'
 // @ts-ignore Shared five-field cron calendar.
 import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
@@ -171,16 +173,18 @@ async function ownerWay(env:Bindings,alertsFail:boolean){
 // A warning stays short however many monitors it is about: an archive takes no more than 4,096 characters.
 const NAMED=10
 const named=(names:string[])=>[...names.slice(0,NAMED),...(names.length>NAMED?[`and ${names.length-NAMED} more`]:[])].join('; ')
-function wording(notice:Notice){
- const list=named(notice.parts.map(part=>`${part.name} (since ${iso(part.since)}, ${part.errorClass})`))
- if(notice.kind==='gap')return {title:'Uptime did not run for a while',explanation:`Uptime's schedule did not run between ${iso(notice.from!)} and ${iso(notice.to!)}. It is running again. Nothing was checked and no alert was sent in that time, so it counts as Unknown, not as up.`}
+/** Times stand in the installation's own zone, as in every other alert. */
+function wording(notice:Notice,timeZone:string){
+ const local=(value:number)=>notificationLocalTime(value,timeZone)
+ const list=named(notice.parts.map(part=>`${part.name} (since ${local(part.since)}, ${part.errorClass})`))
+ if(notice.kind==='gap')return {title:'Uptime did not run for a while',explanation:`Uptime's schedule did not run between ${local(notice.from!)} and ${local(notice.to!)}. It is running again. Nothing was checked and no alert was sent in that time, so it counts as Unknown, not as up.`}
  if(notice.kind==='over'){
   const still=notice.still?.length?` Still failing: ${named(notice.still)}.`:''
   const dropped=notice.dropped?.length?` No longer checked because it was paused or removed, which is not a recovery: ${named(notice.dropped)}.`:''
   return {title:!notice.parts.length?'A failing check is no longer run':still?'Part of Uptime works again':'Uptime works again',explanation:`${list?`Working again: ${list}.`:''}${dropped}${still}`.trim()}
  }
  const effect=notice.parts.every(part=>part.name===PARTS.housekeeping)?'Checks and alerts go on as before.':'A monitor without a fresh result reads Unknown, not up.'
- return {title:'Part of Uptime has stopped working',explanation:`Failing: ${list}. The last run in which everything worked was ${notice.lastComplete?iso(notice.lastComplete):'not recorded'}. ${effect} This is about Uptime itself and says nothing about your sites. You get one more message when it works again.`}
+ return {title:'Part of Uptime has stopped working',explanation:`Failing: ${list}. The last run in which everything worked was ${notice.lastComplete?local(notice.lastComplete):'not recorded'}. ${effect} This is about Uptime itself and says nothing about your sites. You get one more message when it works again.`}
 }
 
 /** Mails the owner's sign-in address. The message is taken off the list before it leaves, so it is handed over at most once, and put
@@ -199,7 +203,7 @@ async function mail(env:Bindings,noticeId:string,subject:string,text:string,now:
 }
 
 async function send(env:Bindings,noticeId:string,notice:Notice,now:number){
- const {title,explanation}=wording(notice)
+ const {title,explanation}=wording(notice,(await notificationPreferences(env)).timeZone)
  if(notice.way==='mail'){
   await mail(env,noticeId,title,explanation+(env.UPTIME_ORIGIN?`\n\n${env.UPTIME_ORIGIN}/app`:''),now)
   return
