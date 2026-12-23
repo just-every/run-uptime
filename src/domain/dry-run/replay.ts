@@ -78,5 +78,7 @@ export function replay(definition:any,timing:number,outages:Span[],budget:Budget
    }
   }
  }
- return {incidents,decisions,firstCheck:(at:number)=>nextCheck(definition,timing,at)}
+ /** Whether the last check before `at` failed, or null when a pause left none in the last interval. */
+ const lastFailed=(at:number)=>{const due=nextCheck(definition,timing,at-definition.intervalMs);return due<at?down(due):null}
+ return {incidents,decisions,firstCheck:(at:number)=>nextCheck(definition,timing,at),lastFailed}
 }

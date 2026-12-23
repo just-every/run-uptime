@@ -11,7 +11,11 @@ export type Outcome={basis:Basis;seen:boolean;incidentAt:number|null;alertAt:num
  /** Whether there would have been an alert depends on what the old service's record does not hold. */
  unsure?:boolean;
  /** The earliest and latest alert, where they depend on the minute the check runs on. `alertAt` is for its schedule today. */
- between?:[number,number]}
+ between?:[number,number];
+ /** The contacts of today's alert route, each with the time of the alert or with what kept it from going out. */
+ told?:Told[];untold?:Untold[]}
+export type Told={id:string;name:string;at:number}
+export type Untold={id:string;name:string;why:string}
 export type Case={n:number;kind:'outage'|'extra';title:string;address:string;monitorId:string|null;paused:boolean;
  old:{from:number;to:number|null;alertedAt:number|null}|null;note:string;outcome:Outcome}
 export type CaseRow={n:number;at:string;title:string;address:string;watched:boolean;basis:Basis;old:string;new:string;better:Better;note:string}
@@ -30,6 +34,19 @@ export function duration(ms:number){
  return parts.length?parts.slice(0,2).map(([n,unit])=>`${n} ${unit}`).join(' '):'0 s'
 }
 const after=(ms:number)=>Math.abs(ms)<500?'at once':ms<0?`${duration(ms)} before it began`:`after ${duration(ms)}`
+const NAMES=4
+function listed(names:string[]){
+ const all=names.length>NAMES?[...names.slice(0,NAMES-1),`${names.length-NAMES+1} more`]:names
+ return [all.slice(0,-1).join(', '),all.at(-1)].filter(Boolean).join(' and ')
+}
+const grouped=<T extends {name:string}>(list:T[],by:(item:T)=>string)=>{const groups=new Map<string,string[]>();for(const item of list)groups.set(by(item),[...groups.get(by(item))??[],item.name]);return [...groups]}
+/** Contacts nobody told, by what kept each from hearing. */
+export const people=(untold:Untold[])=>grouped(untold,u=>u.why).map(([why,names])=>`${listed(names)}, ${why}`).join('; ')
+/** Whom an alert would have reached: the first ones, then the later ones with their own times. */
+function reached(told:Told[],from:number){
+ const [first,...later]=grouped(told,t=>String(t.at))
+ return `${first?` (${listed(first[1])})`:''}${later.map(([at,names])=>`, ${listed(names)} ${after(Number(at)-from)}`).join('')}`
+}
 const plural=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
 const sooner=(difference:number):Better=>Math.abs(difference)<SAME?'same':difference<0?'new':'old'
 
@@ -52,7 +69,7 @@ function row(c:Case,service:string):CaseRow{
  if(outcome.unsure)now=`Cannot be told: ${outcome.why}`
  else if(outcome.alertAt===null)now=outcome.incidentAt===null?`${outcome.seen?'Seen, but no alert':'No alert'}: ${outcome.why}`:`${replayed?'Would have opened an incident':'Opened an incident'}${opened}, but no alert: ${outcome.why}`
  else if(outcome.covered)now=`${outcome.today?'An alert would already be':'An alert was already'} open from ${duration(from-outcome.alertAt)} earlier, so no second one`
- else now=`${replayed?'Would have alerted':outcome.today?`Opened an incident${opened}; today\'s alert rules would have alerted`:'Alerted'} ${alerted()}${old||outcome.endedAt===null?'':`; over after ${duration(outcome.endedAt-from)}`}`
+ else now=`${replayed?'Would have alerted':outcome.today?`Opened an incident${opened}; today\'s alert rules would have alerted`:'Alerted'} ${alerted()}${reached(outcome.told??[],from)}${outcome.endedAt===null?'':`; over after ${duration(outcome.endedAt-from)}`}${outcome.untold?.length?`. Not told: ${people(outcome.untold)}`:''}`
  const note=[c.note&&(/[.!?]$/.test(c.note)?c.note:c.note+'.'),c.paused&&replayed?'This check is off today.':'',
   old&&outcome.alertAt!==null&&verdict(c)===null?old.alertedAt===null?`When ${service} alerted was not given, so who was first is unknown.`:'Who was first depends on the minute the check runs on.':''].filter(Boolean).join(' ')
  return {n:c.n,at:iso(from),title:c.title,address:c.address,watched:c.monitorId!==null,basis:outcome.basis,old:before,new:now,better:verdict(c),note}
@@ -71,6 +88,8 @@ function measures(cases:Case[]):Measure[]{
   {label:'Outages it opened an incident for',old:null,new:String(outages.filter(c=>c.outcome.incidentAt!==null).length),better:null},
   {label:'Outages alerted on',old:every?String(n):timed.length?`${timed.length} known`:'not given',new:`${alerted.length}${unsure?`, and ${unsure} cannot be told`:''}`,better:timed.length>alerted.length+unsure?'old':every&&!unsure?'same':null},
  ]
+ const unheard=outages.filter(c=>c.outcome.incidentAt!==null&&c.outcome.alertAt===null).length
+ if(unheard)list.splice(2,0,{label:'Incidents nobody was told of',old:null,new:String(unheard),better:null})
  if(pairs.length){
   const old=median(pairs.map(c=>c.old!.alertedAt!-c.old!.from)),now=median(pairs.map(c=>c.outcome.alertAt!-c.old!.from))
   list.push({label:`Typical wait for an alert, where both alerted (${plural(pairs.length,'outage')})`,old:duration(old),new:now<0?after(now):duration(now),better:sooner(now-old)},
@@ -144,6 +163,8 @@ export function report(input:Input){
  const watched=cases.filter(c=>c.monitorId),basis:Basis=(cases.length?watched.length>0&&watched.every(c=>c.outcome.basis==='side_by_side'):ranBeside)?'side_by_side':'replay'
  return {basis,period:{from:iso(from),to:iso(to)},ran_at:iso(now),cases:cases.length,headline:headline(cases,basis,service,from,to),measures:measures(cases),
   examples:examples(cases).map(([c,more])=>{const {at,title,old,new:now,better,note:own,n}=row(c,service),note=[own,more?`${plural(more,'more case')} like this.`:''].filter(Boolean).join(' ');return {at,title:short(title,TITLE),old:short(old,SIDE),new:short(now,SIDE),better,...(note?{note:short(note,SIDE)}:{}),url:`${url}#case-${n}`}}),
-  not_compared:limits(cases,input),url,service,all:cases.map(c=>row(c,service))}
+  not_compared:limits(cases,input),url,service,
+  /** The contacts the cases name, so that erasing one takes this dry run with it. */
+  contacts:[...new Set(cases.flatMap(c=>[...c.outcome.told??[],...c.outcome.untold??[]].map(p=>p.id)))],all:cases.map(c=>row(c,service))}
 }
 export type Report=ReturnType<typeof report>

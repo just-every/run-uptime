@@ -114,7 +114,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
   const selected=`SELECT s.id FROM alert_drill_schedules s JOIN alert_drill_consents c ON c.id=s.consent_id WHERE ${kind==='destination'?'c.destination_id=?':'c.issuer_id=? OR c.owner_id=?'}`;
   plans.push(selection('alert_drill_reminders',`run_id IN(SELECT id FROM alert_drill_runs WHERE schedule_id IN(${selected}))`,...args),selection('alert_drill_runs',`schedule_id IN(${selected})`,...args),selection('alert_drill_schedules',`id IN(${selected})`,...args),selection('alert_drill_consents',condition,...args));
  }
- if(kind==='destination')plans.push(selection('agent_door_events','uri=?','uptime://destinations/'+id),selection('scheduled_reports','destination_id=?',id),selection('alert_recipient_consents','destination_id=?',id),selection('alert_drills','destination_id=?',id),selection('notification_credentials','destination_id=?',id));
+ if(kind==='destination')plans.push(selection('dry_runs',"EXISTS(SELECT 1 FROM json_each(result,'$.contacts') WHERE value=?)",id),selection('agent_door_events','uri=?','uptime://destinations/'+id),selection('scheduled_reports','destination_id=?',id),selection('alert_recipient_consents','destination_id=?',id),selection('alert_drills','destination_id=?',id),selection('notification_credentials','destination_id=?',id));
  if(kind==='operator'){
   plans.push(selection('agent_door_installer_grants','sponsor=? OR revoked_person=?',id,id));
   for(const table of ['integration_token_usage','integration_token_events','integration_tokens'])plans.push(selection(table,'namespace IN(SELECT namespace FROM uptime_credential_grants WHERE issuer_id=?)',id));

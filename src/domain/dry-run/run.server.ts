@@ -12,9 +12,9 @@ import {sourceInstant} from '../source-history/model.ts'
 import type {Span} from '../source-history/segments.server.ts'
 import {PERIOD_DAYS,comparableMonitors,monitorAddress,oldHistory,type OldOutage,type Watched} from './history.server.ts'
 import {replay,timings,type Budget} from './replay.ts'
-import {duration,report,type Case,type Outcome} from './report.ts'
+import {duration,people,report,type Case,type Outcome,type Told,type Untold} from './report.ts'
 // @ts-ignore Shared maintenance calendar.
-import {activeMaintenance} from '../planned-maintenance.mjs'
+import {activeMaintenance,intervals} from '../planned-maintenance.mjs'
 
 const DAY=86400000,MINUTE=60000,NATIVE_LIMIT=1000,REPLAY_CHECKS=60000
 /** Outages without an incident are each looked up in the check record, a few days of checks at a time to fit in memory. */
@@ -54,27 +54,50 @@ function answering<T extends {startedAt:number;endedAt:number|null}>(incidents:T
 }
 
 type Sampler=ReturnType<Awaited<ReturnType<typeof alertRouteSampler>>>
-/** What the saved alert route would do with an incident: the first contact it lets through, after that contact's own
- * delay and quiet hours. A delayed alert goes out only while the incident is still open. The scheduled run of the next full
- * minute sends it: the check that opens an incident is accepted after the run that asked for it. */
-function firstAlert(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number):{at:number|null;why:string}{
- const sample:RouteSample={kind:'trigger',regions:definition.probes,at:incident.startedAt}
- const {recipients}=sampler(sample),contacts=recipients.filter((r:any)=>r.eligible)
- if(!contacts.length)return {at:null,why:recipients.some((r:any)=>r.reason==='email_simulated')?`nobody is told, because ${SENDS_NONE}`:'no contact on today\'s alert route is ready to be told'}
- const times=contacts.map((contact:any)=>{
-  const due=incident.startedAt+contact.contactSettings.delayMinutes*MINUTE
-  return (due===incident.startedAt?contact:sampler({...sample,at:due}).recipients.find((r:any)=>r.id===contact.id)).quietUntil??due
- }).filter((at:number)=>at<(incident.endedAt??to))
- return times.length?{at:Math.ceil(Math.min(...times)/MINUTE)*MINUTE,why:''}:{at:null,why:'every contact\'s delay or quiet hours outlast it, or the period'}
+/** The replay asks about the same minutes again and again, and quiet hours are worked out minute by minute. */
+function remembered(sampler:Sampler):Sampler{
+ const known=new Map<string,ReturnType<Sampler>>()
+ return sample=>{const key=JSON.stringify(sample);if(!known.has(key))known.set(key,sampler(sample));return known.get(key)!}
+}
+type Hearing={at:number|null;why:string;told:Told[];untold:Untold[]}
+const fullMinute=(at:number)=>Math.ceil(at/MINUTE)*MINUTE
+/** What the saved alert route would do with an incident, contact by contact. The scheduled run of the next full minute sends
+ * an alert: the check that opens an incident is accepted after the run that asked for it. At that minute the contact's delay
+ * must be over, and neither quiet hours nor planned maintenance may hold it. One held past the end of the incident is never
+ * sent. After maintenance the alert also needs a check that still fails: `failing` says what the last check before a minute
+ * found, or null when none has run since the maintenance stopped them. */
+function hearing(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number,failing:(at:number)=>boolean|null):Hearing{
+ const sample:RouteSample={kind:'trigger',regions:definition.probes,at:incident.startedAt},end=incident.endedAt??to
+ const {recipients}=sampler(sample),chosen=recipients.filter((r:any)=>r.selected),contacts=chosen.filter((r:any)=>r.eligible)
+ const told:Told[]=[],untold:Untold[]=chosen.filter((r:any)=>!r.eligible).map((r:any)=>({id:r.id,name:r.name,why:r.reason==='email_simulated'?SENDS_NONE:'not ready to be told'}))
+ if(!contacts.length)return {at:null,why:chosen.some((r:any)=>r.reason==='email_simulated')?`nobody is told, because ${SENDS_NONE}`:'no contact on today\'s alert route is ready to be told',told,untold}
+ for(const {id,name,contactSettings:{delayMinutes}} of contacts){
+  let at=fullMinute(incident.startedAt+delayMinutes*MINUTE),why=delayMinutes?`due only after a delay of ${delayMinutes} min`:'due only in the next full minute, when alerts are sent'
+  while(at<=end){
+   const window=activeMaintenance(definition,at)
+   if(window){at=fullMinute(window.endsAt);why='held by planned maintenance';continue}
+   const quiet=sampler({...sample,at}).recipients.find((r:any)=>r.id===id)!.quietUntil
+   if(quiet){at=fullMinute(quiet);why='in quiet hours';continue}
+   if(!intervals(definition,incident.startedAt,at).length)break
+   const found=failing(at)
+   if(found)break
+   why='held by planned maintenance'
+   if(found===false){at=Infinity;break}
+   at+=MINUTE
+  }
+  if(at<=end)told.push({id,name,at});else untold.push({id,name,why})
+ }
+ told.sort((a,b)=>a.at-b.at)
+ return {at:told[0]?.at??null,why:told.length?'':`nobody could be told before ${incident.endedAt===null?'the end of the period':'it was over'}: ${people(untold)}`,told,untold}
 }
 
 const silent=(basis:Outcome['basis'],seen:boolean,why:string,better:Outcome['better']='old'):Outcome=>({basis,seen,incidentAt:null,alertAt:null,endedAt:null,today:false,covered:false,why,better})
 
 /** Whether and when contacts heard of an incident Uptime raised. An incident nobody was set up to hear of, as while Uptime
  * runs beside the old service with its contacts off, is answered by today's alert route. */
-async function heard(sampler:()=>Promise<Sampler>,definition:any,incident:Native,to:number):Promise<{at:number|null;why:string;today:boolean}>{
+async function heard(sampler:()=>Promise<Sampler>,definition:any,incident:Native,to:number):Promise<Partial<Hearing>&{at:number|null;why:string;today:boolean}>{
  if(incident.told)return {at:incident.alertAt,why:incident.onlyRecorded?`nobody was told, because ${SENDS_NONE}`:incident.alertAt===null?'no contact\'s provider accepted it':'',today:false}
- return {...firstAlert(await sampler(),definition,incident,to),today:true}
+ return {...hearing(await sampler(),definition,incident,to,at=>at<(incident.endedAt??Infinity)),today:true}
 }
 
 /** An outage that began while Uptime was checking its address, and the incident Uptime raised for it. */
@@ -89,7 +112,7 @@ function beside(monitor:Watched,native:Native[],outage:OldOutage,to:number,claim
 }
 async function answered({monitor,outage}:Beside,incident:Native,sampler:()=>Promise<Sampler>,to:number):Promise<Outcome>{
  const alert=await heard(sampler,monitor.definition,incident,to)
- return {basis:'side_by_side',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:alert.today,
+ return {basis:'side_by_side',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:alert.today,told:alert.told,untold:alert.untold,
   covered:incident.startedAt<outage.from-slackOf(monitor)&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}
 }
 /** What Uptime's own checks hold for an outage it raised no incident for, or null when the check was paused throughout. */
@@ -112,7 +135,7 @@ async function replayed(switchedOn:()=>ReturnType<typeof switchedOnDefinitions>,
  }
  const route=await sampler(),runs=timings(definition,monitor.nextDue).map(timing=>replayedAt(definition,timing,route,outages,to,budget))
  // The old service's times come from checks of its own, so an alert that needed the outage's last minute is not a certain one.
- const close=outages.some(o=>o.to!==null&&runs.every(run=>run.get(o)!.alertAt!==null)&&runs.some(run=>run.get(o)!.alertAt!>o.to!-MINUTE))
+ const close=outages.some(o=>o.to!==null&&runs.every(run=>run.get(o)!.alertAt!==null)&&runs.some(run=>run.get(o)!.told!.some(t=>t.at>o.to!-MINUTE)))
  const shorter=close?timings(definition,monitor.nextDue).map(timing=>replayedAt(definition,timing,route,outages,to,budget,MINUTE)):[]
  return new Map(outages.map(outage=>[outage,agreed(definition,runs.map(run=>run.get(outage)!),shorter.map(run=>run.get(outage)!))]))
 }
@@ -125,7 +148,11 @@ function agreed(definition:any,runs:Outcome[],shorter:Outcome[]):Outcome{
  if(alerted.length<runs.length)return unsure(`it runs every ${duration(definition.intervalMs)}, and only in ${alerted.length} of the ${runs.length} places that schedule can fall would it have alerted`)
  if(shorter.some(o=>o.alertAt===null))return unsure('the outage lasts only just long enough, and the recorded times are not exact to the minute')
  const times=alerted.map(o=>o.alertAt!),between:[number,number]=[Math.min(...times),Math.max(...times)]
- return {...own,...(between[0]<between[1]&&!own.covered?{between}:{})}
+ // A contact counts as told only where every one of those times would have told them.
+ const every=[...runs,...shorter],reached=(id:string)=>every.every(o=>o.told!.some(t=>t.id===id))
+ const never=own.untold!.filter(u=>!every.some(o=>o.told!.some(t=>t.id===u.id))),named=new Map(every.flatMap(o=>o.told!).map(t=>[t.id,t.name]))
+ const perhaps=[...named].filter(([id])=>!reached(id)).map(([id,name])=>({id,name,why:'only if the minutes fall right'}))
+ return {...own,told:own.told!.filter(t=>reached(t.id)),untold:[...never,...perhaps],...(between[0]<between[1]&&!own.covered?{between}:{})}
 }
 
 /** Every outage replayed with the check running at one place in its interval, and each outage `less` shorter. */
@@ -133,7 +160,7 @@ function replayedAt(definition:any,timing:number,route:Sampler,outages:OldOutage
  const endOf=(o:OldOutage)=>o.to===null?to:Math.max(o.from+1,o.to-less)
  const result=replay(definition,timing,outages.map((o):Span=>[o.from,endOf(o)]),budget)
  for(const incident of result.incidents)if(outages.some(o=>o.to===null)&&(incident.endedAt??0)>=to)incident.endedAt=null
- const alerts=new Map(result.incidents.map(incident=>[incident,firstAlert(route,definition,incident,to)]))
+ const alerts=new Map(result.incidents.map(incident=>[incident,hearing(route,definition,incident,to,result.lastFailed)]))
  const slack=definition.timeoutMs*(definition.retries+1)
  return new Map(outages.map((outage):[OldOutage,Outcome]=>{
   const end=endOf(outage),during=result.decisions.filter(d=>d.at>=outage.from&&d.at<end)
@@ -142,7 +169,7 @@ function replayedAt(definition:any,timing:number,route:Sampler,outages:OldOutage
   const incident=seen?result.incidents.find(i=>i.startedAt>=outage.from&&i.startedAt<=end+slack)??answering(result.incidents,outage.from,end,0):undefined
   if(incident){
    const alert=alerts.get(incident)!
-   return [outage,{basis:'replay',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:true,covered:incident.startedAt<outage.from&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}]
+   return [outage,{basis:'replay',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:true,told:alert.told,untold:alert.untold,covered:incident.startedAt<outage.from&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}]
   }
   const every=duration(definition.intervalMs)
   if(!seen&&!during.length&&activeMaintenance(definition,outage.from)?.mode==='pause')return [outage,silent('replay',false,'planned maintenance would have paused its checks',null)]
@@ -168,7 +195,7 @@ export async function dryRun(env:Bindings,store:D1Database,input:any){
  // Every route, and what switching a check on needs, is read once and only when a case asks for it.
  let routes:ReturnType<typeof alertRouteSampler>|undefined,switching:ReturnType<typeof switchedOnDefinitions>|undefined
  const samplers=new Map<string,Sampler>(),switchedOn=()=>switching??=switchedOnDefinitions(env)
- const samplerOf=(id:string)=>async()=>{const of=await (routes??=alertRouteSampler(env));if(!samplers.has(id))samplers.set(id,of(id));return samplers.get(id)!}
+ const samplerOf=(id:string)=>async()=>{const of=await (routes??=alertRouteSampler(env));if(!samplers.has(id))samplers.set(id,remembered(of(id)));return samplers.get(id)!}
  const watched=monitors.map(monitor=>{
   const own=native.filter(i=>i.monitor_id===monitor.id),outages=old.outages.filter(o=>o.monitorIds.includes(monitor.id))
   for(const i of own)if(outages.some(o=>overlaps(i,o.from,o.to??to)))claimed.add(i.id)
@@ -197,13 +224,13 @@ export async function dryRun(env:Bindings,store:D1Database,input:any){
   if(old.covered&&(!span||i.startedAt<span.from||i.startedAt>span.to))continue
   const alert=await heard(samplerOf(monitor.id),monitor.definition,i,to)
   cases.push({kind:'extra',title:monitor.name,address:monitorAddress(monitor.definition),monitorId:monitor.id,paused:!monitor.enabled,old:null,note:'',
-   outcome:{basis:'side_by_side',seen:true,incidentAt:i.startedAt,alertAt:alert.at,endedAt:i.endedAt,today:alert.today,covered:false,why:alert.why,better:null}})
+   outcome:{basis:'side_by_side',seen:true,incidentAt:i.startedAt,alertAt:alert.at,endedAt:i.endedAt,today:alert.today,told:alert.told,untold:alert.untold,covered:false,why:alert.why,better:null}})
  }
  const id=crypto.randomUUID(),url=`${env.UPTIME_ORIGIN}/app/dry-runs/${id}`
  const ranBeside=monitors.some(m=>m.firstCheckAt!==null&&m.firstCheckAt<=from&&(!old.covered||old.covered.has(m.id)))
  const spans=old.covered&&[...old.covered.values()],covered=spans&&{from:Math.min(...spans.map(s=>s.from)),to:Math.max(...spans.map(s=>s.to))}
  const result=report({url,service:old.service,from,to,now,cases,outside:old.outside,covered,ranBeside})
- const {all,service,...answer}=result
+ const {all,service,contacts,...answer}=result
  await store.batch([
   store.prepare('INSERT INTO dry_runs(id,ran_at,monitor_ids,result) VALUES(?,?,?,?)').bind(id,now,JSON.stringify([...new Set([...cases.flatMap(c=>c.monitorId?[c.monitorId]:[]),...old.outages.flatMap(o=>o.monitorIds)])]),JSON.stringify(result)),
   store.prepare('DELETE FROM dry_runs WHERE id NOT IN(SELECT id FROM dry_runs ORDER BY ran_at DESC,id LIMIT ?)').bind(KEPT),

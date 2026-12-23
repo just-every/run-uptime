@@ -125,17 +125,20 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.ok(!JSON.stringify(first).includes(foreign.incident.id));
   assert.doesNotMatch(JSON.stringify(first),/example\.test|destination|handoff|transport|webhook|snapshot/i);
   // A dry run over an old service's outages reaches nobody, even with a contact ready to be told.
-  await http.json('/api/notifications/destinations',{name:'Desk',enabled:true,kind:'webhook',url:'https://desk.example.com/hook'});
+  const desk=await http.json('/api/notifications/destinations',{name:'Desk',enabled:true,kind:'webhook',url:'https://desk.example.com/hook'});
   const event=(start,end,alertedAt)=>({address:definition.url,from:start,to:end,alertedAt});
   const dry=(await c.tool('uptime.dry_runs.run',{from:from-7200000,to,service:'Old monitor',
    events:[event(from-3600000,from-3300000,from-3400000),event(trigger.startedAt,incident.endedAt,trigger.startedAt)]})).result.structuredContent;
   assert.deepEqual([dry.cases,dry.basis],[3,'replay']);
-  assert.deepEqual(dry.examples.map(e=>[e.better,/^(Would have alerted|Opened an incident.*; today's alert rules would have alerted)/.exec(e.new)?.[0].slice(0,18)]),
-   [[null,'Opened an incident'],['new','Would have alerted'],['same','Opened an incident']],'the other monitor\'s own incident, one replayed outage, one from the record');
+  assert.deepEqual(dry.examples.map(e=>[e.better,/^(Would have alerted .* \(Desk\)|Opened an incident.*; today's alert rules would have alerted .* \(Desk\)|Opened an incident.*, but no alert: nobody could be told before (it was over|the end of the period): Desk)/.exec(e.new)?.[0].slice(0,18),...(e.better==='old'?[/no alert/.test(e.new)]:[])]),
+   Math.ceil(trigger.startedAt/60000)*60000<=incident.endedAt?[[null,'Opened an incident'],['new','Would have alerted'],['same','Opened an incident']]
+    :[['old','Opened an incident',true],[null,'Opened an incident'],['new','Would have alerted']],
+   'the other monitor\'s own incident, one replayed outage, and one from the record, which may end before the full minute that sends its alert');
   assert.match(await (await http.send(new URL(dry.url).pathname)).text(),/Every case \(3\)/);
-  // An outage shorter than the check's interval may or may not have met a check: the dry run says so and counts no alert.
+  // An outage with only its last seconds after the minute that sends the alert: nobody can tell, and it counts as no alert.
   const rehearse=async(...events)=>(await c.tool('uptime.dry_runs.run',{from:from-7200000,to:from-60000,service:'Old monitor',events})).result.structuredContent;
-  const between=await rehearse(event(from-3600000,from-3595000,from-3599000));
+  const early=Math.floor(from/60000)*60000-3600000;
+  const between=await rehearse(event(early+20000,early+75000,early+25000));
   assert.match(between.headline,/on 0 of the 1 outage .* on 1 nobody can tell from this record/);
   assert.deepEqual(between.examples.map(e=>[e.new.slice(0,15),e.better]),[['Cannot be told:',null]]);
   assert.deepEqual(await snapshot(),before);
@@ -164,6 +167,10 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   const revoked=await call(next);
   assert.equal(revoked.status,401);
   assert.equal(revoked.result?.structuredContent,undefined);
+  const page=async run=>(await http.send(new URL(run.url).pathname)).status;
+  assert.equal(await page(dry),200);
+  await http.json('/api/notifications/destinations/'+desk.id,undefined,{method:'DELETE'});
+  assert.equal(await page(dry),404,'a dry run that names a contact is erased with the contact');
   console.log('PASS MCP checkout window, expired coverage, late 200, incident boundaries, read selection, policy, Stop and revocation');
  }finally{await target.close()}
 });
