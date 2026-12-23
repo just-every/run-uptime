@@ -9,7 +9,7 @@ import {saveAsYouGo,savedLine,failureLine} from './settings-save.js';
 // and the card keeps the owner's choice, says why and offers Retry against the current revision. The card fills itself
 // (data-owned), so a choice not yet applied survives the console's refresh.
 const list=names=>names.length<2?names.join(''):`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`;
-const skipped={disabled:'disabled',credentials_missing:'credentials missing',mail_not_configured:'email not set up',destination_missing:'erased'};
+const skipped={disabled:'disabled',credentials_missing:'credentials missing',mail_not_configured:'email not set up',email_simulated:'this copy sends no email',destination_missing:'erased'};
 // "now · repeats every 30 min": when a contact is told and what follows.
 function scheduleLine(s){
  const parts=[s.delayMinutes?`after ${s.delayMinutes} min`:'now'];

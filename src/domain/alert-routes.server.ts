@@ -47,20 +47,22 @@ async function context(env:Bindings,monitorId:string|null,{readOnly=false}={}){
 const scopedPolicy=(rows:any[],scope:RouteScope,value:string)=>{const row=rows.find(r=>r.scope_kind===scope&&r.scope_value===value);return row?routePolicy(row):defaultPolicy(scope,value)};
 // The four scopes a monitor inherits through, with the reviewed policy in place of its own scope's saved one.
 const monitorPolicies=(rows:any[],monitor:any,replaced?:RoutePolicy)=>routeScopes.map(scope=>{const value=scopeValue(scope,monitor);return replaced&&replaced.scope===scope&&replaced.value===value?replaced:scopedPolicy(rows,scope,value)});
-function previewRecipients(policies:RoutePolicy[],contacts:any[],configured:boolean,candidates:any[]=[],sample?:RouteSample,environment?:string){
+// Why no email contact can be told, or null when email leaves this installation.
+const mailGap=(env:Bindings)=>mailSimulated(env)?'email_simulated':mailConfigured(env)?null:'mail_not_configured';
+function previewRecipients(policies:RoutePolicy[],contacts:any[],noMail:string|null,candidates:any[]=[],sample?:RouteSample,environment?:string){
  const effective=effectivePolicy(policies),ids=effective.destinationIds;
  const recipients=contacts.map(d=>{
   const team=candidates.filter(c=>c.destination_id===d.id&&effective.teamIds.includes(c.team_id)),direct=(effective.mode==='all'&&!d.explicitOnly)||ids.includes(d.id),selected=direct||team.length>0;
   const blocked=sample?filterReasons(effective.filters,environment,sample):[],recipientAllowed=direct||team.some(c=>c.live&&c.team_enabled&&c.credential_current);
   const until=sample?quietPreview(effective.quietHours,effective.contactSettings[d.id]?.quietHours,sample.at):null;
-  const reason=!selected?(effective.fallback.destinationIds.includes(d.id)?'fallback_only':'not_selected'):!recipientAllowed?'team_recipient_ineligible':blocked.length?blocked[0]:!d.enabled?'disabled':!d.credentialsAvailable?'credentials_missing':d.kind==='email'&&!configured?'mail_not_configured':'ready';
+  const reason=!selected?(effective.fallback.destinationIds.includes(d.id)?'fallback_only':'not_selected'):!recipientAllowed?'team_recipient_ineligible':blocked.length?blocked[0]:!d.enabled?'disabled':!d.credentialsAvailable?'credentials_missing':d.kind==='email'&&noMail?noMail:'ready';
   return {...d,selected,eligible:reason==='ready',reason,...(sample?{quietUntil:until,outcome:reason!=='ready'?'excluded':until?'held_quiet':'ready'}:{}),teamIds:team.map(c=>c.team_id),contactSettings:effective.contactSettings[d.id]??defaultContactSettings};
  });
  for(const id of ids)if(!contacts.some(d=>d.id===id))recipients.push({id,name:'Missing or erased destination',kind:null,enabled:false,credentialsAvailable:false,selected:true,eligible:false,reason:'destination_missing'});
  // Fallback contacts keep their own ROUTING-002 schedule and are messaged only after an earlier contact fails.
  const fallback=effective.fallback.destinationIds.map((id,index)=>{
   const d=contacts.find(c=>c.id===id),blocked=sample?filterReasons(effective.filters,environment,sample):[],until=sample?quietPreview(effective.quietHours,effective.contactSettings[id]?.quietHours,sample.at):null;
-  const reason=blocked.length?blocked[0]:!d?'destination_missing':!d.enabled?'disabled':!d.credentialsAvailable?'credentials_missing':d.kind==='email'&&!configured?'mail_not_configured':'ready';
+  const reason=blocked.length?blocked[0]:!d?'destination_missing':!d.enabled?'disabled':!d.credentialsAvailable?'credentials_missing':d.kind==='email'&&noMail?noMail:'ready';
   return {id,name:d?.name??'Missing or erased destination',kind:d?.kind??null,order:index+1,eligible:reason==='ready',reason,...(sample?{quietUntil:until,outcome:reason!=='ready'?'excluded':until?'held_quiet':'fallback_only'}:{}),contactSettings:effective.contactSettings[id]??defaultContactSettings};
  });
  return {effective,recipients,fallback,quietHours:effective.quietHours,fallbackDeadlineSeconds:effective.fallback.deadlineSeconds,readyCount:recipients.filter(d=>d.eligible).length};
@@ -68,9 +70,8 @@ function previewRecipients(policies:RoutePolicy[],contacts:any[],configured:bool
 export async function readAlertRoute(env:Bindings,monitorId:string,{readOnly=false}={}){
  const ctx=await context(env,monitorId,{readOnly});
  const changes=await env.DB.prepare(`SELECT * FROM alert_route_changes WHERE (scope_kind='monitor' AND scope_value=?) OR (scope_kind='service' AND scope_value=?) OR (scope_kind='group' AND scope_value=?) OR scope_kind='installation' ORDER BY changed_at DESC,rowid DESC LIMIT 30`).bind(monitorId,scopeValue('service',ctx.monitor!),scopeValue('group',ctx.monitor!)).all<any>();
- const told=previewRecipients(ctx.policies,ctx.destinations,mailConfigured(env),await teamCandidates(env,monitorId));
- // Every contact that is ready is an email, and this copy sends none: nobody hears about an outage.
- const onlySimulatedEmail=mailSimulated(env)&&told.readyCount>0&&[...told.recipients,...told.fallback].every(d=>!d.eligible||d.kind==='email');
+ const told=previewRecipients(ctx.policies,ctx.destinations,mailGap(env),await teamCandidates(env,monitorId));
+ const onlySimulatedEmail=!told.readyCount&&told.recipients.some(d=>d.reason==='email_simulated');
  return {monitorId,policies:ctx.policies,...told,...(onlySimulatedEmail?{onlySimulatedEmail}:{}),teams:(await env.DB.prepare('SELECT id,name,enabled FROM alert_teams ORDER BY name,id').all<any>()).results.map(t=>({id:t.id,name:t.name,enabled:!!t.enabled})),locations:(ctx.monitor!.definition.probes??[]).map((id:string)=>({id,label:ctx.monitor!.definition.assignments?.[id]?.networkLabel??id})),environment:ctx.monitor!.definition.environment??null,gaps,changes:changes.results.map(r=>({id:r.id,scope:r.scope_kind,value:r.scope_value,previous:JSON.parse(r.previous_policy),current:JSON.parse(r.current_policy),changedAt:r.changed_at,actorRef:r.actor_ref}))};
 }
 async function plan(env:Bindings,monitorId:string|null,raw:any,{readOnly=false}={}){
@@ -88,12 +89,12 @@ async function plan(env:Bindings,monitorId:string|null,raw:any,{readOnly=false}=
  const knownTeams=(await env.DB.prepare('SELECT id FROM alert_teams').all<{id:string}>()).results;
  if(teamIds.some(id=>!knownTeams.some(t=>t.id===id)))throw Error('A selected team does not exist');
  const current={...previous,teamIds,filters:input.filters??previous.filters,quietHours:input.quietHours===undefined?previous.quietHours:input.quietHours,mode:input.mode,destinationIds:input.destinationIds,contactSettings:input.contactSettings!,fallback:input.fallback,revision:previous.revision+1};
- const policies=ctx.policies.map(p=>p.scope===input.scope?current:p),preview=previewRecipients(policies,ctx.destinations,mailConfigured(env),monitorId===null?[]:await teamCandidates(env,monitorId));
+ const policies=ctx.policies.map(p=>p.scope===input.scope?current:p),preview=previewRecipients(policies,ctx.destinations,mailGap(env),monitorId===null?[]:await teamCandidates(env,monitorId));
  const monitors=await env.DB.prepare('SELECT id,revision,definition FROM monitors ORDER BY id').all<any>();
  const candidates=await teamCandidates(env);
  const affected=monitors.results.filter(m=>input.scope==='installation'||(input.scope==='monitor'?m.id===monitorId:JSON.parse(m.definition)[input.scope]===value)).map(m=>{
   const monitor={id:m.id,definition:JSON.parse(m.definition)};
-  const p=previewRecipients(monitorPolicies(ctx.rows,monitor,current),ctx.destinations,mailConfigured(env),candidates.filter(c=>c.monitor_id===m.id));
+  const p=previewRecipients(monitorPolicies(ctx.rows,monitor,current),ctx.destinations,mailGap(env),candidates.filter(c=>c.monitor_id===m.id));
   return {id:m.id,name:monitor.definition.name,revision:m.revision,effective:p.effective,readyCount:p.readyCount,selectedIds:p.recipients.filter(d=>d.selected).map(d=>d.id),blocked:p.recipients.filter(d=>d.selected&&!d.eligible).map(d=>({id:d.id,reason:d.reason}))};
  });
  if(await snapshot(env)!==before)throw Object.assign(Error('Routing inputs changed; preview again'),{status:409});
@@ -134,7 +135,7 @@ export async function readInstallationRoute(env:Bindings){
  const ctx=await context(env,null),policy=ctx.policies[0],monitors=await env.DB.prepare('SELECT id,definition FROM monitors ORDER BY rowid').all<any>();
  // Monitors whose route is set at monitor, service or group scope choose their own recipients.
  const overrides=monitors.results.map(m=>({id:m.id,definition:JSON.parse(m.definition)})).flatMap(monitor=>{const scope=effectivePolicy(monitorPolicies(ctx.rows,monitor)).scope;return scope==='installation'?[]:[{monitorId:monitor.id,name:monitor.definition.name,scope}]});
- return {mode:policy.mode,destinationIds:policy.destinationIds,contactSettings:policy.contactSettings,fallback:policy.fallback,teamIds:policy.teamIds,revision:policy.revision,updatedAt:policy.updatedAt,destinations:previewRecipients(ctx.policies,ctx.destinations,mailConfigured(env)).recipients,overrides};
+ return {mode:policy.mode,destinationIds:policy.destinationIds,contactSettings:policy.contactSettings,fallback:policy.fallback,teamIds:policy.teamIds,revision:policy.revision,updatedAt:policy.updatedAt,destinations:previewRecipients(ctx.policies,ctx.destinations,mailGap(env)).recipients,overrides};
 }
 export async function previewInstallationRoute(env:Bindings,raw:any){const {monitor,snapshot,...result}=await plan(env,null,installationScope(raw));return result}
 export async function applyInstallationRoute(env:Bindings,raw:any,actor:AuditActor){return {...await applyPlan(env,null,installationScope(raw),actor),...await readInstallationRoute(env)}}
@@ -160,7 +161,7 @@ export async function alertRouteSampler(env:Bindings){
 }
 function routeSample(env:Bindings,{definition}:{definition:any},policies:RoutePolicy[],contacts:any[],candidates:any[],sample:RouteSample){
  const override=sample.kind==='slow'&&Array.isArray(definition.slow?.destinationIds)?{...effectivePolicy(policies),destinationIds:definition.slow.destinationIds,teamIds:[],contactSettings:definition.slow.contactSettings??{},mode:'selected' as const,fallback:{destinationIds:[],deadlineSeconds:120}}:null
- const result=previewRecipients(override?[override]:policies,contacts,mailConfigured(env),candidates,sample,definition.environment)
+ const result=previewRecipients(override?[override]:policies,contacts,mailGap(env),candidates,sample,definition.environment)
  return {...result,sample,excludedMembers:candidates.filter(c=>result.effective.teamIds.includes(c.team_id)&&(!c.destination_id||!c.live||!c.team_enabled||!c.credential_current)).map(c=>({teamId:c.team_id,operatorId:c.operator_id,reason:!c.destination_id?'no_consent':!c.team_enabled?'team_disabled':'consent_inactive_or_out_of_scope'})),gaps}
 }
 
