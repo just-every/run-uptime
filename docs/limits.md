@@ -2,19 +2,26 @@ Uptime does a small set of things carefully. This page lists what it leaves out,
 
 ## Checks it does not run
 
-[Monitors and evidence](/docs/monitors) lists every kind of check Uptime runs, from websites and scheduled jobs to certificates, DNS and [browser flows](/docs/browser-flows). Some kinds need [a private runner](/docs/runner): the Cloudflare Worker cannot send an ICMP ping or open a page in a browser.
+[Monitors and evidence](/docs/monitors) lists every kind of check Uptime runs, from websites and scheduled jobs to certificates, DNS and [browser flows](/docs/browser-flows). Some need [a private runner](/docs/runner) on a machine of yours, because the hosted Cloudflare Worker cannot run them:
+
+- ping and UDP,
+- browser journeys,
+- checks that sign in or send a private header, and
+- checks more often than once a minute.
+
+Uptime does not compare pictures of a page.
 
 ## Channels and workflows it does not have
 
-Notifications go to email, a signed JSON webhook or a Slack incoming webhook. Each monitor can [choose its own contacts and fallbacks](/docs/notifications#route-an-incident-to-the-right-contacts). Uptime does not provide:
+Notifications go to email, a signed JSON webhook or a Slack incoming webhook. Every enabled destination hears about every monitor until you [choose who is told, with fallback contacts](/docs/notifications#route-an-incident-to-the-right-contacts). Uptime does not provide:
 
 - Teams or Discord delivery,
-- SMS,
-- on-call paging,
+- text messages, phone calls or app notifications,
+- on-call rotas or paging,
 - incident escalation beyond fallback contacts, or
 - public status pages or other public communication.
 
-If you need those, you can send Uptime's signed JSON to a receiver of your own. See [Notifications](/docs/notifications).
+If somebody must be woken at night, keep a service that rings or texts them. You can send Uptime's signed JSON to a receiver of your own. See [Notifications](/docs/notifications).
 
 ## Private runner cadence
 
