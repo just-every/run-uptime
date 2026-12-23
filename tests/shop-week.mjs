@@ -60,6 +60,7 @@ try{
  await wait('2026-11-02 08:00');
  const certificate=(await read('Shop certificate')).current;
  assert.equal(certificate.state,'Healthy');assert.equal(certificate.expiry.expiresOn,'2026-11-18');
+ assert.deepEqual((await ok('incidents.list',{})).expiring.map(({name,expiresOn,delivery})=>[name,expiresOn,delivery]),[['Shop certificate','2026-11-18',{contacts:2,accepted:2,waiting:0}]],'it is listed beside the incidents, with who took the warning');
  note('agent','The certificate is valid but: '+certificate.expiry.explanation);
  const routed=await ok('routes.read',{id:(await read('Checkout')).id}),receiver=name=>routed.recipients.find(r=>r.name===name).id;
  const team=receiver('Shop team channel');

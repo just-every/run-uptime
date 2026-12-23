@@ -17,6 +17,7 @@ import {runnerRuntime} from './private-runner.ts'
 import {hostedInstallation} from './hosted-runner.ts'
 import {cronStarted} from './cron-run.server.ts'
 import {currentDefinition,readSchedule,scheduleFor,type Schedule} from './scheduled-run.server.ts'
+import {openExpiryEvents} from './expiry-notices.server.ts'
 import {notificationOverview} from './notifications.server.ts'
 import {notificationPreferences} from './notification-preferences.server.ts'
 import {installationName} from './installation-name.server.ts'
@@ -105,6 +106,9 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  if(schedule.settles!==null)clock.at(schedule.settles+1);
  const running=scheduleFor(schedule,now,id=>basics.some(m=>m.id===id));
  const [monitors,fullAvailability]=await Promise.all([Promise.all(basics.map(m=>monitorState(env,m,now,runners,legacy,staleMs,readOnly,clock,schedule))),list?undefined:availabilityOverview(env.DB,basics,now)]);
+ // Such a check reads Healthy until the day it fails, so its open warning is shown beside its state.
+ const dated=readOnly?[]:basics.filter(m=>['tls','domain'].includes(m.definition.type)&&m.definition.enabled).map(m=>m.id)
+ const expiry=dated.length?await openExpiryEvents(env,dated):new Map()
  const common={alerts:alerts.results.map(r=>({...r,event:JSON.parse(r.event)})),
   runner:{...runnerRuntime(env,runners),cronStarted:started,schedule:running,identity:'private-runner',version:'uptime-node/0.1.0',independentVantage:new Set(runners.filter((r:any)=>r.revokedAt===null).map((r:any)=>r.networkLabel)).size>1,runners,...(readOnly?{}:{grants:grants(env),contact,externalCheckUrl:external.url})},
   installationName:name,timeZone:(notifications?.preferences??preferences)!.timeZone,...(notifications?{notifications}:{}),now};
@@ -116,12 +120,12 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
    m.state.state,m.state.notificationOpen,m.state.incidentKey,
    m.state.regions?.map(({probe,state}:any)=>[probe,state]),m.checking.reporting,
    m.checking.missing.map(({name,thisComputer})=>[name,thisComputer])]),
-  runners.map(({lastContactAt,...runner})=>runner),common.runner.hosted,started,[running.state,running.failing,running.explanation],name,common.timeZone,common.alerts,
+  runners.map(({lastContactAt,...runner})=>runner),common.runner.hosted,started,[running.state,running.failing,running.explanation],name,common.timeZone,common.alerts,[...expiry],
   notifications&&{...notifications,runnerContact:undefined},
  ],now,interval.expiresAt):undefined;
  if(validator?.unchanged)return {headers:validator.headers};
  const availability=fullAvailability??await availabilityOverview(env.DB,basics,now,true);
- const snapshot={...common,monitors:monitors.map(m=>({...m,availability:availability.get(m.id),externalCheck:externalCheckOf(m.definition,external)}))};
+ const snapshot={...common,monitors:monitors.map(m=>({...m,...(expiry.has(m.id)?{expiry:expiry.get(m.id)}:{}),availability:availability.get(m.id),externalCheck:externalCheckOf(m.definition,external)}))};
  return {snapshot,headers:validator?.headers,...interval};
 }
 // When the monitor's previous scheduled check last started at any vantage: the claim time (a scheduled slot's lease runs exactly

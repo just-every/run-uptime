@@ -1,4 +1,4 @@
-import {escape} from './console-format.js';
+import {escape,warningTold} from './console-format.js';
 // The TCP, DNS, TLS and domain parts of a monitor's page: what the check expects, a one-line summary of each attempt's
 // facts, and the staged expiry warnings with their renewal follow-through (from the monitor's own outbox events).
 export const PROTOCOL_KINDS={ping:'ICMP ping check',udp:'UDP request and response check',tcp:'TCP port check',dns:'DNS record check',tls:'TLS certificate check',domain:'Domain expiry check'};
@@ -52,7 +52,7 @@ export function expiryPanel(m,data){
  const renewed=new Set(events.filter(e=>e.kind==='renewal').map(e=>e.incidentKey));
  const open=events.filter(e=>e.kind==='expiry'&&!renewed.has(e.incidentKey)),closed=events.filter(e=>e.kind==='renewal');
  const what=m.definition.type==='tls'?'certificate':'registration';
- const item=(e,state)=>`<li><p><span class="ui-pill ${state==='Open'?'degraded':'healthy'}">${state}</span> <strong>${escape(e.title)}</strong></p><p>${escape(e.explanation)}</p><p class="muted"><time datetime="${escape(new Date(e.observedAt).toISOString())}">${escape(new Date(e.observedAt).toLocaleString())}</time></p></li>`;
+ const item=(e,state)=>`<li><p><span class="ui-pill ${state==='Open'?'degraded':'healthy'}">${state}</span> <strong>${escape(e.title)}</strong></p><p>${escape(e.explanation)}</p>${state==='Open'&&m.expiry?.explanation===e.explanation?`<p>${escape(warningTold(m.expiry.delivery).replace(/^./,c=>c.toUpperCase()))}.</p>`:''}<p class="muted"><time datetime="${escape(new Date(e.observedAt).toISOString())}">${escape(new Date(e.observedAt).toLocaleString())}</time></p></li>`;
  const body=open.length||closed.length?`<ul class="expiry-list">${open.map(e=>item(e,'Open')).join('')}${closed.map(e=>item(e,'Renewed')).join('')}</ul>`:`<p>No warnings yet. Each warning stage alerts once, and a warning stays open until a renewed ${what} is observed.</p>`;
  return `<section class="ui-card panel expiry" aria-labelledby="expiry-heading"><h2 id="expiry-heading">Expiry warnings</h2>${body}</section>`;
 }
