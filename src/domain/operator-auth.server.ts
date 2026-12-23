@@ -7,6 +7,9 @@ import {authorizedDatabase} from './access-database.server.ts'
 import {mailSender} from './mail.server.ts'
 import {authDocument} from './auth-document.server.ts'
 import branding from '../branding.json' with {type:'json'}
+import {businessOpenProof} from '../base/modules/owner-claim/business-open.mjs'
+import {installationTrust} from '../agent-door/trust.server.ts'
+import {DOOR_KEY} from './business-import/door-key.ts'
 import {createOperatorAuth,createAuthHandler,createSignInHandler,AuthError,isLoopbackHost} from '../base/modules/operator-auth/index.mjs'
 import {operatorMailSender} from './operator-mail.server.ts'
 export interface AuthBindings {RER_AGENT_INSTALLER_KEYS?:string;UPTIME_INSTALLER_MONITOR_ID?:string;RER_DEPLOY_FINGERPRINT?:string;RER_DEPLOY_VERSION?:string;RER_VERSION?:{id:string};UPTIME_DEPLOY_ENVIRONMENT?:string;ONCALL_HANDOFF_URL?:string;UPTIME_DECLARED_HEARTBEATS?:string;LAMP_INTAKE_ORIGIN?:string;UPTIME_TIME_ZONE?:string;RER_BUSINESS_TRUST?:string;RER_DEMO?:string;RER_DEMO_EXPIRES?:string;DB:D1Database;UPTIME_ORIGIN?:string;UPTIME_LOCAL_REVIEW?:string;OWNER_EMAIL?:string;SESSION_SECRET?:string;SETUP_TOKEN?:string;MAIL_FROM?:string;SENDGRID_API_KEY?:string;MAIL_PROVIDER?:string;MAIL_RECIPIENTS?:string;MAIL_API_KEY?:string;MAIL_RELAY_URL?:string;MAIL_PROVIDER_API_KEY?:string;MAIL_ACCOUNT_ID?:string;CLOUDFLARE_MAIL_API_KEY?:string;RER_OWNER_CLAIM_ISSUER?:string;RER_OWNER_CLAIM_INSTALLATION_ID?:string;RER_OWNER_CLAIM_APP_ORIGIN?:string;RER_OWNER_CLAIM_PUBLIC_KEYS?:string;RER_IMPORT_DOOR?:string;RER_MANAGEMENT_ORIGIN?:string;RER_INSTALLATION_ID?:string;RER_DEV_KEY?:string;RER_DEV_IDENTITY?:string}
@@ -24,9 +27,12 @@ export function invitationResult(env:AuthBindings,result:{status:'accepted'}){
 export function authConfig(env:AuthBindings){const local=env.UPTIME_LOCAL_REVIEW==='true';return {origin:env.UPTIME_ORIGIN!,local,branding:{productName:branding.name,accentColor:branding.primaryColor,signInPath:'/login',theme:'/rer-theme.css',mark:'/brand/mark.svg'},OWNER_EMAIL:env.OWNER_EMAIL!,SESSION_SECRET:env.SESSION_SECRET!,...(env.SETUP_TOKEN?{SETUP_TOKEN:env.SETUP_TOKEN}:{}),...(env.MAIL_FROM?{MAIL_FROM:env.MAIL_FROM}:{}),...(local?{ipLimit:1000,emailLimit:1000}:{})}}
 export function operatorAuth(env:AuthBindings){
  const local=env.UPTIME_LOCAL_REVIEW==='true',development=developmentMail(env);
+ // A link that names another address, as after a move, opens nothing here and keeps nobody from signing in.
+ const trust=env.RER_OWNER_CLAIM_APP_ORIGIN===env.UPTIME_ORIGIN?installationTrust(env):null;
  if(env.MAIL_PROVIDER==='development'&&!development)throw new AuthError('invalid_configuration',503);
  return createOperatorAuth({db:env.DB,config:authConfig(env),
  hooks:{audit:({action,actorId,now})=>action==='sessions.revoke'?[auditSql({kind:'operator',ref:actorId},'session_revoke','session',crypto.randomUUID(),'1',[],now)]:[]},
+ ...(trust?{businessOpenProof:businessOpenProof({db:env.DB,trust,doorKey:DOOR_KEY})}:{}),
  ...(mailSender(env)?{mailSender:operatorMailSender(env,development)}:{}),clientIp:(request:Request)=>local?'loopback':request.headers.get('CF-Connecting-IP')??''})
 }
 // Base validates identity. The shared product policy narrows ordinary access;
@@ -34,7 +40,7 @@ export function operatorAuth(env:AuthBindings){
 // Document gates need the authenticated identity to distinguish a refused member from a signed-out visitor.
 export async function authenticatedSession(env:AuthBindings,request:Request){return operatorAuth(env).getSession(request)}
 export async function operatorSession(env:AuthBindings,request:Request){const session=await authenticatedSession(env,request);return session?.operator.role==='owner'?session:null}
-const authPaths=new Set(['/auth/owner-signin','/auth/one-click','/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/session','/auth/operators','/auth/sessions','/auth/signout','/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/setup-complete']);
+const authPaths=new Set(['/auth/owner-signin','/auth/one-click','/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/session','/auth/operators','/auth/sessions','/auth/signout','/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/setup-complete','/auth/business-open','/auth/step-up']);
 const localOwnerVerification='/login?verify=local-owner';
 function localOwnerHandoff(env:AuthBindings,url:URL){
  return env.UPTIME_LOCAL_REVIEW==='true'&&env.RER_DEV_IDENTITY===undefined&&env.RER_DEMO!=='1'&&isLoopbackHost(url.hostname);

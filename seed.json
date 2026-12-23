@@ -813,6 +813,22 @@
         "environment": "all"
       },
       {
+        "path": "/auth/step-up",
+        "match": "exact",
+        "kind": "authentication",
+        "class": "authentication",
+        "authentication": "Base operator session; mails that person a one-use confirmation of the action they asked for.",
+        "environment": "all"
+      },
+      {
+        "path": "/auth/business-open",
+        "match": "exact",
+        "kind": "authentication",
+        "class": "authentication",
+        "authentication": "One-use signed Open from the paired Business; HEAD only says that the installation takes it.",
+        "environment": "all"
+      },
+      {
         "path": "/auth/setup-complete",
         "match": "exact",
         "kind": "authentication",

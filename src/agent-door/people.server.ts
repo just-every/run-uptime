@@ -4,13 +4,16 @@ import {checkSecondFactor} from '../domain/mfa/policy.server.ts'
 import {operatorAuthPeople,type PeopleAdapter} from '../base/modules/agent-door/index.ts'
 import {createBusinessSettings,type TeamAdapter} from '../base/modules/business-settings/index.ts'
 import {nativePerson} from './authority.server.ts'
+import {installationTrust} from './trust.server.ts'
 export function peopleAdapter(env:Bindings):PeopleAdapter{
  const mapped=operatorAuthPeople({db:env.DB,session:async request=>{
   const session=await authenticatedSession(env,request);if(!session)return null
   try{await checkSecondFactor(env,session)}catch{return null}return session
  }})
  const current=async(id:string)=>nativePerson(env,id)
- return {...mapped,
+ // In an installation linked to a Business, a session reads and pauses. A yes also needs the person behind it: a sign-in
+ // or a step-up they confirmed by mail, or an Open their Business signed (src/domain/operator-auth.server.ts).
+ return {...mapped,...(installationTrust(env)?{provesPerson:(request:Request)=>operatorAuth(env).provesPerson!(request)}:{}),
   provenNow:request=>operatorAuth(env).provenWhereMailReaches!(request),person:current,async sponsor(claims){const bound=await mapped.sponsor(claims);return bound?.active?current(bound.id):null},async session(request){const person=await mapped.session(request);return person?current(person.id):null},businessRole:person=>person.role==='owner'?'owner':person.role==='admin'?'editor':null}
 }
 export function businessSettings(env:Bindings){

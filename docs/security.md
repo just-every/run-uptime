@@ -32,6 +32,12 @@ The same page lists each key with its last action. **Stop** ends a key at once: 
 
 Where sign-in mail reaches you, making a key asks you to confirm it is you, in this browser, first.
 
+## Give an agent its first yes
+
+When a call of your company's agent waits for you, the agent's answer carries a request that it can bring to your Business, so you hear of it there at once. Open Uptime from your Business to answer. That signed Open proves who you are, so your first yes needs no mail.
+
+In an installation linked to a Business, a session that came in another way, such as the first claim of the installation or `rer signin`, can read the Agents page and pause agents. Before it can approve anything, open Uptime from your Business or confirm by mail.
+
 ## Where your credentials live
 
 - **Request secrets** for your targets stay in owner-only files on the runner's machine. Each file binds one monitor ID and an exact target origin; a same-named reference on another monitor grants no access. The first setup after an upgrade binds valid unbound files referenced by exactly one existing monitor, including paused monitors, once. Shared and unused files, and any file a monitor names later, require explicit owner binding; dev and preview starts never bind; see [Runner credentials](/docs/runner#bind-existing-files-after-upgrading). They never enter evidence, alerts or archives.
