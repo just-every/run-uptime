@@ -213,8 +213,9 @@ export async function dryRun(env:Bindings,store:D1Database,input:any){
   if(pending.size)for(const [outage,outcome] of await replayed(switchedOn,monitor,sampler,[...pending],to,budget))outcomes.get(outage)!.push([monitor,outcome])
  }
  const cases:Omit<Case,'n'>[]=old.outages.map(outage=>{
-  // Two checks can watch one address: the first to alert answers for it, or else the one that saw most.
-  const best=outcomes.get(outage)!.sort(([,a],[,b])=>(a.alertAt??Infinity)-(b.alertAt??Infinity)||Number(b.seen)-Number(a.seen))[0]
+  // Two checks can watch one address: the first to alert answers for it, or else the one that saw most. One that is off today answers last.
+  const off=([monitor,outcome]:[Watched,Outcome])=>Number(!monitor.enabled&&outcome.basis==='replay')
+  const best=outcomes.get(outage)!.sort((x,y)=>off(x)-off(y)||(x[1].alertAt??Infinity)-(y[1].alertAt??Infinity)||Number(y[1].unsure??false)-Number(x[1].unsure??false)||Number(y[1].seen)-Number(x[1].seen))[0]
   return {kind:'outage',title:best?.[0].name??outage.address.replace(/[?#].*/,''),address:outage.address,monitorId:best?.[0].id??null,paused:best?!best[0].enabled:false,
    old:{from:outage.from,to:outage.to,alertedAt:outage.alertedAt},note:outage.note,outcome:best?.[1]??silent('replay',false,'no check in Uptime watches this address')}
  })

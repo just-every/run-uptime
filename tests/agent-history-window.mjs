@@ -141,6 +141,12 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   const between=await rehearse(event(early+20000,early+75000,early+25000));
   assert.match(between.headline,/on 0 of the 1 outage .* on 1 nobody can tell from this record/);
   assert.deepEqual(between.examples.map(e=>[e.new.slice(0,15),e.better]),[['Cannot be told:',null]]);
+  // This check is off. Alone it is taken as switched on; beside one that runs it counts as silent.
+  const long=event(early,early+600000,early+30000);
+  assert.match((await rehearse(long)).headline,/once its checks are switched on, Uptime would have alerted on 1 of the 1 outage/);
+  const beside=await rehearse(long,{monitorId:foreign.observedMonitor.id,from:early,to:early+600000});
+  assert.doesNotMatch(beside.headline,/switched on/);
+  assert.match(beside.examples.find(e=>e.new.includes('off today')).new,/^No alert: this check is off today\. If it were on: Would have alerted /);
   assert.deepEqual(await snapshot(),before);
   const native=await http.json('/api/v1/monitors/'+id+'/uptime?'+new URLSearchParams({from,to,timeZone:'UTC'}));
   assert.deepEqual(a,native.availability);
