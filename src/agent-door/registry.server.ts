@@ -62,7 +62,7 @@ import {ReportInputError} from '../domain/reports/period.ts'
 import {acceptShownIds} from './incident-id.server.ts'
 import {rootCauseAccess,rootCauseVersion,setRootCause} from './root-cause.server.ts'
 import {slowWarning} from './slow-warning.server.ts'
-import {createdMonitor} from './created-monitor.server.ts'
+import {createdMonitor,quorumWarnings} from './created-monitor.server.ts'
 import {confirmedDestination,proposeAddress,proposeInput,proposeSummary} from './propose-address.server.ts'
 import {visitsRead} from './visits.server.ts'
 import {connectLamp,connectLampClasses,connectLampInput,connectLampSummary} from './lamp-join.server.ts'
@@ -279,7 +279,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    const access=await authority(env,c,'check_write',[],a.definition,true)
    const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,a.definition)},a.definition,undefined,actor(c))
    c.emit('monitor.created',`uptime://monitors/${result!.id}`)
-   return {...await reads.monitorRead(env,c,result!.id),...await createdMonitor(env,c,result!.id,result!.definition)}
+   return {...await reads.monitorRead(env,c,result!.id),...await createdMonitor(env,c,result!.id,result!.definition,a.definition)}
   },async(a,c)=>{
    if(a.lifecycle==='creator_managed'){
     if((a.definition as any).enabled){const reason='definition.enabled must be false or left out: a disposable check starts paused. Nothing was saved. Create it, then start it with uptime.monitors.resume.';throw new ToolRefusal('invalid_arguments',reason,{reason})}
@@ -310,8 +310,10 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    ?await renameRunningMonitor({...env,DB:db},old,change.name,actor(c))
    :await save({...env,DB:db},next,a.id,actor(c),a.version)
   c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision})
-  const view={...await reads.monitorRead(env,c,a.id),...(change.slow?await slowWarning(env,c,a.id,next):{}),
-   ...(linked&&!await jobLink()?{warnings:[{code:'job_link_retired',reason:'This save made the job another type of check and ended its check-in link and key. The job\'s calls are now refused. Changing the type back does not bring them back: an owner then issues a new key on the monitor\'s page.'}]}:{})}
+  const slow:{warnings?:{code:string;reason:string}[]}=change.slow?await slowWarning(env,c,a.id,next):{}
+  const warnings=[...slow.warnings??[],...('definition' in result!?quorumWarnings(change.failureQuorum,result.definition):[]),
+   ...(linked&&!await jobLink()?[{code:'job_link_retired',reason:'This save made the job another type of check and ended its check-in link and key. The job\'s calls are now refused. Changing the type back does not bring them back: an owner then issues a new key on the monitor\'s page.'}]:[])]
+  const view={...await reads.monitorRead(env,c,a.id),...(warnings.length?{warnings}:{})}
   if(!view.enabled&&change.enabled===false)return {...view,inFlight:'unknown',notice:'Scheduling paused. A check already handed off may still finish.'}
   return view
  }

@@ -49,7 +49,7 @@ export async function createDisposable(env:Bindings,ctx:ToolContext,definition:R
  const db=lifecycleDatabase(env,ctx,access,'uptime.monitors.create')
  const monitor=await save({...env,DB:db},{...definition,type:'http',network:'public',enabled:false},undefined,actor(ctx),undefined,{operatorId:ctx.person.id,binding})
  ctx.emit('monitor.created',`uptime://monitors/${monitor!.id}`)
- return {...await monitorRead(env,ctx,monitor!.id),...await createdMonitor(env,ctx,monitor!.id,monitor!.definition)}
+ return {...await monitorRead(env,ctx,monitor!.id),...await createdMonitor(env,ctx,monitor!.id,monitor!.definition,definition)}
 }
 
 export async function disposableSelection(env:Bindings,ctx:ToolContext,id:string){
