@@ -18,12 +18,15 @@ export function externalCheckResult(canary:Check|null|undefined,freshnessMs?:num
 
 // Which part of the certificate failed, without its names or dates.
 const CERTIFICATE:Record<string,string>={trust:'the certificate is not trusted',hostname:'the certificate does not cover this host name',validity:'the certificate has expired or is not valid yet'}
+// What the deadline decided about the job, without the output the job sent along.
+const jobResult=(said:string)=>said.replace(/^(Job reported failure(?: \(exit code \d+\))?).*$/s,'$1')
+/** The same words for a confirmed failure, of which only the first failed part and its text are kept. */
+export const partResult=(assertion:string|null,said:string|null)=>assertion==='heartbeat'&&said?jobResult(said):CERTIFICATE[assertion??'']??(assertion==='refused'?'the connection was refused':null)
 function targetResult(type:string,check:Check){
  if(failed(check).some(row=>row.assertion==='timeout'))return 'no answer before the timeout'
  if(type==='tls'){const rows=failed(check).map(row=>CERTIFICATE[row.assertion??'']).filter(Boolean);if(rows.length)return rows.join('; ')}
- // What the deadline decided about the job, without the output the job sent along.
- if(type==='heartbeat'){const said=transport(check).replace(/^(Job reported failure(?: \(exit code \d+\))?).*$/s,'$1');if(said)return said}
- if(!['http','keyword'].includes(type))return 'it did not pass its checks'
+ if(type==='heartbeat'){const said=jobResult(transport(check));if(said)return said}
+ if(!['http','keyword'].includes(type))return failed(check).some(row=>row.assertion==='refused')?'the connection was refused':'it did not pass its checks'
  if(check.status)return check.status<400?`HTTP ${check.status}, but the answer did not pass its checks`:`HTTP ${check.status}`
  // Without an HTTP answer nothing was compared, so only connection errors are left.
  return transport(check)||'no answer'
