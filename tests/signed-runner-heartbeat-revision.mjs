@@ -41,18 +41,28 @@ export async function proveHeartbeatRevisionIsolation({api,runner,db,advance}){
  const newlyAuthorized=await records();
  for(const refused of [await api(path+'/success',{},headers(9)),await api(issued.data.capabilityPath+'/success',undefined,{},'GET')]){assert.equal(refused.status,400,'a replaced key ends both forms');assert.match(refused.data.error,/Heartbeat authorization required/)}
  assert.deepEqual(await records(),newlyAuthorized,'retired authority cannot alter the newly authorized revision');
+ // A new key does not start the wait again: the deadline counts from the last call under the old one, which proves nothing for the new one.
+ advance((await read()).nextDue);await runner();
+ const waiting=(await history()).filter(slot=>slot.revision===fresh.data.revision);assert.equal(waiting.length,1);assert.equal(waiting[0].status,'complete');assert.equal(waiting[0].manual,0);
+ assert.ok(waiting[0].observations.length>0);
+ for(const observation of waiting[0].observations){
+  assert.equal(observation.outcome,'runner_error','no inherited receipt can produce a passing snapshot');
+  assert.equal(observation.heartbeatJob.baselineAt,Math.max(...newlyAuthorized.runs.map(run=>run.receivedAt)),'the deadline that was already running goes on');
+  assert.equal(observation.heartbeatJob.receivedAt,null);assert.equal(observation.heartbeatJob.startedAt,null);assert.equal(observation.heartbeatJob.failure,null);
+ }
+ assert.equal((await read()).state.state,'Unknown');
  const receipt=await api(path+'/success',{},{authorization:`Bearer ${fresh.data.token}`,'x-heartbeat-sequence':'1'});
  assert.equal(receipt.status,200);assert.equal(receipt.data.revision,fresh.data.revision);
  assert.equal((await read()).state.state,'Unknown','new current-revision receipt still needs signed evaluation');
  advance((await read()).nextDue);await runner();assert.equal((await read()).state.state,'Healthy');
- const completed=await history(),passing=completed.filter(slot=>slot.revision===fresh.data.revision);
+ const completed=await history(),passing=completed.filter(slot=>slot.revision===fresh.data.revision&&slot.id!==waiting[0].id);
  assert.equal(passing.length,1);assert.equal(passing[0].status,'complete');assert.equal(passing[0].manual,0);
  assert.ok(passing[0].observations.length>0);
  for(const observation of passing[0].observations){assert.equal(observation.outcome,'pass');assert.equal(observation.heartbeatJob.receivedAt,receipt.data.receivedAt)}
- for(const slot of pending)assert.deepEqual(completed.find(row=>row.id===slot.id),slot,'earlier scheduled evidence remains immutable');
+ for(const slot of [...pending,...waiting])assert.deepEqual(completed.find(row=>row.id===slot.id),slot,'earlier scheduled evidence remains immutable');
  const final=await records(),runs=final.runs;assert.equal(runs.length,4);assert.ok(runs.some(run=>run.revision===issued.data.revision));assert.ok(runs.some(run=>run.revision===fresh.data.revision));
  assert.equal(final.authority.length,1);assert.equal(final.authority[0].revision,fresh.data.revision);assert.equal(final.authority[0].last_sequence,1);assert.equal(final.authority[0].received_at,receipt.data.receivedAt);
  assert.ok(!JSON.stringify(final.authority).includes(fresh.data.token)&&!JSON.stringify(final.authority).includes(fresh.data.urlToken),'receipt authority stores no plaintext credential');
  const monitor=await read();assert.equal((await api(`/api/monitors/${id}`,{...monitor.definition,enabled:false},{},'PATCH')).status,200);
- console.log('HEARTBEAT-001 revisions passed: saving job settings keeps the key and the URL, a used sequence stays used, a replaced key ends both, and only a scheduled signed evaluation establishes Healthy.');
+ console.log('HEARTBEAT-001 revisions passed: saving job settings keeps the key and the URL, a used sequence stays used, a replaced key ends both without starting the wait again, and only a scheduled signed evaluation establishes Healthy.');
 }
