@@ -118,8 +118,13 @@ export async function advanceContactSchedules(env:Bindings){
 }
 export async function nextContactFollowupDetail(env:Bindings,incidentId:string){
  const now=Date.now();
+ // The same first notices as in repeatReady: one that was given up before any try is followed by no repeat, so none is promised.
+ const repeats=`(json_extract(t.event,'$.kind')='slow' OR EXISTS(SELECT 1 FROM notification_jobs initial
+  LEFT JOIN integration_deliveries di ON di.namespace='uptime-notifications' AND di.id=initial.id
+  WHERE initial.id=t.id AND (${effectiveState('initial','di')} IN ('queued','sending','accepted') OR (${effectiveState('initial','di')} IN ('rejected','uncertain')
+   AND EXISTS(SELECT 1 FROM notification_delivery_attempts tried WHERE tried.delivery_id=initial.id)))))`;
  const row=await env.DB.prepare(`SELECT t.id AS deliveryId,
-  CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>?) THEN MAX(s.due_at,COALESCE(s.quiet_until,s.due_at)) WHEN ${active} AND s.next_at IS NOT NULL THEN MAX(s.next_at,COALESCE(s.quiet_until,s.next_at)) ELSE NULL END AS due,
+  CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>?) THEN MAX(s.due_at,COALESCE(s.quiet_until,s.due_at)) WHEN ${active} AND s.next_at IS NOT NULL AND ${repeats} THEN MAX(s.next_at,COALESCE(s.quiet_until,s.next_at)) ELSE NULL END AS due,
   CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>?) THEN 'notification' ELSE 'reminder' END AS kind
   FROM alert_contact_schedules s JOIN notification_jobs t ON t.id=s.trigger_job_id WHERE t.event_id=? AND NOT ${closed} ORDER BY due IS NULL,due,t.id LIMIT 1`).bind(now,now,now,now,incidentId).first<{deliveryId:string;due:number|null;kind:'notification'|'reminder'}>();
  return row?.due===null||!row?null:row;
