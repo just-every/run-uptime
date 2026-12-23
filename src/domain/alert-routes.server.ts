@@ -9,7 +9,7 @@ import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
 import {digest} from './archive-schema.ts'
 import {startDrill} from './alert-drills.server.ts'
 import {routeScopes,scopeValue,defaultPolicy,routePolicy,effectivePolicy,normalizeFallback,type RouteScope,type RoutePolicy} from './alert-routes-policy.ts'
-const gaps=['These routes apply to confirmed incident triggers and recoveries. Expiry and renewal notices still use installation-wide destinations.','Teams, filters, quiet hours and US business hours are set in this editor or through the API and CLI. A location filter matches the configured check locations of the monitor (probe IDs, shown with each location name), not a managed geographic taxonomy; severity is critical for outages, warning for Slow, info for dependency notices.','Contact delays and reminders start at confirmation. Fallback contacts are named only in a selected policy and receive incident triggers, not reminders, slow notices or tests.','Route settings and detailed change history stay in this installation; archives retain opaque audit entries.'];
+const gaps=['These routes apply to confirmed incident triggers and recoveries, and to certificate and domain expiry warnings and renewals. Contact delays, quiet hours and filters do not hold an expiry warning back.','Teams, filters, quiet hours and US business hours are set in this editor or through the API and CLI. A location filter matches the configured check locations of the monitor (probe IDs, shown with each location name), not a managed geographic taxonomy; severity is critical for outages, warning for Slow, info for dependency notices.','Contact delays and reminders start at confirmation. Fallback contacts are named only in a selected policy and receive incident triggers, not reminders, slow notices or tests.','Route settings and detailed change history stay in this installation; archives retain opaque audit entries.'];
 // No secrets: only policy, monitor revisions and destination/custody identity.
 // Fencing this snapshot makes the reviewed affected set and readiness atomic
 // with a policy edit, even when another operator changes a broader scope.
@@ -99,7 +99,9 @@ async function plan(env:Bindings,monitorId:string|null,raw:any,{readOnly=false}=
  });
  if(await snapshot(env)!==before)throw Object.assign(Error('Routing inputs changed; preview again'),{status:409});
  const result={input,value,previous,current,policies,...preview,affected,gaps};
- return {...result,digest:await digest(JSON.stringify({...result,monitorRevision:ctx.monitor?.revision??null})),monitor:ctx.monitor,snapshot:before};
+ // The digest binds what was reviewed: this policy and who each affected monitor tells. Another scope's policy counts only where it decides that.
+ const {policies:_scopes,...reviewed}=result;
+ return {...result,digest:await digest(JSON.stringify({...reviewed,monitorRevision:ctx.monitor?.revision??null})),monitor:ctx.monitor,snapshot:before};
 }
 export async function previewAlertRoute(env:Bindings,monitorId:string,input:any){const {monitor,snapshot,...result}=await plan(env,monitorId,input);return result}
 // A batch assigns monitors' own routes, so its plans always name their monitor.
