@@ -8,6 +8,7 @@ import {activeFlow,activatesFlow,activeFlowLimit,capacityMessage} from '../flow-
 import {COMPARED_FIELDS,canonical,sha256,suppliedLeaves,SCHEMA_NOTES,captureOf} from './format.ts'
 // @ts-ignore Shared catalog recognition; edition JavaScript.
 import {followedMappingOf,followedPart} from '../service-catalog/match.mjs'
+import {watchedTarget} from '../pingdom-move/watched.ts'
 import type {Mapping,SourceEntry} from './importers/index.ts'
 
 export type Action='create'|'unchanged'|'change'|'refused'|'unsupported'
@@ -31,6 +32,9 @@ export const NO_RUNNER='Open Locations to set up this installation’s first loc
 const compared=(definition:any)=>canonical(Object.fromEntries(COMPARED_FIELDS.map(k=>[k,definition[k]])))
 const storedView=(definition:any,local:number[])=>{try{return compared(validateDefinition(definition,local))}catch{return compared(definition)}}
 const same=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b)
+const watched=(definition:any)=>definition.type==='tls'?`tls ${String(definition.tls?.host).toLowerCase()} ${definition.tls?.port}`:watchedTarget(definition)
+const KEPT_SETTINGS:[string,string][]=[['name','name'],['intervalMs','interval'],['timeoutMs','timeout'],['heartbeat','period or grace'],['assertions','success rule'],['confirmSlots','number of failures before an outage'],['request','request'],['tls','warning days'],['regions','regions'],['slow','slow-response limit'],['tags','tags']]
+const listed=(words:string[])=>words.length<2?words.join(''):words.slice(0,-1).join(', ')+' and '+words.at(-1)
 const message=(error:unknown)=>error instanceof Error?error.message:'Invalid definition'
 
 export async function planState(env:Bindings):Promise<PlanState>{
@@ -53,7 +57,9 @@ export async function planState(env:Bindings):Promise<PlanState>{
  * or says why it is refused or unsupported. An entry matches the monitor its source record created before (`idFor`),
  * otherwise the monitor with its name. A monitor an earlier import released is never taken over. Without a registered
  * runner a read-only preview assumes the first one saving would create; an import refuses instead. */
-export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunner,refusal,workerCadence}:{idFor?:(item:PlanItem)=>string;requireRunner?:boolean;
+export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunner,refusal,workerCadence,keepExisting}:{idFor?:(item:PlanItem)=>string;requireRunner?:boolean;
+ /** Another product's file never makes again, or changes, a check that was made here by hand for the same address or job. */
+ keepExisting?:boolean;
  /** Another product's faster interval becomes the Worker's minute where the Worker runs the check, and the entry says so. */
  workerCadence?:boolean;
  /** Why a definition this plan would write can never be stored, or null: such an entry is refused with that reason. */
@@ -66,6 +72,8 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
  const seen=new Map<string,{label:string;url:string}>(),entries:PlanEntry[]=[],following=new Set<string>(state.followed.parts)
  // New imports are paused. A type change on an enabled monitor keeps its schedule.
  let active=monitors.filter(m=>activeFlow(m.definition)).length
+ // What an entry's own earlier import made is that entry's, never another's.
+ const taken=new Set(keepExisting&&idFor?items.map(idFor):[])
  const assign=(definition:any,input:any,previous?:any)=>assignRunners(runners,first!,definition,input,state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted},previous)
  for(const item of items){
   const {index,label,mapping}=item
@@ -99,6 +107,17 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
    }catch{regional=undefined}
    if(regional)normalized=regional
    differences.push(...(regional?[places.kept]:places.lost))
+  }
+  // A check made here by hand is not made again and keeps its settings: only its own page changes them.
+  if(keepExisting&&!own){
+   const target=watched(normalized),free=monitors.filter(m=>!taken.has(m.id)&&!state.markers.has(m.id)&&(normalized.type==='heartbeat'?m.definition.type==='heartbeat'&&m.definition.name===name:target!==null&&watched(m.definition)===target))
+   const here=free.find(m=>m.definition.name===name)??free.find(m=>['bodyIncludes','bodyExcludes'].every(key=>normalized.assertions?.[key]===undefined||same(normalized.assertions[key],m.definition.assertions?.[key])))
+   if(here){
+    taken.add(here.id)
+    const before=storedView(here.definition,local),after=compared(normalized),kept=KEPT_SETTINGS.filter(([field])=>!same(before[field],after[field])).map(([,word])=>word)
+    entries.push({index,label,name,action:'unchanged',monitorId:here.id,revision:here.revision,differences:[`${normalized.type==='heartbeat'?`The job “${here.definition.name}” is already here`:`“${here.definition.name}” already checks this address`}. Nothing is created, and it stays as it is, ${here.definition.enabled?'running':'paused'}.${kept.length?` The file has another ${listed(kept)}; change that on its page if you want it.`:''}`,...differences]});continue
+   }
+   if(free.length)differences.unshift(`“${free[0].definition.name}” already checks this address, but not for this text. Resume only the one you want to keep, or one outage alerts twice.`)
   }
   if(matches.length>1){entries.push({index,label,name,action:'refused',reason:`${label}: ${matches.length} monitors in this installation are named “${name}”. Rename them in the console first.`,differences});continue}
   if(!matches.length){

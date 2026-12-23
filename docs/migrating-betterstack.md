@@ -28,7 +28,7 @@ The [monitor response](https://betterstack.com/docs/uptime/api/list-all-existing
 
 ## Switch over without a gap or a double alert
 
-1. Apply both files. Everything is paused and Better Stack keeps watching.
+1. Apply both files. Everything they create is paused and Better Stack keeps watching. A check you already made here for the same address stays as it is and is not made again; the plan names it.
 2. Leave paused what the plan marks **Paused in Better Stack**. Set the maintenance windows and the external check address.
 3. Give each heartbeat its Uptime address and let its job call **both** addresses. A heartbeat proves nothing until its job has run once: wait for that run, up to a week for a weekly job. See [heartbeat jobs](/docs/heartbeat-jobs) for a job that also reports its own failure.
 4. Resume the other monitors **before you add an alert destination**. Uptime checks beside Better Stack and tells nobody. Wait until each monitor has a result and compare the two.

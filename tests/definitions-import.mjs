@@ -373,6 +373,15 @@ try{
  // The journeys above can outlast the five-minute second factor that changing a webhook needs.
  await completeSecondFactor(origin,cookie,fetch,Date.now(),{renew:true});
  await proveNativeManagement({origin,cookie,DB});
+ // Checks made here by hand are not made a second time by another product's list, and keep what was set on them.
+ {
+  const make=async body=>{const made=await json(await send('/api/monitors',JSON.stringify(body)));assert.equal(made.status,201);return made.body.id};
+  const mine=[await make({name:'Our invoices page',type:'http',url:'https://INVOICES.example.test',intervalMs:120000,confirmSlots:4}),await make({name:'Payroll',type:'heartbeat',intervalMs:60000,heartbeat:{maxAgeMs:86400000,graceMs:7200000}})];
+  const {entries}=(await preview(JSON.stringify({nextLink:null,data:[{...robotMonitor,id:11,friendlyName:'Invoices',url:'https://invoices.example.test/'},{id:12,friendlyName:'Payroll',type:'HEARTBEAT',interval:3600,gracePeriod:300},
+   {...robotMonitor,id:13,friendlyName:'Invoices say Total',url:'https://invoices.example.test/',type:'KEYWORD',keywordType:'ALERT_NOT_EXISTS',keywordValue:'Total'}]}))).body;
+  assert.deepEqual(entries.map(e=>[e.action,mine.indexOf(e.monitorId)]),[['unchanged',0],['unchanged',1],['create',-1]]);
+  assert.match(entries[0].differences[0],/“Our invoices page” already checks this address.*stays as it is, running.*another name, interval/);assert.match(entries[1].differences[0],/job “Payroll” is already here.*period or grace/);
+ }
  // MIGRATE-004 saved monitor settings: the same Definitions door, in a fresh installation namespace.
  await worker.dispose();({worker}=await migratedWorker({port,persist:join(directory,'site24x7'),bindings:{UPTIME_ORIGIN:origin}}));
  {

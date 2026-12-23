@@ -147,7 +147,7 @@ export function credentialRefusal(definition:unknown):string|null{
 }
 /** A read-only preview of an installation with no runner yet assumes the first one an apply establishes. */
 export function planned(state:PlanState,source:Source,namespace:string,items:PlanItem[],requireRunner=true){
- return planEntries(state,items,{requireRunner,workerCadence:source!==DEFINITION_SOURCE,idFor:item=>targetIdFor(source,namespace,item.sourceId!),refusal:credentialRefusal})
+ return planEntries(state,items,{requireRunner,workerCadence:source!==DEFINITION_SOURCE,keepExisting:source!==DEFINITION_SOURCE,idFor:item=>targetIdFor(source,namespace,item.sourceId!),refusal:credentialRefusal})
 }
 function result(entry:PlanEntry):MappingResult{
  const unmapped=entry.differences.map(reason=>({reason}))
