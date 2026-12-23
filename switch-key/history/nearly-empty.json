@@ -1,0 +1,11 @@
+{
+ "company": "Tidewater Ledger",
+ "from": "2026-10-15T00:00:00-05:00",
+ "to": "2026-11-14T00:00:00-06:00",
+ "about": "A company with two outages on record in the whole period.",
+ "maintenanceInPingdom": [{"check":"Billing","description":"Weekly billing close","first":{"from":"2026-10-18T01:00:00-05:00","to":"2026-10-18T03:00:00-05:00"},"repeats":"every 7 days, as UTC instants"}],
+ "events": [
+  {"id":"e01","service":"Pingdom","check":"Public API","address":"https://api.tidewater.example.com/health","state":"down","from":"2026-10-15T09:12:41-05:00","to":"2026-10-15T09:26:41-05:00","alerts":[{"at":"2026-10-15T09:12:50-05:00","what":"down","to":"Priya Raman","channel":"sms","result":"delivered"},{"at":"2026-10-15T09:12:53-05:00","what":"down","to":"Priya Raman","channel":"email","result":"sent"},{"at":"2026-10-15T09:26:50-05:00","what":"up","to":"Priya Raman","channel":"sms","result":"delivered"},{"at":"2026-10-15T09:26:53-05:00","what":"up","to":"Priya Raman","channel":"email","result":"sent"}]},
+  {"id":"e19","service":"Pingdom","check":"Reports","address":"https://reports.tidewater.example.com/monthly","state":"down","from":"2026-10-22T13:00:34-05:00","to":"2026-10-22T13:50:34-05:00","alerts":[{"at":"2026-10-22T13:01:46-05:00","what":"down","to":"Tidewater team list","channel":"email","result":"sent"},{"at":"2026-10-22T13:50:46-05:00","what":"up","to":"Tidewater team list","channel":"email","result":"sent"}]}
+ ]
+}

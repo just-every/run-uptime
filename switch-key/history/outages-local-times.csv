@@ -1,0 +1,74 @@
+Check,Down from,Up again,Minutes,Alert
+Public API,2026-10-15 09:12:41,2026-10-15 09:26:41,14,sms delivered + email sent
+Customer app,2026-10-15 14:31:23,2026-10-15 14:39:23,8,sms delivered + email sent
+Website,2026-10-16 11:05:17,2026-10-16 11:53:17,48,sms delivered + email sent
+Customer app,2026-10-16 15:00:23,2026-10-16 15:01:23,1,sms delivered + email sent
+Customer app,2026-10-16 15:04:23,2026-10-16 15:05:23,1,sms delivered + email sent
+Customer app,2026-10-16 15:08:23,2026-10-16 15:09:23,1,sms delivered + email sent
+Customer app,2026-10-16 15:12:23,2026-10-16 15:13:23,1,sms delivered + email sent
+Customer app,2026-10-17 16:20:23,2026-10-17 16:41:23,21,sms delivered + email sent
+Documentation,2026-10-18 08:02:52,2026-10-18 08:21:52,19,email sent
+Public API,2026-10-19 10:44:41,2026-10-19 10:49:41,5,sms delivered + email sent
+Billing,2026-10-19 15:12:08,2026-10-19 16:07:08,55,sms delivered
+Customer app,2026-10-20 13:22:23,2026-10-20 13:32:23,10,sms delivered + email sent
+Website,2026-10-20 16:03:17,2026-10-20 16:06:17,3,sms delivered + email sent
+Customer app,2026-10-21 02:15:23,2026-10-21 03:02:23,47,sms delivered + email sent
+Reports,2026-10-21 09:40:34,2026-10-21 10:12:34,32,email sent
+Website,2026-10-22 12:01:17,2026-10-22 12:24:17,23,sms delivered + email sent
+Reports,2026-10-22 13:00:34,2026-10-22 13:50:34,50,email sent
+Sign-up page,2026-10-22 17:36:05,2026-10-22 17:53:05,17,sms delivered + email sent
+Customer app,2026-10-22 22:08:23,2026-10-22 22:41:23,33,sms delivered + email sent
+Website,2026-10-23 09:03:17,2026-10-23 09:10:17,7,sms delivered + email sent
+Billing,2026-10-23 20:12:08,2026-10-23 20:37:08,25,sms delivered
+Public API,2026-10-24 05:48:41,2026-10-24 06:20:41,32,sms delivered + email sent
+Help centre,2026-10-24 12:00:47,2026-10-24 14:10:47,130,sms delivered + email sent
+Documentation,2026-10-25 19:02:52,2026-10-25 19:44:52,42,email sent
+Public API,2026-10-26 10:15:41,2026-10-26 10:28:41,13,sms delivered + email sent
+Careers page,2026-10-26 16:00:29,2026-10-26 17:05:29,65,email sent
+partner-api-ping,2026-10-27 09:16:00,2026-10-27 09:41:00,25,email sent
+Customer app,2026-10-27 14:53:23,2026-10-27 15:21:23,28,sms delivered + email sent
+Customer app,2026-10-28 10:00:23,2026-10-28 10:02:23,2,sms delivered + email sent
+Customer app,2026-10-28 10:03:23,2026-10-28 10:05:23,2,sms delivered + email sent
+Customer app,2026-10-28 10:06:23,2026-10-28 10:08:23,2,sms delivered + email sent
+Customer app,2026-10-28 10:09:23,2026-10-28 10:11:23,2,sms delivered + email sent
+Customer app,2026-10-28 10:12:23,2026-10-28 10:14:23,2,sms delivered + email sent
+Customer app,2026-10-28 10:15:23,2026-10-28 10:17:23,2,sms delivered + email sent
+Website,2026-10-28 22:41:17,2026-10-28 23:13:17,32,sms delivered + email sent
+Sign-up page,2026-10-29 11:27:05,2026-10-29 11:50:05,23,sms delivered + email sent
+Billing,2026-10-29 15:07:08,2026-10-29 15:22:08,15,sms delivered
+Customer app,2026-10-29 22:20:23,2026-10-29 23:17:23,57,sms delivered + email sent
+Public API,2026-10-30 02:05:41,2026-10-30 03:40:41,95,sms no_credits + email not_delivered
+Reports,2026-10-30 08:50:34,2026-10-30 09:22:34,32,email sent
+Customer app,2026-10-31 23:40:23,2026-11-01 01:20:23,100,sms delivered + email sent
+Billing,2026-11-01 02:22:08,2026-11-01 02:47:08,25,sms delivered
+Public API,2026-11-02 09:30:41,2026-11-02 09:47:41,17,sms delivered + email sent
+Public API,2026-11-02 19:40:41,2026-11-02 19:44:41,4,sms delivered + email sent
+partner-api-ping,2026-11-03 13:16:00,2026-11-03 13:41:00,25,email sent
+Website,2026-11-03 17:01:17,2026-11-03 17:08:17,7,sms delivered + email sent
+Customer app,2026-11-04 16:16:23,2026-11-04 16:59:23,43,sms delivered + email sent
+Billing,2026-11-05 03:37:08,2026-11-05 04:12:08,35,sms delivered
+Reports,2026-11-05 10:30:34,2026-11-05 10:41:34,11,email sent
+Customer app,2026-11-05 21:50:23,2026-11-05 22:25:23,35,sms delivered + email sent
+Documentation,2026-11-06 12:40:52,2026-11-06 13:01:52,21,email sent
+signup-journey,2026-11-06 15:11:00,2026-11-06 16:26:00,75,email sent
+Billing,2026-11-07 10:02:08,2026-11-07 11:12:08,70,sms delivered
+Documentation,2026-11-07 20:30:52,2026-11-07 21:18:52,48,email sent
+Billing,2026-11-08 02:22:08,2026-11-08 02:52:08,30,sms delivered
+Website,2026-11-09 10:03:17,2026-11-09 10:24:17,21,sms delivered + email sent
+partner-api-ping,2026-11-09 13:11:00,2026-11-09 13:16:00,5,email sent
+Documentation,2026-11-09 17:00:52,2026-11-09 17:41:52,41,email sent
+Reports,2026-11-10 09:00:34,2026-11-10 09:30:34,30,email sent
+Public API,2026-11-10 11:00:41,2026-11-10 11:06:41,6,sms delivered + email sent
+Public API,2026-11-10 11:07:41,2026-11-10 11:16:41,9,sms delivered + email sent
+Customer app,2026-11-10 15:45:23,2026-11-10 16:10:23,25,sms delivered + email sent
+Public API,2026-11-11 11:11:41,2026-11-11 11:39:41,28,sms delivered + email sent
+Website,2026-11-11 14:02:17,2026-11-11 14:30:17,28,sms delivered + email sent
+Customer app,2026-11-11 14:02:23,2026-11-11 14:29:23,27,sms delivered + email sent
+Reports,2026-11-11 14:02:34,2026-11-11 14:29:34,27,email sent
+Public API,2026-11-11 14:02:41,2026-11-11 14:29:41,27,sms delivered + email sent
+Customer app,2026-11-12 00:30:23,2026-11-12 05:10:23,280,sms delivered + email sent
+Website,2026-11-12 09:01:17,2026-11-12 09:31:17,30,sms delivered + email sent
+Website,2026-11-12 09:01:17,2026-11-12 09:31:17,30,sms delivered + email sent
+Public API,2026-11-12 14:20:41,2026-11-12 14:22:41,2,sms delivered + email sent
+Sign-up page,2026-11-12 18:21:05,2026-11-12 19:06:05,45,sms delivered + email sent
+Public API,2026-11-13 22:10:41,,,sms delivered + email sent

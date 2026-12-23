@@ -1,0 +1,44 @@
+{
+ "company": "Tidewater Ledger (invented): bookkeeping software for boat yards, eleven people, one office in Chicago time",
+ "timeZone": "America/Chicago",
+ "installedAt": "2026-10-14T23:00:00-05:00",
+ "owner": {"name": "Marcus Bell", "email": "marcus@example.com"},
+ "contacts": [
+  {"key": "oncall", "name": "On call (Priya)", "kind": "email", "address": "priya.oncall@example.com"},
+  {"key": "team", "name": "Team channel", "kind": "slack"},
+  {"key": "owner", "name": "Owner (Marcus)", "kind": "email", "address": "marcus@example.com"},
+  {"key": "days", "name": "Billing days (Dana)", "kind": "email", "address": "dana.days@example.com"},
+  {"key": "nights", "name": "Billing nights (Theo)", "kind": "email", "address": "theo.nights@example.com"}
+ ],
+ "defaults": {"timeoutMs": 10000, "retries": 1, "recoverSlots": 2, "assertions": {"status": 200}},
+ "checks": [
+  {"key": "www", "createdMinute": 1, "definition": {"name": "Website", "url": "https://www.tidewater.example.com/", "intervalMs": 300000, "confirmSlots": 2}},
+  {"key": "app", "createdMinute": 1, "definition": {"name": "Customer app", "url": "https://app.tidewater.example.com/login", "intervalMs": 60000, "confirmSlots": 3, "maintenanceWindows": [
+    {"id": "db-move", "name": "Database move", "timeZone": "America/Chicago", "mode": "suppress", "startsAt": "2026-10-22T22:00:00-05:00", "endsAt": "2026-10-22T23:00:00-05:00"},
+    {"id": "db-move-2", "name": "Database move, second part", "timeZone": "America/Chicago", "mode": "suppress", "startsAt": "2026-10-29T22:00:00-05:00", "endsAt": "2026-10-29T23:00:00-05:00"},
+    {"id": "app-upgrade", "name": "App upgrade", "timeZone": "America/Chicago", "mode": "suppress", "startsAt": "2026-11-05T22:00:00-06:00", "endsAt": "2026-11-05T23:00:00-06:00"}]}},
+  {"key": "api", "createdMinute": 1, "definition": {"name": "Public API", "url": "https://api.tidewater.example.com/health", "intervalMs": 60000, "confirmSlots": 2}},
+  {"key": "billing", "createdMinute": 1, "definition": {"name": "Billing", "url": "https://billing.tidewater.example.com/health", "intervalMs": 60000, "confirmSlots": 2, "maintenanceWindows": [
+    {"id": "billing-weekly", "name": "Weekly billing close, Sundays 01:00 to 03:00 Chicago time", "timeZone": "America/Chicago", "mode": "suppress", "weekly": {"weekdays": [0], "localTime": "01:00", "durationMinutes": 120, "fromDate": "2026-10-18", "untilDate": "2026-12-27"}}]}},
+  {"key": "docs", "createdMinute": 2, "definition": {"name": "Documentation", "url": "https://docs.tidewater.example.com/", "intervalMs": 300000, "confirmSlots": 2, "maintenanceWindows": [
+    {"id": "docs-move", "name": "Documentation host move", "timeZone": "America/Chicago", "mode": "pause", "startsAt": "2026-11-07T20:00:00-06:00", "endsAt": "2026-11-07T21:00:00-06:00"}]}},
+  {"key": "reports", "createdMinute": 3, "definition": {"name": "Reports", "url": "https://reports.tidewater.example.com/monthly", "intervalMs": 300000, "confirmSlots": 2, "slow": {"thresholdMs": 4000, "mode": "consecutive", "slots": 3, "destinationIds": ["team"]}}},
+  {"key": "signup", "createdMinute": 4, "definition": {"name": "Sign-up page", "url": "https://signup.tidewater.example.com/", "intervalMs": 300000, "confirmSlots": 2}},
+  {"key": "partner", "createdMinute": 1, "definition": {"name": "Partner API", "url": "https://partner.tidewater.example.com/v1/ping", "intervalMs": 60000, "alarm": {"failures": 3, "periods": 2, "periodMs": 300000}}},
+  {"key": "careers", "createdMinute": 1, "definition": {"name": "Careers page", "url": "https://careers.tidewater.example.com/", "intervalMs": 300000, "confirmSlots": 2, "enabled": false}}
+ ],
+ "routes": [
+  {"scope": "installation", "to": {"oncall": {"repeatMinutes": 30, "maxRepeats": 4}, "team": {}, "owner": {"delayMinutes": 15}}},
+  {"scope": "monitor", "check": "billing", "to": {
+    "days": {"quietHours": {"timeZone": "America/Chicago", "start": "08:00", "end": "18:00", "openDays": [1, 2, 3, 4, 5]}},
+    "nights": {"quietHours": {"timeZone": "America/Chicago", "start": "08:00", "end": "18:00"}}}},
+  {"scope": "monitor", "check": "docs", "to": {"team": {}}},
+  {"scope": "monitor", "check": "reports", "to": {"team": {}}}
+ ],
+ "notes": [
+  "Uptime has no rota of its own. The billing pair is a rota made of quiet hours: Dana is open on weekdays 08:00 to 18:00, Theo is quiet 08:00 to 18:00 every day.",
+  "help.tidewater.example.com was watched by the old service and has no check here. The careers check exists and is paused.",
+  "Uptime sends no text messages, so the text messages Priya received from the old service have no counterpart.",
+  "createdMinute fixes the minute at which a five-minute check runs, and with it which short outages it can see."
+ ]
+}

@@ -1,0 +1,205 @@
+{
+ "DescribeAlarms": {
+  "MetricAlarms": [
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "Namespace": "CloudWatchSynthetics",
+    "MetricName": "SuccessPercent",
+    "Dimensions": [
+     {
+      "Name": "CanaryName",
+      "Value": "partner-api-ping"
+     }
+    ],
+    "Statistic": "Average",
+    "Period": 300,
+    "EvaluationPeriods": 2,
+    "DatapointsToAlarm": 2,
+    "Threshold": 100,
+    "ComparisonOperator": "LessThanThreshold",
+    "TreatMissingData": "missing",
+    "ActionsEnabled": true,
+    "AlarmActions": [
+     "arn:aws:sns:us-east-1:000000000000:tidewater-team"
+    ],
+    "OKActions": [
+     "arn:aws:sns:us-east-1:000000000000:tidewater-team"
+    ]
+   },
+   {
+    "AlarmName": "signup-journey-failing",
+    "Namespace": "CloudWatchSynthetics",
+    "MetricName": "SuccessPercent",
+    "Dimensions": [
+     {
+      "Name": "CanaryName",
+      "Value": "signup-journey"
+     }
+    ],
+    "Statistic": "Average",
+    "Period": 300,
+    "EvaluationPeriods": 2,
+    "DatapointsToAlarm": 2,
+    "Threshold": 100,
+    "ComparisonOperator": "LessThanThreshold",
+    "TreatMissingData": "missing",
+    "ActionsEnabled": true,
+    "AlarmActions": [
+     "arn:aws:sns:us-east-1:000000000000:tidewater-team"
+    ],
+    "OKActions": [
+     "arn:aws:sns:us-east-1:000000000000:tidewater-team"
+    ]
+   }
+  ],
+  "CompositeAlarms": []
+ },
+ "DescribeCanaries": {
+  "Canaries": [
+   {
+    "Name": "partner-api-ping",
+    "Schedule": {
+     "Expression": "rate(5 minutes)",
+     "DurationInSeconds": 0
+    },
+    "Status": {
+     "State": "RUNNING"
+    }
+   },
+   {
+    "Name": "signup-journey",
+    "Schedule": {
+     "Expression": "rate(5 minutes)",
+     "DurationInSeconds": 0
+    },
+    "Status": {
+     "State": "RUNNING"
+    }
+   }
+  ]
+ },
+ "DescribeAlarmHistory": {
+  "AlarmHistoryItems": [
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-09T19:16:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-09T19:16:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from ALARM to OK",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"ALARM\"},\"newState\":{\"stateValue\":\"OK\",\"stateReason\":\"Threshold Crossed: 1 datapoint was not less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-09T19:11:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-09T19:11:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from OK to ALARM",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"OK\"},\"newState\":{\"stateValue\":\"ALARM\",\"stateReason\":\"Threshold Crossed: 2 out of the last 2 datapoints were less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "signup-journey-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-06T22:26:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "signup-journey-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-06T22:26:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from ALARM to OK",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"ALARM\"},\"newState\":{\"stateValue\":\"OK\",\"stateReason\":\"Threshold Crossed: 1 datapoint was not less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "signup-journey-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-06T21:11:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "signup-journey-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-06T21:11:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from OK to ALARM",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"OK\"},\"newState\":{\"stateValue\":\"ALARM\",\"stateReason\":\"Threshold Crossed: 2 out of the last 2 datapoints were less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-03T19:41:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-03T19:41:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from ALARM to OK",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"ALARM\"},\"newState\":{\"stateValue\":\"OK\",\"stateReason\":\"Threshold Crossed: 1 datapoint was not less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-03T19:16:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-11-03T19:16:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from OK to ALARM",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"OK\"},\"newState\":{\"stateValue\":\"ALARM\",\"stateReason\":\"Threshold Crossed: 2 out of the last 2 datapoints were less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-10-27T14:41:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-10-27T14:41:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from ALARM to OK",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"ALARM\"},\"newState\":{\"stateValue\":\"OK\",\"stateReason\":\"Threshold Crossed: 1 datapoint was not less than the threshold (100.0)\"}}"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-10-27T14:16:03.000Z",
+    "HistoryItemType": "Action",
+    "HistorySummary": "Successfully executed action arn:aws:sns:us-east-1:000000000000:tidewater-team"
+   },
+   {
+    "AlarmName": "partner-api-ping-failing",
+    "AlarmType": "MetricAlarm",
+    "Timestamp": "2026-10-27T14:16:00.000Z",
+    "HistoryItemType": "StateUpdate",
+    "HistorySummary": "Alarm updated from OK to ALARM",
+    "HistoryData": "{\"version\":\"1.0\",\"oldState\":{\"stateValue\":\"OK\"},\"newState\":{\"stateValue\":\"ALARM\",\"stateReason\":\"Threshold Crossed: 2 out of the last 2 datapoints were less than the threshold (100.0)\"}}"
+   }
+  ]
+ }
+}
