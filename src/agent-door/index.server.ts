@@ -11,6 +11,9 @@ import {createAgentDoor,type ResourceDefinition,type Trust,type ClassAndFacts,ty
 import type {CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {RunnerClaim} from '../domain/attempt-claims.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
+import {authenticatedSession} from '../domain/operator-auth.server.ts'
+import {checkSecondFactor} from '../domain/mfa/policy.server.ts'
+import {ownerFactorDocument} from '../domain/mfa/signin-document.server.ts'
 import {loadCredential,admitCredential} from '../domain/api-keys/admission.server.ts'
 import {incidentNoteScope} from '../domain/api-keys/model.server.ts'
 import {peopleAdapter,businessSettings} from './people.server.ts'
@@ -76,6 +79,13 @@ function agentOptions(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
 export function uptimeAgentDoor(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,dispatchScope?:string){
  return createAgentDoor(agentOptions(env,trace,claim,undefined,dispatchScope))
 }
+// An owner who followed a sign-in link to an approval still owes the second factor. The agent pages know only a person or
+// nobody and would say "Sign in" again, so they show the same step the console shows, at the address the owner opened.
+async function owedFactorPage(env:Bindings,request:Request,path:string):Promise<Response|null>{
+ if(request.method!=='GET'&&request.method!=='HEAD'||path!=='/agents'&&!path.startsWith('/agents/')||path.startsWith('/agents/api/'))return null
+ const session=await authenticatedSession(env,request);if(!session)return null
+ try{await checkSecondFactor(env,session);return null}catch(error){return ownerFactorDocument(env,session,error,request.method)}
+}
 export async function agentDoorResponse(env:Bindings,request:Request):Promise<Response|null>{
  const path=new URL(request.url).pathname
  if(path.startsWith(PINGDOM_MOVE_PATH))return pingdomMoveResponse(env,request,agentOptions(env))
@@ -98,7 +108,7 @@ export async function agentDoorResponse(env:Bindings,request:Request):Promise<Re
    return settings
   }
   if(path==='/mcp')return await createAgentDoor(agentOptions(env,undefined,undefined,request)).handle(request)
-  return await uptimeAgentDoor(env).handle(request)
+  return await owedFactorPage(env,request,path)??await uptimeAgentDoor(env).handle(request)
  }catch(error){
   if(isD1Overloaded(error))return d1OverloadedResponse()
   return Response.json({code:'agent_door_unavailable'},{status:503,headers:{'cache-control':'no-store'}})
