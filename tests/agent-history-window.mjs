@@ -147,6 +147,10 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   const beside=await rehearse(long,{monitorId:foreign.observedMonitor.id,from:early,to:early+600000});
   assert.doesNotMatch(beside.headline,/switched on/);
   assert.match(beside.examples.find(e=>e.new.includes('off today')).new,/^No alert: this check is off today\. If it were on: Would have alerted /);
+  // A long outage and one of a second. An old service that told nobody is worse or no better; without that knowledge nobody is judged.
+  const judged=async alertedAt=>(await rehearse(event(early,early+600000,alertedAt),event(early+1200000,early+1201000,alertedAt))).examples.map(e=>[e.at===new Date(early).toISOString(),e.better]).sort();
+  assert.deepEqual(await judged(null),[[false,'same'],[true,'new']]);
+  assert.deepEqual(await judged(undefined),[[false,null],[true,null]]);
   const twice=await rehearse(long,long,event(early+602000,early+900000,early+610000));
   assert.deepEqual([twice.cases,twice.examples.map(e=>e.note).filter(note=>/Listed 2 times, counted once\.|One incident with case 1\./.test(note)).length],[2,2]);
   assert.deepEqual(await snapshot(),before);

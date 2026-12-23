@@ -217,7 +217,7 @@ export async function dryRun(env:Bindings,store:D1Database,input:any){
   const off=([monitor,outcome]:[Watched,Outcome])=>Number(!monitor.enabled&&outcome.basis==='replay')
   const best=outcomes.get(outage)!.sort((x,y)=>off(x)-off(y)||(x[1].alertAt??Infinity)-(y[1].alertAt??Infinity)||Number(y[1].unsure??false)-Number(x[1].unsure??false)||Number(y[1].seen)-Number(x[1].seen))[0]
   return {kind:'outage',title:best?.[0].name??outage.address.replace(/[?#].*/,''),address:outage.address,monitorId:best?.[0].id??null,paused:best?!best[0].enabled:false,
-   old:{from:outage.from,to:outage.to,alertedAt:outage.alertedAt},note:outage.note,listed:outage.listed,outcome:best?.[1]??silent('replay',false,'no check in Uptime watches this address')}
+   old:{from:outage.from,to:outage.to,alertedAt:outage.alertedAt,toldNobody:outage.toldNobody},note:outage.note,listed:outage.listed,outcome:best?.[1]??silent('replay',false,'no check in Uptime watches this address')}
  })
  for(const i of native)if(!claimed.has(i.id)){
   // An alert is only Uptime's alone where the imported history shows the old service was watching.
