@@ -42,7 +42,7 @@ export function whoMarkup(data){
   const selected=data.recipients.filter(d=>d.selected).map(d=>d.name);
   return `<p><strong>Alerts are held.</strong> Choose an alert origin in Edit alert route to enable delivery.</p>${selected.length?`<p>Selected contacts: ${escape(selected.join(', '))}.</p>`:''}`;
  }
- const who=data.readyCount?`<p>Alerts go to ${ready.length?escape(ready.map(d=>d.name).join(', ')):`${data.readyCount} destination${data.readyCount===1?'':'s'}`}.${blocked.length?` ${blocked.length} selected ${blocked.length===1?'is':'are'} excluded.`:''}</p>`:`<p><strong>Nobody is told when this goes down.</strong> <a class="ui-link" id="add-notification" href="/app/settings/alerts">Add a notification →</a>${blocked.length?` ${blocked.length} selected ${blocked.length===1?'is':'are'} excluded.`:''}</p>`;
+ const who=data.onlySimulatedEmail?'<p><strong>Nobody is told when this goes down.</strong> This copy runs on your computer and sends no email. <a class="ui-link" id="add-notification" href="/app/settings/alerts">Add Slack or a webhook →</a></p>':data.readyCount?`<p>Alerts go to ${ready.length?escape(ready.map(d=>d.name).join(', ')):`${data.readyCount} destination${data.readyCount===1?'':'s'}`}.${blocked.length?` ${blocked.length} selected ${blocked.length===1?'is':'are'} excluded.`:''}</p>`:`<p><strong>Nobody is told when this goes down.</strong> <a class="ui-link" id="add-notification" href="/app/settings/alerts">Add a notification →</a>${blocked.length?` ${blocked.length} selected ${blocked.length===1?'is':'are'} excluded.`:''}</p>`;
  const target=targetingLine(data.effective,data);
  return `${who}${target?`<p id="route-targeting-line">Limits: ${escape(target)}.</p>`:''}${fallbackSummaryMarkup(data)}`;
 }

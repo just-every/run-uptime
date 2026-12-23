@@ -41,3 +41,5 @@ function providerSender(env:AuthBindings,dependencies:any={}){
  return createMailSender({provider,mode:'production',apiKey,...(provider==='cloudflare'?{accountId:env.MAIL_ACCOUNT_ID}:{})},dependencies)
 }
 export function mailConfigured(env:AuthBindings){try{return Boolean(mailSender(env))}catch{return false}}
+// A copy on the owner's own computer records an email as sent and sends nothing. A demo says that about every message.
+export const mailSimulated=(env:AuthBindings)=>env.MAIL_PROVIDER==='development'&&env.RER_DEMO!=='1'

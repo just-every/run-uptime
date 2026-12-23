@@ -197,6 +197,10 @@ try {
  await definitionsJourney(page, origin);
  await completeBrowserSecondFactor(page,origin);
  await ownerAlertEmailJourney(page,origin);
+ // The owner's email is the only contact and this copy sends none, so its pages say that nobody is told.
+ await page.getByText('Nobody is told about an incident: this copy runs on your computer and sends no email.').waitFor();
+ await page.goto(origin + '/app/monitors/' + encodeURIComponent(reportingOverview.monitors.find(m => m.definition.url === startSite).id));
+ await page.locator('#status-told', { hasText: 'Nobody is told. This copy sends no email.' }).waitFor();
  await proveLocalSignInTruth({browser,page,origin,key:devKey,runRer:invoke,output:setupEvidence});
  const before = await page.request.get(origin + '/api/archive'); assert.equal(before.status(), 200);
  let expected = await before.json();

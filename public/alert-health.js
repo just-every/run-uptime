@@ -22,9 +22,11 @@ export function cannotSend(notes){
   return reason?[{destination:d,reason,delivery}]:[];
  });
 }
-// The count beside Settings and Alerts: the destinations that cannot send, or 1 while none is enabled; 0 once nothing
-// needs the owner.
+// A copy on the owner's own computer sends no email, so with nothing but email enabled nobody is told.
+export const onlySimulatedEmail=notes=>Boolean(notes.mailSuppressed&&!notes.demo&&notes.destinations.some(d=>d.enabled)&&notes.destinations.every(d=>!d.enabled||d.kind==='email'));
+// The count beside Settings and Alerts: the destinations that cannot send, or 1 while none is enabled or only email is on
+// a copy that sends none; 0 once nothing needs the owner.
 export function alertCount(notes){
  if(!notes)return 0;
- return notes.destinations.some(d=>d.enabled)?cannotSend(notes).length:1;
+ return notes.destinations.some(d=>d.enabled)&&!onlySimulatedEmail(notes)?cannotSend(notes).length:1;
 }

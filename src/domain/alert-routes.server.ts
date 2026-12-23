@@ -4,7 +4,7 @@ import {liveRecipientSql} from './alert-team-policy.ts'
 import {normalizeContactSettings,defaultContactSettings} from './contact-schedule.ts'
 import {get,type Bindings} from './control.server.ts'
 import {destinations} from './notification-destinations.server.ts'
-import {mailConfigured} from './mail.server.ts'
+import {mailConfigured,mailSimulated} from './mail.server.ts'
 import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
 import {digest} from './archive-schema.ts'
 import {startDrill} from './alert-drills.server.ts'
@@ -68,7 +68,10 @@ function previewRecipients(policies:RoutePolicy[],contacts:any[],configured:bool
 export async function readAlertRoute(env:Bindings,monitorId:string,{readOnly=false}={}){
  const ctx=await context(env,monitorId,{readOnly});
  const changes=await env.DB.prepare(`SELECT * FROM alert_route_changes WHERE (scope_kind='monitor' AND scope_value=?) OR (scope_kind='service' AND scope_value=?) OR (scope_kind='group' AND scope_value=?) OR scope_kind='installation' ORDER BY changed_at DESC,rowid DESC LIMIT 30`).bind(monitorId,scopeValue('service',ctx.monitor!),scopeValue('group',ctx.monitor!)).all<any>();
- return {monitorId,policies:ctx.policies,...previewRecipients(ctx.policies,ctx.destinations,mailConfigured(env),await teamCandidates(env,monitorId)),teams:(await env.DB.prepare('SELECT id,name,enabled FROM alert_teams ORDER BY name,id').all<any>()).results.map(t=>({id:t.id,name:t.name,enabled:!!t.enabled})),locations:(ctx.monitor!.definition.probes??[]).map((id:string)=>({id,label:ctx.monitor!.definition.assignments?.[id]?.networkLabel??id})),environment:ctx.monitor!.definition.environment??null,gaps,changes:changes.results.map(r=>({id:r.id,scope:r.scope_kind,value:r.scope_value,previous:JSON.parse(r.previous_policy),current:JSON.parse(r.current_policy),changedAt:r.changed_at,actorRef:r.actor_ref}))};
+ const told=previewRecipients(ctx.policies,ctx.destinations,mailConfigured(env),await teamCandidates(env,monitorId));
+ // Every contact that is ready is an email, and this copy sends none: nobody hears about an outage.
+ const onlySimulatedEmail=mailSimulated(env)&&told.readyCount>0&&[...told.recipients,...told.fallback].every(d=>!d.eligible||d.kind==='email');
+ return {monitorId,policies:ctx.policies,...told,...(onlySimulatedEmail?{onlySimulatedEmail}:{}),teams:(await env.DB.prepare('SELECT id,name,enabled FROM alert_teams ORDER BY name,id').all<any>()).results.map(t=>({id:t.id,name:t.name,enabled:!!t.enabled})),locations:(ctx.monitor!.definition.probes??[]).map((id:string)=>({id,label:ctx.monitor!.definition.assignments?.[id]?.networkLabel??id})),environment:ctx.monitor!.definition.environment??null,gaps,changes:changes.results.map(r=>({id:r.id,scope:r.scope_kind,value:r.scope_value,previous:JSON.parse(r.previous_policy),current:JSON.parse(r.current_policy),changedAt:r.changed_at,actorRef:r.actor_ref}))};
 }
 async function plan(env:Bindings,monitorId:string|null,raw:any,{readOnly=false}={}){
  const input=validate(raw);

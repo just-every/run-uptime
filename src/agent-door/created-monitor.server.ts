@@ -2,6 +2,7 @@ import type {Bindings} from '../domain/control.server.ts'
 import {readAlertRoute} from '../domain/alert-routes.server.ts'
 import {externalCheck,externalCheckOf} from '../domain/external-check.server.ts'
 import {builtInExternal} from '../domain/first-website.server.ts'
+import {mailSimulated} from '../domain/mail.server.ts'
 import {lampDestinations} from '../domain/slow-recipients.server.ts'
 import {authority,type Context} from './authority.server.ts'
 import {slowWarning} from './slow-warning.server.ts'
@@ -32,7 +33,8 @@ async function alerts(env:Bindings,ctx:Context,id:string):Promise<{alerts:object
  const access=await authority(env,ctx,'read',[id])
  if(access.kind==='credential'||access.scopes.length||!permitted(access.role,'settings_write'))
   return {alerts:{known:false,reason:'This connection may not read alert routes, so it cannot tell who hears about an outage. Ask the workspace owner.'},warnings:[]}
- const {recipients,fallback}=await readAlertRoute(env,id,{readOnly:true})
+ const route=await readAlertRoute(env,id,{readOnly:true}),simulated=mailSimulated(env)
+ const [recipients,fallback]=[route.recipients,route.fallback].map((rows:any[])=>rows.map(row=>simulated&&row.eligible&&row.kind==='email'?{...row,eligible:false,reason:'email_simulated'}:row))
  const ready=recipients.filter(row=>row.eligible),lamp=await lampDestinations(env,ready.filter(row=>row.kind==='webhook'&&!row.webhookTemplate).map(row=>row.id))
  const reaches=ready.map(row=>({id:row.id,kind:lamp.has(row.id)?'lamp':row.kind}))
  const notReady=recipients.filter(row=>!row.eligible&&row.reason!=='fallback_only').map(row=>({id:row.id,kind:row.kind,reason:row.reason}))
@@ -40,7 +42,8 @@ async function alerts(env:Bindings,ctx:Context,id:string):Promise<{alerts:object
  // Lamp picks each monitor's component itself, so it cannot know a monitor that was only just made.
  const warnings:Warning[]=reaches.some(row=>row.kind==='lamp')?[{code:'lamp_needs_component',reason:`Lamp refuses this check's alerts until its component is picked there. Pass monitor_id ${id} to lamp.alerts.patch_uptime_monitors.`}]:[]
  if(reaches.some(row=>row.kind!=='lamp')||fallback.some(row=>row.eligible))return {alerts:answer,warnings}
- const next="uptime.destinations.connect_owner sends alerts to the owner's own address now. uptime.destinations.propose saves another address, which the owner confirms in Settings › Alerts."
+ const next=simulated?'This copy runs on one computer and sends no email: it only records one as sent. A person adds Slack or a webhook in Settings › Alerts.'
+  :"uptime.destinations.connect_owner sends alerts to the owner's own address now. uptime.destinations.propose saves another address, which the owner confirms in Settings › Alerts."
  if(reaches.length)return {alerts:answer,warnings:[...warnings,{code:'outage_reaches_lamp_only',reason:`Only Lamp gets its alerts, as a private draft. Uptime tells no person. ${next}`}]}
  const why=recipients.length?'None of the saved alert destinations can take its alerts now; alerts.notReady says why.':'No alert address exists yet.'
  return {alerts:answer,warnings:[{code:'outage_reaches_nobody',reason:`The check is saved, but nobody would hear about an outage. ${why} ${next}`}]}
