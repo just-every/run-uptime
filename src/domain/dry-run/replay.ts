@@ -27,7 +27,7 @@ export function timings(definition:any,nextDue:number){
 
 /** The first check at or after `from`. The live schedule runs a check that a planned pause held back as soon as the pause
  * ends, and then returns to its rhythm. */
-function nextCheck(definition:any,timing:number,from:number){
+export function nextCheck(definition:any,timing:number,from:number){
  let at=nextDueAfter(timing,from-1,definition.intervalMs)
  for(let pause=activeMaintenance(definition,at);pause?.mode==='pause';pause=activeMaintenance(definition,at))at=minuteFrom(pause.endsAt)
  return at

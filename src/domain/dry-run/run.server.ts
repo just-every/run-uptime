@@ -11,6 +11,7 @@ import {ReportInputError} from '../reports/period.ts'
 import {sourceInstant} from '../source-history/model.ts'
 import type {Span} from '../source-history/segments.server.ts'
 import {PERIOD_DAYS,comparableMonitors,monitorAddress,oldHistory,type OldOutage,type Watched} from './history.server.ts'
+import {failureWords,met,slowNotice,type Failed} from './failures.ts'
 import {replay,timings,type Budget} from './replay.ts'
 import {duration,people,report,type Case,type Outcome,type Told,type Untold} from './report.ts'
 // @ts-ignore Shared maintenance calendar.
@@ -66,8 +67,8 @@ const fullMinute=(at:number)=>Math.ceil(at/MINUTE)*MINUTE
  * must be over, and neither quiet hours nor planned maintenance may hold it. One held past the end of the incident is never
  * sent. After maintenance the alert also needs a check that still fails: `failing` says what the last check before a minute
  * found, or null when none has run since the maintenance stopped them. */
-function hearing(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number,failing:(at:number)=>boolean|null):Hearing{
- const sample:RouteSample={kind:'trigger',regions:definition.probes,at:incident.startedAt},end=incident.endedAt??to
+function hearing(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number,failing:(at:number)=>boolean|null,kind:RouteSample['kind']='trigger'):Hearing{
+ const sample:RouteSample={kind,regions:definition.probes,at:incident.startedAt},end=incident.endedAt??to
  const {recipients}=sampler(sample),chosen=recipients.filter((r:any)=>r.selected),contacts=chosen.filter((r:any)=>r.eligible)
  const told:Told[]=[],untold:Untold[]=chosen.filter((r:any)=>!r.eligible).map((r:any)=>({id:r.id,name:r.name,why:r.reason==='email_simulated'?SENDS_NONE:'not ready to be told'}))
  if(!contacts.length)return {at:null,why:chosen.some((r:any)=>r.reason==='email_simulated')?`nobody is told, because ${SENDS_NONE}`:'no contact on today\'s alert route is ready to be told',told,untold}
@@ -133,11 +134,39 @@ async function replayed(switchedOn:()=>ReturnType<typeof switchedOnDefinitions>,
  if(switchOn)try{definition=switchOn(definition)}catch(error){
   return new Map(outages.map(outage=>[outage,silent('replay',false,`Uptime cannot switch this check on as it is saved: ${(error as Error).message}`)]))
  }
- const route=await sampler(),runs=timings(definition,monitor.nextDue).map(timing=>replayedAt(definition,timing,route,outages,to,budget))
- // The old service's times come from checks of its own, so an alert that needed the outage's last minute is not a certain one.
- const close=outages.some(o=>o.to!==null&&runs.every(run=>run.get(o)!.alertAt!==null)&&runs.some(run=>run.get(o)!.told!.some(t=>t.at>o.to!-MINUTE)))
- const shorter=close?timings(definition,monitor.nextDue).map(timing=>replayedAt(definition,timing,route,outages,to,budget,MINUTE)):[]
- return new Map(outages.map(outage=>[outage,agreed(definition,runs.map(run=>run.get(outage)!),shorter.map(run=>run.get(outage)!))]))
+ const route=await sampler(),places=timings(definition,monitor.nextDue)
+ const everyTime=(some:OldOutage[],at:(timing:number,less:number)=>Map<OldOutage,Outcome>)=>{
+  if(!some.length)return new Map<OldOutage,Outcome>()
+  const runs=places.map(timing=>at(timing,0))
+  // The old service's times come from checks of its own, so an alert that needed the outage's last minute is not a certain one.
+  const close=some.some(o=>o.to!==null&&runs.every(run=>run.get(o)!.alertAt!==null)&&runs.some(run=>run.get(o)!.told!.some(t=>t.at>o.to!-MINUTE)))
+  const shorter=close?places.map(timing=>at(timing,MINUTE)):[]
+  return new Map(some.map(outage=>[outage,agreed(definition,runs.map(run=>run.get(outage)!),shorter.map(run=>run.get(outage)!))]))
+ }
+ const all=outages.map(outage=>({outage,ways:(outage.failed??NO_ANSWER).failures.map(failure=>({failure,to:met(definition,failure,outage.failed??NO_ANSWER)}))}))
+ const having=(kind:'outage'|'slow')=>all.filter(({ways})=>ways.some(way=>way.to===kind)).map(({outage})=>outage),down=having('outage'),slow=having('slow')
+ const outage=everyTime(down,(timing,less)=>replayedAt(definition,timing,route,down,to,budget,less))
+ const notice=everyTime(slow,(timing,less)=>new Map(slow.map(o=>[o,slowAt(definition,timing,route,o,to,budget,less)])))
+ return new Map(all.map(({outage:o,ways})=>[o,either(ways.map(way=>({when:failureWords[way.failure],outcome:way.to==='outage'?outage.get(o)!:way.to==='slow'?notice.get(o)!:way.to})))]))
+}
+const NO_ANSWER:Failed={failures:['no_answer'],slowerThanMs:null,expected:null}
+
+/** One answer where the old check may have found one of several things wrong. Where only some of them alert, nobody can tell. */
+function either(ways:NonNullable<Outcome['either']>):Outcome{
+ const {outcome}=ways[0],alerted=ways.filter(w=>w.outcome.alertAt!==null)
+ if(ways.length===1)return outcome
+ if(alerted.length===ways.length)return {...outcome,either:ways}
+ const none=!alerted.length&&!ways.some(w=>w.outcome.unsure),seen=ways.every(w=>w.outcome.seen)
+ return {...silent('replay',seen,'it depends on what the old check found wrong',none?outcome.better:null),...(none?{}:{unsure:true}),either:ways}
+}
+
+/** An address that answers, but slowly: what the check's own slow rule would have told whom. It opens no incident. */
+function slowAt(definition:any,timing:number,route:Sampler,outage:OldOutage,to:number,budget:Budget,less:number):Outcome{
+ const end=outage.to===null?to:Math.max(outage.from+1,outage.to-less),notice=slowNotice(definition,timing,outage.from,end,budget)
+ if(!notice)return silent('replay',true,'the address is not slow for enough checks to bring a slow notice')
+ const alert=hearing(route,definition,notice,to,()=>true,'slow')
+ return {basis:'replay',seen:true,slow:true,incidentAt:null,alertAt:alert.at,endedAt:outage.to===null?null:notice.endedAt,today:true,covered:false,told:alert.told,untold:alert.untold,
+  why:alert.at===null?`it would have opened a slow notice, but ${alert.why}`:'',better:alert.at===null?'old':undefined}
 }
 
 /** One answer from every time the check could have run. Where they differ, or a minute less would change it, nobody can tell. */
@@ -217,14 +246,14 @@ export async function dryRun(env:Bindings,store:D1Database,input:any){
   const off=([monitor,outcome]:[Watched,Outcome])=>Number(!monitor.enabled&&outcome.basis==='replay')
   const best=outcomes.get(outage)!.sort((x,y)=>off(x)-off(y)||(x[1].alertAt??Infinity)-(y[1].alertAt??Infinity)||Number(y[1].unsure??false)-Number(x[1].unsure??false)||Number(y[1].seen)-Number(x[1].seen))[0]
   return {kind:'outage',title:best?.[0].name??outage.address.replace(/[?#].*/,''),address:outage.address,monitorId:best?.[0].id??null,paused:best?!best[0].enabled:false,
-   old:{from:outage.from,to:outage.to,alertedAt:outage.alertedAt,toldNobody:outage.toldNobody},note:outage.note,listed:outage.listed,outcome:best?.[1]??silent('replay',false,'no check in Uptime watches this address')}
+   old:{from:outage.from,to:outage.to,alertedAt:outage.alertedAt,toldNobody:outage.toldNobody},note:outage.note,listed:outage.listed,failureGiven:outage.failed!==null,outcome:best?.[1]??silent('replay',false,'no check in Uptime watches this address')}
  })
  for(const i of native)if(!claimed.has(i.id)){
   // An alert is only Uptime's alone where the imported history shows the old service was watching.
   const monitor=byId.get(i.monitor_id)!,span=old.covered?.get(i.monitor_id)
   if(old.covered&&(!span||i.startedAt<span.from||i.startedAt>span.to))continue
   const alert=await heard(samplerOf(monitor.id),monitor.definition,i,to)
-  cases.push({kind:'extra',title:monitor.name,address:monitorAddress(monitor.definition),monitorId:monitor.id,paused:!monitor.enabled,old:null,note:'',listed:1,
+  cases.push({kind:'extra',title:monitor.name,address:monitorAddress(monitor.definition),monitorId:monitor.id,paused:!monitor.enabled,old:null,note:'',listed:1,failureGiven:true,
    outcome:{basis:'side_by_side',seen:true,incidentAt:i.startedAt,alertAt:alert.at,endedAt:i.endedAt,today:alert.today,told:alert.told,untold:alert.untold,covered:false,why:alert.why,better:null}})
  }
  const id=crypto.randomUUID(),url=`${env.UPTIME_ORIGIN}/app/dry-runs/${id}`

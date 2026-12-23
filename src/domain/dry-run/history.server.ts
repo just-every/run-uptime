@@ -2,11 +2,14 @@ import type {Bindings} from '../control.server.ts'
 import {watchedTarget} from '../pingdom-move/watched.ts'
 import {ReportInputError} from '../reports/period.ts'
 import {refuse,sourceInstant,sourceText} from '../source-history/model.ts'
+import {FAILURES,type Failed} from './failures.ts'
 
 export const EVENT_LIMIT=300,PERIOD_DAYS=366
 export type OldOutage={monitorIds:string[];address:string;from:number;to:number|null;alertedAt:number|null;note:string;
  /** The old service is known to have reached nobody, unlike an alert time that was not given. */
  toldNobody:boolean;
+ /** What the old check found wrong, or all it may have been. Null when nobody said. */
+ failed:Failed|null;
  /** How many of the given events were this same outage. */
  listed:number}
 export type Watched={id:string;definition:any;enabled:boolean;name:string;nextDue:number;firstCheckAt:number|null}
@@ -47,7 +50,8 @@ function given(input:any,monitors:Watched[],from:number,to:number):History{
   if(start>=to||(end!==null&&end<from)){outside++;return []}
   const keys=event.address===undefined?[]:targets(event.address.trim())
   const found=event.address===undefined?monitors.filter(m=>m.id===event.monitorId):monitors.filter(m=>{const key=target(m.definition);return key!==null&&keys.includes(key)})
-  return [{monitorIds:found.map(m=>m.id),address:event.address?.trim()??monitorAddress(found[0].definition),from:start,to:end,alertedAt,toldNobody:event.alertedAt===null,listed:1,note:sourceText(event.note,label+' note').slice(0,300)}]
+  return [{monitorIds:found.map(m=>m.id),address:event.address?.trim()??monitorAddress(found[0].definition),from:start,to:end,alertedAt,toldNobody:event.alertedAt===null,listed:1,
+   failed:event.failures?.length?{failures:FAILURES.filter(f=>event.failures.includes(f)),slowerThanMs:event.slowerThanMs??null,expected:event.expectedText??null}:null,note:sourceText(event.note,label+' note').slice(0,300)}]
  })
  return {service:sourceText(input.service,'service').trim()||'the old service',outages:once(outages),outside,covered:null}
 }
@@ -58,7 +62,7 @@ function once(outages:OldOutage[]){
   const key=JSON.stringify([outage.monitorIds.length?outage.monitorIds:outage.address,outage.from,outage.to]),first=known.get(key)
   if(!first){known.set(key,outage);continue}
   const alerts=[first.alertedAt,outage.alertedAt].filter(at=>at!==null)
-  Object.assign(first,{listed:first.listed+1,alertedAt:alerts.length?Math.min(...alerts):null,toldNobody:first.toldNobody&&outage.toldNobody,note:[...new Set([first.note,outage.note])].filter(Boolean).join('; ').slice(0,300)})
+  Object.assign(first,{listed:first.listed+1,alertedAt:alerts.length?Math.min(...alerts):null,toldNobody:first.toldNobody&&outage.toldNobody,failed:first.failed??outage.failed,note:[...new Set([first.note,outage.note])].filter(Boolean).join('; ').slice(0,300)})
  }
  return [...known.values()]
 }
@@ -73,7 +77,7 @@ async function imported(env:Bindings,monitors:Watched[],from:number,to:number):P
  if(rows.length>EVENT_LIMIT)throw new ReportInputError(`The imported history holds more than ${EVENT_LIMIT} outages in this period. Choose a shorter period.`,'period_too_long')
  const byId=new Map(monitors.map(m=>[m.id,m]))
  const outages=rows.filter(row=>byId.has(row.monitor_id)&&(row.ended_at===null||row.ended_at>=from)).map((row):OldOutage=>({monitorIds:[row.monitor_id],
-  address:monitorAddress(byId.get(row.monitor_id)!.definition),from:row.started_at,to:row.ended_at,alertedAt:null,toldNobody:false,listed:1,note:String(row.root_cause??'').slice(0,300)}))
+  address:monitorAddress(byId.get(row.monitor_id)!.definition),from:row.started_at,to:row.ended_at,alertedAt:null,toldNobody:false,failed:null,listed:1,note:String(row.root_cause??'').slice(0,300)}))
  const covered:NonNullable<History['covered']>=new Map()
  for(const batch of batches){
   const known=covered.get(batch.monitor_id)

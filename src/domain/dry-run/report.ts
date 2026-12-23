@@ -15,13 +15,21 @@ export type Outcome={basis:Basis;seen:boolean;incidentAt:number|null;alertAt:num
  /** The contacts of today's alert route, each with the time of the alert or with what kept it from going out. */
  told?:Told[];untold?:Untold[];
  /** What the check would have done, when it is off today and so does nothing. */
- ifOn?:Outcome}
+ ifOn?:Outcome;
+ /** The alert is a slow notice: the address answered, so no incident opens and no downtime counts. */
+ slow?:boolean;
+ /** One outcome for each thing the old check may have found wrong. */
+ either?:{when:string;outcome:Outcome}[]}
+/** An outcome with those it holds. */
+const within=(outcome:Outcome):Outcome[]=>[outcome,...[outcome.ifOn,...outcome.either?.map(way=>way.outcome)??[]].flatMap(o=>o?within(o):[])]
 export type Told={id:string;name:string;at:number}
 export type Untold={id:string;name:string;why:string}
 export type Case={n:number;kind:'outage'|'extra';title:string;address:string;monitorId:string|null;paused:boolean;
  old:{from:number;to:number|null;alertedAt:number|null;toldNobody:boolean}|null;note:string;
  /** How many of the given events were this same outage. */
  listed:number;
+ /** The request said what the old check found wrong. */
+ failureGiven:boolean;
  /** The earlier case whose incident this one falls into. */
  sameAs?:number;outcome:Outcome}
 export type CaseRow={n:number;at:string;title:string;address:string;watched:boolean;basis:Basis;old:string;new:string;better:Better;note:string}
@@ -57,6 +65,7 @@ const plural=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
 const sooner=(difference:number):Better=>Math.abs(difference)<SAME?'same':difference<0?'new':'old'
 
 export function verdict({old,outcome}:Pick<Case,'old'|'outcome'>):Better{
+ if(outcome.either&&!outcome.unsure){const [first,...others]=outcome.either.map(way=>verdict({old,outcome:way.outcome}));return others.every(better=>better===first)?first:null}
  // Silence is worse only than an old service that is known to have told somebody.
  if(outcome.better==='old'&&old&&old.alertedAt===null)return old.toldNobody?'same':null
  if(outcome.better!==undefined)return outcome.better
@@ -84,13 +93,14 @@ function row(c:Case,service:string):CaseRow{
  const opened=outcome.incidentAt===null||!old?'':' '+after(outcome.incidentAt-from)
  const {between}=outcome,alerted=()=>between?`between ${duration(between[0]-from)} and ${duration(between[1]-from)} after it began`:after(outcome.alertAt!-from)
  if(outcome.ifOn)now=`No alert: ${outcome.why}. If it were on: ${row({...c,outcome:outcome.ifOn},service).new}`
+ else if(outcome.either)now=(outcome.unsure?`Cannot be told: ${outcome.why}. `:'')+outcome.either.map(way=>`If ${way.when}: ${row({...c,outcome:way.outcome},service).new}`).join('. ')
  else if(outcome.unsure)now=`Cannot be told: ${outcome.why}`
  else if(outcome.alertAt===null)now=outcome.incidentAt===null?`${outcome.seen?'Seen, but no alert':'No alert'}: ${outcome.why}`:`${replayed?'Would have opened an incident':'Opened an incident'}${opened}, but no alert: ${outcome.why}`
  else if(outcome.covered)now=`${outcome.today?'An alert would already be':'An alert was already'} open from ${duration(from-outcome.alertAt)} earlier${c.sameAs?` for case ${c.sameAs}`:''}, so no second one`
- else now=`${replayed?'Would have alerted':outcome.today?`Opened an incident${opened}; today\'s alert rules would have alerted`:'Alerted'} ${alerted()}${reached(outcome.told??[],from)}${outcome.endedAt===null?'':`; over after ${duration(outcome.endedAt-from)}`}${outcome.untold?.length?`. Not told: ${people(outcome.untold)}`:''}`
+ else now=`${outcome.slow?'No outage, but a slow notice':replayed?'Would have alerted':outcome.today?`Opened an incident${opened}; today\'s alert rules would have alerted`:'Alerted'} ${alerted()}${reached(outcome.told??[],from)}${outcome.endedAt===null?'':`; over after ${duration(outcome.endedAt-from)}`}${outcome.untold?.length?`. Not told: ${people(outcome.untold)}`:''}`
  const note=[c.note&&(/[.!?]$/.test(c.note)?c.note:c.note+'.'),c.listed>1?`Listed ${c.listed} times, counted once.`:'',c.sameAs?`One incident with case ${c.sameAs}.`:'',c.paused&&replayed&&!outcome.ifOn?'This check is off today; the answer takes it as switched on.':'',
   old&&outcome.alertAt===null&&outcome.better==='old'&&verdict(c)===null?`Whether ${service} told anyone was not given, so who did better is not judged.`:'',
-  old&&outcome.alertAt!==null&&verdict(c)===null?old.alertedAt===null?`When ${service} alerted was not given, so who was first is unknown.`:'Who was first depends on the minute the check runs on.':''].filter(Boolean).join(' ')
+  old&&outcome.alertAt!==null&&verdict(c)===null?old.alertedAt===null?`When ${service} alerted was not given, so who was first is unknown.`:outcome.either?'Who was first depends on what the old check found wrong.':'Who was first depends on the minute the check runs on.':''].filter(Boolean).join(' ')
  return {n:c.n,at:iso(from),title:c.title,address:c.address,watched:c.monitorId!==null,basis:outcome.basis,old:before,new:now,better:verdict(c),note}
 }
 
@@ -143,12 +153,13 @@ function headline(cases:Case[],basis:Basis,service:string,from:number,to:number)
 
 function limits(cases:Case[],{service,to,outside,covered}:Input){
  const outages=cases.filter(c=>c.old),replayed=outages.filter(c=>c.outcome.basis==='replay'&&c.monitorId),count=(test:(c:Case)=>unknown)=>outages.filter(test).length
- const unwatched=count(c=>!c.monitorId),untimed=count(c=>c.old!.alertedAt===null&&!c.old!.toldNobody),open=count(c=>c.old!.to===null),paused=replayed.filter(c=>c.paused).length,extras=cases.length-outages.length
+ const unwatched=count(c=>!c.monitorId),untimed=count(c=>c.old!.alertedAt===null&&!c.old!.toldNobody),open=count(c=>c.old!.to===null),paused=replayed.filter(c=>c.paused).length,unsaid=replayed.filter(c=>!c.failureGiven).length,extras=cases.length-outages.length
  const today=cases.filter(c=>c.outcome.basis==='side_by_side'&&c.outcome.today).length,repeated=cases.reduce((n,c)=>n+c.listed-1,0)
  return [
   replayed.length?`${replayed.length===outages.length?'Every outage was':`${replayed.length} of ${outages.length} outages were`} replayed from the times ${service} recorded, as if every Uptime location met the same failure throughout and its external check passed; only running both shows what Uptime would really have met.`:'',
   replayed.length?`A replay cannot show outages ${service} missed or alerts Uptime would have raised by itself. Where the minute a check runs on decides whether or when it alerts, the case says so.`:'',
-  untimed?`Whether and when ${service} alerted is not known for ${plural(untimed,'outage')}, so who did better is not judged there.`:'',
+  [unsaid?`What ${service} found wrong is not given for ${plural(unsaid,'outage')}, so each was replayed as an address that did not answer. One that was only slow, showed the wrong text or failed a step of a journey may bring no alert from Uptime.`:'',
+   untimed?`Whether and when ${service} alerted is not known for ${plural(untimed,'outage')}, so who did better is not judged there.`:''].filter(Boolean).join(' '),
   [unwatched?`${plural(unwatched,'outage')} ${unwatched===1?'was':'were'} at an address no Uptime check watches.`:'',
    paused?replayed.some(c=>c.outcome.ifOn)?`${plural(paused,'outage')} ${paused===1?'is':'are'} on a check that is off today, so Uptime would have said nothing; the case also gives what it would do switched on.`:'Every check these outages concern is off today; the answer takes them as switched on.':'',
    repeated?`${plural(repeated,'event')} repeated an outage listed before and ${repeated===1?'was':'were'} not counted again.`:'',
@@ -191,6 +202,6 @@ export function report(input:Input){
   examples:examples(cases).map(([c,more])=>{const {at,title,old,new:now,better,note:own,n}=row(c,service),note=[own,more?`${plural(more,'more case')} like this.`:''].filter(Boolean).join(' ');return {at,title:short(title,TITLE),old:short(old,SIDE),new:short(now,SIDE),better,...(note?{note:short(note,SIDE)}:{}),url:`${url}#case-${n}`}}),
   not_compared:limits(cases,input),url,service,
   /** The contacts the cases name, so that erasing one takes this dry run with it. */
-  contacts:[...new Set(cases.flatMap(({outcome:{ifOn,...o}})=>[o,ifOn].flatMap(part=>[...part?.told??[],...part?.untold??[]].map(p=>p.id))))],all:cases.map(c=>row(c,service))}
+  contacts:[...new Set(cases.flatMap(c=>within(c.outcome)).flatMap(o=>[...o.told??[],...o.untold??[]].map(p=>p.id)))],all:cases.map(c=>row(c,service))}
 }
 export type Report=ReturnType<typeof report>
