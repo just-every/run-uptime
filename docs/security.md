@@ -25,7 +25,7 @@ You can let an agent you run yourself, such as Claude Code or Codex, use Uptime 
 
 1. Name the agent, choose what it may do and how long the key works: 7, 30 or 90 days.
 2. **Look only** reads monitors, incidents, history and reports, including the private evidence of a failed check. Uptime refuses every change it tries.
-3. **Look and work** also makes changes, under your agent policy. Whatever the policy asks you about waits for you on the Agents page.
+3. **Look and work** also makes changes, under your agent policy. Whatever the policy asks you about waits for you on the Agents page. In an installation without a Business and without a policy of your own, the key acts without asking you.
 4. Copy the key. Uptime shows it once and stores only its hash.
 
 The same page lists each key with its last action. **Stop** ends a key at once: its next call gets a 401, and what it asked for can no longer run. **Pause** on the Agents page holds every agent, these included. A key also ends when its date passes or when the access of the owner who made it changes. No key can import data, manage access or erase anything by itself.
