@@ -116,6 +116,41 @@ await withDrillInstallation(async({c,cookie,directory,native})=>{
   const moved=await ok('monitors.update',{id,version:before.revision,definition:{url:target.definition.url+'?key=hush',assertions:{status:204}}});
   assert.equal(moved.check.assertions.status,204);assert.deepEqual(moved.check.redacted,['address']);
   assert.equal(new URL(moved.check.address).searchParams.get('key'),'[redacted]');assert.ok(!JSON.stringify(moved).includes('hush'));
-  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment, verified recovery, planned maintenance and root cause');
+  // Work a person planned takes longer. The agent moves the end in one call, nobody is paged at the old end, and the window stays theirs.
+  await native('/api/notifications/destinations',{name:'On call',kind:'webhook',url:'https://notifications.example.com/on-call',enabled:true});
+  const {id:busy}=await ok('monitors.create',{definition:{...target.definition,name:'Checkout during a release',intervalMs:5000}});
+  const plan=async(windowId,endsAt)=>{
+   const window={id:windowId,name:'Release '+windowId,timeZone:'UTC',mode:'suppress',startsAt:Date.now()-60000,endsAt};
+   return {monitorIds:[busy],window,digest:(await ok('maintenance.preview',{monitorIds:[busy],window})).digest};
+  };
+  const reasonOf=answer=>answer.result._meta['com.runeditrun/error'].reason;
+  const pages=async()=>(await target.pollNotifications({incidentProtocol:1})).jobs.filter(job=>job.event.monitorId===busy);
+  const waitUntil=at=>new Promise(resolve=>setTimeout(resolve,Math.max(0,at-Date.now())+50));
+  const oldEnd=Date.now()+4000,release=await plan('release',oldEnd);
+  await native('/api/maintenance/apply',release);
+  const longer={monitorIds:[busy],windowId:'release',currentEndsAt:oldEnd,endsAt:oldEnd+3600000};
+  await c.adopt(blocked);assert.equal(errorCode(await call('maintenance.move_end',longer)),'policy_blocked');await c.adopt(autonomousPolicy());
+  const lengthened=await ok('maintenance.move_end',longer);
+  assert.deepEqual([lengthened.from,lengthened.endsAt],[oldEnd,longer.endsAt]);
+  const late=await call('maintenance.move_end',{...longer,endsAt:oldEnd+60000});
+  assert.equal(errorCode(late),'revision_conflict');assert.ok(reasonOf(late).includes(new Date(longer.endsAt).toISOString()),'the refusal gives the present end');
+  await waitUntil(oldEnd);
+  await target.check(busy,503);await target.check(busy,503);
+  assert.deepEqual(await pages(),[],'nobody is paged past the old end');
+  const shorter=await call('maintenance.move_end',{...longer,currentEndsAt:longer.endsAt,endsAt:Date.now()+60000});
+  assert.match(reasonOf(shorter),/^A person planned maintenance window release/);
+  assert.match(reasonOf(await call('maintenance.cancel',{monitorIds:[busy],windowId:'release'})),/^A person planned/,'lengthening a window does not make it the agent\'s own');
+  const [seen]=(await ok('maintenance.read',{id:busy})).windows;
+  assert.deepEqual(seen.monitorIds,[busy]);assert.deepEqual(seen.endMoves.map(({from,to})=>[from,to]),[[oldEnd,longer.endsAt]]);assert.ok(seen.endMoves[0].by&&seen.endMoves[0].at);
+  // Its own window may also end sooner. The page goes out after the new end, and the window that is over is not revived.
+  const own=await plan('follow-up',Date.now()+3600000);
+  await ok('maintenance.update',own);await native('/api/maintenance/cancel',{monitorIds:[busy],windowId:'release'});
+  const newEnd=Date.now()+2000;
+  await ok('maintenance.move_end',{monitorIds:[busy],windowId:'follow-up',currentEndsAt:own.window.endsAt,endsAt:newEnd});
+  assert.deepEqual(await pages(),[]);
+  await waitUntil(newEnd);await target.check(busy,503);
+  assert.equal((await pages()).length,1,'the page goes out after the new end');
+  assert.match(reasonOf(await call('maintenance.move_end',{monitorIds:[busy],windowId:'follow-up',currentEndsAt:newEnd,endsAt:Date.now()+3600000})),/ended at .* Plan a new window/);
+  console.log('PASS paired monitor setup, elected review, blocked and autonomous edit, scheduled failure, acknowledgment, verified recovery, planned maintenance and its moved end, and root cause');
  }finally{await target.close()}
 });

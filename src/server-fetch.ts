@@ -46,7 +46,7 @@ import {effectGrants,grantEffect,revokeEffect,spendGrant} from './domain/effect-
 import {rumDoor} from './domain/rum/door.server.ts'
 import {registerRumRoutes} from './domain/rum/routes.server.ts'
 import {readAlertRoute,previewAlertRoute,applyAlertRoute,sampleAlertRoute,drillAlertRoute,readInstallationRoute,previewInstallationRoute,applyInstallationRoute} from './domain/alert-routes.server.ts'
-import {previewMaintenance,applyMaintenance,cancelMaintenance} from './domain/planned-maintenance.server.ts'
+import {previewMaintenance,applyMaintenance,cancelMaintenance,moveMaintenanceEnd} from './domain/planned-maintenance.server.ts'
 import {kickHostedWork,wakeHostedPart} from './domain/worker-kick.server.ts'
 import {demoBindings} from './domain/demo.server.ts'
 import {incidentWorkRequest} from './domain/incident-work/handler.server.ts'
@@ -256,6 +256,7 @@ for(const [path,preview,apply] of [
  api.post(`${path}/apply`,async c=>{const {digest,...input}=c.get('input') as any;return c.json(await apply(c.env,input,digest,{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id}),201)})
 }
 api.post('/api/maintenance/cancel',async c=>c.json(await cancelMaintenance(c.env,c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
+api.post('/api/maintenance/move-end',async c=>c.json(await moveMaintenanceEnd(c.env,c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.get('/api/monitor-editor',async c=>{c.header('cache-control','no-store, private');return c.json(await monitorEditor(c.env,c.req.query('monitor')))})
 api.get('/api/monitors/:id/slow-policy',async c=>c.json(await readSlowPolicy(c.env,c.req.param('id'))))
 api.post('/api/monitors/:id/slow-policy/import-preview',async c=>{const current=await readSlowPolicy(c.env,c.req.param('id'));return c.json({slow:importSlowPolicy(c.get('input'),current.definition),revision:current.revision})})

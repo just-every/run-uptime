@@ -1248,6 +1248,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.incidents.read` | Read incident coordination | FOLLOWUP-001 | standard | declared; unjudged |
 | `uptime.incidents.root_cause` | Record an incident's root cause | INCIDENT-003 | standard | declared; unjudged |
 | `uptime.maintenance.cancel` | Cancel a maintenance window you planned | MAINT-001 | live | declared; unjudged |
+| `uptime.maintenance.move_end` | Set a later or earlier end for a planned or running maintenance window | MAINT-001 | live | declared; unjudged |
 | `uptime.maintenance.preview` | Preview an exact native maintenance selection | MAINT-001 | standard | declared; unjudged |
 | `uptime.maintenance.read` | Read a monitor maintenance calendar | MAINT-001 | standard | declared; unjudged |
 | `uptime.maintenance.update` | Apply the exact previewed maintenance calendar | MAINT-001 | live | declared; unjudged |
@@ -1292,7 +1293,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | Pending native operation | Irreversibly close a cleanup debt with a note | API-004 | destructive (+ live) |
 | Pending native operation | Issue or rotate a heartbeat token or URL and generate scheduler snippets | HEARTBEAT-001, HEARTBEAT-002, HEARTBEAT-003 | security (+ live) |
 | Pending native operation | Enroll, label, upgrade or revoke a private runner | PRIVATE-001, PROBE-001 | access (+ security) (+ live) |
-| `uptime.maintenance.read`, `uptime.maintenance.preview`, `uptime.maintenance.update`, `uptime.maintenance.cancel` | Schedule, preview, apply or cancel a maintenance window | MAINT-001 | live |
+| `uptime.maintenance.read`, `uptime.maintenance.preview`, `uptime.maintenance.update`, `uptime.maintenance.move_end`, `uptime.maintenance.cancel` | Schedule, preview, apply, lengthen, shorten or cancel a maintenance window | MAINT-001 | live |
 | `uptime.routes.read`, `uptime.routes.preview`, `uptime.routes.update` | Routes, teams, contacts, delays, repeats, quiet hours and fallback chains | ROUTING-001, ROUTING-002, DELIVERY-002, AGENT-004 | live (+ external) |
 | `uptime.destinations.read`, `uptime.destinations.update` | Create, rotate, disable or remove a notification destination, including webhook templates and chat, phone and push destinations | NOTIFY-001, WEBHOOK-001, CHAT-001, PHONE-001, PHONE-002, MANAGE-001 | standard (+ security) (+ destructive) (+ external) (+ gated) (+ live) |
 | `uptime.destinations.test`, `uptime.destinations.drill` | Send a test or run an alert drill on one destination | NOTIFY-001, DELIVERY-001, DRILL-001, AGENT-004 | external (+ money) |

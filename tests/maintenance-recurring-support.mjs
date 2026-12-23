@@ -106,6 +106,25 @@ export async function proveRecurringAcrossDst(){
   assert.equal(availability.maintenanceMs+availability.unknownMs,availability.windowMs);
   const kept=await observations();for(const old of retained)assert.deepEqual(kept.find(item=>item.id===old.id),old);
   await good('/api/maintenance/cancel',{monitorIds:[id],windowId:'ny-sunday',revisions:{[id]:(await monitor(id)).revision}});
+
+  // Planned work runs over. A person makes the running window longer in one act: the failure pages nobody at the old end or
+  // inside the longer window, and pages once after the new end.
+  mode=200;await runAt(closeAt+120000);
+  const start=closeAt+180000,oldEnd=start+3600000,newEnd=oldEnd+3600000,release={id:'release',name:'Release',timeZone:'America/New_York',mode:'suppress',startsAt:start,endsAt:oldEnd};
+  await good('/api/maintenance/apply',{monitorIds:[id],window:release,digest:(await good('/api/maintenance/preview',{monitorIds:[id],window:release})).digest},201);
+  const quiet=await alerts(),move={monitorIds:[id],windowId:'release',currentEndsAt:oldEnd,endsAt:newEnd};
+  mode=503;await runAt(start+60000);assert.equal(await alerts(),quiet);
+  const longer=await good('/api/maintenance/move-end',move);assert.deepEqual([longer.from,longer.endsAt],[oldEnd,newEnd]);
+  const second=await api('/api/maintenance/move-end',{...move,endsAt:newEnd+3600000});
+  assert.equal(second.status,409);assert.ok(second.data.error.includes(new Date(newEnd).toISOString()),'a second person who read the old end hears of the present one');
+  assert.deepEqual((await monitor(id)).definition.maintenanceWindows,[{...release,endsAt:newEnd}],'only the end moved');
+  for(const at of [oldEnd,oldEnd+1800000,newEnd-60000]){
+   await runAt(at);row=await monitor(id);assert.equal(row.state.targetState,'Failing');assert.equal(row.state.maintenance,true);assert.equal(await alerts(),quiet,'nobody is paged before the new end');
+  }
+  await runAt(newEnd+60000);assert.equal(await alerts(),quiet+1,'the page goes out after the new end');
+  assert.equal((await api('/api/maintenance/move-end',{...move,currentEndsAt:newEnd,endsAt:newEnd+3600000})).status,400,'a window that is over is not revived');
+  const [told]=(await good(`/api/monitors/${id}/revisions`)).flatMap(saved=>saved.maintenanceEndMoves??[]);
+  assert.deepEqual([told.windowId,told.from,told.to,told.at,told.by],['release',oldEnd,newEnd,start+60000,'Recurring maintenance owner']);
  }finally{
   await Promise.all([...children].map(child=>child.stop()));await close(control);await worker?.dispose();await close(target);await rm(directory,{recursive:true,force:true});
  }

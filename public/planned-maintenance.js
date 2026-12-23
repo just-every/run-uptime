@@ -1,6 +1,6 @@
 import {escape} from './console-format.js';
 import {dialogFocusReturn} from './notification-dialogs.js';
-import {localDateTime,localStart,modeDescription,windowDescription} from './maintenance-calendar.js';
+import {localDateTime,localStart,maintenanceTime,modeDescription,windowDescription} from './maintenance-calendar.js';
 import {plannerFields,previewMarkup} from './maintenance-markup.js';
 import {installationZone} from './installation-zone.js';
 import {clock,dayClock} from './monitor-status.js';
@@ -107,6 +107,43 @@ export async function cancelMaintenanceWindow({monitor,windowId,api,action}){
  return dialog;
 }
 
+// One act gives a planned or running window another end. The server refuses it when somebody moved the end after this read.
+export async function moveMaintenanceEnd({monitor,windowId,api,action}){
+ const dialog=createDialog('Change the end of this window',`move-maintenance-${windowId}`);
+ dialog.innerHTML+='<p role="status" id="maintenance-move-status">Reading the current window…</p><form id="maintenance-move-form"><div id="maintenance-move-fields" hidden></div><p class="form-error" role="alert" id="maintenance-move-error"></p><div class="buttons"><button type="button" id="maintenance-move-close">Close</button><button type="submit" class="primary" id="maintenance-move-save" disabled>Save new end</button></div></form>';
+ const status=dialog.querySelector('#maintenance-move-status'),form=dialog.querySelector('form'),error=dialog.querySelector('#maintenance-move-error'),save=dialog.querySelector('#maintenance-move-save');
+ let busy=false;
+ dialog.querySelector('#maintenance-move-close').onclick=()=>dialog.close();
+ dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault()});
+ form.onsubmit=event=>event.preventDefault();
+ document.body.append(dialog);dialog.showModal();dialog.querySelector('#maintenance-move-close').focus();
+ try{
+  const {monitors}=await api('/api/overview?view=monitors');
+  if(!dialog.isConnected)return;
+  const held=m=>m.definition.maintenanceWindows?.find(w=>w.id===windowId),current=monitors.find(m=>m.id===monitor.id),window=current&&held(current);
+  if(!window)throw Error('This maintenance window no longer exists. Close this dialog to refresh the monitor.');
+  if(!(window.endsAt>Date.now()))throw Error('This maintenance window is over. Plan a new one.');
+  const covered=monitors.filter(m=>JSON.stringify(held(m))===JSON.stringify(window)),shown=localDateTime(window.endsAt,window.timeZone);
+  status.textContent=`“${window.name}” ends ${maintenanceTime(window.endsAt,window.timeZone)}. Its start, monitors and mode stay as they are.`;
+  const fields=dialog.querySelector('#maintenance-move-fields');
+  fields.innerHTML=`<p>Applies to ${covered.length} monitor${covered.length===1?'':'s'}:</p><ul class="maintenance-scope" tabindex="0" aria-label="Monitors in this window">${covered.map(m=>`<li>${escape(m.definition.name)}</li>`).join('')}</ul><label class="dialog-field">New end (${escape(window.timeZone)})<input type="datetime-local" name="endsLocal" id="maintenance-end" value="${escape(shown)}" required></label>`;
+  fields.hidden=false;save.disabled=false;form.elements.endsLocal.focus();
+  form.onsubmit=async event=>{
+   event.preventDefault();if(busy)return;error.textContent='';
+   let endsAt;
+   try{if(form.elements.endsLocal.value===shown)throw Error('Choose another end.');endsAt=localStart(form.elements.endsLocal.value,window.timeZone,'end')}
+   catch(problem){error.textContent=problem.message;return}
+   busy=true;let failure='The end could not be changed.';
+   try{
+    const result=await action(async()=>{try{return await api('/api/maintenance/move-end','POST',{monitorIds:covered.map(m=>m.id),windowId,currentEndsAt:window.endsAt,endsAt})}catch(problem){failure=problem.message;throw problem}},
+     {pending:'Changing the end…',success:`The window now ends ${maintenanceTime(endsAt,window.timeZone)}.`,onSuccess:()=>dialog.close()});
+    if(!result.ok&&dialog.isConnected)error.textContent=failure+' If the window changed, close and reopen this dialog.';
+   }finally{busy=false}
+  };
+ }catch(problem){if(dialog.isConnected)status.textContent=problem.message}
+ return dialog;
+}
+
 // Quiet alerts for 15 min starts the quick window: one new revision changing only maintenanceUntil. End now ends it, then
 // reads the monitor again, so its notice says when a planned window that still runs ends.
 export function quietAlerts(monitor,{end=false,api,action}){
@@ -127,4 +164,5 @@ export function bindMaintenancePanel(area,monitor,{api,action}){
  if(quiet)quiet.onclick=async()=>{await quietAlerts(monitor,{api,action});focusAfter(area,'#end-quiet-alerts')};
  if(end)end.onclick=async()=>{await quietAlerts(monitor,{end:true,api,action});focusAfter(area,'#quiet-alerts')};
  for(const button of area.querySelectorAll('[data-cancel-maintenance]'))button.onclick=()=>cancelMaintenanceWindow({monitor,windowId:button.dataset.cancelMaintenance,api,action});
+ for(const button of area.querySelectorAll('[data-move-maintenance]'))button.onclick=()=>moveMaintenanceEnd({monitor,windowId:button.dataset.moveMaintenance,api,action});
 }

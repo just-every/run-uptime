@@ -12,6 +12,7 @@ import type {CredentialAuthority} from './api-keys/model.server.ts'
 import {MONITOR_METADATA_FIELDS} from './monitor-metadata.mjs'
 // @ts-ignore Shared immutable maintenance calendar.
 import {activeMaintenance,intervals as maintenanceIntervals} from './planned-maintenance.mjs'
+import {endMoves} from './planned-maintenance/history.server.ts'
 import {runnerRuntime} from './private-runner.ts'
 import {hostedInstallation} from './hosted-runner.ts'
 import {cronStarted} from './cron-run.server.ts'
@@ -217,6 +218,9 @@ export async function revisions(env:Bindings,id:string){
   WHERE r.monitor_id=? ORDER BY r.revision DESC LIMIT 100`).bind(id).all<any>()
  const all=rows.results.map(r=>({revision:r.revision as number,...(r.check_revision?{checkRevision:r.check_revision as number}:{}),start:r.created_at as number,definition:JSON.parse(r.definition)}))
  const now=Date.now();for(let index=0;index<all.length;index++){const row=all[index];Object.assign(row,{maintenanceIntervals:maintenanceIntervals(row.definition,row.start,Math.min(now+1,index?all[index-1].start:now+1))})}
+ // A window's history: who moved its end, when, and from what to what.
+ const moves=all.some(row=>row.definition.maintenanceWindows?.length)?await endMoves(env,id):null
+ if(moves)for(const row of all)if(moves.has(row.revision))Object.assign(row,{maintenanceEndMoves:moves.get(row.revision)})
  const flowOf=(d:any)=>d?.type==='flow'?d.flow:null
  return all.map((r,i)=>{const before=all[i+1];return r.definition.type==='flow'||before?.definition.type==='flow'?{...r,flowChange:before?requirementChange(flowOf(before.definition),flowOf(r.definition)):null}:r})
 }

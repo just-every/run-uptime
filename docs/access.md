@@ -53,7 +53,7 @@ scope rows means the role's whole workspace. Owners cannot be scoped.
 Scoped members can read individual versioned monitor summaries/reports and
 per-monitor history, incidents and heartbeat runs; editors can update an
 in-scope public check while preserving its scope; responders and editors can
-run or acknowledge it and preview/apply/cancel maintenance on an entirely
+run or acknowledge it and preview/apply/cancel maintenance, or move its end, on an entirely
 in-scope selection. Referenced dependencies must also be in scope. A scope
 change is effective on the next request and on every later mutation batch.
 

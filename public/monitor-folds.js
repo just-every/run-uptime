@@ -75,7 +75,7 @@ export function foldsFor(m,data,seen,ui,readUnavailable=false){
  list.push({id:'reports',title:'Reports',body:()=>reportsCoverage(m,seen,data)+reportControl(m),mount:area=>mountReportControl(area,m)});
  if(['http','keyword','flow'].includes(d.type))list.push({id:'snapshots',title:'Failure snapshots',same:true,body:()=>snapshotPanel(m),mount:(area,{api})=>mountSnapshots(area,m,api,data.runner.runners)});
  if(d.type!=='heartbeat')list.push({id:'slow',title:'Slow-response notices',same:true,body:()=>slowPolicyPanel(m),mount:(area,o)=>bindSlowPolicyPanel(area,m,o)});
- list.push({id:'maintenance',title:'Planned maintenance',same:true,body:()=>maintenancePanel(m),mount:(area,o)=>bindMaintenancePanel(area,m,o)});
+ list.push({id:'maintenance',title:'Planned maintenance',same:true,body:()=>maintenancePanel(m,seen.revisions),mount:(area,o)=>bindMaintenancePanel(area,m,o)});
  list.push({id:'details',title:'Full check details',always:true,body:()=>details(m,ui,data,seen,readUnavailable)});
  return list.map(fold=>({...fold,summary:summaries[fold.id]?.(seen,now,m)??''}));
 }

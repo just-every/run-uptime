@@ -17,6 +17,8 @@ import {findIncident} from '../domain/incident-work/common.server.ts'
 import {incidentArchiveColumns} from '../domain/incident-work/portability.server.ts'
 import {evidenceSelection} from '../domain/failure-evidence-access.server.ts'
 import {readAlertRoute} from '../domain/alert-routes.server.ts'
+import {coveredBy} from '../domain/planned-maintenance.server.ts'
+import {endMoves} from '../domain/planned-maintenance/history.server.ts'
 import {destinations} from '../domain/notification-destinations.server.ts'
 import {latestTest} from '../domain/notifications.server.ts'
 import {drillOverview} from '../domain/alert-drills.server.ts'
@@ -90,6 +92,13 @@ export async function revisionRead(env:Bindings,ctx:Context,id:string,{cursor,li
   .bind(id,cursor??Number.MAX_SAFE_INTEGER,limit+1).all<{revision:number;created_at:number;definition:string}>()).results
  const items=rows.slice(0,limit).map(row=>({revision:row.revision,start:row.created_at,definition:definitionView(JSON.parse(row.definition))}))
  return {id,items,nextCursor:rows.length>limit?items.at(-1)!.revision:null}
+}
+export async function maintenanceRead(env:Bindings,ctx:Context,{id,definition}:{id:string;definition:any}){
+ const windows:any[]=definition.maintenanceWindows??[]
+ if(!windows.length)return {id,windows}
+ const visible=new Set(await visibleIds(env,ctx)),moves=[...(await endMoves(env,id)).values()].flat()
+ return {id,windows:await Promise.all(windows.map(async window=>({...window,monitorIds:(await coveredBy(env,window)).filter(held=>visible.has(held)),
+  endMoves:moves.filter(move=>move.current&&move.windowId===window.id).map(({at,from,to,by})=>({at,from,to,by}))})))}
 }
 export async function incidentRead(env:Bindings,ctx:Context,id:string){
  const incident=await findIncident(env,id).catch(()=>{throw unavailable()});const access=await authority(env,ctx,'read',[incident.monitor_id]);

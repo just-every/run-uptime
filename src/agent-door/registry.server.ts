@@ -39,7 +39,7 @@ import {authorizedDatabase} from '../domain/access-database.server.ts'
 import {incidentAction} from '../domain/incident-work/actions.server.ts'
 import {incidentNotes,incidentNoteSchema} from './incident-notes.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
-import {applyMaintenance,assertPlannedBy,cancelMaintenance,MaintenanceInputError,previewMaintenance} from '../domain/planned-maintenance.server.ts'
+import {applyMaintenance,assertPlannedBy,cancelMaintenance,MaintenanceInputError,moveMaintenanceEnd,previewMaintenance} from '../domain/planned-maintenance.server.ts'
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
@@ -71,7 +71,7 @@ const schema=(properties:Record<string,any>,required=Object.keys(properties)):Js
 const idSchema=schema({id:string})
 // The native calendar validates the window and answers with its reason, so nothing here is marked required.
 const windowTime={type:['string','integer'],description:'ISO time with a UTC offset, or epoch milliseconds.'}
-const maintenanceWindow={type:'object',description:'One planned window: id, name, timeZone and mode, with either startsAt and endsAt or weekly. Send the same window to preview and update. To cancel a saved window or end it early, call uptime.maintenance.cancel. To move it, cancel it and apply a new one.',properties:{
+const maintenanceWindow={type:'object',description:'One planned window: id, name, timeZone and mode, with either startsAt and endsAt or weekly. Send the same window to preview and update. To give a saved window a later or earlier end, call uptime.maintenance.move_end. To cancel it or end it now, call uptime.maintenance.cancel. To move its start, cancel it and apply a new one.',properties:{
  id:{type:'string',description:'Your own new ID: letters, numbers, underscore or hyphen.'},name:{type:'string'},
  timeZone:{type:'string',description:'IANA time zone, such as UTC or Europe/London.'},
  mode:{type:'string',description:'suppress keeps checking and recording without opening incidents or alerting. pause also stops checks.'},
@@ -87,7 +87,7 @@ async function current(env:Bindings,ctx:ToolContext,id:string){await authority(e
 function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)throw error;
  if(error instanceof DefinitionFileError||error instanceof ReportInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(error instanceof FlowCapacityError)throw new ToolRefusal('active_flow_limit',error.message)
- if(error instanceof MaintenanceInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
+ if(error instanceof MaintenanceInputError)throw new ToolRefusal(error.status===409?'revision_conflict':'native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number},code=e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused'
  const reason=code==='native_operation_refused'||e.status===409?nativeReason(error):undefined;throw new ToolRefusal(code,reason,reason?{reason}:{})}
 function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record<string,unknown>,c:ToolContext)=>{try{return {result:JSON.parse(JSON.stringify(await run(a,c)))}}catch(error){return nativeRefusal(error)}}}
@@ -184,7 +184,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
     to:{...integer,maximum:253402300799999,description:'Exclusive UTC epoch milliseconds, no later than now.'}},['id']),
   ['READAPI-001'],(a,c)=>reads.reportRead(env,c,a.id,a))
  read('evidence.read','Read authorized private failure snapshots',idSchema,['EVIDENCE-001'],(a,c)=>reads.evidenceRead(env,c,a.id),['sensitive'])
- read('maintenance.read','Read a monitor maintenance calendar',idSchema,['MAINT-001'],async(a,c)=>({id:a.id,windows:(await current(env,c,a.id)).definition.maintenanceWindows??[]}))
+ read('maintenance.read','Read a monitor maintenance calendar. monitorIds names the monitors you can see that each window covers, and endMoves says who moved its end, when, and from what to what',idSchema,['MAINT-001'],async(a,c)=>reads.maintenanceRead(env,c,await current(env,c,a.id)))
  read('routes.read','Read monitor alert routing',idSchema,['ROUTING-001'],(a,c)=>reads.routeRead(env,c,a.id))
  read('destinations.read','Read destination metadata without endpoint secrets',idSchema,['DELIVERY-001'],(a,c)=>reads.destinationStatus(env,c,a.id)).description="Read one alert destination with its latest test and drill, without its address or secrets. uptime.routes.read lists destination IDs under recipients. In latestTest and latestDrill, state accepted means the provider took the message; only confirmation confirmed means the recipient reported receiving it. proof covers the current address and key."
  read('grants.read','Read native effect and evidence grants',idSchema,['API-004'],(a,c)=>reads.grantsRead(env,c,a.id))
@@ -363,6 +363,14 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   async(_a,c)=>{await authority(env,c,'settings_write',[],undefined,true);return [facts('standard')]})
  rehearsal.description='Before a company leaves another monitoring service, compare that service\'s outages with Uptime, case by case: whether Uptime saw each one, how much sooner or later it alerted, and which alerts only one of them raised. Where Uptime was already checking, it reads Uptime\'s own record; otherwise it replays the outage through the checks and alert routes saved now. It tells no one and changes no check, incident or figure. The answer\'s fields go unchanged into the company\'s Business, on the page where its owner switches services. url opens a page with every case; Uptime keeps the newest 20.'
  rehearsal.summary=async(a:any)=>({target:{name:rehearsal.title},items:[`Period: ${a.from} to ${a.to}`,a.events?`Outages of ${a.service??'the old service'}: ${a.events.length}`:'Outages: the history already imported into Uptime','No one is alerted.']})
+ mutation('maintenance.move_end','Give a planned or running maintenance window a later end in one call, without a gap in which people are paged. Its start, monitors and mode stay as they are. An earlier end that is still in the future works the same way, for a window you planned. A window that is over is refused: plan a new one',
+  schema({monitorIds:{type:'array',items:string,minItems:1,maxItems:100,description:'Every monitor the window covers: monitorIds in uptime.maintenance.read.'},windowId:{...string,description:'The window\'s id in uptime.maintenance.read.'},
+   currentEndsAt:{...windowTime,description:'The endsAt you read. If somebody moved the end since, nothing changes and the refusal gives the present end.'},endsAt:{...windowTime,description:'The new end: ISO time with a UTC offset, or epoch milliseconds.'}}),['live'],['MAINT-001'],async(a,c)=>{
+   const access=await authority(env,c,'maintenance_write',a.monitorIds)
+   const result=await moveMaintenanceEnd({...env,DB:authorizedDatabase(env,access)},a,actor(c),{agent:c.agent.id,person:c.person.id})
+   for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`)
+   return result
+  },async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
  const alertRoute={type:'object',description:'For one monitor: {"scope":"monitor","mode":"selected","destinationIds":["…"],"expectedRevision":0}. Read uptime.routes.read first: destination IDs are the ids in recipients, and expectedRevision is the revision of that scope in policies. mode inherit with no destinationIds returns the monitor to its wider route. Optional: fallback {"destinationIds":["…"],"deadlineSeconds":120}, contactSettings, teamIds, filters and quietHours. Preview first, then update with the same id and route and the returned digest.'}
  mutation('routes.preview','Preview a native alert route',schema({id:string,route:alertRoute}),['standard'],['ROUTING-001'],async(a,c)=>{await authority(env,c,'route_write',[a.id],undefined,true);const {monitor,snapshot,...view}=await prepareAlertRouteAssignment(env,a.id,a.route);return view},async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return [facts('standard')]})
  const route=mutation('routes.update','Apply an exact native alert-route preview',schema({id:string,route:alertRoute,digest:string}),['live','external','access'],['ROUTING-001'],async(a,c)=>{const access=await authority(env,c,'route_write',[a.id],undefined,true);const result=await applyAlertRoute({...env,DB:authorizedDatabase(env,access)},a.id,{...a.route,digest:a.digest},actor(c),await disposableCreatorBinding(env,c)??undefined);c.emit('route.updated',`uptime://routes/${a.id}`);return result},async(a,c,completed)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);if(completed){await reads.routeRead(env,c,String(a.id));return [...completed]}const p=await prepareAlertRouteAssignment(env,String(a.id),a.route);return [facts('live',{service:'alert-routing'}),facts('external',{measure:(p as any).readyCount??0,counterparty:'known'}),facts('access',{direction:'widens'})]})

@@ -2,11 +2,14 @@ import {get,revisionStatements,type Bindings} from './control.server.ts'
 import {sha} from './runner-crypto.ts'
 import {auditStatement,type AuditActor} from './audit.server.ts'
 import {classifyStorage} from './storage-error.ts'
+import {endMoveReference,windowChanges} from './planned-maintenance/history.server.ts'
 // @ts-ignore Shared deterministic calendar and validation.
 import {validateMaintenanceWindows,maintenanceOccurrences,previewRange,timestamp} from './planned-maintenance.mjs'
 
 /** The calendar's own words about what the caller sent, never a storage or access failure. */
 export class MaintenanceInputError extends Error {status=400}
+/** The window is no longer what the caller read. */
+export class MaintenanceChangedError extends MaintenanceInputError {status=409}
 function checked<T>(validate:()=>T):T {
   try { return validate() } catch(error) { throw new MaintenanceInputError((error as Error).message) }
 }
@@ -60,24 +63,70 @@ export async function applyMaintenance(env:Bindings,input:any,digest:string,acto
   await commit(env,statements)
   return {appliedAt:now,digest,windowId:planned.review.window.id,monitors:changed,preview:{...planned.review,digest}}
 }
-/** Refuses unless this agent, for this person, planned the window as it now stands on every selected monitor. Whoever saved the
- * first revision that holds the window unchanged planned it, so a window somebody moved since is theirs. Returns the revisions it read,
- * so that the cancellation applies to those only. */
-export async function assertPlannedBy(env:Bindings,input:any,planner:{agent:string;person:string}) {
+/** Refuses unless this agent, for this person, planned the window as it now stands on every selected monitor: each revision that
+ * planned or changed it since it was last absent must be its own, so a window somebody else planned or moved stays theirs. Returns
+ * the revisions it read, so that the change applies to those only. */
+export async function assertPlannedBy(env:Bindings,input:any,planner:{agent:string;person:string},verb='cancel') {
   const revisions:Record<string,number> = {}
   for (const monitor of await selected(env,input)) {
     revisions[monitor.id] = monitor.revision
-    const window = (monitor.definition.maintenanceWindows??[]).find((window:any)=>window.id===input.windowId)
-    if (!window) throw new MaintenanceInputError(`${monitor.definition.name} has no maintenance window ${String(input.windowId).slice(0,80)}. Read uptime.maintenance.read for the windows it has.`)
-    const holds = "EXISTS(SELECT 1 FROM json_each(r.definition,'$.maintenanceWindows') w WHERE w.value=json(?2))"
-    const saved = await env.DB.prepare(`SELECT a.principal FROM revisions r LEFT JOIN uptime_agent_revisions a ON a.monitor_id=r.monitor_id AND a.revision=r.revision
-      WHERE r.monitor_id=?1 AND r.revision>COALESCE((SELECT MAX(r.revision) FROM revisions r WHERE r.monitor_id=?1 AND NOT ${holds}),0) ORDER BY r.revision LIMIT 1`)
-      .bind(monitor.id,JSON.stringify(window)).first<{principal:string|null}>()
-    const principal = saved?.principal?JSON.parse(saved.principal):null
-    if (principal?.agent?.id!==planner.agent || principal?.person?.id!==planner.person)
-      throw new MaintenanceInputError(`${principal?'Another agent':'A person'} planned maintenance window ${window.id} on ${monitor.definition.name}, or changed it last. An agent can cancel only its own. Ask a person to cancel it on the monitor's page. Nothing was changed.`)
+    const window = plannedWindow(monitor,input.windowId)
+    let held:string|undefined, authors:any[] = []
+    for (const change of await windowChanges(env,monitor.id)) {
+      const found = change.windows.find(item=>item.id===window.id), saved = found&&JSON.stringify(found)
+      if (!saved) authors = []
+      else if (saved!==held) authors.push(change.principal)
+      held = saved
+    }
+    const other = authors.findIndex(principal=>principal?.agent?.id!==planner.agent || principal?.person?.id!==planner.person)
+    if (other>=0 || !authors.length)
+      throw new MaintenanceInputError(`${authors[other]?'Another agent':'A person'} planned maintenance window ${window.id} on ${monitor.definition.name}, or changed it. An agent can ${verb} only its own. Ask a person to ${verb} it on the monitor's page. Nothing was changed.`)
   }
   return revisions
+}
+function plannedWindow(monitor:{definition:any},windowId:unknown) {
+  const window = (monitor.definition.maintenanceWindows??[]).find((window:any)=>window.id===windowId)
+  if (!window) throw new MaintenanceInputError(`${monitor.definition.name} has no maintenance window ${String(windowId).slice(0,80)}. Nothing was changed. Read its windows again.`)
+  return window
+}
+/** Every monitor that holds this same window. */
+export async function coveredBy(env:Bindings,window:object):Promise<string[]> {
+  return (await env.DB.prepare(`SELECT m.id FROM monitors m WHERE EXISTS(SELECT 1 FROM json_each(m.definition,'$.maintenanceWindows') w WHERE w.value=json(?)) `)
+    .bind(JSON.stringify(window)).all<{id:string}>()).results.map(row=>row.id).sort()
+}
+const iso = (at:number) => new Date(at).toISOString()
+/** Moves the end of a planned or running one-time window on every monitor it covers, and changes nothing else about it. The caller
+ * names the end it read, so of two people who move it at once the second hears of the first. An agent may set an earlier end only on
+ * its own window, because that takes quiet away from whoever planned it, as a cancellation does. */
+export async function moveMaintenanceEnd(env:Bindings,input:any,actor:AuditActor,planner?:{agent:string;person:string}) {
+  const monitors = await checkedSelection(env,input), now = Date.now(), ids = monitors.map(monitor=>monitor.id)
+  const currentEndsAt = checked(()=>timestamp(input.currentEndsAt,'currentEndsAt')), endsAt = checked(()=>timestamp(input.endsAt,'endsAt'))
+  const windows = monitors.map(monitor=>plannedWindow(monitor,input.windowId)), [window] = windows
+  if (window.weekly) throw new MaintenanceInputError(`${window.name} is a weekly window and has no single end. Nothing was changed. To keep one occurrence quiet for longer, plan a one-time window that starts before the occurrence ends.`)
+  for (const window of windows) {
+    if (window.endsAt<=now) throw new MaintenanceInputError(`${window.name} ended at ${iso(window.endsAt)}, so its end can no longer move. Nothing was changed. Plan a new window.`)
+    if (window.endsAt!==currentEndsAt) throw new MaintenanceChangedError(`The end of ${window.name} is ${iso(window.endsAt)} now, not ${iso(currentEndsAt)}. Nothing was changed. Read the window again and decide from its present end.`)
+  }
+  if (endsAt<=now) throw new MaintenanceInputError('The new end must be in the future. Nothing was changed. To end the window now, cancel it.')
+  if (endsAt===window.endsAt) throw new MaintenanceInputError(`${window.name} already ends at ${iso(endsAt)}. Nothing was changed.`)
+  const covered = await coveredBy(env,window)
+  if (covered.length>100) throw new MaintenanceInputError(`${window.name} covers more than 100 monitors, too many to change at once. Nothing was changed. Plan another window that starts before this one ends.`)
+  if (covered.join()!==ids.join()) throw new MaintenanceChangedError(`${window.name} covers ${covered.length} monitor${covered.length===1?'':'s'} and its end moves for all of them together. Nothing was changed. Name every monitor it covers.`)
+  if (planner&&endsAt<window.endsAt) await assertPlannedBy(env,input,planner,'shorten')
+  const statements:D1PreparedStatement[] = [], changed = []
+  for (const monitor of monitors) {
+    const definition = {...monitor.definition,maintenanceWindows:checked(()=>validateMaintenanceWindows(monitor.definition.maintenanceWindows.map((item:any)=>item.id===window.id?{...item,endsAt}:item)))}
+    const revision = await revisionStatements(env,definition,monitor,monitor.id,now,actor,{keepHeartbeatToken:true})
+    statements.push(...revision.statements,auditStatement(env,actor,'maintenance_apply','monitor',await endMoveReference(monitor.id,revision.revision),'1',[],now))
+    changed.push({id:monitor.id,revision:revision.revision})
+  }
+  try { await env.DB.batch(statements) }
+  catch(error) { if (classifyStorage(error)?.class==='guard_conflict') throw new MaintenanceChangedError('A monitor or the maintenance window changed at the same moment. Nothing was changed. Read the window again.'); throw error }
+  return {movedAt:now,windowId:window.id,from:window.endsAt,endsAt,monitors:changed}
+}
+async function checkedSelection(env:Bindings,input:any) {
+  checked(()=>monitorIds(input))
+  return selected(env,input)
 }
 export async function cancelMaintenance(env:Bindings,input:any,actor:AuditActor) {
   if (typeof input?.windowId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(input.windowId)) throw Error('A maintenance window ID is required')

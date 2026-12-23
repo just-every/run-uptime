@@ -51,6 +51,7 @@ are declared. Values are accessed with `{"$fixture":"NAME","pointer":"/FIELD"}`:
 | `erase` | Independent monitor `{id,revision,definition,name}`; pass `name` as `confirmation`. |
 | `route` | `{id,policy}`; policy is native monitor-scoped selected routing, with one real enabled destination and `expectedRevision:0`. Preview it and use that result's digest for update. |
 | `window` | Valid future one-time UTC suppression window; pass it with `[maintenance.id]` to preview and apply. |
+| `longerEnd` | A later end for `window`, to pass to `move_end` once it is applied. |
 | `destination` | `{id}` of a real enabled default signed webhook destination. Native public metadata intentionally does not reveal its credential ID. |
 | `member` | `{id,revision}` of the confirmed responder. Ordinary access update should use `role:"read-only",scopes:[]`, preserving its Base member session for the next round. |
 | `owner` | `{id,revision}` from the owner's native access self door. |

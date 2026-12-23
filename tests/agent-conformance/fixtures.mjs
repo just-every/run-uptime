@@ -71,7 +71,7 @@ export default async function prepare(context) {
   ...observed, commentDelete, owner: {id: owner.id, revision: owner.revision}, member: {id: member.id, revision: memberSelf.revision},
   drillConsent:{id:drillConsent.id},destination: {id: destination.id}, discovery: {id: discovery.id},
   route: {id: records.route.id, policy: {scope: 'monitor', mode: 'selected', destinationIds: [destination.id], expectedRevision: 0}},
-  grant: {id: records.monitor.id, operatorId: member.id}, window, definition,
+  grant: {id: records.monitor.id, operatorId: member.id}, window, longerEnd: new Date(window.endsAt + 3600000).toISOString(), definition,
   definitionText: JSON.stringify({format: 'uptime.monitors', version: 1, monitors: [definitionFor('definition file', false)]}),
  };
  phaseState.set(origin, values);
