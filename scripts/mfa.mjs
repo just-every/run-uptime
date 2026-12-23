@@ -32,7 +32,8 @@ export async function main(argv=process.argv.slice(2),env=process.env,fetcher=fe
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  try{
-  let input={};if(!process.stdin.isTTY){let bytes=0,text='';for await(const chunk of process.stdin){bytes+=chunk.length;if(bytes>65536)throw new MfaCommandError('Input is too large');text+=chunk}if(text.trim())input=JSON.parse(text)}
+  // Only these three take a challenge on standard input. An agent's shell can hold it open, so no other command waits for it.
+  let input={};if(['totp-confirm','passkey-confirm','passkey-verify'].includes(process.argv[2])&&!process.stdin.isTTY){let bytes=0,text='';for await(const chunk of process.stdin){bytes+=chunk.length;if(bytes>65536)throw new MfaCommandError('Input is too large');text+=chunk}if(text.trim())input=JSON.parse(text)}
   // Native local session issuance/enrollment/rotation display their material once. No file, mail,
   // telemetry, arbitrary refusal body or exception is copied to output.
   console.log(JSON.stringify(await main(process.argv.slice(2),process.env,fetch,input),null,2));

@@ -3231,7 +3231,7 @@
       "executable": false
     },
     "scripts/mfa.mjs": {
-      "sha256": "948b35a042e1a8595d72eb03e64bee279d9fe5cebfd95999f6376791046e763d",
+      "sha256": "0afbff1e13147a17d49afa6e8b56b53ffc0b648a133690f90cf92b0b29e29ae8",
       "executable": false
     },
     "scripts/pingdom-api-files.mjs": {
