@@ -13,7 +13,13 @@ export function peopleAdapter(env:Bindings):PeopleAdapter{
  const current=async(id:string)=>nativePerson(env,id)
  // In an installation linked to a Business, a session reads and pauses. A yes also needs the person behind it: a sign-in
  // or a step-up they confirmed by mail, or an Open their Business signed (src/domain/operator-auth.server.ts).
- return {...mapped,...(installationTrust(env)?{provesPerson:(request:Request)=>operatorAuth(env).provesPerson!(request)}:{}),
+ return {...mapped,
+  // Every change of the account, its role in Uptime or its scopes ends the keys made with it.
+  async accessVersion(id:string){
+   const row=await env.DB.prepare('SELECT o.version,r.role,r.revision FROM oa_operators o JOIN uptime_member_roles r ON r.operator_id=o.id WHERE o.id=?').bind(id).first<{version:number;role:string;revision:number}>()
+   return row?`${row.version}:${row.role}:${row.revision}`:null
+  },
+  ...(installationTrust(env)?{provesPerson:(request:Request)=>operatorAuth(env).provesPerson!(request)}:{}),
   provenNow:request=>operatorAuth(env).provenWhereMailReaches!(request),person:current,async sponsor(claims){const bound=await mapped.sponsor(claims);return bound?.active?current(bound.id):null},async session(request){const person=await mapped.session(request);return person?current(person.id):null},businessRole:person=>person.role==='owner'?'owner':person.role==='admin'?'editor':null}
 }
 export function businessSettings(env:Bindings){

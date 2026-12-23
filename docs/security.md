@@ -30,6 +30,8 @@ You can let an agent you run yourself, such as Claude Code or Codex, use Uptime 
 
 The same page lists each key with its last action. **Stop** ends a key at once: its next call gets a 401, and what it asked for can no longer run. **Pause** on the Agents page holds every agent, these included. A key also ends when its date passes or when the access of the owner who made it changes. No key can import data, manage access or erase anything by itself.
 
+A check your agent saved with a key is yours. It keeps running, and keeps alarming, after the key is stopped or has ended. A key cannot save or start a browser check.
+
 Where sign-in mail reaches you, making a key asks you to confirm it is you, in this browser, first.
 
 ## Give an agent its first yes

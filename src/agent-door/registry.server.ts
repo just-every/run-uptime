@@ -1,3 +1,4 @@
+import {isOwnKeyAgent} from '../base/modules/agent-door/own-keys.ts'
 import type {CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {RunnerClaim} from '../domain/attempt-claims.server.ts'
 import {disposableActivity,disposableCreatorBinding} from '../domain/disposable-activity.server.ts'
@@ -84,6 +85,9 @@ const facts=(cls:ClassId,extra:object={}):ClassAndFacts=>({class:cls,facts:{meas
 export const notTools=[{clauses:['PRIVATE-001'],reason:'device' as const},{clauses:['IMPORT-001','CODE-001'],reason:'import-door' as const},{clauses:['API-004'],reason:'screen' as const}]
 // The audit actor is the agent's own identifier; the sponsoring person lives only in the saved delegation (redacted by erasure).
 const actor=(ctx:ToolContext)=>({kind:'feature' as const,ref:agentActorRef(ctx.agent.id),delegation:delegation(ctx)})
+// Each run of a check that a Business agent saved asks again whether that agent may still work here. A check saved with a key
+// the owner made is the owner's own: it keeps running after the key is stopped or has ended, so nobody loses an alarm by it.
+const author=(ctx:ToolContext)=>!ctx.consent&&isOwnKeyAgent(ctx.agent.id)?{kind:'feature' as const,ref:agentActorRef(ctx.agent.id)}:actor(ctx)
 async function current(env:Bindings,ctx:ToolContext,id:string){await authority(env,ctx,'read',[id]);const row=await get(env,id);if(!row)throw unavailable();return row}
 // Native HTTP responses serialize optional fields away. The tool boundary
 // returns that same JSON value before Base validates its output schema.
@@ -282,7 +286,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   ['standard','live','external','security','access','destructive'],['MONITOR-001'],async(a,c)=>{
    if(a.lifecycle==='creator_managed')return createDisposable(env,c,a.definition)
    const access=await authority(env,c,'check_write',[],a.definition,true)
-   const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,a.definition)},a.definition,undefined,actor(c))
+   const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,a.definition)},a.definition,undefined,author(c))
    c.emit('monitor.created',`uptime://monitors/${result!.id}`)
    return withWarnings(await reads.monitorRead(env,c,result!.id),await createdMonitor(env,c,result!.id,result!.definition,a.definition))
   },async(a,c)=>{
@@ -312,7 +316,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   // Both paths fence the exact revision inside the authorized transaction.
   const result=c.consent&&runningNameEdit(old.definition,change)
    ?await renameRunningMonitor({...env,DB:db},old,change.name,actor(c))
-   :await save({...env,DB:db},next,a.id,actor(c),a.version)
+   :await save({...env,DB:db},next,a.id,author(c),a.version)
   c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision})
   const slow:{warnings?:{code:string;reason:string}[]}=change.slow?await slowWarning(env,c,a.id,next):{}
   const warnings=[...slow.warnings??[],...('definition' in result!?quorumWarnings(change.failureQuorum,result.definition):[])]
