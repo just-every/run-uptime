@@ -38,7 +38,8 @@ export function watchDue(env:Bindings,now:number){
        WHERE scope='watch' AND job_id='runner-stale:'||r.runner_id||':'||?6
        AND (finished_at IS NULL OR NOT ((outcome IN ('rejected','rate_limited') AND started_at<=?4-10000)
          OR outcome='expired')))))) AS stale,
-  (?7 AND NOT EXISTS(SELECT 1 FROM monitoring_watch WHERE id='external-heartbeat' AND at>?8)) AS heartbeat,
+  ((?7 OR EXISTS(SELECT 1 FROM monitoring_watch WHERE id='outside-watcher'))
+    AND NOT EXISTS(SELECT 1 FROM monitoring_watch WHERE id='external-heartbeat' AND at>?8)) AS heartbeat,
   (?1 AND EXISTS(SELECT 1 FROM monitors m WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor})
     AND NOT EXISTS(SELECT 1 FROM auxiliary_attempts WHERE scope='watch' AND job_id=?9
       AND outcome IN ('accepted','uncertain'))) AS digest`)

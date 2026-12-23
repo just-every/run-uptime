@@ -6,8 +6,8 @@ import {freshFactor,nativeHttp} from './agent-conformance/http.mjs';
 import {withDrillInstallation} from './agent-drill-journey.mjs';
 
 // A new installation's owner's agent points alerts at the owner, sends a drill and reads back whether it arrived.
-const mail=[],apiKey=randomUUID();
-await withDrillInstallation(async({c,db,cookie,bindings})=>{
+const mail=[],apiKey=randomUUID(),watched='https://watcher.example.test/ping/'+randomUUID();let calls=0;
+await withDrillInstallation(async({c,db,cookie,bindings,worker})=>{
  const http=nativeHttp({request:fetch,origin:c.origin,cookie});
  const ok=async(name,args)=>{const answer=await c.tool('uptime.destinations.'+name,args);assert.equal(answer.result?.isError,false,name+' '+errorCode(answer));return answer.result.structuredContent};
  const made=(await c.tool('uptime.monitors.create',{definition:{name:'Shop',type:'http',url:'https://shop.example.com/',enabled:false}})).result.structuredContent;
@@ -56,7 +56,24 @@ await withDrillInstallation(async({c,db,cookie,bindings})=>{
  assert.equal((await ok('read',{id:proposed.id})).latestTest.state,'accepted');
  assert.deepEqual([(await ok('propose',{address})).id,(await ok('propose',{address})).enabled],[proposed.id,true]);
  console.log("PASS the owner's agent points alerts at the owner, drills it and reads acceptance apart from receipt");
+
+ // Who notices when Uptime itself stops: the agent proposes an outside service, and Uptime calls it only after the owner's yes.
+ const watcher=async(verb,args={})=>{const answer=await c.tool('uptime.watcher.'+verb,args);assert.equal(answer.result?.isError,false,verb+' '+errorCode(answer));return answer.result.structuredContent};
+ const run=async()=>(await worker.getWorker()).scheduled({cron:'* * * * *'}),choose=body=>http.send('/api/outside-watcher',body);
+ assert.equal((await watcher('read')).state,'missing');
+ assert.equal((await c.tool('uptime.monitors.list')).result.structuredContent.outsideWatcher,'missing');
+ for(const refused of ['http://watcher.example.test/x','https://10.0.0.8/x','https://localhost/x',c.origin.replace('http:','https:')+'/x'])
+  assert.equal(errorCode(await c.tool('uptime.watcher.propose',{address:refused})),'invalid_address',refused);
+ const offer=await watcher('propose',{address:watched});
+ assert.deepEqual([offer.state,offer.proposed.host],['missing','watcher.example.test']);assert.ok(!JSON.stringify(offer).includes(watched),'the address is a secret');
+ await run();assert.equal(calls,0,'nothing is called before the owner says yes');
+ assert.equal((await choose({accept:offer.proposed.proposedAt-1})).status,400,'a yes counts for the proposal on the screen only');
+ const agreed=await choose({accept:offer.proposed.proposedAt});assert.equal(agreed.status,200);assert.equal((await agreed.json()).state,'waiting');
+ await run();assert.equal(calls,1);assert.equal((await watcher('read')).state,'working');
+ assert.equal((await(await choose({url:null})).json()).state,'missing');
+ console.log('PASS an outside service that notices when Uptime itself stops: proposed by the agent, called only after the owner agreed, read back as working');
 },{bindings:{MAIL_PROVIDER:'sendgrid',SENDGRID_API_KEY:apiKey},async outbound(request){
+ if(request.url===watched){calls++;return new Response(null,{status:204})}
  if(new URL(request.url).hostname!=='api.sendgrid.com')return new Response(null,{status:404});
  assert.equal(request.headers.get('authorization'),'Bearer '+apiKey);mail.push(await request.json());return new Response(null,{status:202});
 }});

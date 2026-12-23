@@ -7,6 +7,7 @@ import {presentCheck} from './present-check.server.ts'
 // @ts-ignore Shared native role vocabulary.
 import {permitted} from '../domain/role-permissions.mjs'
 import {readSchedule} from '../domain/scheduled-run.server.ts'
+import {readWatcher} from '../domain/outside-watcher.server.ts'
 import {externalCheckResult} from '../domain/state-reason.ts'
 import {monitorReport,ReportInputError} from '../domain/reports/index.server.ts'
 import {dayMs as DAY} from '../domain/availability-backfill.server.ts'
@@ -36,8 +37,10 @@ export async function monitorRead(env:Bindings,ctx:Context,id:string){
  if(!items.length)throw unavailable()
  return {...items[0],schedule}
 }
-export function monitorList(env:Bindings,ctx:Context,page:Page={}){
- return monitorPage(env,ctx,page)
+// The list also says whether a service outside Uptime notices when Uptime itself stops: no monitor can tell.
+export async function monitorList(env:Bindings,ctx:Context,page:Page={}){
+ const {schedule,...listed}=await monitorPage(env,ctx,page)
+ return {schedule,outsideWatcher:(await readWatcher(env)).state,...listed}
 }
 async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id?:string){
  const access=await authority(env,ctx,'read',id===undefined?[]:[id])

@@ -58,6 +58,7 @@ import {createDiscovery,cancelDiscovery,createCatalogCheck,readDiscovery,claimDi
 import {catalogDocument,followServices,reviewFollowed,linkDependency,acknowledgeNotice} from './domain/service-catalog.server.ts'
 import {sourcesDocument,authorizeSource,reauthorizeSource,revokeSource,startSourceRun,sourceDocument,decideProposal} from './domain/discovery-sources.server.ts'
 import {readExternalCheck,saveExternalCheck} from './domain/external-check.server.ts'
+import {readWatcher,saveWatcher} from './domain/outside-watcher.server.ts'
 import {checkAllFrom} from './domain/location-monitors.server.ts'
 import {runnerScriptResponse} from './domain/runner-script.server.ts'
 // @ts-ignore Shared bounded credential diagnostics.
@@ -353,6 +354,9 @@ api.post('/api/runners/:id/check-all',async c=>c.json(await checkAllFrom(c.env,c
 api.patch('/api/notifications/preferences',async c=>c.json(await saveNotificationPreferences(c.env,c.get('input'),{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id})))
 api.get('/api/external-check',async c=>c.json(await readExternalCheck(c.env)))
 api.post('/api/external-check',async c=>c.json(await saveExternalCheck(c.env,c.get('requestText'))))
+// The service elsewhere that notices when Uptime itself stops: the owner alone, and a change needs a fresh second factor.
+api.get('/api/outside-watcher',async c=>c.json(await readWatcher(c.env)))
+api.post('/api/outside-watcher',async c=>c.json(await saveWatcher(c.env,c.get('input'))))
 api.post('/api/runner/join',async c=>{const joined=await joinRunner(c.env,c.get('input'));return joined?c.json(joined):c.json({error:'This join key was used already, or its location was removed. Add the location again.'},403)})
 api.post('/api/runner/enroll',async c=>{const registration=await enrollRunner(c.env,c.get('requestText'),c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',c.get('runner'),c.req.raw);return registration?c.json(registration):c.json({error:'Invalid signed enrolment'},403)})
 api.post('/api/runner/claim',async c=>{const row=c.get('runner').runner_id?c.get('runner'):await ensureFirstRunner(c.env);

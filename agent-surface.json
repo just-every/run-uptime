@@ -583,6 +583,28 @@
       "clauses": [
         "PERF-001"
       ]
+    },
+    {
+      "name": "uptime.watcher.propose",
+      "scope": "uptime:operate",
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "OPS-001"
+      ]
+    },
+    {
+      "name": "uptime.watcher.read",
+      "scope": "uptime:read",
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "clauses": [
+        "OPS-001"
+      ]
     }
   ],
   "resources": [
@@ -1295,6 +1317,18 @@
       "args": {
         "address": "ops@example.com",
         "name": "Operations inbox"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "propose-watcher",
+      "tool": "uptime.watcher.propose",
+      "args": {
+        "address": "https://heartbeat.example.com/ping/uptime"
       },
       "expect": [
         {

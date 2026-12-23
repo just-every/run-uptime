@@ -32,7 +32,8 @@ export function requestNeedsStepUp(request:Request,input?:any){
  // A new address or URL re-points where alerts go; a name or enabled change does not.
  if(request.method==='PATCH'&&/^\/api\/notifications\/destinations\/[^/]+$/.test(path)&&input&&typeof input==='object'&&(Object.hasOwn(input,'address')||Object.hasOwn(input,'url')))return true
  if(/\/erase$/.test(path)||path==='/api/notifications/destinations'||/^\/api\/notifications\/destinations\/[^/]+\/(?:rotate|credentials)$/.test(path))return true
- if(path==='/api/routing/teams')return true
+ // Whoever moves the outside watcher's address can make a stopped Uptime look as if it runs.
+ if(path==='/api/routing/teams'||path==='/api/outside-watcher')return true
  if(path.startsWith('/api/access/')||/^\/auth\/(?:invite|operator\/role|operator\/status)/.test(path))return true
  if(/^\/api\/(?:metrics\/keys|runners|private-|synthetic-|credentials|tokens|ci\/)/.test(path))return true
  if(/\/(?:effect-grants|heartbeat-key)(?:\/|$)/.test(path))return true

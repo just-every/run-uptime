@@ -1267,6 +1267,8 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.routes.read` | Read monitor alert routing | ROUTING-001 | standard | declared; unjudged |
 | `uptime.routes.update` | Change who is told when a check fails | ROUTING-001 | live, external, access | declared; unjudged |
 | `uptime.visits.read` | Read sampled real-user figures as the workspace owner | PERF-001 | standard | declared; unjudged |
+| `uptime.watcher.propose` | Propose the outside service that notices when Uptime itself stops, which the owner confirms | OPS-001 | standard | declared; unjudged |
+| `uptime.watcher.read` | Read whether a service outside Uptime notices when Uptime itself stops | OPS-001 | standard | declared; unjudged |
 
 **Worker admissions — outside the CORE door contract.** ct ruled at 2026-10-29T14:12Z that these are invoke-only and hidden from MCP. Published Base 0.2.93 carries writer `gr-base-0290-invokeonly-1`: `exposure: 'invoke'` is set on native worker definitions. They are absent from MCP discovery, calls and `agent-surface.json`; the existing public native tools retain their existing classes and clause IDs. Native trusted operation identity and final-admission tests remain required. This closes the exposure dependency formerly recorded against `modules/agent-door/index.ts:32-33,55-62`, `transport.ts:38,45`, `pipeline.ts:33-34`, `registry.ts:10-38`; it does not declare the separate worker lifecycle family complete.
 
