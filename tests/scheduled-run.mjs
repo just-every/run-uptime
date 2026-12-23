@@ -97,6 +97,7 @@ await withScheduledInstallation(async f=>{
  await next();f.update();await next();f.advance(25*minute);
  assert.equal((await running()).schedule.resumesBy,null);
  await still(0,'unknown',1,'an update does not explain a gap that lasts');
+ await next();f.advance(minute);f.update(22*minute);await still(9,'update',0,'a version uploaded well before it was deployed');
  await next();f.advance(15*minute);f.update();await still(3,'unknown',1,'nor one that began long before it');
  console.log('PASS a failing part stops neither checks nor alerts, is told once and once when over, and a stopped schedule leaves nothing green');
 });

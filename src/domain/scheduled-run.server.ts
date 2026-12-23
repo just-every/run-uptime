@@ -59,9 +59,10 @@ function latestUpdate(env:Pick<Bindings,'RER_VERSION'>,known:History|null,lastRu
  const version=env.RER_VERSION
  if(!version)return null
  if(known?.version===version.id)return {version:version.id,at:known.updatedAt,seenAt:known.updatedAt}
- const made=Date.parse(version.timestamp??'')
+ // A version can be uploaded long before it is deployed. The last run was still made by the one before it.
+ const made=Math.max(Date.parse(version.timestamp??''),lastRunAt)
  // An older version that was put back carries its old time.
- return made<=now&&made>=(known?.updatedAt??0)?{version:version.id,at:made,seenAt:made}:{version:version.id,at:lastRunAt,seenAt:now}
+ return made<=now&&Date.parse(version.timestamp??'')>=(known?.updatedAt??0)?{version:version.id,at:made,seenAt:made}:{version:version.id,at:lastRunAt,seenAt:now}
 }
 /** Until when an update explains that no run came since the last one, or null when it does not: runs were already overdue at the update. */
 function updateSettles(update:ReturnType<typeof latestUpdate>,known:History|null,due:number){
