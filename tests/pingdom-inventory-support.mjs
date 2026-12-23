@@ -17,7 +17,11 @@ export const pingdomInventory=()=>Array.from({length:12},(_,i)=>({check:{
 
 export async function provePingdomInventory({api,origin,certs,scenario,registration,directory,webPort,tcpPort,tlsPort,dnsPort,key}){
  const fetcher=async(url,init)=>{const {cookie,...headers}=init.headers;const path=new URL(url);const response=await api(path.pathname+path.search,init.body===undefined?undefined:JSON.parse(init.body),headers,init.method);return {status:response.status,json:async()=>response.data}};
- const door=definitionDoor({origin,cookie:'',fetcher}),source=pingdomInventory(),plan=await door.preview(source,'pingdom');
+ const door=definitionDoor({origin,cookie:'',fetcher}),source=pingdomInventory();
+ // The certificate check made by hand earlier in this journey is kept, not made again. Without it the inventory comes in whole.
+ const beside=(await door.preview(source,'pingdom')).body,kept=beside.entries.filter(e=>e.action==='unchanged');assert.equal(beside.counts.create,19);assert.match(kept[0].differences[0],/^“Storefront certificate” already checks this address/);
+ assert.equal((await api(`/api/monitors/${kept[0].monitorId}/erase`,{name:'Storefront certificate'})).status,200);
+ const plan=await door.preview(source,'pingdom');
  assert.equal(plan.status,200,JSON.stringify(plan.body));assert.equal(plan.body.entries.length,20,'twelve checks and eight explicit certificate companions');
  assert.equal(plan.body.counts.create,20,JSON.stringify(plan.body.entries));
  const applied=await door.apply(plan.body);assert.equal(applied.status,200,JSON.stringify(applied.body));

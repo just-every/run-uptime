@@ -31,9 +31,8 @@ async function snapshotOf(env:Bindings,row:{id:string;snapshot_hash:string}){
  if(sha256(text)!==row.snapshot_hash)throw status('Import plan custody changed.',409)
  return JSON.parse(text) as DoorSnapshot
 }
-/** The move-in screen's preview of a plan the import door holds: its counts and each entry,
- * read from the door's retained snapshot and upload. It writes nothing. */
-export async function doorPlanView(env:Bindings,planId:string){
+/** A plan the import door holds, from its retained snapshot and upload, and how Uptime would plan the same source now. */
+async function readPlan(env:Bindings,planId:string){
  const row=await env.DB.prepare('SELECT id,namespace,bundle_sha256,fingerprint,snapshot_hash,complete FROM ik_door_plans WHERE id=? AND installation_id=?')
   .bind(planId,DOOR_KEY).first<{id:string;namespace:string;bundle_sha256:string;fingerprint:string;snapshot_hash:string;complete:number}>()
  const source=row&&sourceOf(row.namespace)
@@ -47,14 +46,30 @@ export async function doorPlanView(env:Bindings,planId:string){
  const bytes=Buffer.concat(parts.map(part=>Buffer.from(part.base64,'base64')))
  if(sha256(bytes)!==row.bundle_sha256)throw status('Import source custody changed.',409)
  const lines:any[]=bytes.toString('utf8').split('\n').filter((line:string)=>line.trim()).map((line:string)=>JSON.parse(line))
+ if(!source.importer)return {row,source,snapshot,lines,items:[],state:null,entries:[]}
+ const items=lines.flatMap((value:any,line:number)=>lineEntries(source,value,line)),state=await planState(env)
+ return {row,source,snapshot,lines,items,state,entries:planned(state,source,row.namespace,items).map((entry,i)=>({sourceId:items[i].sourceId,entry}))}
+}
+/** The move-in screen's preview of a plan the import door holds: its counts and each entry. It writes nothing. */
+export async function doorPlanView(env:Bindings,planId:string){
+ const {row,source,snapshot,lines,items,state,entries}=await readPlan(env,planId)
  // Whether this plan already has an import job (the same file previewed again after its apply): only a plan without one
  // is cancelled; the door's undo of a plan with a job undoes that import.
  const applied=Boolean(await env.DB.prepare("SELECT 1 FROM ik_door_plans p WHERE p.id=? AND (p.job_id IS NOT NULL OR EXISTS(SELECT 1 FROM ik_jobs j WHERE j.operation_key='door:'||p.id))").bind(row.id).first())
  const plan={planId:row.id,namespace:row.namespace,applied}
- if(!source.importer){const history=historyRecord(lines[0]);return {...history,...plan,digest:row.fingerprint}}
- const items=lines.flatMap((value:any,line:number)=>lineEntries(source,value,line)),state=await planState(env)
+ if(!source.importer||!state){const history=historyRecord(lines[0]);return {...history,...plan,digest:row.fingerprint}}
  const decided=new Map<string,Decision>(snapshot.plan.entries.map(entry=>[entry.source.sourceId,entry]))
- return {...await definitionView(source.importer,doorEntries(planned(state,source,row.namespace,items),items,decided),state.monitors.length,row.fingerprint,lines.flatMap(value=>jsonValues(typeof value==='string'?value:JSON.stringify(value),'file'))),...plan}
+ return {...await definitionView(source.importer,doorEntries(entries.map(({entry})=>entry),items,decided),state.monitors.length,row.fingerprint,lines.flatMap(value=>jsonValues(typeof value==='string'?value:JSON.stringify(value),'file'))),...plan}
+}
+/** Whether a plan nobody applied decided otherwise than the installation would today: a check of the same address was made
+ * here, or removed, since. The door answers the same file with the plan it holds, so such a plan has to go first. */
+export async function planOutdated(env:Bindings,planId:string){
+ const {snapshot,entries}=await readPlan(env,planId),kept=new Set(snapshot.differences.unchanged)
+ const decided=new Map(snapshot.plan.entries.map(entry=>[entry.source.sourceId,entry]))
+ return entries.some(({sourceId,entry})=>{
+  const door=decided.get(sourceId)
+  return door&&!door.rejection&&!kept.has(canonicalJson([door.source.kind,sourceId]))&&Boolean(door.effects.length)!==Boolean(entry.definition)
+ })
 }
 /** What the door would keep unchanged in a catch-up of `namespace`: each record its last import holds with the same
  * source content under the same mapping. Read-only. */
