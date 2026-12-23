@@ -29,7 +29,10 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
  // lapsed, moved or rebound location, a pause begun during the check) is never handed over, so it neither comes back for a fresh
  // admission on every poll nor holds back this runner's other work.
  const [handoffs,started,manual,scheduled,policyState]=await env.DB.batch<any>([
-  env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL AND (? IS NULL OR monitor_id=?) ORDER BY rowid LIMIT 1').bind(runnerId,monitorId,monitorId),
+  // Delivered handoffs are kept, one for every check. Asked for one monitor, read that monitor's by its index, never all of them:
+  // +rowid sorts the few found instead of walking the table in rowid order.
+  monitorId===null?env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE runner_id=? AND delivered_at IS NULL ORDER BY rowid LIMIT 1').bind(runnerId)
+   :env.DB.prepare('SELECT * FROM uptime_agent_handoffs WHERE monitor_id=? AND runner_id=? AND delivered_at IS NULL ORDER BY +rowid LIMIT 1').bind(monitorId,runnerId),
   env.DB.prepare(`SELECT m.id,m.revision,m.definition current_definition,s.due_at next_due,COALESCE(am.principal,r.principal) principal,s.id slot_id,1 started FROM slots s
    JOIN runner_assignments a ON a.slot_id=s.id AND a.runner_id=?2 AND a.delivered_at IS NULL AND (?2=?5 OR json_extract(s.definition,'$.assignments') IS NULL OR EXISTS(SELECT 1 FROM json_each(s.definition,'$.assignments') p
     WHERE p.key=a.probe AND (json_extract(p.value,'$.region') IS NULL OR json_extract(p.value,'$.region')=?4)))
