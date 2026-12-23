@@ -23,7 +23,7 @@ You can now be told when Uptime itself stops. Uptime cannot send that message, b
 
 A job that never got its new check-in address is missed on time. Creating another address, or saving the job's settings, used to restart the wait, so a missed run was told up to a whole period late. The deadline that was already running now goes on. An old check-in still never makes the check Healthy: it stays Unknown until the job calls the new address. For a job whose address was replaced before the update and that has not called since, this can report the missed run soon after the update, once.
 
-Checks you made by hand before you import are kept. A list from another product used to create a second check of the same address, or to replace the settings of one with the same name. Now the check or job that is already here stays as it is, the plan names it and says what the file would have set. Uptime's own definition files work as before.
+Checks you made by hand before you import are kept. A list from another product used to create a second check of the same address, or to replace the settings of one with the same name. Now the check or job that is already here stays as it is, the plan names it and says what the file would have set. If you add or erase such a check and preview the same file again, the plan is made anew. Uptime's own definition files work as before.
 
 A certificate or domain that is about to end is no longer easy to overlook. Its check reads Healthy until the day it fails. The list of monitors now gives the date and says whether the warning was sent, and to how many contacts. An agent that asks uptime.incidents.list what is broken gets the same under expiring.
 

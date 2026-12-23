@@ -7,7 +7,8 @@ import {createImportOperatorHandler} from '../../base/modules/import-kit/src/doo
 import {businessTargets} from './targets.server.ts'
 import {businessClaim,businessOwner,ownerSessionPredicate,BUSINESS_DESTINATION,DOOR_KEY,REVERSAL_POLICY} from './context.server.ts'
 import type {D1Sql} from '../../base/modules/import-kit/src/d1/types.ts'
-import {importSource} from './mapping.server.ts'
+import {importSource,sourceOf} from './mapping.server.ts'
+import {planOutdated} from './plan-view.server.ts'
 import {afterCancel,bundleCarriesSecrets,dropAbandoned,otherDefinitionFiles,recordUndo,settleNamespace,uploadBytes,withdrawSecretUpload,withdrawUpload,DEFINITION_FILE_PREFIX} from './custody.server.ts'
 
 const headers={'cache-control':'no-store'}
@@ -136,6 +137,15 @@ export async function operatorImport(env:Bindings,request:Request,ownerEmail:str
   }
   const handler=await ownerHandler(env,namespace,approvalEmail,authorize)
   if(!handler)return finishRequest(request,Response.json({error:'unknown_import_source'},{status:400,headers}))
+  // The same file again, after a check of one of its addresses was made or removed here: the plan that did not know goes
+  // before its upload does, because cancelling a plan withdraws the upload.
+  if(step==='uploads'&&body?.index===0&&typeof body.bundleSha256==='string'&&sourceOf(namespace)?.importer&&await admitted(env,request,authorize)){
+   const held=await env.DB.prepare(`SELECT p.id FROM ik_door_namespaces n JOIN ik_door_plans p ON p.id=n.pending_id
+    WHERE n.installation_id=? AND n.namespace=? AND p.job_id IS NULL AND p.complete=1 AND p.bundle_sha256=?
+    AND NOT EXISTS(SELECT 1 FROM ik_jobs j WHERE j.operation_key='door:'||p.id)`).bind(DOOR_KEY,namespace,body.bundleSha256).first<{id:string}>()
+   // A plan whose source an erasure withdrew cannot be compared; the door answers for it as before.
+   if(held&&await planOutdated(env,held.id).catch(error=>{if(error?.status===410)return false;throw error})){const cancelled=await cancel(env,request,namespace,held.id,ownerEmail,authorize);if(!cancelled.ok)return finishRequest(request,cancelled)}
+  }
   if(step==='plan'&&uploadId&&await admitted(env,request,authorize)){
    const bytes=await uploadBytes(env,uploadId)
    if(bytes&&bundleCarriesSecrets(bytes)){await withdrawSecretUpload(env,uploadId,namespace);return finishRequest(request,secretsWithheld())}
