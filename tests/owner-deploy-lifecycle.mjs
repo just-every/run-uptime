@@ -236,6 +236,13 @@ test('real rer deploy covers fresh custody, automatic legacy upgrade, conflicts,
   assert.deepEqual(offPlan.result.plan.workersPaidLimits, configuredLimits, 'offline dry run reads back the compiled Paid limits');
   assert.equal(offProvider.state.calls.length,callsBeforeDryRun,'mail-off dry run never contacts the provider');
   assert.equal(offProvider.state.writes.length,0,'mail-off dry run never mutates the provider');
+  // Before the owner has Cloudflare, an agent rehearses: the plan is whole, and what the real deploy needs is named.
+  const early=await deploy(offRoot,{...offProvider,accountId:undefined,token:undefined},t.signal,['--dry-run'],{inputs:{},ownerName:null});
+  assert.equal(early.code,0,JSON.stringify(early));
+  assert.equal(early.result.plan.worker,offPlan.result.plan.worker);
+  for(const name of ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN','OWNER_EMAIL'])assert.ok(early.result.neededForRealDeploy.some(item=>item.includes(name)),name+' is named as still needed');
+  const wrong=await deploy(offRoot,offProvider,t.signal,['--dry-run'],{inputs:{OWNER_EMAIL:'nobody'}});
+  assert.notEqual(wrong.code,0,'a wrong value is still a fault');
   offProvider.state.workersPlanLookupFails = true;
   const refusedPlan = await deploy(offRoot, offProvider, t.signal, [], { inputs: mailOffInputs });
   assert.ok(refusedPlan.errorCodes.includes('workers_plan_lookup_failed'), 'a failed account plan lookup stops deployment');

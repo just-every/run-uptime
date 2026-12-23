@@ -35,12 +35,13 @@ function upload(lifecycle) {
   const selectedDeclaration=selectMailDeclaration(declaration,planningEnvironment);
   const declared = new Set([declaration.originVar, ...ownerPairingSettings, ...selectedDeclaration.secrets.map(item => item.binding), ...declaration.d1.map(item => item.binding)]);
   for (const rule of requiredConfiguration({...planningEnvironment,UPTIME_LOCAL_REVIEW:'false'},'worker')) {
-   if (!declared.has(rule.name)) throw missing(`Missing deployment configuration declaration: ${rule.name}`);
+   if (!declared.has(rule.name)) throw new RerError('deploy_declaration_incomplete', `Missing deployment configuration declaration: ${rule.name}`, 3);
   }
   let secrets;
   try {
    // Owner deployments always use hosted mail, irrespective of local shell flags.
-   const hosted = { ...processEnv, UPTIME_LOCAL_REVIEW: 'false' };
+   // An empty value, as in a template not filled in yet, is an input still owed and not a wrong one.
+   const hosted = { ...Object.fromEntries(Object.entries(processEnv).filter(([, value]) => !options.dryRun || value?.trim())), UPTIME_LOCAL_REVIEW: 'false' };
    validateConfiguration(hosted, { scope: 'deploy', suppliedOnly: true });
    if (!options.dryRun) {
     validateAccount(process.env, store);
@@ -128,12 +129,8 @@ export function deployment(lifecycle) {
   try {
    // rer already loaded the pairing for this environment with --env-file taking precedence.
    Object.assign(process.env, Object.fromEntries(Object.entries(inputs).filter(([name]) => !ownerPairingSettings.includes(name))));
-   const result = await deployCommand({ ...context, adapter: { ...context.adapter, deploy: Object.assign(hook, { acceptsDeployAnswers: true }) } });
-   if (context.options.dryRun && result.neededForRealDeploy?.length) {
-    const inputs = result.neededForRealDeploy.map(item => `  - ${item}`).join('\n');
-    throw new RerError('deploy_inputs_missing', `Dry run blocked. Supply these inputs before deploying:\n${inputs}`, 3);
-   }
-   return result;
+   // A dry run without every input still succeeds: rer lists what the real deploy needs, which refuses until it is there.
+   return await deployCommand({ ...context, adapter: { ...context.adapter, deploy: Object.assign(hook, { acceptsDeployAnswers: true }) } });
   } finally {
    for (const name of Object.keys(process.env)) if (!Object.hasOwn(previous, name)) delete process.env[name];
    Object.assign(process.env, previous);
