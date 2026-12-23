@@ -26,8 +26,8 @@ export function failureOutput(body:any,settings:any){
 export async function configureHeartbeat(env:Bindings,id:string,input:any,actor:AuditActor){
  const monitor=await get(env,id);if(!monitor||monitor.definition.type!=='heartbeat')throw Error('Heartbeat monitor required');
  const heartbeat=heartbeatSettings(input);
- // A changed schedule is a new revision and retires existing receipt authority.
- const result=await save(env,{...monitor.definition,heartbeat},id,actor);
+ // The job settings panel tells the owner that saving retires the key, so the new revision starts without receipt authority.
+ const result=await save(env,{...monitor.definition,heartbeat},id,actor,undefined,undefined,{keepHeartbeatToken:false});
  await scheduleHeartbeatEvaluation(env,id);return result;
 }
 export async function heartbeatRuns(env:Pick<Bindings,'DB'>,id:string,{before,from,to,limit=50,previewFrom}:{before?:string;from?:number;to?:number;limit?:number;previewFrom?:number}={}){

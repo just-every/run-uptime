@@ -160,17 +160,29 @@ export async function renameRunningMonitor(env:Bindings,old:NonNullable<Awaited<
  return {revision}
 }
 
-// Imports that retain a heartbeat key move it from the previous check,
-// even when its latest edit was a rename. The monitor row has already advanced.
-export const carryHeartbeatTokenSql=`UPDATE heartbeat_authority SET revision=?1
+// An edit moves the heartbeat's address and key from the previous check, even when its latest edit was a rename. The monitor
+// row and the new revision are already written. Receipts move along, except where they would be held against the job:
+// - A resumed job starts afresh. Its calls were refused while it was paused, so nothing from before is a missed check-in,
+//   a run that goes on or a failure that still stands. The first deadline counts from the resume.
+// - A schedule that expects the job sooner or at other times counts from the edit, not from a check-in under the old one.
+// - After a reported failure an older check-in is no proof that the job works: the check stays Unknown until the job calls.
+const heartbeatChange=(changed:string)=>`EXISTS(SELECT 1 FROM revisions o JOIN revisions n ON n.monitor_id=o.monitor_id AND n.revision=?1
+     WHERE o.monitor_id=?2 AND o.revision=?3 AND (${changed}))`
+const setting=(row:'o'|'n',path:string)=>`json_extract(${row}.definition,'$.${path}')`,allowed=(row:'o'|'n')=>`${setting(row,'heartbeat.maxAgeMs')}+COALESCE(${setting(row,'heartbeat.graceMs')},0)`
+const resumed=`${setting('o','enabled')}=0 AND ${setting('n','enabled')}=1`
+const expectedSooner=`${setting('n','heartbeat.cron')} IS NOT ${setting('o','heartbeat.cron')} OR ${setting('n','heartbeat.timeZone')} IS NOT ${setting('o','heartbeat.timeZone')} OR ${allowed('n')}<${allowed('o')}`
+export const carryHeartbeatTokenSql=`UPDATE heartbeat_authority SET revision=?1,
+     received_at=CASE WHEN ${heartbeatChange(`${resumed} OR ${expectedSooner}`)} OR EXISTS(SELECT 1 FROM heartbeat_runs r WHERE r.id=last_completed_id AND r.state='fail') THEN NULL ELSE received_at END,
+     started_at=CASE WHEN ${heartbeatChange(resumed)} THEN NULL ELSE started_at END,
+     last_completed_id=CASE WHEN ${heartbeatChange(resumed)} THEN NULL ELSE last_completed_id END
     WHERE monitor_id=?2 AND revision=COALESCE((SELECT check_revision FROM uptime_agent_revisions WHERE monitor_id=?2 AND revision=?3),?3)`
 
 // The statements that make `definition` the monitor's next immutable revision (or its first). A new revision is due
 // no sooner than the shorter of its old and new intervals after the monitor's previous scheduled check started, so an
 // edit never makes checks run closer together than either cadence, and never delays one by a whole new longer interval. The caller adds its own guards and runs everything in one batch.
-// A heartbeat revision retires the monitor's token, unless the caller keeps it (a definition file never carries tokens):
-// a kept token moves to the new revision with its sequence and last receipt, so the owner's jobs keep pinging.
-export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=false,started}:{keepHeartbeatToken?:boolean;/** The last scheduled start, where the caller has read it. */started?:number|null}={}){
+// A heartbeat keeps its check-in address and key through every edit, pause and resume, with its sequence, so the owner's jobs
+// keep calling. They end when the owner replaces or retires them (keepHeartbeatToken false) or the monitor changes its type.
+export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=true,started}:{keepHeartbeatToken?:boolean;/** The last scheduled start, where the caller has read it. */started?:number|null}={}){
  if(started===undefined)started=old?await lastScheduledStart(env,key):null
  const revision=(old?.revision??0)+1,data=JSON.stringify(definition),nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,old!.definition.intervalMs));
  const state=JSON.stringify({state:'Unknown',confirmedFailure:old?.storedState.confirmedFailure??false,notificationOpen:old?.storedState.notificationOpen??false,incidentKey:old?.storedState.incidentKey??null,incidentRevision:old?.storedState.incidentRevision??null});
@@ -180,7 +192,7 @@ export async function revisionStatements(env:Bindings,definition:any,old:Awaited
   ...(keepHeartbeatToken&&old?.definition.type==='heartbeat'&&definition.type==='heartbeat'?[env.DB.prepare(carryHeartbeatTokenSql)
     .bind(revision,key,old.revision)]:(old?.definition.type==='heartbeat'||definition.type==='heartbeat')?[auditStatement(env,actor,'credential_retire','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM heartbeat_authority WHERE monitor_id=?)',[key],now),env.DB.prepare('DELETE FROM heartbeat_authority WHERE monitor_id=?').bind(key)]:[])]};
 }
-export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={kind:'feature',ref:'cron-maintenance'},expectedRevision?:number,disposableCreator?:{operatorId:string;binding:string}){
+export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={kind:'feature',ref:'cron-maintenance'},expectedRevision?:number,disposableCreator?:{operatorId:string;binding:string},options:{keepHeartbeatToken?:boolean}={}){
  if(disposableCreator&&id!==undefined)throw Error('Disposable ownership requires a new monitor');
  const old=id?await get(env,id):null;if(id&&!old)throw Error('Monitor not found');
  if(expectedRevision!==undefined&&old?.revision!==expectedRevision)throw Object.assign(Error('Monitor changed; refresh before saving'),{status:409});
@@ -192,7 +204,7 @@ export async function save(env:Bindings,input:any,id?:string,actor:AuditActor={k
  const given=valid.regions&&input.assignments===undefined&&old?.definition.assignments?{...input,assignments:old.definition.assignments}:input;
  const definition=await assignDefinition(env,valid,given,old?.definition),now=Date.now(),key=id??crypto.randomUUID();
  if(definition.dependencies?.length){if(id&&definition.dependencies.includes(id))throw Error('A monitor cannot depend on itself');const found=await env.DB.prepare('SELECT id FROM monitors WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(definition.dependencies)).all<{id:string}>();if(found.results.length!==definition.dependencies.length)throw Error('Every dependency must name an existing monitor');}
- const statements=(await revisionStatements(env,definition,old,key,now,actor)).statements;
+ const statements=(await revisionStatements(env,definition,old,key,now,actor,options)).statements;
  if(disposableCreator)statements.push(env.DB.prepare('INSERT INTO uptime_agent_disposable_monitors(monitor_id,operator_id,creator_binding) VALUES(?,?,?)').bind(key,disposableCreator.operatorId,disposableCreator.binding));
  if(JSON.stringify(old?.definition.maintenanceWindows??[])!==JSON.stringify(definition.maintenanceWindows??[]))statements.push(auditStatement(env,actor,definition.maintenanceWindows?.length?'maintenance_apply':'maintenance_cancel','monitor',crypto.randomUUID(),'1',[],now));
  // A delegated monitor can complete first run once it watches the supplied
