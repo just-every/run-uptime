@@ -20,7 +20,8 @@ function map(value:any):Mapping{
  if(!Number.isInteger(a.check_frequency)||a.check_frequency<5||a.check_frequency>86400)return {refused:'Better Stack check_frequency must be whole seconds from 5 to 86400.'}
  const protocol=['ping','tcp'].includes(kind),sourceTimeout=a.request_timeout??(protocol?5000:30)
  if(!Number.isInteger(sourceTimeout)||sourceTimeout<=0)return {refused:'Better Stack request_timeout must be a positive whole number.'}
- const timeoutMs=Math.max(kind==='ping'?8000:50,Math.min(10000,sourceTimeout*(protocol?1:1000)))
+ // A slow page that is healthy at the source must not arrive failing: a web check keeps up to Uptime's 60 s.
+ const timeoutMs=Math.max(kind==='ping'?8000:50,Math.min(protocol?10000:60000,sourceTimeout*(protocol?1:1000)))
  const blocked=['auth_username','auth_password','request_headers','request_body','proxy_url','proxy_username','proxy_password'].filter(key=>present(a[key]))
  if(blocked.length)return {unsupported:`Better Stack ${kind}: ${blocked.join(', ')} need a request credential kept on your runner; no request values are copied.`}
  if(a.verify_ssl!==undefined&&typeof a.verify_ssl!=='boolean')return {refused:'Better Stack verify_ssl must be a boolean.'}

@@ -423,6 +423,14 @@ try{
   const again=await door.preview(saved);assert.equal(again.status,200);assert.deepEqual(again.body.counts,{create:0,unchanged:7,change:0,refused:1,unsupported:4});
   assert.equal((await door.apply(plan.body)).status,200);assert.equal((await door.undo(applied.body)).status,200);assert.equal((await get('/api/overview')).monitors.length,7);assert.ok((await get('/api/overview')).monitors.every(m=>!m.definition.enabled));
   await noSecrets('Better Stack apply and undo',['synthetic-uptime-98','synthetic-uptime-99']);
+  // A few years of use: what a real account's page holds beside the settings themselves.
+  const kept={http_method:'get',monitor_type:'status',check_frequency:180,request_timeout:30,regions:['us','eu','as','au'],verify_ssl:true,follow_redirects:true,remember_cookies:true,status:'up',team_name:'Synthetic',created_at:'2024-03-11T09:12:44.000Z',updated_at:'2024-03-11T09:12:44.000Z',last_checked_at:'2026-12-01T09:12:44.000Z',confirmation_period:0,recovery_period:180,email:true,push:true,policy_id:301,ssl_expiration:null,domain_expiration:-1,paused:false,maintenance_from:null,maintenance_to:null,maintenance_timezone:'UTC',maintenance_days:['mon','tue','wed','thu','fri','sat','sun']};
+  const used=(id,pronounceable_name,more={})=>({id,type:'monitor',attributes:{pronounceable_name,url:`https://used-${id}.example/`,...kept,...more}});
+  const usedPage=Buffer.from(JSON.stringify({data:[used('9101','Used page')],pagination:{next:null}}));
+  const usedPlan=await door.preview(usedPage);assert.equal(usedPlan.status,200,JSON.stringify(usedPlan.body));
+  assert.equal((await door.apply(usedPlan.body)).status,200);
+  const usedMonitors=(await get('/api/overview')).monitors.map(m=>m.definition).filter(d=>d.name.startsWith('Used'));
+  assert.equal(usedMonitors[0].timeoutMs,30000,'a page that may take 30 s at the source keeps 30 s');
   console.log('MIGRATE-003 saved monitors: read 12 = converted 7 + refused 1 + unsupported 4; groups/regions labelled, paused apply, unchanged re-import and retained-history undo.');
  }
  // MIGRATE-002 saved check details reconcile tags, geographic filters and TMS checks.
