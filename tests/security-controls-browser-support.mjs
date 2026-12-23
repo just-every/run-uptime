@@ -66,7 +66,7 @@ export async function proveSecurityControls(){
     await page.goto((await deliveredLink(call,{email:bindings.OWNER_EMAIL})).href);const landing=page.waitForResponse(response=>new URL(response.url()).pathname==='/setup');await page.getByRole('button',{name:'Confirm',exact:true}).click();
     const step=page.locator('[data-factor-step]'),codeField=step.getByLabel('Authenticator or recovery code',{exact:true}),verifyStep=step.getByRole('button',{name:'Verify and continue',exact:true});
     const asked=async served=>{assert.equal(served.status(),403);assert.match(served.headers()['content-type'],/^text\/html/);await page.getByRole('heading',{name:'Verify your second factor',exact:true}).waitFor();await codeField.waitFor();assert.ok(!(await page.locator('body').innerText()).includes('Access denied'))};
-    await asked(await landing);await asked(await page.goto(origin+'/app/settings/backup'));
+    await asked(await landing);await asked(await page.goto(origin+'/agents/approvals/synthetic-approval'));await asked(await page.goto(origin+'/app/settings/backup'));
     assert.equal(await codeField.evaluate(e=>e===document.activeElement),true);
     await step.getByRole('button',{name:'Use a passkey',exact:true}).waitFor();
     for(const size of [1440,390]){await page.setViewportSize({width:size,height:size===390?844:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));const box=await codeField.boundingBox();assert.ok(box&&box.y+box.height<=page.viewportSize().height);if(process.env.UPTIME_SCREENSHOTS){const out=join(process.env.UPTIME_SCREENSHOTS,'G4');await mkdir(out,{recursive:true});await page.screenshot({path:join(out,'signin-step-'+size+'.png'),fullPage:true})}}await page.setViewportSize({width,height:1000});
