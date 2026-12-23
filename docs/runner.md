@@ -27,7 +27,7 @@ A runner can also start from an Uptime source checkout with its settings in the 
 
 ## Heartbeat evaluation
 
-Heartbeats also need the runner. The job sends receipts to Uptime, but only a completed signed scheduled evaluation turns those receipts into monitoring evidence. Keep the assigned runner polling even when every monitor is a heartbeat. See [Incoming heartbeat](/docs/monitors#incoming-heartbeat) for creation, token issuance and increasing sequences.
+The job sends receipts to Uptime, but only a completed scheduled evaluation turns those receipts into monitoring evidence. A hosted installation evaluates them in its Worker. A heartbeat assigned to a private runner, as every heartbeat under `rer dev` is, needs that runner: keep it polling even when every monitor is a heartbeat. See [Incoming heartbeat](/docs/monitors#incoming-heartbeat) for creation, token issuance and increasing sequences.
 
 ## Keep it under a supervisor
 

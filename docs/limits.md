@@ -2,24 +2,16 @@ Uptime does a small set of things carefully. This page lists what it leaves out,
 
 ## Checks it does not run
 
-Uptime monitors HTTP(S) endpoints, keyword text and incoming heartbeats. Its supported public feature set does not include:
-
-- DNS checks,
-- ping,
-- TCP port checks,
-- domain-expiry monitoring,
-- scripts, recorded sessions or screenshots of pages, or
-- browser checks.
+[Monitors and evidence](/docs/monitors) lists every kind of check Uptime runs, from websites and scheduled jobs to certificates, DNS and [browser flows](/docs/browser-flows). Some kinds need [a private runner](/docs/runner): the Cloudflare Worker cannot send an ICMP ping or open a page in a browser.
 
 ## Channels and workflows it does not have
 
-Notifications go to email, a signed JSON webhook or a Slack incoming webhook, for every monitor in the installation. Uptime does not provide:
+Notifications go to email, a signed JSON webhook or a Slack incoming webhook. Each monitor can [choose its own contacts and fallbacks](/docs/notifications#route-an-incident-to-the-right-contacts). Uptime does not provide:
 
-- per-monitor destination filters,
 - Teams or Discord delivery,
 - SMS,
 - on-call paging,
-- incident escalation, or
+- incident escalation beyond fallback contacts, or
 - public status pages or other public communication.
 
 If you need those, you can send Uptime's signed JSON to a receiver of your own. See [Notifications](/docs/notifications).
