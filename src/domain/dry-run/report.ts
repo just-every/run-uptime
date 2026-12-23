@@ -35,6 +35,8 @@ export type Case={n:number;kind:'outage'|'extra';title:string;address:string;mon
 export type CaseRow={n:number;at:string;title:string;address:string;watched:boolean;basis:Basis;old:string;new:string;better:Better;note:string}
 export type Measure={label:string;old:string|null;new:string;better:Better}
 
+/** So few outages say little about the next one. */
+const FEW=3,NUMBERS=['','One','Two','Three']
 const SAME=60000,EXAMPLES=12,GOOD=3
 /** What the company's Business takes in one example; the page keeps every word. */
 const TITLE=160,SIDE=240
@@ -148,7 +150,7 @@ function headline(cases:Case[],basis:Basis,service:string,from:number,to:number)
  const wait=later?duration(median(alerted.filter(c=>verdict(c)==='old').map(c=>c.outcome.alertAt!-c.old!.alertedAt!))):''
  const unsure=outages.filter(c=>c.outcome.unsure).length,missed=outages.length-alerted.length-unsure
  const parts=[first?`sooner on ${first}`:'',later?`later on ${later} (typically by ${wait})`:'',same?`at about the same time on ${same}`:'',alone?`where ${service} told nobody on ${alone}`:'',open?`first or later cannot be said on ${open}`:'',missed?`with no alert on ${missed}`:'',unsure?`on ${unsure} nobody can tell from this record`:'',more?`it raised ${more}`:''].filter(Boolean)
- return `${did} on ${alerted.length} of the ${plural(outages.length,'outage')} ${service} recorded ${period}${parts.length?': '+[parts.slice(0,-1).join(', '),parts.at(-1)].filter(Boolean).join(' and '):''}.`
+ return `${did} on ${alerted.length} of the ${plural(outages.length,'outage')} ${service} recorded ${period}${parts.length?': '+[parts.slice(0,-1).join(', '),parts.at(-1)].filter(Boolean).join(' and '):''}.${outages.length<=FEW?` ${outages.length===1?'One outage is':`${NUMBERS[outages.length]} outages are`} too few to choose a service by.`:''}`
 }
 
 function limits(cases:Case[],{service,to,outside,covered}:Input){
@@ -156,8 +158,8 @@ function limits(cases:Case[],{service,to,outside,covered}:Input){
  const unwatched=count(c=>!c.monitorId),untimed=count(c=>c.old!.alertedAt===null&&!c.old!.toldNobody),open=count(c=>c.old!.to===null),paused=replayed.filter(c=>c.paused).length,unsaid=replayed.filter(c=>!c.failureGiven).length,extras=cases.length-outages.length
  const today=cases.filter(c=>c.outcome.basis==='side_by_side'&&c.outcome.today).length,repeated=cases.reduce((n,c)=>n+c.listed-1,0)
  return [
-  replayed.length?`${replayed.length===outages.length?'Every outage was':`${replayed.length} of ${outages.length} outages were`} replayed from the times ${service} recorded, as if every Uptime location met the same failure throughout and its external check passed; only running both shows what Uptime would really have met.`:'',
-  replayed.length?`A replay cannot show outages ${service} missed or alerts Uptime would have raised by itself. Where the minute a check runs on decides whether or when it alerts, the case says so.`:'',
+  replayed.length?`${replayed.length===outages.length?'Every outage was':`${replayed.length} of ${outages.length} outages were`} replayed from the times ${service} recorded, as if every Uptime location met the same failure throughout and its external check passed; only running both shows what Uptime would really have met. A start is when ${service} noticed, and the trouble may be older.`:'',
+  replayed.length?`A replay cannot show outages ${service} missed or alerts Uptime would have raised by itself, and it cannot tell a false alarm of ${service} from an outage. Where the minute a check runs on decides whether or when it alerts, the case says so.`:'',
   [unsaid?`What ${service} found wrong is not given for ${plural(unsaid,'outage')}, so each was replayed as an address that did not answer. One that was only slow, showed the wrong text or failed a step of a journey may bring no alert from Uptime.`:'',
    untimed?`Whether and when ${service} alerted is not known for ${plural(untimed,'outage')}, so who did better is not judged there.`:''].filter(Boolean).join(' '),
   [unwatched?`${plural(unwatched,'outage')} ${unwatched===1?'was':'were'} at an address no Uptime check watches.`:'',
@@ -167,7 +169,7 @@ function limits(cases:Case[],{service,to,outside,covered}:Input){
    open?`${plural(open,'outage')} with no end ${open===1?'is':'are'} taken to last until ${clock(to)}.`:''].filter(Boolean).join(' '),
   covered?`The imported history covers ${clock(covered.from)} to ${clock(covered.to)}; outside that, nothing is known of ${service}.`:extras?`Uptime's own alerts can be about addresses ${service} was not watching; the events do not say what it watched.`:'',
   [today?`Uptime had no contact switched on for ${plural(today,'incident')} it opened, so what it would have sent there comes from today's alert rules.`:'',
-   'An alert counts from when Uptime hands it to the contact\'s provider, which does not show that anyone read it.'].filter(Boolean).join(' '),
+   'An alert counts from when Uptime hands it to the contact\'s provider, which does not show that anyone read it. Uptime sends no text messages and makes no calls of its own, so an alert at night may wake nobody.'].filter(Boolean).join(' '),
  ].filter(Boolean).slice(0,6)
 }
 

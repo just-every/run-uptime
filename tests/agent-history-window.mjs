@@ -143,7 +143,7 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.deepEqual(between.examples.map(e=>[e.new.slice(0,15),e.better]),[['Cannot be told:',null]]);
   // This check is off. Alone it is taken as switched on; beside one that runs it counts as silent.
   const long=event(early,early+600000,early+30000);
-  assert.match((await rehearse(long)).headline,/once its checks are switched on, Uptime would have alerted on 1 of the 1 outage/);
+  assert.match((await rehearse(long)).headline,/once its checks are switched on, Uptime would have alerted on 1 of the 1 outage .* One outage is too few to choose a service by\.$/);
   const beside=await rehearse(long,{monitorId:foreign.observedMonitor.id,from:early,to:early+600000});
   assert.doesNotMatch(beside.headline,/switched on/);
   assert.match(beside.examples.find(e=>e.new.includes('off today')).new,/^No alert: this check is off today\. If it were on: Would have alerted /);
@@ -155,7 +155,7 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   const found=async failures=>(await rehearse({...long,failures})).examples[0].new;
   assert.match(await found(['content']),/^No alert: this check does not look at what the page says$/);
   assert.match(await found(['no_answer','slow']),/^Cannot be told: .* If it did not answer: Would have alerted .* If it was only slow: No alert: /);
-  const twice=await rehearse(long,long,event(early+602000,early+900000,early+610000));
+  const twice=await rehearse(long,long,event(early+600000,early+900000,early+610000));
   assert.deepEqual([twice.cases,twice.examples.map(e=>e.note).filter(note=>/Listed 2 times, counted once\.|One incident with case 1\./.test(note)).length],[2,2]);
   assert.deepEqual(await snapshot(),before);
   const native=await http.json('/api/v1/monitors/'+id+'/uptime?'+new URLSearchParams({from,to,timeZone:'UTC'}));
