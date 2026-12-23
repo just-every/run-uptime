@@ -21,6 +21,8 @@ const CERTIFICATE:Record<string,string>={trust:'the certificate is not trusted',
 function targetResult(type:string,check:Check){
  if(failed(check).some(row=>row.assertion==='timeout'))return 'no answer before the timeout'
  if(type==='tls'){const rows=failed(check).map(row=>CERTIFICATE[row.assertion??'']).filter(Boolean);if(rows.length)return rows.join('; ')}
+ // What the deadline decided about the job, without the output the job sent along.
+ if(type==='heartbeat'){const said=transport(check).replace(/^(Job reported failure(?: \(exit code \d+\))?).*$/s,'$1');if(said)return said}
  if(!['http','keyword'].includes(type))return 'it did not pass its checks'
  if(check.status)return check.status<400?`HTTP ${check.status}, but the answer did not pass its checks`:`HTTP ${check.status}`
  // Without an HTTP answer nothing was compared, so only connection errors are left.
@@ -30,6 +32,7 @@ function targetResult(type:string,check:Check){
 function locationReason(definition:any,probe:string,observation:Observation|undefined,external:ExternalCheck|null,now:number){
  const reasons:string[]=[]
  if(!observation)reasons.push(`${probe} has no result yet for its latest check.`)
+ else if(definition.type==='heartbeat'&&transport(observation).startsWith('Waiting for'))reasons.push(`${probe}: ${transport(observation)}.`)
  else if(['runner_error','interrupted'].includes(observation.outcome))reasons.push(`${probe} could not finish the check, so it says nothing about the target.`)
  else{
   const last=observation.outcome==='pass'?'a pass':targetResult(definition.type,observation)
