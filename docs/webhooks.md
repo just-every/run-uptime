@@ -56,6 +56,7 @@ Use a canonical variable such as `{{monitor.name}}` or a compatible alias such a
 | `monitor.id`, `monitor.name`, `monitor.url`, `monitor.type` | Monitor identity and type from the event snapshot. |
 | `monitor.tags`, `monitor.group` | Snapshot metadata; tags become JSON text. |
 | `alert.type`, `alert.code`, `alert.name` | Type, compatible numeric code and friendly name. Down is `down`/`1`/`Down`; recovery is `up`/`2`/`Up`; expiry is `expiry`/`3`/`Expiry warning`. Test, slow and renewal use their named types; their numeric code is `Unavailable` because UptimeRobot publishes no corresponding numeric code. |
+| `alert.title` | The notice's own title, such as `Down: Shop`, `Reminder 1: Shop` or `Recovered: Shop`. Use it in a text message: `alert.type` and `alert.name` are the same for a reminder as for the first notice. |
 | `alert.details` | Original incident reason when retained, otherwise the event's explanation. |
 | `alert.timestamp` | Event observation time as Unix seconds. |
 | `alert.startedAtUtc`, `alert.startedAtLocal`, `alert.timeZone` | Confirmed incident start, or the event's explicit start/observation time for another alert. UTC uses ISO 8601. Local time includes the offset and IANA zone. |
