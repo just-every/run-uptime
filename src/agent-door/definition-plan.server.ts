@@ -6,7 +6,7 @@ import {authority,unavailable} from './authority.server.ts'
 
 // Whoever holds an old heartbeat URL can still report that job as run: the owner's preview shows it, the agent's plan does not.
 const HEARTBEAT_URL=/(heartbeat\.uptimerobot\.com\/m\d+-)\S+/g
-const NEXT='Nothing was created. The owner applies this same file under Settings › Backup and files, where they see this plan again and can undo it. Every monitor arrives paused. See /docs/moving-from-uptimerobot for the order of a switch-over.'
+const next=(source:string)=>`Nothing was created. The owner applies this same file under Settings › Backup and files, where they see this plan again and can undo it. Every monitor arrives paused. See /docs/${source.startsWith('betterstack-')?'migrating-betterstack':'moving-from-uptimerobot'} for the order of a switch-over.`
 
 /** A definition file as recognised, or another product's saved monitors as the plan its import would follow. Read-only:
  * applying a plan stays the owner's decision. A note that many entries share is given once, with their indexes. */
@@ -27,5 +27,5 @@ export async function previewFile(env:Bindings,ctx:ToolContext,text:string){
   return {index,name:name??label,action,...(reason?{reason}:{}),...(monitorId?{monitorId}:{}),...(changes?.length?{changes}:{}),
    ...(target?{type:target.type,url:target.url,intervalMs:target.intervalMs,...(target.credentialRef?{credentialRef:target.credentialRef}:{})}:{})}
  })
- return {kind:'plan',source,applied:false,reviewDigest:plan.reviewDigest,counts:plan.counts,next:NEXT,entries,notes:[...notes].map(([note,indexes])=>({note,entries:indexes}))}
+ return {kind:'plan',source,applied:false,reviewDigest:plan.reviewDigest,counts:plan.counts,next:next(source),entries,notes:[...notes].map(([note,indexes])=>({note,entries:indexes}))}
 }
