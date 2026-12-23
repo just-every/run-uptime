@@ -11,7 +11,8 @@ const ttl = 60 * 60 * 1000
 const associatedData = (stageId: string, agentRef: string) => JSON.stringify(['pingdom-stage', stageId, agentRef])
 const key = (env: Bindings) => keyedHash(env.SESSION_SECRET, 'uptime-pingdom-stage', 'aes-gcm-v1')
 
-export type MoveInput = {capture: unknown; locations?: Record<string, string>; digest?: string}
+/** `replace` names the Pingdom checks whose edits made here give way to Pingdom's settings. */
+export type MoveInput = {capture: unknown; locations?: Record<string, string>; replace?: number[]; digest?: string}
 export type MoveStage = {id: string; agentRef: string}
 
 export function moveStageOwner(identity: {agent: {id: string}; person: {id: string}; clientId?: string; consent?: string}) {
@@ -23,6 +24,9 @@ export async function stagePingdomMove(env: Bindings, input: MoveInput, agentRef
  readMove(clean.capture)
  if (input.locations !== undefined && (!input.locations || typeof input.locations !== 'object' || Array.isArray(input.locations) || Object.values(input.locations).some(id => typeof id !== 'string'))) {
   fail('Locations must map region filters to installed runner IDs')
+ }
+ if (input.replace !== undefined && (!Array.isArray(input.replace) || input.replace.length > 500 || input.replace.some(id => !Number.isSafeInteger(id) || id < 1))) {
+  fail('replace must list the Pingdom check IDs whose edits made here give way to Pingdom\'s settings')
  }
  const stageId = await sha256(JSON.stringify(canonical(clean)))
  const now = Date.now(), expiresAt = now + ttl

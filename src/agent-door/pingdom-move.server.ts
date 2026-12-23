@@ -67,7 +67,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
  if (!access || access.kind !== 'agent') return respond({error: 'native_permission_required'}, 403)
  const capacity = await admit(rt, principal)
  if (capacity !== null) return respond({error: capacity === 'revoked' ? 'business_agent_required' : 'rate_limited'}, capacity === 'revoked' ? 401 : 429)
- if (!Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations'].includes(key))) {
+ if (!Object.hasOwn(body, 'capture') || Object.keys(body).some(key => !['capture', 'locations', 'replace'].includes(key))) {
   return respond({error: 'invalid_upload'}, 400)
  }
  const db = authorizedDatabase(env, access, () => [mutationGuard(env, `${writable}
