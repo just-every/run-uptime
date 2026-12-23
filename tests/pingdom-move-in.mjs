@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {accessToken,autonomousPolicy,policyEnvelope,seconds} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {splitSql} from './migration-support.mjs';
 import {withScheduledInstallation,minute,origin} from './scheduled-run-support.mjs';
 
@@ -114,5 +115,9 @@ await withScheduledInstallation(async f=>{
  const last=await move('undo',{...again.reviewed,idempotency_key:randomUUID()},'uptime:import uptime:operate uptime:read');
  assert.deepEqual(last.data.outcomes?.map(row=>[row.monitorId,row.outcome,row.edited]),[[again.ids[801],'paused',undefined],[again.ids[803],'paused',undefined]],JSON.stringify(last.data));
  assert.deepEqual(await next(),[site(802)],'the check its owner kept runs on');
+ // The moves are in the installation's own record, and its owner can still take everything out.
+ await completeSecondFactor(origin,f.cookie,f.fetcher,f.now(),{renew:true});
+ const archive=await f.owner('/api/archive');
+ assert.deepEqual([archive.status,archive.data.payload?.productTables.uptime_audit.map(row=>row.action).filter(action=>action.startsWith('pingdom_move_'))],[200,['pingdom_move_apply','pingdom_move_undo','pingdom_move_apply','pingdom_move_undo']],JSON.stringify(archive.data).slice(0,300));
  console.log('PASS checks moved from Pingdom are visited from the next minute, also those an earlier version left standing still, an outage reaches the imported contact, undo stops them all, and a second move picks up where the first ended');
 });

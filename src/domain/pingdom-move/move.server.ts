@@ -132,6 +132,8 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   const goesOn=outage&&check.history.find(s=>s.status==='down'&&s.from<=covered&&s.to>outage.from)
   for(const s of check.history.filter(s=>s.to>covered).map(s=>({...s,from:Math.max(s.from,covered)}))){
    counts.historyIntervals++
+   // The rest of that outage stays with the part already here, whose batch then covers it all.
+   if(goesOn&&s.status==='down'&&s.from===covered){batch=null;continue}
    if(s.status==='unknown')batch=null
    if(!batch||batch.coverage_to!==s.from){
     batch={id:crypto.randomUUID(),monitor_id:id,source:'Pingdom',source_monitor_id:String(check.id),file_digest:fileDigest,extracted_at:move.capturedAt,coverage_from:s.from,coverage_to:s.to,imported_at:now,restored_at:null}
@@ -140,15 +142,16 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
    batch.coverage_to=s.to
    // A coverage-only Pingdom batch records the exact unknown interval. It has no observed rows.
    if(s.status==='unknown'){counts.unknownIntervals++;batch=null;continue}
-   if(goesOn&&s.status==='down'&&s.from===covered)continue
    const stillDown=s.status==='down'&&check.status==='down'&&s.to===move.capturedAt
    rows.push({monitor_id:id,source:'Pingdom',source_row_id:String(s.from/1000),batch_id:batch.id,kind:s.status,started_at:s.from,ended_at:stillDown?null:s.to,response_ms:null,source_duration_seconds:(s.to-s.from)/1000,author:'',comments:'',root_cause:'',included:1})
    if(s.status==='down')counts.outages++
   }
   if(outage){
    const end=goesOn?.to??covered,stillDown=goesOn&&check.status==='down'&&end===move.capturedAt
-   continued.push(env.DB.prepare(`UPDATE source_history_rows SET ended_at=?,source_duration_seconds=?,batch_id=COALESCE(?,batch_id) WHERE monitor_id=? AND source='Pingdom' AND source_row_id=?`)
-    .bind(stillDown?null:end,(end-outage.from)/1000,batches.find(b=>b.monitor_id===id&&b.coverage_from===covered)?.id??null,id,outage.row))
+   continued.push(env.DB.prepare(`UPDATE source_history_batches SET coverage_to=MAX(coverage_to,?1) WHERE monitor_id=?2
+     AND id=(SELECT batch_id FROM source_history_rows WHERE monitor_id=?2 AND source='Pingdom' AND source_row_id=?3)`).bind(end,id,outage.row),
+    env.DB.prepare("UPDATE source_history_rows SET ended_at=?,source_duration_seconds=? WHERE monitor_id=? AND source='Pingdom' AND source_row_id=?")
+     .bind(stillDown?null:end,(end-outage.from)/1000,id,outage.row))
   }
  }
  // Hash the actual assignments and independent canary settings too; their authority stays installation-local.
