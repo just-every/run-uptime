@@ -171,6 +171,8 @@ const heartbeatChange=(changed:string)=>`EXISTS(SELECT 1 FROM revisions o JOIN r
 const setting=(row:'o'|'n',path:string)=>`json_extract(${row}.definition,'$.${path}')`,allowed=(row:'o'|'n')=>`${setting(row,'heartbeat.maxAgeMs')}+COALESCE(${setting(row,'heartbeat.graceMs')},0)`
 const resumed=`${setting('o','enabled')}=0 AND ${setting('n','enabled')}=1`
 const expectedSooner=`${setting('n','heartbeat.cron')} IS NOT ${setting('o','heartbeat.cron')} OR ${setting('n','heartbeat.timeZone')} IS NOT ${setting('o','heartbeat.timeZone')} OR ${allowed('n')}<${allowed('o')}`
+/** Between two revisions `o` and `n` of a job: the edit from which its next deadline counts, whenever it last called. */
+export const jobClockRestarts=`${resumed} OR ${expectedSooner} OR ${setting('o','type')}<>${setting('n','type')}`
 export const carryHeartbeatTokenSql=`UPDATE heartbeat_authority SET revision=?1,
      received_at=CASE WHEN ${heartbeatChange(`${resumed} OR ${expectedSooner}`)} OR EXISTS(SELECT 1 FROM heartbeat_runs r WHERE r.id=last_completed_id AND r.state='fail') THEN NULL ELSE received_at END,
      started_at=CASE WHEN ${heartbeatChange(resumed)} THEN NULL ELSE started_at END,

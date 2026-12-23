@@ -39,6 +39,7 @@ export async function proveHeartbeatRevisionIsolation({api,runner,db,advance}){
  assert.ok(current[0].observations.length>0);
  for(const observation of current[0].observations){
   assert.equal(observation.outcome,'runner_error','no inherited receipt can produce a passing snapshot');
+  assert.equal(observation.heartbeatJob.baselineAt,accepted.data.receivedAt,'the deadline that was already running goes on');
   assert.equal(observation.heartbeatJob.receivedAt,null);assert.equal(observation.heartbeatJob.startedAt,null);assert.equal(observation.heartbeatJob.failure,null);
  }
  assert.equal((await read()).state.state,'Unknown');

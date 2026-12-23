@@ -1,7 +1,7 @@
 // @ts-ignore Shared calendar.
 import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
 import {getCheck,checkRevisionSql} from './monitor-row.server.ts'
-import {get,save,type Bindings} from './control.server.ts'
+import {get,save,jobClockRestarts,type Bindings} from './control.server.ts'
 import type {AuditActor} from './audit.server.ts'
 // @ts-ignore Shared bounded heartbeat vocabulary.
 import {heartbeatSettings,heartbeatDeadline,redactHeartbeatOutput} from './heartbeat-job.mjs'
@@ -9,7 +9,14 @@ export async function heartbeatJobSnapshot(env:Bindings,id:string,revision:numbe
  const authority=await env.DB.prepare('SELECT a.received_at,a.started_at,r.state,r.received_at AS completed_at,r.exit_code,r.output,r.late FROM heartbeat_authority a LEFT JOIN heartbeat_runs r ON r.id=a.last_completed_id AND r.monitor_id=a.monitor_id AND r.revision=a.revision WHERE a.monitor_id=? AND a.revision=?').bind(id,revision).first<any>();
  const definition=await env.DB.prepare('SELECT created_at FROM revisions WHERE monitor_id=? AND revision=?').bind(id,revision).first<any>();
  if(!definition)throw Error('Heartbeat revision unavailable');
- return {version:1,baselineAt:definition.created_at,receivedAt:authority?.received_at??null,startedAt:authority?.started_at??null,failure:authority?.state==='fail'?{at:authority.completed_at,exitCode:authority.exit_code,output:authority.output}:null,late:Boolean(authority?.state==='success'&&authority.late)};
+ // A new address or changed settings accept no earlier check-in as proof that the job works. The deadline that was running goes
+ // on all the same: it counts from the job's last finished run, or from the edit since then that restarted its clock.
+ const running=authority?.received_at==null?await env.DB.prepare(`SELECT MAX(at) at FROM(
+   SELECT MAX(received_at) at FROM heartbeat_runs WHERE monitor_id=?1 AND state<>'start'
+   UNION ALL SELECT MAX(n.created_at) FROM revisions o JOIN revisions n ON n.monitor_id=o.monitor_id AND n.revision=o.revision+1
+    WHERE o.monitor_id=?1 AND n.revision<=?2 AND (${jobClockRestarts}))
+  WHERE EXISTS(SELECT 1 FROM heartbeat_runs WHERE monitor_id=?1 AND state<>'start')`).bind(id,revision).first<number>('at'):null;
+ return {version:1,baselineAt:Math.min(running??definition.created_at,definition.created_at),receivedAt:authority?.received_at??null,startedAt:authority?.started_at??null,failure:authority?.state==='fail'?{at:authority.completed_at,exitCode:authority.exit_code,output:authority.output}:null,late:Boolean(authority?.state==='success'&&authority.late)};
 }
 /** A due-time change only requests signed evaluation; no receipt projects health. */
 export async function scheduleHeartbeatEvaluation(env:Bindings,id:string,immediate=false,snapshotAt?:number){
