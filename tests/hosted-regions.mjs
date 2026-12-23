@@ -246,8 +246,9 @@ try{
  await json(await call('/api/rer/business-settings',{settings:await signed('rer-business-settings+jwt',{sub:signer.installationId,business,owner_id:sub,rev:1,values:{},logo:null,team:null})}));
  const manager={origin,signer,person:{email:testAuthBindings.OWNER_EMAIL,sub},business,consent:randomUUID(),agentId:'regions-manager',seq:0,revision:0,surface:{specialist:'monitoring-operator',tools:[{scope:'uptime:operate'},{scope:'uptime:read'}]}};
  await json(await call('/api/rer/agent-policy',{policy:(await policyEnvelope(manager,autonomousPolicy())).policy}));
- const created=await seedTool(send,{resource:origin+'/mcp',access_token:await accessToken(manager)},'uptime.monitors.create',{idempotency_key:randomUUID(),definition:{...spec('na'),name:'Shop mixed by an agent',regions:['na','eu']}});
+ const created=await seedTool(send,{resource:origin+'/mcp',access_token:await accessToken(manager)},'uptime.monitors.create',{idempotency_key:randomUUID(),definition:{...spec('na'),name:'Shop mixed by an agent',regions:['na','eu'],failureQuorum:2}});
  assert.equal(created.result?.isError,false,JSON.stringify(created.message));
+ assert.deepEqual(created.result.structuredContent.warnings?.filter(w=>w.code==='failure_quorum_not_used').length,1,'an agent hears that the external check, not its quorum, decides');
  const managed=created.result.structuredContent.id;
  await scheduled();
  const first=await wait('the Worker\'s admission delivered Europe of the agent\'s check',async()=>(await history(managed))[0]);

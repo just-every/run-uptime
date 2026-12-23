@@ -49,9 +49,19 @@ async function alerts(env:Bindings,ctx:Context,id:string):Promise<{alerts:object
  return {alerts:answer,warnings:[{code:'outage_reaches_nobody',reason:`The check is saved, but nobody would hear about an outage. ${why} ${next}`}]}
 }
 
+/** A failureQuorum the caller asked for that does not decide this check: networks agree instead, or one with a passing external check. */
+export function quorumWarnings(asked:unknown,definition:any):Warning[]{
+ const assigned=Object.values<any>(definition.assignments??{}),networks=new Set(assigned.map(a=>a.networkLabel)).size
+ const needed=assigned.some(a=>a.canaryUrl)?1:2
+ if(asked===undefined||definition.type==='heartbeat'||networks<2||asked===needed)return []
+ return [{code:'failure_quorum_not_used',reason:`failureQuorum ${asked} is saved but does not decide when this check fails. ${needed===2
+  ?`Two of its ${networks} locations must fail together; a failure in only one shows as Degraded and alerts nobody. To alert on one, save canaryUrl with a public page the company does not run, or make one check for each location.`
+  :'One failing location is enough while the external check still answers from there. To require two, remove canaryUrl.'}`}]
+}
+
 /** What the caller cannot see in the saved check itself: where it watches from, and who would hear about an outage. */
-export async function createdMonitor(env:Bindings,ctx:Context,id:string,definition:any){
+export async function createdMonitor(env:Bindings,ctx:Context,id:string,definition:any,asked:any){
  const [from,told,slow]=await Promise.all([watchedFrom(env,definition),alerts(env,ctx,id),slowWarning(env,ctx,id,definition)])
- const warnings=[...told.warnings,...('warnings' in slow?slow.warnings??[]:[])]
+ const warnings=[...told.warnings,...quorumWarnings(asked?.failureQuorum,definition),...('warnings' in slow?slow.warnings??[]:[])]
  return {watchedFrom:from,alerts:told.alerts,...(warnings.length?{warnings}:{})}
 }
