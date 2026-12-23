@@ -52,6 +52,9 @@ export async function refreshContactQuiet(env:Bindings,id?:string){
    .bind(until,checkedUntil,row.trigger_job_id,row.quiet_rules,row.route_quiet_rules,now);
  }));
 }
+// A first notice that failed or stayed uncertain is never sent again, but the reminders chosen for this contact still come:
+// each is a new message, and this contact is the one that has not heard of the outage. With a fallback chain another contact
+// takes over instead.
 // At most one queued reminder per original contact. A send which missed
 // several slots covers them up to its own start, including a delayed initial.
 const sameContact=`${contactMatch('r')} AND json_extract(r.event,'$.kind')='reminder'`
@@ -62,7 +65,9 @@ const repeatReady=`${active} AND ${incidentReady('t')}
  AND (json_extract(t.event,'$.kind')='slow' OR (
   NOT ${withdrawn('t')} AND EXISTS(SELECT 1 FROM notification_jobs initial
    LEFT JOIN integration_deliveries di ON di.namespace='uptime-notifications' AND di.id=initial.id
-   WHERE initial.id=t.id AND ${effectiveState('initial','di')}='accepted')
+   WHERE initial.id=t.id AND (${effectiveState('initial','di')}='accepted' OR (${effectiveState('initial','di')} IN ('rejected','uncertain')
+    AND EXISTS(SELECT 1 FROM notification_delivery_attempts tried WHERE tried.delivery_id=initial.id)
+    AND NOT EXISTS(SELECT 1 FROM alert_fallback_chains chain WHERE chain.event_id=initial.event_id))))
   AND NOT EXISTS(SELECT 1 FROM notification_jobs r LEFT JOIN integration_deliveries dr ON dr.namespace='uptime-notifications' AND dr.id=r.id
    WHERE ${sameContact} AND ${effectiveState('r','dr')} IN ('queued','sending'))))`
 export async function advanceContactSchedules(env:Bindings){

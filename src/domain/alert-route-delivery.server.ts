@@ -3,6 +3,10 @@ import {selectedTeamRecipientSql} from './alert-team-policy.ts'
 import {selectedRouteSql} from './alert-routes-policy.ts'
 import type {NotificationEvent} from './notification-content.ts'
 import type {Bindings} from './control.server.ts'
+/** A reminder this contact accepted told it of the outage even when the first notice failed. A reminder's id starts with its trigger's. */
+const reminderAccepted=(trigger:string)=>`EXISTS(SELECT 1 FROM notification_jobs rj LEFT JOIN integration_deliveries rd ON rd.namespace='uptime-notifications' AND rd.id=rj.id
+ WHERE rj.id>'reminder:'||${trigger}.id||':' AND rj.id<'reminder:'||${trigger}.id||';' AND rj.destination_id=${trigger}.destination_id AND rj.credential_id=${trigger}.credential_id
+ AND (CASE WHEN rj.kind='email' THEN rj.state ELSE COALESCE(rd.state,rj.state) END)='accepted')`;
 /** All references are fixed SQL aliases supplied by this module's callers. A close of any kind needs a matched opening
  * this contact accepted; a missing match never stands in for acceptance (#259). */
 export const recoveryAccepted=(job='j')=>`((json_extract(${job}.event,'$.kind') NOT IN ('recovery','dependency_recovery','slow_recovery') AND NOT EXISTS(SELECT 1 FROM alert_recovery_matches rm WHERE rm.recovery_job_id=${job}.id)) OR EXISTS(
@@ -13,7 +17,7 @@ export const recoveryAccepted=(job='j')=>`((json_extract(${job}.event,'$.kind') 
   json_extract(t.event,'$.kind')='trigger' AND json_extract(t.event,'$.monitorId')=json_extract(${job}.event,'$.monitorId')
   AND json_extract(t.event,'$.incidentKey')=json_extract(${job}.event,'$.incidentKey')
   AND EXISTS(SELECT 1 FROM alert_contact_schedules rc WHERE rc.trigger_job_id=t.id AND rc.recovery=1)))
- AND (CASE WHEN t.kind='email' THEN t.state ELSE COALESCE(td.state,t.state) END)='accepted'))`;
+ AND ((CASE WHEN t.kind='email' THEN t.state ELSE COALESCE(td.state,t.state) END)='accepted' OR ${reminderAccepted('t')})))`;
 export function incidentDeliveryStatements(env:Bindings,event:NotificationEvent,guard:string,values:unknown[],slowRoute?:any){
  const eventJson=JSON.stringify(event),openingKind=event.kind==='slow_recovery'?'slow':event.kind==='dependency_recovery'?'dependency':'trigger';
  const custom=event.kind==='slow'&&Array.isArray(slowRoute?.destinationIds),selection=custom?`SELECT 'selected' mode,? destination_ids,? contact_settings,'{}' fallback,'[]' team_ids,normal.filters,normal.quiet_hours FROM (SELECT 1) seed LEFT JOIN (${selectedRouteSql}) normal ON 1`:selectedRouteSql,selectionValues=custom?[JSON.stringify(slowRoute.destinationIds),JSON.stringify(slowRoute.contactSettings??{}),event.monitorId]:[event.monitorId];
@@ -58,7 +62,7 @@ export function incidentDeliveryStatements(env:Bindings,event:NotificationEvent,
    .bind(event.id,openingKind,event.monitorId,event.incidentKey,...values),
  ];
 }
-/** A terminal unsuccessful trigger can never authorize its recovery. Pending
+/** A terminal unsuccessful trigger never authorizes its recovery by itself; an accepted reminder does. Pending
  * triggers leave recoveries queued, including when acceptance arrives later. */
 export async function settleUnmatchedRecoveries(env:Bindings){
  const now=Date.now();
@@ -66,7 +70,7 @@ export async function settleUnmatchedRecoveries(env:Bindings){
   env.DB.prepare(`UPDATE notification_jobs SET state='rejected',code='trigger_not_accepted',finished_at=? WHERE state='queued'
    AND id IN(SELECT rm.recovery_job_id FROM alert_recovery_matches rm JOIN notification_jobs t ON t.id=rm.trigger_job_id
     LEFT JOIN integration_deliveries td ON td.namespace='uptime-notifications' AND td.id=t.id
-    WHERE (CASE WHEN t.kind='email' THEN t.state ELSE COALESCE(td.state,t.state) END) IN ('rejected','uncertain','imported-inactive'))`).bind(now),
+    WHERE (CASE WHEN t.kind='email' THEN t.state ELSE COALESCE(td.state,t.state) END) IN ('rejected','uncertain','imported-inactive') AND NOT ${reminderAccepted('t')})`).bind(now),
   env.DB.prepare(`UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace='uptime-notifications' AND state='queued'
    AND id IN(SELECT id FROM notification_jobs WHERE state='rejected' AND code='trigger_not_accepted')`).bind(now),
  ]);

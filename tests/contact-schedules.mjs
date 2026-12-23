@@ -113,3 +113,26 @@ test('maintenance holds existing contacts before runner reservation and resumes 
   assert.deepEqual(calls,['test','trigger','test','recovery'])
  }finally{await f.close()}
 })
+
+test('a contact whose first notice failed still gets its reminder and then the recovery',{timeout:150000},async()=>{
+ const f=await fixture();
+ try{
+  const ok=async(path,body,options={})=>{const r=await f.request(path,{...options,...(body===undefined?{}:{body})});assert.ok(r.status>=200&&r.status<300,`${path}: ${r.status} ${JSON.stringify(r.data)}`);return r.data};
+  const contact=async(name,repeatMinutes)=>({...(await ok('/api/notifications/destinations',{name,kind:'webhook',url:`https://alerts.example.com/${name.toLowerCase()}`})),repeatMinutes});
+  const contacts=[await contact('Repeats',1),await contact('Once',0)],monitor=await f.monitor({name:'Checkout API',runners:[f.first],canary:true}),route=`/api/monitors/${monitor.id}/alert-route`;
+  const input={scope:'monitor',mode:'selected',destinationIds:contacts.map(c=>c.id),contactSettings:Object.fromEntries(contacts.map(c=>[c.id,{delayMinutes:0,repeatMinutes:c.repeatMinutes,maxRepeats:1,recovery:true,stopOnAck:false}])),expectedRevision:0};
+  await ok(route+'/apply',{...input,digest:(await ok(route+'/preview',input)).digest});
+  const check=async()=>{const task=await f.claim(f.first);assert.equal(task.monitorId,monitor.id);assert.equal((await f.submit(f.first,task,[await f.evidence(task)])).status,200)};
+  // The receiver refuses the first notice for good, as a text-message company does while it is out of order for one request.
+  const received=[],dispatch=()=>dispatchNotifications(async(_path,body)=>ok('/api/runner/notifications',body,{runner:f.first}),{async send(wire,beforeRequest){await beforeRequest();const {kind,observedAt}=JSON.parse(wire.body);received.push([new URL(wire.url).pathname.slice(1),kind,observedAt]);return {status:kind==='trigger'?400:200,headers:{},body:''}}});
+  const seen=name=>received.filter(([to])=>to===name).map(([,kind])=>kind);
+  await check();await dispatch();
+  assert.deepEqual(seen('repeats'),['trigger']);assert.deepEqual(seen('once'),['trigger']);
+  await new Promise(r=>setTimeout(r,Math.max(0,received[0][2]+60500-Date.now())));
+  await dispatch();await dispatch();
+  assert.deepEqual(seen('repeats'),['trigger','reminder'],'the failed first notice is not sent again, its reminder is');
+  f.modes.target=200;await check();await dispatch();await dispatch();
+  assert.deepEqual(seen('repeats'),['trigger','reminder','recovery'],'a contact told by a reminder hears of the recovery');
+  assert.deepEqual(seen('once'),['trigger'],'a contact who accepted nothing gets no recovery');
+ }finally{await f.close()}
+});
