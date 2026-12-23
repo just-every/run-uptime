@@ -10,7 +10,8 @@ export function peopleAdapter(env:Bindings):PeopleAdapter{
   try{await checkSecondFactor(env,session)}catch{return null}return session
  }})
  const current=async(id:string)=>nativePerson(env,id)
- return {...mapped,person:current,async sponsor(claims){const bound=await mapped.sponsor(claims);return bound?.active?current(bound.id):null},async session(request){const person=await mapped.session(request);return person?current(person.id):null},businessRole:person=>person.role==='owner'?'owner':person.role==='admin'?'editor':null}
+ return {...mapped,
+  provenNow:request=>operatorAuth(env).provenWhereMailReaches!(request),person:current,async sponsor(claims){const bound=await mapped.sponsor(claims);return bound?.active?current(bound.id):null},async session(request){const person=await mapped.session(request);return person?current(person.id):null},businessRole:person=>person.role==='owner'?'owner':person.role==='admin'?'editor':null}
 }
 export function businessSettings(env:Bindings){
  const native=operatorAuth(env).businessTeam!

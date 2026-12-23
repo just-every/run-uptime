@@ -93,6 +93,9 @@ request policy. These doors never accept caller-supplied actor identity.
 | `POST /auth/invite/cancel` | Cancel an unaccepted Base invitation |
 | `POST /auth/operator/status` | Base activation/deactivation |
 | `POST /auth/operator/role` | Change the Base ceiling; member narrowings need explicit reassignment |
+| `GET /agents/api/keys` | The owner's own agent keys, without the keys themselves |
+| `POST /agents/api/keys` | `{name, access: "look" or "work", days}`; returns the key once |
+| `POST /agents/api/agents/:agent/revoke` | Stop an agent, an own key included |
 
 Invitation permission rows commit with Base's invitation transaction before
 mail is sent. Accepting the invitation binds the assignment to the accepted

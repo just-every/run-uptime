@@ -2,6 +2,8 @@
 
 This source-only guide describes the bounded READAPI-001 API/CLI slice of 23 October 2026. It does not add a console page. The original contract and receiving duties remain unchanged.
 
+These keys read monitoring data over HTTP. To let an agent you run use Uptime's tools instead, make it a key at `/agents/keys`; see [Let your own agent in](security.md#let-your-own-agent-in).
+
 Only a live native Base owner session may create, list or revoke these keys. Creation requires a genuine second-factor proof from the preceding five minutes, an explicit future expiry within 366 days and exactly `monitoring:read`. The issuance limit is conservative: delegated admin/editor issuance remains a gap. Existing `metrics:read` credentials keep their separate namespace and authorize only the metrics endpoint.
 
 | Door | Input or result |
