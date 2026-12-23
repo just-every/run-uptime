@@ -128,7 +128,7 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   await http.json('/api/notifications/destinations',{name:'Desk',enabled:true,kind:'webhook',url:'https://desk.example.com/hook'});
   const event=(start,end,alertedAt)=>({address:definition.url,from:start,to:end,alertedAt});
   const dry=(await c.tool('uptime.dry_runs.run',{from:from-7200000,to,service:'Old monitor',
-   events:[event(from-3600000,from-3300000,from-3500000),event(trigger.startedAt,incident.endedAt,trigger.startedAt)]})).result.structuredContent;
+   events:[event(from-3600000,from-3300000,from-3400000),event(trigger.startedAt,incident.endedAt,trigger.startedAt)]})).result.structuredContent;
   assert.deepEqual([dry.cases,dry.basis],[3,'replay']);
   assert.deepEqual(dry.examples.map(e=>[e.better,/^(Would have alerted|Opened an incident.*; today's alert rules would have alerted)/.exec(e.new)?.[0].slice(0,18)]),
    [[null,'Opened an incident'],['new','Would have alerted'],['same','Opened an incident']],'the other monitor\'s own incident, one replayed outage, one from the record');

@@ -48,7 +48,8 @@ function answering<T extends {startedAt:number;endedAt:number|null}>(incidents:T
 
 type Sampler=ReturnType<Awaited<ReturnType<typeof alertRouteSampler>>>
 /** What the saved alert route would do with an incident: the first contact it lets through, after that contact's own
- * delay and quiet hours. A delayed alert goes out only while the incident is still open. */
+ * delay and quiet hours. A delayed alert goes out only while the incident is still open. The scheduled run of the next full
+ * minute sends it: the check that opens an incident is accepted after the run that asked for it. */
 function firstAlert(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number):{at:number|null;why:string}{
  const sample:RouteSample={kind:'trigger',regions:definition.probes,at:incident.startedAt}
  const contacts=sampler(sample).recipients.filter((r:any)=>r.eligible)
@@ -57,7 +58,7 @@ function firstAlert(sampler:Sampler,definition:any,incident:{startedAt:number;en
   const due=incident.startedAt+contact.contactSettings.delayMinutes*MINUTE
   return (due===incident.startedAt?contact:sampler({...sample,at:due}).recipients.find((r:any)=>r.id===contact.id)).quietUntil??due
  }).filter((at:number)=>at<(incident.endedAt??to))
- return times.length?{at:Math.min(...times),why:''}:{at:null,why:'every contact\'s delay or quiet hours outlast it, or the period'}
+ return times.length?{at:Math.ceil(Math.min(...times)/MINUTE)*MINUTE,why:''}:{at:null,why:'every contact\'s delay or quiet hours outlast it, or the period'}
 }
 
 const silent=(basis:Outcome['basis'],seen:boolean,why:string,better:Outcome['better']='old'):Outcome=>({basis,seen,incidentAt:null,alertAt:null,endedAt:null,today:false,covered:false,why,better})
