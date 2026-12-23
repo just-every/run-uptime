@@ -62,7 +62,9 @@ export function mailSummary(event:NotificationEvent){
 }
 export function mailContent(event:NotificationEvent){
  // Mail uses friendly check labels; persisted Slack envelopes retain their byte-stable rendering.
- const display={...event,probes:event.probes.map(p=>({...p,name:p.name==='local-a'&&event.explanation.includes('Cloudflare Worker')?'Cloudflare Worker':/^local-[a-z]$/.test(p.name)?`Check ${p.name.charCodeAt(6)-96}`:p.name}))};
+ // A recovery's explanation names no location, but its incident keeps the ones that failed.
+ const hosted=event.explanation.includes('Cloudflare Worker')||!!event.incidentContext?.failedLocations.some(p=>p.probe==='local-a'&&p.name==='Cloudflare Worker');
+ const display={...event,probes:event.probes.map(p=>({...p,name:p.name==='local-a'&&hosted?'Cloudflare Worker':/^local-[a-z]$/.test(p.name)?`Check ${p.name.charCodeAt(6)-96}`:p.name}))};
  const summary=mailSummary(event);
  // Mail can end up as a phone's text message that holds only its first characters: the reason comes first, the references last.
  const why=`Why: ${event.explanation}`,first=[...(event.fallbackContext?fallbackText(event.fallbackContext):[]),why],last=[`Monitor: ${event.monitorId}`,`Incident: ${event.incidentKey}`];
