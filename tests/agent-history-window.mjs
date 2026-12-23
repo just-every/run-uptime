@@ -157,7 +157,8 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.match(await found(['no_answer','slow']),/^Cannot be told: .* If it did not answer: Would have alerted .* If it was only slow: No alert: /);
   // The old service noticed late: an outage too short to alert as recorded may have been long enough.
   const late=async startLagMs=>(await rehearse({...event(early+600000,early+601000,early+600000),startLagMs})).examples[0].new;
-  assert.match(await late(0),/^(No alert|Seen, but no alert): /);
+  // A check can fall inside that second and open an incident; it is over before an alert leaves.
+  assert.match(await late(0),/^(No alert|Seen, but no alert|Would have opened an incident .*, but no alert): /);
   assert.match(await late(600000),/^Cannot be told: the outage can have begun up to 10 min before its recorded start/);
   const twice=await rehearse(long,long,event(early+600000,early+900000,early+610000));
   assert.deepEqual([twice.cases,twice.examples.map(e=>e.note).filter(note=>/Listed 2 times, counted once\.|One incident with case 1\./.test(note)).length],[2,2]);
