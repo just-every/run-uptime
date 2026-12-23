@@ -6,6 +6,7 @@ import {incidentMonitorErasureTables,incidentOperatorErasureStatements} from './
 import {dependencyMonitorErasureTables} from './dependency-archive.ts'
 import {discoveryMonitorErasureTables,discoveryOperatorErasure} from './discovery-sources-archive.ts'
 import {quietKeys,quietSlots} from './quiet-checks.ts'
+import {readColumns,readSelections,rememberSourceIdentity} from './erasure-reads.server.ts'
 import {createPortability} from '@runeditrun/rer/modules/portability'
 import {erasureRelations,operatorMailRelated,dependencyAckErasure,dependencyTimelineErasure} from './erasure-relations.ts'
 import {TABLES} from './archive-schema.ts'
@@ -38,7 +39,13 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  // Scoped removal fences the selected monitor and each related set below.
  // Unrelated writes elsewhere in the installation need not restart it.
  const allNames=disposable?[]:(await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'rer_portability_%' AND name NOT GLOB '_cf_*'").all<any>()).results;
- const initialCounts=allNames.length?await env.DB.batch(allNames.map(({name})=>env.DB.prepare(`SELECT COUNT(*) n FROM "${name}"`))):[];
+ const columns=await readColumns(env.DB,allNames.map(({name})=>name));
+ const service=await createPortability({db:rememberSourceIdentity(env.DB),policy:{product:'just-every/uptime-monitor',excludeTables:[...TABLES,...Object.keys(installationLocalTables)]}});
+ // The plan begins here: a row written from now on, anywhere, refuses the commit. What does not depend on rows is read above.
+ // A monitor's dependents are fenced set by set below. Only what is found by reading rows in this code (retained imports,
+ // replays, captured mail, archive history) needs its whole table to stand still, so a busy installation can still erase one.
+ const fenced=kind==='monitor'?allNames.filter(({name})=>/^(?:ik_|uptime_business_|pingdom_move_)/.test(name)||['integration_replays','rer_mail_development_outbox','archive_history'].includes(name)):allNames;
+ const initialCounts=fenced.length?await env.DB.batch(fenced.map(({name})=>env.DB.prepare(`SELECT COUNT(*) n FROM "${name}"`))):[];
  const incidentIds=kind==='monitor'?(await env.DB.prepare("SELECT id FROM outbox WHERE monitor_id=? AND kind='trigger'").bind(id).all<{id:string}>()).results.map(row=>row.id):[];
  const plans:Selection[]=[],discoveryGuards:D1PreparedStatement[]=[],jobIds:string[]=[],jobRows:{id:string;event:string}[]=[],destinationCredentials:string[]=[];
  // A staged company capture can contain this entity under a source identity.
@@ -128,23 +135,23 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  const history=await env.DB.prepare('SELECT * FROM archive_history').all<any>();
  for(const row of history.results)if(relations.historyRelated(row.table_name,row.record))plans.push(selection('archive_history','id=?',row.id));
  plans.push(selection(table,'id=?',id));
- const service=await createPortability({db:env.DB,policy:{product:'just-every/uptime-monitor',excludeTables:[...TABLES,...Object.keys(installationLocalTables)]}});
  const statements:D1PreparedStatement[]=actor.kind==='operator'?[mutationGuard(env,"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active' AND version=?)",[actor.ref,actingOwner.version])]:[],counts:Record<string,number>={};
  if(disposable)statements.push(await disposableIncidentGuard(env,id,disposable),await disposableTransferFence(env,id,confirmation!,service),disposableGuard(env,id,disposable));
  statements.push(...discoveryGuards);
  // Snapshot every selected record and guard it in the same transaction. New
  // dependent rows or edits invalidate the plan instead of leaving unfenced data.
- for(const [index,{name}] of allNames.entries())statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM "${name}")=?`,[(initialCounts[index].results[0] as {n:number}).n]));
+ for(const [index,{name}] of fenced.entries())statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM "${name}")=?`,[(initialCounts[index].results[0] as {n:number}).n]));
  const notes:Note[]=[],edits:History[]=[];
- for(const plan of plans){
-  const rows=(await env.DB.prepare(`SELECT rowid AS _rowid_,* FROM ${plan.table} WHERE ${plan.where}`).bind(...plan.args).all<any>()).results;
+ if(disposable)for(const [table,found] of await readColumns(env.DB,[...new Set(plans.map(plan=>plan.table))]))columns.set(table,found);
+ const read=await readSelections(env.DB,plans,columns);
+ for(const [index,plan] of plans.entries()){
+  const {rows,key:primary}=read[index];
   if(disposable){
    checkDisposableRows(plan.table,rows,id)
    if(plan.table==='incident_comments')notes.push(...rows)
    if(plan.table==='incident_comment_history')edits.push(...rows)
    if(plan.table.startsWith('incident_'))for(const row of rows)statements.push(incidentSnapshotGuard(env,plan.table,row))
   }
-  const info=(await env.DB.prepare(`PRAGMA table_info(${plan.table})`).all<any>()).results.filter(r=>r.pk).sort((a,b)=>a.pk-b.pk);
   statements.push(mutationGuard(env,`(SELECT COUNT(*) FROM ${plan.table} WHERE ${plan.where})=?`,[...plan.args,rows.length]));
   // A stored failure snapshot row can hold one snapshot for each attempt of a check; the receipt counts snapshots.
   counts[plan.table]=(counts[plan.table]??0)+(plan.table==='failure_snapshots'?rows.reduce((sum,row)=>sum+snapshotMembers(row).length,0):rows.length);
@@ -160,7 +167,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
      statements.push(...await service.erasureStatements('runner_assignments',{slot_id:row.id,probe}));
     }
    }
-   const key=info.length?Object.fromEntries(info.map(c=>[c.name,row[c.name]])):{rowid:row._rowid_};statements.push(mutationGuard(env,`EXISTS(SELECT 1 FROM ${plan.table} WHERE ${Object.keys(key).map(column=>`"${column}"=?`).join(" AND ")})`,Object.values(key)),...await service.erasureStatements(plan.table,key));}
+   const key=primary.length?Object.fromEntries(primary.map(name=>[name,row[name]])):{rowid:row._rowid_};statements.push(mutationGuard(env,`EXISTS(SELECT 1 FROM ${plan.table} WHERE ${Object.keys(key).map(column=>`"${column}"=?`).join(" AND ")})`,Object.values(key)),...await service.erasureStatements(plan.table,key));}
  }
  if(kind==='monitor'){
   // A quiet check has no slot row (quiet-checks.ts): it leaves with the monitor's tail and buckets, and is counted
@@ -199,7 +206,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  // The receipt id is the tombstone Base's door redaction records, so it exists before any statement is queued.
  const receipt={id:crypto.randomUUID(),entityKind:kind,counts,completedAt:Date.now()};
  if(!disposable){
-  const agent=kind==='operator'?await agentCustodyErasure(env,entity,receipt,jobIds):await resourceCustodyErasure(env,kind,id,receipt,actor.delegation?.operationId)
+  const agent=kind==='operator'?await agentCustodyErasure(env,entity,receipt,jobIds,columns):await resourceCustodyErasure(env,kind,id,receipt,actor.delegation?.operationId,columns)
   for(const [name,n] of Object.entries(agent.counts))counts[name]=(counts[name]??0)+n
   statements.push(...agent.statements)
  }

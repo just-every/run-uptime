@@ -89,7 +89,7 @@ function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)thro
  if(error instanceof FlowCapacityError)throw new ToolRefusal('active_flow_limit',error.message)
  if(error instanceof MaintenanceInputError)throw new ToolRefusal('native_operation_refused',error.message,{reason:error.message.slice(0,1000)})
  if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number},code=e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused'
- const reason=code==='native_operation_refused'?nativeReason(error):undefined;throw new ToolRefusal(code,reason,reason?{reason}:{})}
+ const reason=code==='native_operation_refused'||e.status===409?nativeReason(error):undefined;throw new ToolRefusal(code,reason,reason?{reason}:{})}
 function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record<string,unknown>,c:ToolContext)=>{try{return {result:JSON.parse(JSON.stringify(await run(a,c)))}}catch(error){return nativeRefusal(error)}}}
 function summaryItems(value:any,prefix=''):string[]{
  if(Array.isArray(value))return value.flatMap((item,index)=>summaryItems(item,`${prefix} ${index+1}`))

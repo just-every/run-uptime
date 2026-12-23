@@ -4,6 +4,7 @@ import {agentErasureStatements,operatorPolicyRefs} from '../base/modules/agent-d
 import {resourceArtifacts} from '../agent-door/resource-erasure.server.ts'
 import {uptimeAgentArtifacts} from '../agent-door/erasure.server.ts'
 import {LEGACY_AGENT_REF} from './agent-actor.ts'
+import {answeringColumns,type Columns} from './erasure-reads.server.ts'
 
 // Agent-door custody that names an erased operator.
 //
@@ -56,7 +57,7 @@ export const legacyLabelStatements=(env:Bindings)=>[
 // make earlier archives of unrelated records fail with a different reason.
 const noArchiveCheckpoint=async():Promise<D1PreparedStatement[]>=>[]
 // deletedDeliveries are the notification deliveries the caller deletes outright; their saved principals go with them, so they are counted there.
-export async function agentCustodyErasure(env:Bindings,operator:{id:string;email:string},receipt:{id:string;completedAt:number},deletedDeliveries:string[]=[]){
+export async function agentCustodyErasure(env:Bindings,operator:{id:string;email:string},receipt:{id:string;completedAt:number},deletedDeliveries:string[],columns:Columns){
  const counts:Record<string,number>={},statements:D1PreparedStatement[]=[],opaque=crypto.randomUUID(),deleted=JSON.stringify(deletedDeliveries)
  for(const {table} of principalTables){
   const where=table==='uptime_agent_notifications'?'instr(principal,?)>0 AND delivery_id NOT IN(SELECT value FROM json_each(?))':'instr(principal,?)>0',args=table==='uptime_agent_notifications'?[operator.id,deleted]:[operator.id]
@@ -77,20 +78,21 @@ export async function agentCustodyErasure(env:Bindings,operator:{id:string;email
  // The operator's policy references (native and Business ids) are retired from the stored policy, never used to select decisions.
  const subject={values:JSON.stringify([operator.id,operator.email]),policyRefs:JSON.stringify(await operatorPolicyRefs(env.DB,operator.id))}
  for(const item of uptimeAgentArtifacts.artifacts)if(item.match)counts[item.table]=Number((await env.DB.prepare(`SELECT COUNT(*) n FROM "${item.table}" WHERE ${item.match.sql}`).bind(subject.values).first<{n:number}>())?.n??0)
- statements.push(...await agentErasureStatements({db:env.DB,map:uptimeAgentArtifacts,subject,secret:env.SESSION_SECRET!,tombstone:{erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()},checkpoint:noArchiveCheckpoint}))
+ statements.push(...await agentErasureStatements({db:answeringColumns(env.DB,columns),map:uptimeAgentArtifacts,subject,secret:env.SESSION_SECRET!,tombstone:{erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()},checkpoint:noArchiveCheckpoint}))
  return {counts,statements}
 }
 
 // Do not redact the active owner erasure's own admission and receipt.
 // The creator-only disposal path has a separate, narrower custody contract.
-export async function resourceCustodyErasure(env:Bindings,kind:'monitor'|'destination',id:string,receipt:{id:string;completedAt:number},erasingOperation?:string){
+export async function resourceCustodyErasure(env:Bindings,kind:'monitor'|'destination',id:string,receipt:{id:string;completedAt:number},erasingOperation:string|undefined,columns:Columns){
  const map=resourceArtifacts(kind),subject={id,erasingOperation:erasingOperation??null}
  const counts:Record<string,number>={},statements:D1PreparedStatement[]=[]
- for(const {table,match} of map.artifacts)if(match){
-  const count=`(SELECT COUNT(*) FROM "${table}" WHERE ${match.sql})`
-  counts[table]=(await env.DB.prepare('SELECT '+count+' n').bind(id,subject.erasingOperation).first<{n:number}>())!.n
+ const selected=map.artifacts.flatMap(({table,match})=>match?[{table,count:`(SELECT COUNT(*) FROM "${table}" WHERE ${match.sql})`}]:[])
+ const found=await env.DB.batch<{n:number}>(selected.map(({count})=>env.DB.prepare('SELECT '+count+' n').bind(id,subject.erasingOperation)))
+ for(const [index,{table,count}] of selected.entries()){
+  counts[table]=found[index].results[0].n
   statements.push(mutationGuard(env,count+'=?',[id,subject.erasingOperation,counts[table]]))
  }
- statements.push(...await agentErasureStatements({db:env.DB,map,subject,secret:env.SESSION_SECRET!,tombstone:{erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()},checkpoint:noArchiveCheckpoint}))
+ statements.push(...await agentErasureStatements({db:answeringColumns(env.DB,columns),map,subject,secret:env.SESSION_SECRET!,tombstone:{erasure_id:receipt.id,at:new Date(receipt.completedAt).toISOString()},checkpoint:noArchiveCheckpoint}))
  return {counts,statements}
 }

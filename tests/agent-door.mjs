@@ -316,8 +316,12 @@ try{
  const eraseTarget=await native('/api/monitors',{...monitor.definition,name:'Native erasure replay'});
  const eraseArgs={id:eraseTarget.id,confirmation:eraseTarget.definition.name,idempotency_key:randomUUID()};
  const eraseProof=await native('/agents/native-proof',{agent_id:c.agentId,tool:'uptime.privacy.erase',arguments:{id:eraseArgs.id,confirmation:eraseArgs.confirmation}});
+ // A live installation keeps writing: rows arriving elsewhere all the while never refuse the erasure of one monitor.
+ const live=await worker.getD1Database('DB');let arriving=true,arrived=0;
+ const elsewhere=(async()=>{while(arriving){await live.prepare("INSERT INTO monitoring_watch(id,at,outcome) VALUES(?,0,'complete')").bind('synthetic-elsewhere-'+arrived++).run();await new Promise(resolve=>setTimeout(resolve,20))}})();
  const erased=await c.tool('uptime.privacy.erase',eraseArgs,{proofReference:eraseProof.reference});
- assert.equal(erased.result?.isError,false);
+ arriving=false;await elsewhere;await live.prepare("DELETE FROM monitoring_watch WHERE id GLOB 'synthetic-elsewhere-*'").run();
+ assert.equal(erased.result?.isError,false,'erasure refused: '+JSON.stringify(erased.result??erased.error??erased));
  assert.equal(erased.result.structuredContent.erased,true);
  const erasedWitness=(await result('uptime.evidence.witness')).result.structuredContent;
  const eraseReplay=await c.tool('uptime.privacy.erase',eraseArgs,{proofReference:eraseProof.reference});
