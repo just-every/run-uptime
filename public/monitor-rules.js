@@ -37,7 +37,7 @@ export function checkedFrom(definition,runners=[]){
 export function locationNamer(definition,runners=[]){
  return probe=>{const assignment=definition?.assignments?.[probe];return (assignment?assignedName(assignment,runners):definition?.assignments?'No location yet':runners.find(r=>r.builtIn)?.networkLabel)??'Unavailable location'};
 }
-const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return url}};
+export const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return url}};
 // How an outage is agreed for this revision (src/domain/policy.mjs): two locations, or one while the external check its checks
 // use still loads there. A monitor that follows Settings names the URL Settings holds now (m.externalCheck, from the server).
 export function agreementRule(m,runners=[]){

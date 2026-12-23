@@ -1,5 +1,5 @@
 import {ago,duration,escape,tip} from './console-format.js';
-import {checkedFrom,quoted,responseTime,statusText} from './monitor-rules.js';
+import {checkedFrom,hostOf,quoted,responseTime,statusText} from './monitor-rules.js';
 import {checkResultSummary} from './monitor-timeline.js';
 // What a monitor's page says about itself in one plain sentence, and what a finished check says. The engine's own
 // explanation stays in Full check details; a failure is said in the page's own words for each kind of rule.
@@ -60,6 +60,14 @@ export async function waitForCheck({api,id,slotId,name,limit=20000}){
  }
  return null;
 }
+// While the external check fails wherever the target fails, no outage is ever confirmed (src/domain/policy-evaluation.mjs), so
+// waiting changes nothing: say it, and what the owner can do. An outage confirmed before that has already been told.
+function withoutExternal(m,seen,where){
+ const failed=latestAttempts(seen.newest).filter(o=>o.outcome!=='pass');
+ if(seen.since||m.definition.type==='heartbeat'||!failed.length||!failed.every(o=>o.canary&&o.canary.outcome!=='pass'))return null;
+ const host=m.externalCheck?.url?hostOf(m.externalCheck.url):'the external check';
+ return `Checks fail, but ${host} does not load from ${where} either, so no outage is confirmed and nobody is told. If ${host} is blocked there, choose another External check in Settings › General.`;
+}
 // The status sentence. `seen` is what the page's own reads found: the newest failed scheduled check's failures and the open
 // incident's start. A running maintenance ends at the monitor read's maintenanceEndsAt: the latest end of its running windows
 // (a weekly one's running occurrence) and its quick window, from the definition (src/domain/planned-maintenance.mjs).
@@ -74,7 +82,7 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
  switch(state.state){
   case 'Healthy':return checked?`Up · checked from ${where} ${ago(checked)}`:`Up · waiting for the next check from ${where}`;
   case 'Failing':return `Down${seen.since?` since ${dayClock(seen.since,now)}`:''}: ${seen.failure?.length?failureText(seen.failure):'the latest checks did not pass'}`;
-  case 'Degraded':return 'Some checks failed. Waiting to confirm.';
+  case 'Degraded':return withoutExternal(m,seen,where)??'Some checks failed. Waiting to confirm.';
   case 'Recovering':return `Passing again. Confirming recovery (${Math.min(state.recoveryStreak??0,d.recoverSlots)} of ${d.recoverSlots} checks).`;
   case 'Maintenance':return `In maintenance${m.maintenanceEndsAt>now?` until ${dayClock(m.maintenanceEndsAt,now)}`:''}`;
   case 'Unknown':return checked?'No recent result. Waiting for the next check.':`Waiting for the first check from ${where}.`;

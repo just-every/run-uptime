@@ -1683,7 +1683,7 @@
       "executable": false
     },
     "public/monitor-rules.js": {
-      "sha256": "c738d2cf32aaa9c5729e9ac2f5984f3083662a82d5170bd60726d746fb782a73",
+      "sha256": "6a19b5c71abd713a75690e1d7d0c6a678f016e05d878fe33c71f7fe7d73a8c08",
       "executable": false
     },
     "public/monitor-status-line.js": {
@@ -1691,7 +1691,7 @@
       "executable": false
     },
     "public/monitor-status.js": {
-      "sha256": "218f9320a5cb8146b3308c4233ca62a83df907ffd04f802951b0eff8bf11eb70",
+      "sha256": "d9fb1a83301202cf2eb5e51137191720859c78088b0662cae3368cd811fcc39b",
       "executable": false
     },
     "public/monitor-table-fit.js": {
