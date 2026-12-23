@@ -16,6 +16,8 @@ A scheduled run reads one more database row and makes no more database calls, ex
 
 Checks moved in from Pingdom now run. In v0.5.95 and earlier, checks that an agent brought in with uptime.pingdom.apply looked switched on but never ran and stayed Unknown, with no error. They now run from the first minute, also when the agent's token has only uptime:import. Checks that an earlier version brought in start by themselves after the update; nobody has to pause and resume them. A check stays stopped when its agent, its consent or its sponsor was withdrawn, or while the company policy has lapsed. If you moved from Pingdom before, look at those checks after updating: they visit their addresses from the next minute, and outages alert the contacts of every route you have opened.
 
+Undoing a Pingdom move now stops all of it. uptime.pingdom.undo left every check running that had been edited, and opening a check's alert route counts as an edit, so in practice most checks kept running and alerting. It now pauses them all, keeps their settings, routes and evidence, and marks each edited one with edited in its answer. Resume the ones you want to keep. If you undid a move with an earlier version, the checks its answer called edited are still running; pause them if you do not want them.
+
 To undo, return the code to v0.5.95 on the same stores. It ignores the new gap record and mails about every gap again. Checks moved in with an import-only token stop running again. Keep the database.
 
 ## 0.5.95 — 2026-12-22

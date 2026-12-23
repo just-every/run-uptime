@@ -73,5 +73,11 @@ await withScheduledInstallation(async f=>{
  assert.deepEqual(await states(),{'Site 801':'Failing','Site 802':'Failing'});
  assert.deepEqual(f.mail.filter(message=>/Site 80\d/.test(message.subject)).map(message=>[message.to[0],/Site 80\d/.exec(message.subject)[0]]),[['ari@example.com','Site 801']],'one alert, to the imported contact of the opened route');
  f.down.clear();
- console.log('PASS checks moved from Pingdom are visited from the next minute, also those an earlier version left standing still, and an outage reaches the imported contact');
+
+ // Undo stops every check the move brought in, also the one whose route was opened. It keeps that edit and names it.
+ const undo=await move('undo',{...first.reviewed,idempotency_key:randomUUID()});
+ assert.deepEqual(undo.data.outcomes?.sort((a,b)=>Number(b.edited??0)-Number(a.edited??0)),[{monitorId:first.ids[801],outcome:'paused',edited:true},{monitorId:first.ids[802],outcome:'paused'}],JSON.stringify(undo.data));
+ for(let i=0;i<2;i++)assert.deepEqual(await next(),[],'nothing the move brought in runs after its undo');
+ assert.deepEqual((await f.owner(route)).data.policies.find(policy=>policy.scope==='monitor').filters,{});
+ console.log('PASS checks moved from Pingdom are visited from the next minute, also those an earlier version left standing still, an outage reaches the imported contact, and undo stops them all');
 });

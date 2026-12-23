@@ -4,8 +4,9 @@ import {fail} from './capture.ts'
 import {moveReceipt} from './move.server.ts'
 import type {MoveStage} from './stage.server.ts'
 
-// Like definition undo, pause untouched imports without discarding scheduled or source evidence.
-// A route edit is also an explicit local decision about this monitor and its recipients.
+// Undo stops the whole move: every check it brought in is paused, also one that was edited here since. Opening the alert
+// route is such an edit, so by then most used checks are edited. Their settings, routes and evidence stay as they are, and
+// the answer names them, so that whoever wants to keep one can resume it.
 export async function undoPingdomMove(env: Bindings, stage: MoveStage, digest: string, actor: AuditActor) {
  const prior = await moveReceipt(env)
  if (!prior || prior.stage_id !== stage.id || prior.agent_ref !== stage.agentRef) return fail('Pingdom move not found')
@@ -14,21 +15,20 @@ export async function undoPingdomMove(env: Bindings, stage: MoveStage, digest: s
  const {revisions} = JSON.parse(prior.undo_state) as {revisions: {id: string; revision: number}[]}
  const now = Date.now()
  const statements = [mutationGuard(env, 'EXISTS(SELECT 1 FROM pingdom_move_receipts WHERE stage_id=? AND agent_ref=? AND undo_receipt IS NULL)', [stage.id, stage.agentRef])]
- const outcomes: {monitorId: string; outcome: 'paused' | 'edited' | 'missing'}[] = []
+ const outcomes: {monitorId: string; outcome: 'paused' | 'missing'; edited?: true}[] = []
  for (const {id, revision} of revisions) {
   const monitor = await get(env, id)
-  const route = await env.DB.prepare(`SELECT revision FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?`).bind(id).first<number>('revision')
-  if (!monitor || monitor.revision !== revision || route !== 1) {
-   outcomes.push({monitorId: id, outcome: monitor ? 'edited' : 'missing'})
+  if (!monitor) {
+   outcomes.push({monitorId: id, outcome: 'missing'})
    continue
   }
-  statements.push(mutationGuard(env, `EXISTS(SELECT 1 FROM alert_routes WHERE scope_kind='monitor' AND scope_value=? AND revision=1)`, [id]))
+  const route = await env.DB.prepare(`SELECT revision FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?`).bind(id).first<number>('revision')
   if (monitor.definition.enabled) {
-   statements.push(...(await revisionStatements(env, {...monitor.definition, enabled: false}, monitor, id, now, actor)).statements)
+   statements.push(...(await revisionStatements(env, {...monitor.definition, enabled: false}, monitor, id, now, actor, {keepHeartbeatToken: true})).statements)
   } else {
-   statements.push(mutationGuard(env, 'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)', [id, revision]))
+   statements.push(mutationGuard(env, 'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)', [id, monitor.revision]))
   }
-  outcomes.push({monitorId: id, outcome: 'paused'})
+  outcomes.push({monitorId: id, outcome: 'paused', ...(monitor.revision !== revision || route !== 1 ? {edited: true as const} : {})})
  }
  const result = {digest, undoneAt: now, outcomes}
  statements.push(env.DB.prepare('UPDATE pingdom_move_receipts SET undo_receipt=? WHERE singleton=1').bind(JSON.stringify(result)),

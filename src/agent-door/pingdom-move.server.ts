@@ -81,7 +81,7 @@ export async function pingdomMoveResponse(env: Bindings, request: Request, optio
 const operations = [
  {name: 'preview', title: 'Preview a staged Pingdom company move', classes: ['standard']},
  {name: 'apply', title: 'Apply a staged Pingdom company move with alerts held', classes: ['live', 'external']},
- {name: 'undo', title: 'Pause unchanged imported Pingdom checks and retain their evidence', classes: ['live']},
+ {name: 'undo', title: 'Pause every imported Pingdom check and retain edits and evidence', classes: ['live']},
 ] satisfies {name: string; title: string; classes: ClassId[]}[]
 
 export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
