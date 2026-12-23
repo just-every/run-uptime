@@ -10,7 +10,9 @@
 export type SourceEntry={index:number;label:string;value:any;version?:number}
 export type Mapping=
  /** `distinctName` is what a second source record of the same name is called, so neither is lost. */
- |{definition:Record<string,unknown>;differences:string[];distinctName?:string}
+ /** `places`: the regions the source checked from, for an installation that has them; otherwise the first location checks
+  * and `lost` says so. */
+ |{definition:Record<string,unknown>;differences:string[];distinctName?:string;places?:{regions:string[];kept:string;lost:string[]}}
  |{unsupported:string;differences?:string[]}
  |{refused:string}
 export interface Importer{

@@ -90,6 +90,16 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
    differences.unshift(`Cadence change: the source checked every ${normalized.intervalMs/1000} s. The Cloudflare Worker checks at most once a minute, so this becomes every 60 s. A private runner can keep ${normalized.intervalMs/1000} s.`)
    normalized={...normalized,intervalMs:60000,freshnessMs:Math.max(180000,normalized.freshnessMs)}
   }
+  // A new monitor checks from the source's regions where this installation has them (its own, or a verified location in each).
+  const places='places' in mapping?mapping.places:undefined
+  if(places){
+   let regional:any
+   if(places.regions.length&&(!matches.length||matches[0].definition.regions))try{
+    regional=validateDefinition({...normalized,probes:undefined,regions:places.regions,failureQuorum:Math.floor(places.regions.length/2)+1},local);assign(regional,{})
+   }catch{regional=undefined}
+   if(regional)normalized=regional
+   differences.push(...(regional?[places.kept]:places.lost))
+  }
   if(matches.length>1){entries.push({index,label,name,action:'refused',reason:`${label}: ${matches.length} monitors in this installation are named “${name}”. Rename them in the console first.`,differences});continue}
   if(!matches.length){
    if(!first){entries.push({index,label,name,action:'refused',reason:`${label}: ${NO_RUNNER}`,differences});continue}
