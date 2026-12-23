@@ -16,7 +16,7 @@ import {incidentDetail} from '../domain/incident-work/read.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
 import {incidentArchiveColumns} from '../domain/incident-work/portability.server.ts'
 import {evidenceSelection} from '../domain/failure-evidence-access.server.ts'
-import {readAlertRoute} from '../domain/alert-routes.server.ts'
+import {readAlertRoute,unheardByMonitor} from '../domain/alert-routes.server.ts'
 import {coveredBy} from '../domain/planned-maintenance.server.ts'
 import {joinedReads} from '../domain/joined-reads.ts'
 import {endMoves} from '../domain/planned-maintenance/history.server.ts'
@@ -47,7 +47,9 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const [states,schedule]=await Promise.all([explainedStates(env,access,page,now,running),visibleSchedule(env,access,running,now)])
  // Whoever may replace one monitor's address or rules reads the present ones first. A list, a monitoring key and a viewer do not.
  const mayReplace=id!==undefined&&access.kind==='agent'&&permitted(access.role,'check_write')
- const items=page.map((row,i)=>({...states[i],definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition))}:{}),
+ // Who may read alert routes also sees the hours in which an outage of a check would tell nobody.
+ const unheard=access.kind==='agent'&&!access.scopes.length&&permitted(access.role,'settings_write')?await unheardByMonitor(env,page):null
+ const items=page.map((row,i)=>({...states[i],...(unheard?{unheard:unheard.get(row.id)!}:{}),definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition))}:{}),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
  return {schedule,items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }

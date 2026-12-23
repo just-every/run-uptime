@@ -6,6 +6,8 @@ Uptime no longer gives up on an on-call tool that is down when the outage starts
 
 A maintenance window no longer silences an outage that began before it. The all-clear used to wait for the end of the window, and a contact who should be told later was never told. Now such an outage goes on as usual: it closes as soon as checks pass, everyone who took its alarm hears so at once, and contacts with a delay and reminders follow while it lasts. A failure that begins during the window still opens nothing and tells nobody. If you save a window that began before the outage, its later contacts and reminders wait, because the work may have caused it. A window that also pauses the checks can show no recovery, so it reports none; the first checks after it decide. To quiet an outage from before the work, acknowledge it or stop its follow-up.
 
+You can now see in which hours of the week an outage would tell nobody. Quiet hours of the contacts and of the route can leave such hours, and a fallback contact does not step in for a contact that is only held. Previewing, saving or opening an alert route names them in your time zone, and says when a clock change will move them. An agent finds them under unheard in uptime.routes.read, uptime.routes.preview and uptime.routes.update, and for every existing check in uptime.monitors.list and uptime.monitors.read. Nothing is refused and nobody is told at other times than before.
+
 ## 0.5.97 — 2026-12-23
 
 You can now move the end of a quiet window in one act, with no gap in which people are paged. A copy of Uptime on your own computer says plainly when nobody is told and when an outage cannot be confirmed, and it no longer fills the disk. The public pages take a newcomer to a watched site.
