@@ -66,10 +66,12 @@ try{
  // One failed answer must not wake anyone; a slow checkout is for the team in the morning, not for the phone.
  for(const name of ['Storefront','Orders API'])await change(name,{confirmSlots:2});
  await change('Checkout',{confirmSlots:2,slow:{thresholdMs:2000,mode:'consecutive',slots:3,destinationIds:[team]}});
- const search=await read('Product search'),policy=(await ok('routes.read',{id:search.id})).policies.find(p=>p.scope==='monitor');
- const route={scope:'monitor',mode:'selected',destinationIds:[team],expectedRevision:policy.revision},review=await ok('routes.preview',{id:search.id,route});
- await ok('routes.update',{id:search.id,route,digest:review.digest});
- note('agent','Two failures in a row before an alert; slow checkout and search go to the team channel only');
+ for(const name of ['Product search','Shop certificate']){
+  const {id}=await read(name),policy=(await ok('routes.read',{id})).policies.find(p=>p.scope==='monitor');
+  const route={scope:'monitor',mode:'selected',destinationIds:[team],expectedRevision:policy.revision},review=await ok('routes.preview',{id,route});
+  await ok('routes.update',{id,route,digest:review.digest});
+ }
+ note('agent','Two failures in a row before an alert; slow checkout, search and the certificate go to the team channel only');
 
  await wait('2026-11-02 14:00');
  const slow=(await read('Checkout')).current;assert.equal(slow.state,'Healthy');assert.ok(slow.slow.since);
@@ -125,6 +127,10 @@ try{
  // 15:20. Petra installs the renewed certificate, which only the web team can do.
  await wait('2026-11-05 15:45');
  assert.equal((await read('Shop certificate')).current.expiry,null);note('agent','Petra installed the renewed certificate; its warning is closed');
+ // The 14-day warning and the renewal follow the check's route: they reach the team and leave the phone alone.
+ const told=who=>heardBy(who,'2026-11-02 14:00','2026-11-05 15:45','Certificate').map(title=>title.replace(/\d+/,'N'));
+ assert.deepEqual(told('shop-team'),['Certificate expires in N days: Shop certificate','Certificate renewed: Shop certificate']);
+ assert.deepEqual(told('on-call-phone'),[]);
 
  // Friday 16:00. The report, from what the door answers and nothing else.
  await wait('2026-11-06 16:00');

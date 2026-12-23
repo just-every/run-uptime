@@ -17,12 +17,14 @@ export const recoveryAccepted=(job='j')=>`((json_extract(${job}.event,'$.kind') 
 export function incidentDeliveryStatements(env:Bindings,event:NotificationEvent,guard:string,values:unknown[],slowRoute?:any){
  const eventJson=JSON.stringify(event),openingKind=event.kind==='slow_recovery'?'slow':event.kind==='dependency_recovery'?'dependency':'trigger';
  const custom=event.kind==='slow'&&Array.isArray(slowRoute?.destinationIds),selection=custom?`SELECT 'selected' mode,? destination_ids,? contact_settings,'{}' fallback,'[]' team_ids,normal.filters,normal.quiet_hours FROM (SELECT 1) seed LEFT JOIN (${selectedRouteSql}) normal ON 1`:selectedRouteSql,selectionValues=custom?[JSON.stringify(slowRoute.destinationIds),JSON.stringify(slowRoute.contactSettings??{}),event.monitorId]:[event.monitorId];
- if(event.kind==='trigger'||event.kind==='slow'||event.kind==='dependency')return [env.DB.prepare(`WITH selected AS (${selection}), incoming AS (SELECT ? event)
+ // An expiry warning and its renewal go once to every contact the route selects. No route filter can name an expiry, so filters do not hold it back.
+ const expiry=event.kind==='expiry'||event.kind==='renewal';
+ if(expiry||event.kind==='trigger'||event.kind==='slow'||event.kind==='dependency')return [env.DB.prepare(`WITH selected AS (${selection}), incoming AS (SELECT ? event)
  INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at)
  SELECT ?||':'||d.id,?,d.id,d.name,d.kind,d.credential_id,?,? FROM notification_destinations d JOIN monitors m ON m.id=? CROSS JOIN incoming
  WHERE d.enabled=1 AND d.deleted_at IS NULL
  AND ((COALESCE((SELECT mode FROM selected),'all')='all' AND d.id NOT GLOB 'pingdom-contact-*') OR d.id IN(SELECT value FROM json_each((SELECT destination_ids FROM selected))) OR ${selectedTeamRecipientSql('(SELECT team_ids FROM selected)')})
- AND ${routeFilterSql("COALESCE((SELECT filters FROM selected),'{}')",'incoming.event','m.definition')}
+ AND ${expiry?'1':routeFilterSql("COALESCE((SELECT filters FROM selected),'{}')",'incoming.event','m.definition')}
  AND EXISTS(SELECT 1 FROM notification_credentials c WHERE c.id=d.credential_id AND c.retired_at IS NULL AND c.unavailable_at IS NULL AND (c.ciphertext IS NOT NULL OR c.endpoint IS NOT NULL))
  AND EXISTS(SELECT 1 FROM outbox WHERE id=?) AND ${guard}`).bind(...selectionValues,eventJson,event.id,event.id,eventJson,event.observedAt,event.monitorId,event.id,...values),
   env.DB.prepare(`WITH selected AS (${selection}) INSERT OR IGNORE INTO alert_team_deliveries(trigger_job_id,operator_id,team_ids)
@@ -30,7 +32,7 @@ export function incidentDeliveryStatements(env:Bindings,event:NotificationEvent,
    WHERE j.event_id=? AND COALESCE((SELECT mode FROM selected),'all')='selected' AND d.id NOT IN(SELECT value FROM json_each((SELECT destination_ids FROM selected))) AND ${selectedTeamRecipientSql('(SELECT team_ids FROM selected)')} AND ${guard}`).bind(...selectionValues,event.monitorId,event.id,...values),
   // DEPENDENCY-002: a dependency notice is sent once at its transition to every contact the route selects, and once more on recovery;
   // the contact's delay and repeat do not apply, but its quiet hours do.
-  ...(event.kind==='dependency'?[env.DB.prepare(`WITH selected AS (${selection}) INSERT OR IGNORE INTO alert_contact_schedules(trigger_job_id,monitor_id,incident_key,due_at,repeat_ms,max_repeats,next_at,recovery,stop_on_ack,quiet_rules,route_quiet_rules)
+  ...(expiry?[]:event.kind==='dependency'?[env.DB.prepare(`WITH selected AS (${selection}) INSERT OR IGNORE INTO alert_contact_schedules(trigger_job_id,monitor_id,incident_key,due_at,repeat_ms,max_repeats,next_at,recovery,stop_on_ack,quiet_rules,route_quiet_rules)
    SELECT j.id,?,?,?,0,NULL,NULL,1,0,json_extract(s.value,'$.quietHours'),(SELECT quiet_hours FROM selected)
    FROM notification_jobs j LEFT JOIN json_each(COALESCE((SELECT contact_settings FROM selected),'{}')) s ON s.key=j.destination_id
    WHERE j.event_id=? AND ${guard}`).bind(...selectionValues,event.monitorId,event.incidentKey,event.observedAt,event.id,...values)]:[env.DB.prepare(`WITH selected AS (${selection}) INSERT OR IGNORE INTO alert_contact_schedules(trigger_job_id,monitor_id,incident_key,due_at,repeat_ms,max_repeats,next_at,recovery,stop_on_ack,quiet_rules,route_quiet_rules)
