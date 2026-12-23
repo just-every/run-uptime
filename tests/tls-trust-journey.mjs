@@ -39,9 +39,10 @@ export async function tlsTrustJourney(){
   await edge.write('trust',credential);const start=records.length;result=await run(t);assert.equal(result.outcome,'runner_error');assert.equal(result.checks[0].assertion,'credential');assert.equal(records.length,start);
   await edge.write('trust',{...credential,allowUnverifiedTls:true});result=await run(t);assert.equal(result.outcome,'target_failure');assert.equal(result.checks[0].assertion,'tls');
   const sent=records.slice(start);assert.equal(sent.length,2);assert.equal(sent[0].headers['x-private'],'trust-private-sentinel');assert.equal(sent[1].headers['x-private'],undefined);assert.equal(sent[1].body,'');assert.equal(sent[1].method,'GET');assert.equal(result.tlsTrust[0].mode,'ignore');assert.equal(result.tlsTrust[1].mode,'default');await submit(t,result);await f.pause(authorized);
+  // Addresses that no monitor here watches: an import keeps a check that is already here as it is.
   for(const [source,text] of [
-   ['uptimerobot',JSON.stringify({data:[{id:46,friendlyName:'Imported legacy gateway',type:'HTTP',url:url(),interval:60,checkSSLErrors:false}],nextLink:null})],
-   ['pingdom',JSON.stringify({check:{id:47,name:'Pingdom legacy gateway',hostname:'legacy.example.test',resolution:1,type:{http:{url:'/health',port:edge.server.address().port,encryption:true,verify_certificate:false,requestheaders:{'x-api-key':'source-secret-sentinel'}}}}})],
+   ['uptimerobot',JSON.stringify({data:[{id:46,friendlyName:'Imported legacy gateway',type:'HTTP',url:url('/imported'),interval:60,checkSSLErrors:false}],nextLink:null})],
+   ['pingdom',JSON.stringify({check:{id:47,name:'Pingdom legacy gateway',hostname:'legacy.example.test',resolution:1,type:{http:{url:'/imported-too',port:edge.server.address().port,encryption:true,verify_certificate:false,requestheaders:{'x-api-key':'source-secret-sentinel'}}}}})],
   ]){
    const imports=definitionDoor({origin:f.origin,cookie:f.cookie}),preview=await imports.preview(text,source);assert.equal(preview.status,200);assert.equal(preview.body.entries[0].target.tlsTrust.mode,'ignore');if(source==='pingdom')assert.equal(preview.body.entries[0].target.credentialRef,'pingdom-47');assert.ok(!JSON.stringify(preview.body).includes('source-secret-sentinel'));
    const applied=await imports.apply(preview.body);assert.equal(applied.status,200,JSON.stringify(applied.body));
