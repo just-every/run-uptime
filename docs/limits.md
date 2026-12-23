@@ -16,7 +16,7 @@ Uptime does not compare pictures of a page.
 Notifications go to email, a signed JSON webhook or a Slack incoming webhook. Every enabled destination hears about every monitor until you [choose who is told, with fallback contacts](/docs/notifications#route-an-incident-to-the-right-contacts). Uptime does not provide:
 
 - Teams or Discord delivery,
-- text messages, phone calls or app notifications,
+- text messages of its own (a [text message company](/docs/webhooks#send-a-text-message) can send them), phone calls or app notifications,
 - on-call rotas or paging,
 - incident escalation beyond fallback contacts, or
 - public status pages or other public communication.
