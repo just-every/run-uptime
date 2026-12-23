@@ -28,24 +28,18 @@ export async function proveHeartbeatRevisionIsolation({api,runner,db,advance}){
  assert.equal(changed.data.definition.heartbeat.graceMs,10000);
  assert.equal((await read()).state.state,'Unknown','earlier passing history cannot establish current health');
  const before=await records();assert.deepEqual(before.runs,original.runs);assert.deepEqual(before.history,original.history);
+ // The job goes on calling the address it has. Neither form of its authority ends with the settings, and nothing sent before counts again.
+ assert.equal((await api(path+'/success',{},headers(1))).status,400,'a sequence used before the change stays used');
  for(const attempt of [()=>api(path+'/success',{},headers(2)),()=>api(issued.data.capabilityPath+'/success',undefined,{},'GET')]){
-  const refused=await attempt();assert.equal(refused.status,400);assert.match(refused.data.error,/Heartbeat authorization required/);
-  assert.deepEqual(await records(),before,'foreign-revision authority changes no receipt, history, claim, health, limit or alert record');
-  assert.equal((await read()).state.state,'Unknown');
+  const kept=await attempt();assert.equal(kept.status,200);assert.equal(kept.data.revision,changed.data.revision);
+  assert.equal((await read()).state.state,'Unknown','a call alone still cannot establish Healthy');
  }
- advance((await read()).nextDue);await runner();
- const pending=await history(),current=pending.filter(slot=>slot.revision===changed.data.revision);
- assert.equal(current.length,1);assert.equal(current[0].status,'complete');assert.equal(current[0].manual,0);
- assert.ok(current[0].observations.length>0);
- for(const observation of current[0].observations){
-  assert.equal(observation.outcome,'runner_error','no inherited receipt can produce a passing snapshot');
-  assert.equal(observation.heartbeatJob.receivedAt,null);assert.equal(observation.heartbeatJob.startedAt,null);assert.equal(observation.heartbeatJob.failure,null);
- }
- assert.equal((await read()).state.state,'Unknown');
+ advance((await read()).nextDue);await runner();assert.equal((await read()).state.state,'Healthy');
+ const pending=await history();
 
  const fresh=await api(`/api/monitors/${id}/heartbeat-key`,{});assert.equal(fresh.status,200);assert.equal(fresh.data.revision,changed.data.revision+1);
  const newlyAuthorized=await records();
- assert.equal((await api(path+'/success',{},headers(3))).status,400,'old authority stays retired after new authorization');
+ for(const refused of [await api(path+'/success',{},headers(9)),await api(issued.data.capabilityPath+'/success',undefined,{},'GET')]){assert.equal(refused.status,400,'a replaced key ends both forms');assert.match(refused.data.error,/Heartbeat authorization required/)}
  assert.deepEqual(await records(),newlyAuthorized,'retired authority cannot alter the newly authorized revision');
  const receipt=await api(path+'/success',{},{authorization:`Bearer ${fresh.data.token}`,'x-heartbeat-sequence':'1'});
  assert.equal(receipt.status,200);assert.equal(receipt.data.revision,fresh.data.revision);
@@ -56,9 +50,9 @@ export async function proveHeartbeatRevisionIsolation({api,runner,db,advance}){
  assert.ok(passing[0].observations.length>0);
  for(const observation of passing[0].observations){assert.equal(observation.outcome,'pass');assert.equal(observation.heartbeatJob.receivedAt,receipt.data.receivedAt)}
  for(const slot of pending)assert.deepEqual(completed.find(row=>row.id===slot.id),slot,'earlier scheduled evidence remains immutable');
- const final=await records(),runs=final.runs;assert.equal(runs.length,2);assert.ok(runs.some(run=>run.revision===issued.data.revision));assert.ok(runs.some(run=>run.revision===fresh.data.revision));
+ const final=await records(),runs=final.runs;assert.equal(runs.length,4);assert.ok(runs.some(run=>run.revision===issued.data.revision));assert.ok(runs.some(run=>run.revision===fresh.data.revision));
  assert.equal(final.authority.length,1);assert.equal(final.authority[0].revision,fresh.data.revision);assert.equal(final.authority[0].last_sequence,1);assert.equal(final.authority[0].received_at,receipt.data.receivedAt);
  assert.ok(!JSON.stringify(final.authority).includes(fresh.data.token)&&!JSON.stringify(final.authority).includes(fresh.data.urlToken),'receipt authority stores no plaintext credential');
  const monitor=await read();assert.equal((await api(`/api/monitors/${id}`,{...monitor.definition,enabled:false},{},'PATCH')).status,200);
- console.log('HEARTBEAT-001 revision isolation passed: settings retire both receipt forms, increasing old sequence refuses without writes, current signed snapshot has no inherited receipt, and only fresh authority plus scheduled signed evaluation establishes Healthy.');
+ console.log('HEARTBEAT-001 revisions passed: saving job settings keeps the key and the URL, a used sequence stays used, a replaced key ends both, and only a scheduled signed evaluation establishes Healthy.');
 }

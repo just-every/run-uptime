@@ -181,7 +181,7 @@ export const carryHeartbeatTokenSql=`UPDATE heartbeat_authority SET revision=?1,
 // no sooner than the shorter of its old and new intervals after the monitor's previous scheduled check started, so an
 // edit never makes checks run closer together than either cadence, and never delays one by a whole new longer interval. The caller adds its own guards and runs everything in one batch.
 // A heartbeat keeps its check-in address and key through every edit, pause and resume, with its sequence, so the owner's jobs
-// keep calling. They end when the owner replaces or retires them (keepHeartbeatToken false) or the monitor changes its type.
+// keep calling. They end when the owner replaces them (keepHeartbeatToken false) or the monitor changes its type.
 export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=true,started}:{keepHeartbeatToken?:boolean;/** The last scheduled start, where the caller has read it. */started?:number|null}={}){
  if(started===undefined)started=old?await lastScheduledStart(env,key):null
  const revision=(old?.revision??0)+1,data=JSON.stringify(definition),nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,old!.definition.intervalMs));
