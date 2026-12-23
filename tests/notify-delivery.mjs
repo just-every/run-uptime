@@ -133,6 +133,7 @@ try{
     // The mail starts with the outcome in words, for a reader who does not run Uptime.
     if(row.kind==='email')assert.ok(text.startsWith(`${row.event.monitorName} is ${row.event.kind==='trigger'?'down. This was confirmed at':'up again. It was confirmed down for'} `),text.slice(0,200));
     if(row.kind==='email')assert.ok(record.body.content.find(item=>item.type==='text/html').value.includes(`href="${incidentUrl}"`),'email links directly to the authenticated incident');
+    if(row.kind==='email')assert.equal(text.split('\n')[text.split('\n').indexOf(row.event.title)+1],`Why: ${row.event.explanation}`,'the details of a mail begin with the reason');
    }
   }
   assert.equal(rows.length,6);assert.equal(new Set(rows.map(row=>row.event.incidentKey)).size,1);

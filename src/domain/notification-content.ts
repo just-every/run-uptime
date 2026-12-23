@@ -64,7 +64,10 @@ export function mailContent(event:NotificationEvent){
  // Mail uses friendly check labels; persisted Slack envelopes retain their byte-stable rendering.
  const display={...event,probes:event.probes.map(p=>({...p,name:p.name==='local-a'&&event.explanation.includes('Cloudflare Worker')?'Cloudflare Worker':/^local-[a-z]$/.test(p.name)?`Check ${p.name.charCodeAt(6)-96}`:p.name}))};
  const summary=mailSummary(event);
- const text=[summary?`${summary}\n\nDetails`:'',event.preparedBy?event.preparedBy.label:'',notificationText(display)].filter(Boolean).join('\n');let link='';
+ // Mail can end up as a phone's text message that holds only its first characters: the reason comes first, the references last.
+ const why=`Why: ${event.explanation}`,first=[...(event.fallbackContext?fallbackText(event.fallbackContext):[]),why],last=[`Monitor: ${event.monitorId}`,`Incident: ${event.incidentKey}`];
+ const [title,...lines]=notificationText(display).split('\n'),rank=(line:string)=>first.includes(line)?0:last.includes(line)?2:1;
+ const text=[summary?`${summary}\n\nDetails`:'',event.preparedBy?event.preparedBy.label:'',title,...lines.sort((a,b)=>rank(a)-rank(b))].filter(Boolean).join('\n');let link='';
  if(event.consoleUrl){const url=new URL(event.consoleUrl);if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.origin!==event.consoleUrl)throw Error('Invalid console origin');link=event.incidentContext?`<p><a href="${escapeHtml(event.incidentContext.incidentUrl)}">Open incident in Uptime</a></p>`:`<p><a href="${escapeHtml(event.consoleUrl)}/app">Open Uptime console</a></p>`}
  return {subject:event.title.replace(/[\r\n\x00-\x1f\x7f]/g,' '),text,html:`<pre>${escapeHtml(text)}</pre>${link}`}
 }
