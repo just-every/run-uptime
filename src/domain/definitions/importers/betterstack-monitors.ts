@@ -5,6 +5,7 @@ import {thirdPartyService} from './third-party.ts'
 // Field semantics/defaults: https://betterstack.com/docs/uptime/api/create-a-new-monitor/
 // Read 23 October 2026. This reader never calls a provider or carries source request secrets.
 const present=(v:any)=>v!==undefined&&v!==null&&v!==''&&v!==false&&!(Array.isArray(v)&&!v.length)
+const named=(value:any)=>typeof value.attributes.pronounceable_name==='string'&&value.attributes.pronounceable_name.trim()?` (“${value.attributes.pronounceable_name.trim().slice(0,100)}”)`:''
 function records(text:string){
  const values=jsonValues(text,'Better Stack monitor file'),pages=values.length===1&&Array.isArray(values[0])?values[0] as any[]:values
  if(!pages.length||pages.some((p:any)=>!p||!Array.isArray(p.data)||!p.data.length||p.data.some((r:any)=>r?.type!=='monitor'||!r.attributes)))throw new DefinitionFileError('Use saved Better Stack pages containing monitor resources. Save heartbeat and status-page resources separately.')
@@ -64,4 +65,10 @@ function map(value:any):Mapping{
  if(a.verify_ssl===false)differences.push('The explicit source SSL verification exception applies only to the initial HTTPS origin and requires a private runner; it grants no credential authority.')
  return {definition:{...common,type:kind.startsWith('keyword')?'keyword':'http',url:a.url,method,assertions,...(a.verify_ssl===false?{tlsTrust:{mode:'ignore',acknowledged:true}}:{})},differences}
 }
-export const betterStackMonitorImporter:Importer={source:'betterstack-monitors',label:'Better Stack saved monitor pages',detect(text){try{records(text);return true}catch{return false}},entries(text){return boundEntries(records(text)).map((value,index)=>({index,label:`Better Stack monitor ${index+1}`,value}))},map:({value})=>map(value)}
+export const betterStackMonitorImporter:Importer={source:'betterstack-monitors',label:'Better Stack saved monitor pages',detect(text){try{records(text);return true}catch{return false}},
+ entries(text){return boundEntries(records(text)).map((value,index)=>({index,label:`Better Stack monitor ${index+1}${named(value)}`,value}))},
+ map({value}){
+  const mapped=map(value),id=value.id
+  // Better Stack lets several monitors share a name; the source id tells them apart.
+  return 'definition' in mapped&&present(id)?{...mapped,distinctName:`${String(mapped.definition.name).trim().slice(0,70)} (${String(id).slice(0,27)})`}:mapped
+ }}
