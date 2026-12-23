@@ -5,6 +5,7 @@ import type {CredentialAuthority} from '../domain/api-keys/model.server.ts'
 import {nativeIncidentPage} from '../domain/incident-list.server.ts'
 import {lampRefusals,linkedRecords} from '../domain/incident-work/linked-records.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
+import {partResult} from '../domain/state-reason.ts'
 import {authority,type Context} from './authority.server.ts'
 import {explainedStates,monitorRows,unhealthyMonitors,visibleSchedule,type MonitorState} from './monitor-health.server.ts'
 import {readSchedule} from '../domain/scheduled-run.server.ts'
@@ -51,11 +52,12 @@ export async function incidentRange(env:Bindings,ctx:Context,{monitorId,from,to,
 // address, an expected value or a response body.
 async function failureReasons(env:Bindings,ids:string[]){
  const rows=(await env.DB.prepare(`SELECT id,json_extract(event,'$.webhookContext.httpStatusCode') AS status,json_extract(event,'$.webhookContext.failedAssertion') AS assertion,
-   (SELECT json_group_array(json_extract(p.value,'$.name')) FROM json_each(outbox.event,'$.probes') p WHERE json_extract(p.value,'$.outcome')<>'pass') AS probes
-  FROM outbox WHERE id IN(SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<{id:string;status:number|null;assertion:string|null;probes:string}>()).results
- return new Map(rows.map(({id,status,assertion,probes})=>{
+   (SELECT json_group_array(json_extract(p.value,'$.name')) FROM json_each(outbox.event,'$.probes') p WHERE json_extract(p.value,'$.outcome')<>'pass') AS probes,
+   (SELECT json_extract(p.value,'$.reason') FROM json_each(outbox.event,'$.probes') p WHERE json_extract(p.value,'$.outcome')<>'pass' LIMIT 1) AS said
+  FROM outbox WHERE id IN(SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<{id:string;status:number|null;assertion:string|null;probes:string;said:string|null}>()).results
+ return new Map(rows.map(({id,status,assertion,probes,said})=>{
   const seen=(JSON.parse(probes) as string[]).join(', ')
-  const what=status?status<400?`HTTP ${status}, but the answer did not pass its checks`:`HTTP ${status}`:assertion==='timeout'?'no answer before the timeout':'no answer that passed its checks'
+  const what=status?status<400?`HTTP ${status}, but the answer did not pass its checks`:`HTTP ${status}`:assertion==='timeout'?'no answer before the timeout':partResult(assertion,said)??'no answer that passed its checks'
   return [id,seen?`${seen}: ${what}.`:null]
  }))
 }
