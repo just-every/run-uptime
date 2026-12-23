@@ -304,16 +304,18 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   if(old.revision!==a.version)throw new ToolRefusal('revision_conflict')
   const access=await authority(env,c,'check_write',[a.id],next)
   const db=await monitorDatabase(env,mcp,c,access,old.definition.type==='flow'?old.definition:next)
+  const jobLink=async()=>old.definition.type==='heartbeat'&&Boolean(await env.DB.prepare('SELECT 1 FROM heartbeat_authority WHERE monitor_id=?').bind(a.id).first()),linked=await jobLink()
   // Both paths fence the exact revision inside the authorized transaction.
   const result=c.consent&&runningNameEdit(old.definition,change)
    ?await renameRunningMonitor({...env,DB:db},old,change.name,actor(c))
    :await save({...env,DB:db},next,a.id,actor(c),a.version)
   c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision})
-  const view={...await reads.monitorRead(env,c,a.id),...(change.slow?await slowWarning(env,c,a.id,next):{})}
+  const view={...await reads.monitorRead(env,c,a.id),...(change.slow?await slowWarning(env,c,a.id,next):{}),
+   ...(linked&&!await jobLink()?{warnings:[{code:'job_link_retired',reason:'This save made the job another type of check and ended its check-in link and key. The job\'s calls are now refused. Changing the type back does not bring them back: an owner then issues a new key on the monitor\'s page.'}]}:{})}
   if(!view.enabled&&change.enabled===false)return {...view,inFlight:'unknown',notice:'Scheduling paused. A check already handed off may still finish.'}
   return view
  }
- const update=mutation('monitors.update','Update a native monitor definition',monitorSchema,['standard','live','external','security'],['MONITOR-001'],
+ const update=mutation('monitors.update','Update a native monitor definition. A heartbeat keeps its check-in link, unless you change its type',monitorSchema,['standard','live','external','security'],['MONITOR-001'],
   (a,c)=>reviseMonitor(a,c,a.definition),async(a,c,completed)=>{
    const old=await current(env,c,String(a.id))
    await authority(env,c,'check_write',[old.id],old.definition)
@@ -325,7 +327,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   },monitorRevision)
  update.authority=async(a,c)=>{const old=(await current(env,c,String(a.id))).definition,next={...old,...a.definition as object};return {subject:`monitor:${a.id}`,widens:next.network!==old.network||next.privateGrantRef!==old.privateGrantRef||JSON.stringify(next.request)!==JSON.stringify(old.request)||JSON.stringify(next.tlsTrust)!==JSON.stringify(old.tlsTrust)}}
  for(const [verb,enabled] of [['pause',false],['resume',true]] as const)mutation('monitors.'+verb,
-  enabled?'Resume native monitor scheduling':'Pause native monitor scheduling. A check already handed off may still finish',
+  enabled?'Resume native monitor scheduling':'Pause native monitor scheduling. A check already handed off may still finish. A paused heartbeat keeps its check-in link, but its job\'s calls are refused until it resumes; maintenance goes on taking them',
   schema({id:string,version:integer}),['live'],['MONITOR-001'],(a,c)=>reviseMonitor(a,c,{enabled}),async(a,c)=>{
    const old=await current(env,c,String(a.id))
    await authority(env,c,'check_write',[old.id],old.definition)

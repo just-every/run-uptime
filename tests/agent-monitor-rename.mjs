@@ -143,6 +143,7 @@ export async function heartbeatRename({c,cookie,origin,bindings,db,stopBusiness}
  assert.equal(changed.result.isError,false,errorCode(changed));
  const version=changed.result.structuredContent.revision;
  assert.equal((await ping(4)).status,200,'an edit keeps the job\'s key');
+ assert.equal(changed.result.structuredContent.warnings,undefined,'so the agent that saved it is warned of nothing');
  assert.equal((await recovery()).state,null);
  assert.equal((await read()).current.state,'Unknown');
  assert.equal((await http.json('/api/monitors/'+id+'/incidents')).length,1);
@@ -165,6 +166,12 @@ export async function heartbeatRename({c,cookie,origin,bindings,db,stopBusiness}
  const handoffs=await db.prepare('SELECT revision,principal FROM uptime_agent_handoffs WHERE monitor_id=? ORDER BY rowid').bind(target.id).all();
  assert.deepEqual(handoffs.results.map(r=>[r.revision,JSON.parse(r.principal).operationId]),
   [[target.version,queued.decision.id],[target.version,create.decision.id]]);
+ // Another type of check has no check-in address: the agent that ends one is told.
+ const page=await c.tool('uptime.monitors.create',{definition:{type:'heartbeat',name:'Export',probes:['local-a']}}),pageId=page.result.structuredContent.id;
+ const pageKey=await http.json('/api/monitors/'+pageId+'/heartbeat-key',{});
+ const retyped=await c.tool(update,{id:pageId,version:pageKey.revision,definition:{type:'http',url:'https://export.example/'}});
+ assert.equal(retyped.result.isError,false,errorCode(retyped));
+ assert.equal(retyped.result.structuredContent.warnings?.[0].code,'job_link_retired');
  await c.adopt(heldPolicy());
  const held=await c.tool(update,{id,version,definition:{name:'Awaiting decision'}});
  assert.equal(held.decision.disposition,'approval');
