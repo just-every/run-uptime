@@ -133,6 +133,11 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.deepEqual(dry.examples.map(e=>[e.better,/^(Would have alerted|Opened an incident.*; today's alert rules would have alerted)/.exec(e.new)?.[0].slice(0,18)]),
    [[null,'Opened an incident'],['new','Would have alerted'],['same','Opened an incident']],'the other monitor\'s own incident, one replayed outage, one from the record');
   assert.match(await (await http.send(new URL(dry.url).pathname)).text(),/Every case \(3\)/);
+  // An outage shorter than the check's interval may or may not have met a check: the dry run says so and counts no alert.
+  const rehearse=async(...events)=>(await c.tool('uptime.dry_runs.run',{from:from-7200000,to:from-60000,service:'Old monitor',events})).result.structuredContent;
+  const between=await rehearse(event(from-3600000,from-3595000,from-3599000));
+  assert.match(between.headline,/on 0 of the 1 outage .* on 1 nobody can tell from this record/);
+  assert.deepEqual(between.examples.map(e=>[e.new.slice(0,15),e.better]),[['Cannot be told:',null]]);
   assert.deepEqual(await snapshot(),before);
   const native=await http.json('/api/v1/monitors/'+id+'/uptime?'+new URLSearchParams({from,to,timeZone:'UTC'}));
   assert.deepEqual(a,native.availability);

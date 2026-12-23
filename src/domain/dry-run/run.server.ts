@@ -11,7 +11,7 @@ import {ReportInputError} from '../reports/period.ts'
 import {sourceInstant} from '../source-history/model.ts'
 import type {Span} from '../source-history/segments.server.ts'
 import {PERIOD_DAYS,comparableMonitors,monitorAddress,oldHistory,type OldOutage,type Watched} from './history.server.ts'
-import {replay,type Budget} from './replay.ts'
+import {replay,timings,type Budget} from './replay.ts'
 import {duration,report,type Case,type Outcome} from './report.ts'
 // @ts-ignore Shared maintenance calendar.
 import {activeMaintenance} from '../planned-maintenance.mjs'
@@ -110,13 +110,33 @@ async function replayed(switchedOn:()=>ReturnType<typeof switchedOnDefinitions>,
  if(switchOn)try{definition=switchOn(definition)}catch(error){
   return new Map(outages.map(outage=>[outage,silent('replay',false,`Uptime cannot switch this check on as it is saved: ${(error as Error).message}`)]))
  }
- const result=replay(definition,outages.map((o):Span=>[o.from,o.to??to]),budget)
+ const route=await sampler(),runs=timings(definition,monitor.nextDue).map(timing=>replayedAt(definition,timing,route,outages,to,budget))
+ // The old service's times come from checks of its own, so an alert that needed the outage's last minute is not a certain one.
+ const close=outages.some(o=>o.to!==null&&runs.every(run=>run.get(o)!.alertAt!==null)&&runs.some(run=>run.get(o)!.alertAt!>o.to!-MINUTE))
+ const shorter=close?timings(definition,monitor.nextDue).map(timing=>replayedAt(definition,timing,route,outages,to,budget,MINUTE)):[]
+ return new Map(outages.map(outage=>[outage,agreed(definition,runs.map(run=>run.get(outage)!),shorter.map(run=>run.get(outage)!))]))
+}
+
+/** One answer from every time the check could have run. Where they differ, or a minute less would change it, nobody can tell. */
+function agreed(definition:any,runs:Outcome[],shorter:Outcome[]):Outcome{
+ const [own]=runs,alerted=runs.filter(o=>o.alertAt!==null),seen=runs.every(o=>o.seen)
+ if(!alerted.length)return {...(runs.find(o=>o.incidentAt!==null)??runs.find(o=>o.seen)??own),seen}
+ const unsure=(why:string):Outcome=>({...silent('replay',seen,why,null),unsure:true})
+ if(alerted.length<runs.length)return unsure(`it runs every ${duration(definition.intervalMs)}, and only in ${alerted.length} of the ${runs.length} places that schedule can fall would it have alerted`)
+ if(shorter.some(o=>o.alertAt===null))return unsure('the outage lasts only just long enough, and the recorded times are not exact to the minute')
+ const times=alerted.map(o=>o.alertAt!),between:[number,number]=[Math.min(...times),Math.max(...times)]
+ return {...own,...(between[0]<between[1]&&!own.covered?{between}:{})}
+}
+
+/** Every outage replayed with the check running at one place in its interval, and each outage `less` shorter. */
+function replayedAt(definition:any,timing:number,route:Sampler,outages:OldOutage[],to:number,budget:Budget,less=0):Map<OldOutage,Outcome>{
+ const endOf=(o:OldOutage)=>o.to===null?to:Math.max(o.from+1,o.to-less)
+ const result=replay(definition,timing,outages.map((o):Span=>[o.from,endOf(o)]),budget)
  for(const incident of result.incidents)if(outages.some(o=>o.to===null)&&(incident.endedAt??0)>=to)incident.endedAt=null
- const route=result.incidents.length?await sampler():null
- const alerts=new Map(result.incidents.map(incident=>[incident,firstAlert(route!,definition,incident,to)]))
+ const alerts=new Map(result.incidents.map(incident=>[incident,firstAlert(route,definition,incident,to)]))
  const slack=definition.timeoutMs*(definition.retries+1)
  return new Map(outages.map((outage):[OldOutage,Outcome]=>{
-  const end=outage.to??to,during=result.decisions.filter(d=>d.at>=outage.from&&d.at<end)
+  const end=endOf(outage),during=result.decisions.filter(d=>d.at>=outage.from&&d.at<end)
   // A check can be passed over while an incident is open, so the schedule says whether one was due.
   const seen=during.some(d=>d.candidate!=='Healthy')||(!during.length&&result.firstCheck(outage.from)<end)
   const incident=seen?result.incidents.find(i=>i.startedAt>=outage.from&&i.startedAt<=end+slack)??answering(result.incidents,outage.from,end,0):undefined

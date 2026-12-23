@@ -5,17 +5,17 @@ import {refuse,sourceInstant,sourceText} from '../source-history/model.ts'
 
 export const EVENT_LIMIT=300,PERIOD_DAYS=366
 export type OldOutage={monitorIds:string[];address:string;from:number;to:number|null;alertedAt:number|null;note:string}
-export type Watched={id:string;definition:any;enabled:boolean;name:string;firstCheckAt:number|null}
+export type Watched={id:string;definition:any;enabled:boolean;name:string;nextDue:number;firstCheckAt:number|null}
 export type History={service:string;outages:OldOutage[];outside:number;
  /** What the imported history covers, by monitor. Null when the events were given with the request. */
  covered:Map<string,{from:number;to:number}>|null}
 
 /** Monitors whose incidents this installation raises itself. Followed services raise dependency notices instead. */
 export async function comparableMonitors(env:Bindings):Promise<Watched[]>{
- const rows=await env.DB.prepare(`SELECT m.id,m.definition,json_extract(m.edit_definition,'$.name') AS name,json_extract(m.edit_definition,'$.enabled') AS enabled,
+ const rows=await env.DB.prepare(`SELECT m.id,m.definition,m.next_due,json_extract(m.edit_definition,'$.name') AS name,json_extract(m.edit_definition,'$.enabled') AS enabled,
    (SELECT due_at FROM slots s INDEXED BY slots_monitor WHERE s.monitor_id=m.id AND s.manual=0 ORDER BY s.due_at LIMIT 1) AS first_check
   FROM checking_monitors m WHERE NOT EXISTS(SELECT 1 FROM followed_services f WHERE f.monitor_id=m.id) ORDER BY m.id`).all<any>()
- return rows.results.map(row=>({id:row.id,definition:JSON.parse(row.definition),enabled:Boolean(row.enabled),name:row.name,firstCheckAt:row.first_check}))
+ return rows.results.map(row=>({id:row.id,definition:JSON.parse(row.definition),enabled:Boolean(row.enabled),name:row.name,nextDue:row.next_due,firstCheckAt:row.first_check}))
 }
 
 const target=(definition:any)=>watchedTarget(definition?.type==='keyword'||definition?.type==='http'?{...definition,method:'GET'}:definition)
