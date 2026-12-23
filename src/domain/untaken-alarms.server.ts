@@ -19,7 +19,8 @@ export const noteUntaken=(env:Pick<Bindings,'DB'>,where:string,...values:unknown
  FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
  WHERE json_extract(j.event,'$.kind')='trigger' AND ${where} AND ${effectiveState('j','d')}<>'accepted'`).bind(...values)
 
-export type Untaken={destination:string;monitor:string;since:number;reason:string;offered:boolean}
+/** `offered`: until taken or over, `limited` while tries of a limited retry are left, or no more. */
+export type Untaken={destination:string;monitor:string;since:number;reason:string;offered:boolean|'limited'}
 export type UntakenEnd={destination:string;monitor:string;how:'taken'|'over'|'stopped';at:number}
 type Row={id:string;at:number;outcome:string;job:string|null;destinationId:string;destination:string;monitor:string;since:number;state:string;code:string;last:string|null;overAt:number|null;paused:number;offered:number}
 
@@ -45,7 +46,7 @@ export async function judgeUntaken(env:Pick<Bindings,'DB'>,now:number){
   receivers.add(row.destinationId)
   if(row.outcome==='told')continue
   const open=['queued','sending'].includes(row.state)
-  if(!open||now-row.at>=TELL_AFTER)tell.push({id:row.id,alarm:{destination:row.destination,monitor:row.monitor,since:row.since,reason:reason(last,row.code),offered:open&&Boolean(row.offered)}})
+  if(!open||now-row.at>=TELL_AFTER)tell.push({id:row.id,alarm:{destination:row.destination,monitor:row.monitor,since:row.since,reason:reason(last,row.code),offered:open&&(row.offered?true:'limited')}})
  }
  return {tell,ended,done,receivers:[...receivers]}
 }
@@ -63,11 +64,12 @@ const names=(items:{destination:string}[])=>{const all=[...new Set(items.map(ite
 const iso=(at:number)=>new Date(at).toISOString()
 export function untakenWording(alarms:Untaken[]){
  const line=(alarm:Untaken)=>`${alarm.monitor}, down since ${iso(alarm.since)}: ${alarm.destination} did not take the alarm (${alarm.reason})`
- const again=alarms.filter(alarm=>alarm.offered),last=alarms.filter(alarm=>!alarm.offered)
+ const again=alarms.filter(alarm=>alarm.offered===true),limited=alarms.filter(alarm=>alarm.offered==='limited'),last=alarms.filter(alarm=>!alarm.offered)
  return {title:`${names(alarms)} did not take ${alarms.length===1?'an alarm':`${alarms.length} alarms`}`,explanation:[
   again.length?`${listed(again.map(line))}. Uptime keeps offering ${again.length===1?'it':'them'} every few minutes until taken or the outage is over.`:'',
+  limited.length?`${listed(limited.map(line))}. Uptime tries ${limited.length===1?'this one':'these'} again only until the retry limit saved with ${limited.length===1?'it':'them'} is used up.`:'',
   last.length?`${listed(last.map(line))}. Uptime does not send ${last.length===1?'this one':'these'} again.`:'',
-  `Do not count on ${new Set(alarms.map(alarm=>alarm.destination)).size===1?'that contact':'those contacts'} to have told anybody. You get one more message when ${again.length?'the alarm is taken or ':''}the outage is over.`].filter(Boolean).join(' ')}
+  `Do not count on ${new Set(alarms.map(alarm=>alarm.destination)).size===1?'that contact':'those contacts'} to have told anybody. You get one more message when ${again.length||limited.length?'the alarm is taken or ':''}the outage is over.`].filter(Boolean).join(' ')}
 }
 export function untakenEndWording(ends:UntakenEnd[]){
  const line=(end:UntakenEnd)=>end.how==='taken'?`${end.destination} took the alarm for ${end.monitor} at ${iso(end.at)}`:
