@@ -46,7 +46,7 @@ export function expiryEvent({kind,monitor,slotId,now,origin,subject,label,expire
   probes:[],consoleUrl:origin||'',webhookContext:{...eventWebhookContext(monitor.definition),...(monitor.definition.type==='tls'?{sslExpiryDate:day(expiresAt),sslExpiryDaysLeft:left}:{domainExpiryDate:day(expiresAt),domainExpiryDaysLeft:left})}}
 }
 export function testEvent(origin:string):NotificationEvent {
- return {schemaVersion:2,id:`test:${crypto.randomUUID()}`,kind:'test',eventType:'uptime.notification.test',incidentKey:null,state:'test',title:'Test notification: Uptime',monitorId:null,monitorRevision:null,monitorName:'Test notification',url:'',slotId:null,observedAt:Date.now(),visibility:'private',evidenceRef:'',explanation:'This is a test notification. No monitor state or incident was changed.',probes:[],consoleUrl:origin}
+ return {schemaVersion:2,id:`test:${crypto.randomUUID()}`,kind:'test',eventType:'uptime.notification.test',incidentKey:null,state:'test',title:'Test notification: Uptime',monitorId:null,monitorRevision:null,monitorName:'Example shop is down (nothing is wrong)',url:'',slotId:null,observedAt:Date.now(),visibility:'private',evidenceRef:'',explanation:'This is a test notification. No monitor state or incident was changed.',probes:[],consoleUrl:origin}
 }
 // Archive validation rebuilds every recorded Slack body from this text, so its
 // output must stay byte-stable or prior deliveries can no longer export or restore.
