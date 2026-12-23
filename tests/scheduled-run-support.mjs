@@ -28,12 +28,19 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
   const wall=Date.now;let ahead=0,version;Date.now=()=>wall()+ahead;
   // The database's own clock moves along: an alert leaves only when both agree.
   const moved=sql=>sql.replaceAll("'now'",()=>"'now','+"+ahead/1000+" seconds'");
-  const clocked=env=>({...env,RER_VERSION:version,DB:new Proxy(env.DB,{get(db,key){if(key==='prepare')return sql=>db.prepare(moved(sql));const value=Reflect.get(db,key);return typeof value==='function'?value.bind(db):value}})});
+  // Every request to D1 is counted as Cloudflare counts it: a batch is one query.
+  const inner=new WeakMap(),counted=(statement,count)=>{const outer={bind:(...values)=>counted(statement.bind(...values),count)};
+   for(const run of ['all','first','run','raw'])outer[run]=(...args)=>{count.queries++;return statement[run](...args)};
+   inner.set(outer,statement);return outer};
+  const clocked=(env,count={queries:0})=>({...env,RER_VERSION:version,DB:new Proxy(env.DB,{get(db,key){if(key==='prepare')return sql=>counted(db.prepare(moved(sql)),count);
+   if(key==='batch')return statements=>{count.queries++;return db.batch(statements.map(statement=>inner.get(statement)??statement))};
+   const value=Reflect.get(db,key);return typeof value==='function'?value.bind(db):value}})});
   export class ScheduledWork extends Work{constructor(ctx,env){super(ctx,clocked(env))}}
   export default {queue:(batch,env,ctx)=>app.queue(batch,clocked(env),ctx),async fetch(request,env,ctx){
-   const input=await request.json();ahead=input.ahead;version=input.version;env=clocked(env);
+   const input=await request.json(),count={queries:0};ahead=input.ahead;version=input.version;env=clocked(env,count);
    if(input.scheduled)try{await app.scheduled({scheduledTime:Math.floor(Date.now()/60000)*60000,cron:'* * * * *'},env,ctx);return new Response('ok')}catch(error){return new Response(String(error?.message),{status:500})}
-   return app.fetch(new Request(input.url,{method:input.method,headers:input.headers,...(input.body===undefined?{}:{body:input.body})}),env,ctx)
+   const answer=await app.fetch(new Request(input.url,{method:input.method,headers:input.headers,...(input.body===undefined?{}:{body:input.body})}),env,ctx),response=new Response(answer.body,answer);
+   response.headers.set('x-d1-queries',String(count.queries));return response
   }};`);
  const worker=new Miniflare(convertV4MiniflareOptions({
   host:'127.0.0.1',port:0,cf:false,scriptPath:wrapper,modulesRoot:parse(emitted).root,bindings,
@@ -54,11 +61,14 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
   },
  }));
  let ahead=0;
- // What Cloudflare tells a Worker about its own version. `update` is a deployment: the same store, a new version.
- const update=()=>{version={id:randomUUID(),tag:'',timestamp:new Date(Date.now()+ahead).toISOString()}};
+ // What Cloudflare tells a Worker about its own version. `update` is a deployment: the same store, a new version, uploaded `before` it.
+ const update=(before=0)=>{version={id:randomUUID(),tag:'',timestamp:new Date(Date.now()+ahead-before).toISOString()}};
  let version;update();
  const post=input=>worker.dispatchFetch('http://127.0.0.1/',{method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({ahead,version,...input})});
- const fetcher=(url,{method='GET',headers={},body}={})=>post({url,method,headers:{host:new URL(origin).host,'cf-connecting-ip':'192.0.2.10',...Object.fromEntries(new Headers(headers))},...(body===undefined?{}:{body:String(body)})});
+ /** The D1 queries the newest request made before it answered. */
+ let queries=0;
+ const counting=async answer=>{queries=Number((await answer).headers.get('x-d1-queries'));return answer};
+ const fetcher=(url,{method='GET',headers={},body}={})=>counting(post({url,method,headers:{host:new URL(origin).host,'cf-connecting-ip':'192.0.2.10',...Object.fromEntries(new Headers(headers))},...(body===undefined?{}:{body:String(body)})}));
  try{
   await worker.ready;
   const db=await worker.getD1Database('DB');
@@ -92,7 +102,7 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
   };
   // Start early in a real minute, so one run and what it queued stay inside it.
   const settle=async()=>{const second=Date.now()%minute;if(second>40000)await new Promise(done=>setTimeout(done,minute-second+200))};
-  await prove({db,agent,tools,owner,visitor,run,settle,mail,visits,logs,down,cookie,ownerEmail:bindings.OWNER_EMAIL,advance:ms=>{ahead+=ms},update,now:()=>Date.now()+ahead,fetcher,c});
+  await prove({db,agent,tools,owner,visitor,run,settle,mail,visits,logs,down,cookie,ownerEmail:bindings.OWNER_EMAIL,advance:ms=>{ahead+=ms},queries:()=>queries,update,now:()=>Date.now()+ahead,fetcher,c});
  }finally{await worker.dispose();await rm(directory,{recursive:true,force:true})}
 }
 

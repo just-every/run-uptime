@@ -1,4 +1,5 @@
-import {type Bindings, get, revisionStatements} from '../control.server.ts'
+import {type Bindings, get, lastScheduledStart, revisionStatements} from '../control.server.ts'
+import {joinedReads} from '../joined-reads.ts'
 import {type AuditActor, auditStatement, mutationGuard} from '../audit.server.ts'
 import {canonical, sha256} from '../definitions/format.ts'
 import {planState} from '../definitions/plan.server.ts'
@@ -27,12 +28,12 @@ export async function moveReceipt(env:Bindings){
 // After an undo a new move may come in. What the undone one left is used again: a paused check is set up as in the new capture
 // with its alerts held, a contact keeps its state here, and history only grows by what comes after the part already here.
 // An imported check that somebody resumed since is theirs: it stays as it is and counts as already watched.
-export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,apply:boolean,stage?:MoveStage){
+export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,apply:boolean,stage?:MoveStage,prior?:Awaited<ReturnType<typeof moveReceipt>>){
  const placement=input.locations??{}
  if(typeof placement!=='object'||Array.isArray(placement)||Object.values(placement).some(id=>typeof id!=='string'))fail('locations must map source region filters to installed runner IDs or to managed regions')
  const fileDigest=await sha256(JSON.stringify(canonical(input.capture)))
  const sourceDigest=await sha256(JSON.stringify([fileDigest,canonical(placement)]))
- const prior=await moveReceipt(env)
+ if(prior===undefined)prior=await moveReceipt(env)
  if(prior&&!prior.undo_receipt){
   if(prior.digest!==sourceDigest)fail('This installation already completed a different Pingdom move. No source or local edit was overwritten')
   const receipt=JSON.parse(prior.receipt)
@@ -40,12 +41,12 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   return {...receipt,unchanged:true,undone:false}
  }
  const move=readMove(input.capture)
- const state=await planState(env)
+ const reads=joinedReads(env.DB),state=await planState({...env,DB:reads})
  if(!state.first)fail('Wait for the installation runner, then preview the move again')
  const statements:D1PreparedStatement[]=[], now=Date.now(), ids:{source:number,target:string}[]=[], people:{source:number,target:string,enabled:boolean}[]=[]
  const revisions:{id:string;revision:number;route:number}[]=[], broughtBack:{source:number;name:string;monitorId:string}[]=[]
  const own=new Map(await Promise.all(move.checks.map(async check=>[check.id,await stableId(['check',check.id])] as const)))
- const left=await leftovers(env,state.monitors,new Set([...own.values(),...(prior?JSON.parse(prior.undo_state).revisions??[]:[]).map((r:{id:string})=>r.id)]))
+ const left=await leftovers({...env,DB:reads},prior?state.monitors:[],new Set([...own.values(),...(prior?JSON.parse(prior.undo_state).revisions??[]:[]).map((r:{id:string})=>r.id)]),new Set(own.values()))
  const watched=watchedMonitors(state.monitors.filter(m=>!left.paused.has(m.id))), alreadyWatched:{source:number;name:string;localMonitor:{id:string;name:string}}[]=[]
  const targets=new Map<number,{id:string,mailbox:string,severities:Set<string>,enabled:boolean}[]>()
  const counts={checks:move.checks.length,activeChecks:0,contacts:move.contacts.length,teams:move.teams.size,emailDestinations:0,enabledDestinations:0,routes:0,windowDefinitions:move.maintenanceRefused?null:move.windows.length,windowAssignments:0,historyIntervals:0,unknownIntervals:0,outages:0}
@@ -108,9 +109,9 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   const settings=normalizeContactSettings(Object.fromEntries(destinationIds.map(key=>[key,{delayMinutes:0,repeatMinutes:check.repeatMinutes,maxRepeats:null,recovery:check.recovery}])),destinationIds)
   ids.push({source:check.id,target:id})
   if(!resumed){
-   const old=left.paused.has(id)?await get(env,id):null,route=(left.routes.get(id)??0)+1
+   const {old,started}=left.saved.get(id)??{old:null,started:null},route=(left.routes.get(id)??0)+1
    if(old)broughtBack.push({source:check.id,name:check.definition.name,monitorId:id})
-   const revision=await revisionStatements(env,def,old,id,now,actor)
+   const revision=await revisionStatements(env,def,old,id,now,actor,{started})
    revisions.push({id,revision:revision.revision,route})
    // No matching alert origin means neither an imported outage nor a new check can queue a delivery.
    statements.push(...revision.statements,...(route>1?[env.DB.prepare("DELETE FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?").bind(id)]:[]),
@@ -165,20 +166,24 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
  }
  return {...receipt,unchanged:false}
 }
+type SavedCheck={old:NonNullable<Awaited<ReturnType<typeof get>>>;started:number|null}
+/** The saved checks a move is about to change, with what a new revision of each needs. A deleted one is left out. */
+export async function savedChecks(env:Bindings,ids:string[]){
+ const rows=await Promise.all(ids.map(async id=>[id,...await Promise.all([get(env,id),lastScheduledStart(env,id)])] as const))
+ return new Map(rows.flatMap(([id,old,started]):[string,SavedCheck][]=>old?[[id,{old,started}]]:[]))
+}
 /** What an earlier move left here: its checks, by whether they run, and the contacts, routes and history a new move meets. */
-async function leftovers(env:Bindings,monitors:{id:string;definition:any}[],imported:Set<string>){
- const mine=monitors.filter(m=>imported.has(m.id)),contacts=new Map<string,{enabled:number;deleted_at:number|null}>()
- const routes=new Map<string,number>(),history=new Map<string,{covered:number;outage:{row:string;from:number}|null}>()
- for(const row of (await env.DB.prepare("SELECT id,enabled,deleted_at FROM notification_destinations WHERE id GLOB 'pingdom-contact-*'").all<any>()).results)contacts.set(row.id,row)
- if(mine.length){
-  const [route,covered]=await env.DB.batch<any>([env.DB.prepare("SELECT scope_value id,revision FROM alert_routes WHERE scope_kind='monitor'"),
-   env.DB.prepare(`SELECT b.monitor_id id,b.covered,r.source_row_id,r.started_at FROM (SELECT monitor_id,MAX(coverage_to) covered FROM source_history_batches WHERE source='Pingdom' GROUP BY monitor_id) b
-    LEFT JOIN source_history_rows r ON r.monitor_id=b.monitor_id AND r.source='Pingdom' AND r.kind='down' AND (r.ended_at IS NULL OR r.ended_at=b.covered) ORDER BY r.started_at`)])
-  for(const row of route.results)routes.set(row.id,row.revision)
-  for(const row of covered.results)history.set(row.id,{covered:row.covered,outage:row.source_row_id===null?null:{row:row.source_row_id,from:row.started_at}})
- }
- return {contacts,routes,history,paused:new Set(mine.filter(m=>!m.definition.enabled).map(m=>m.id)),
-  running:new Map(mine.filter(m=>m.definition.enabled).map(m=>[m.id,{id:m.id,name:String(m.definition.name)}]))}
+async function leftovers(env:Bindings,monitors:{id:string;definition:any}[],imported:Set<string>,wanted:Set<string>){
+ const mine=monitors.filter(m=>imported.has(m.id)),paused=new Set(mine.filter(m=>!m.definition.enabled).map(m=>m.id))
+ const [contact,route,covered,saved]=mine.length?await Promise.all([env.DB.prepare("SELECT id,enabled,deleted_at FROM notification_destinations WHERE id GLOB 'pingdom-contact-*'").all<any>(),
+  env.DB.prepare("SELECT scope_value id,revision FROM alert_routes WHERE scope_kind='monitor'").all<any>(),
+  env.DB.prepare(`SELECT b.monitor_id id,b.covered,r.source_row_id,r.started_at FROM (SELECT monitor_id,MAX(coverage_to) covered FROM source_history_batches WHERE source='Pingdom' GROUP BY monitor_id) b
+   LEFT JOIN source_history_rows r ON r.monitor_id=b.monitor_id AND r.source='Pingdom' AND r.kind='down' AND (r.ended_at IS NULL OR r.ended_at=b.covered) ORDER BY r.started_at`).all<any>(),
+  savedChecks(env,[...paused].filter(id=>wanted.has(id)))]):[]
+ return {saved:saved??new Map<string,SavedCheck>(),contacts:new Map<string,{enabled:number;deleted_at:number|null}>(contact?.results.map(row=>[row.id,row])),
+  routes:new Map<string,number>(route?.results.map(row=>[row.id,row.revision])),
+  history:new Map<string,{covered:number;outage:{row:string;from:number}|null}>(covered?.results.map(row=>[row.id,{covered:row.covered,outage:row.source_row_id===null?null:{row:row.source_row_id,from:row.started_at}}])),
+  paused,running:new Map(mine.filter(m=>m.definition.enabled).map(m=>[m.id,{id:m.id,name:String(m.definition.name)}]))}
 }
 async function stableId(identity:(string|number)[]){
  const hash=await sha256(JSON.stringify(['Pingdom',...identity]))

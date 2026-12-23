@@ -1,4 +1,5 @@
 import {fenceCaptureWrites} from '../domain/disposable-transfer-write.server.ts'
+import {joinedReads} from '../domain/joined-reads.ts'
 import {authenticate} from '../base/modules/agent-door/credentials.ts'
 import {admit} from '../base/modules/agent-door/admission.ts'
 import {usage, usageToday} from '../base/modules/agent-door/audit.ts'
@@ -114,10 +115,10 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
     const digest = readOnly ? undefined : String(input.digest)
     try {
      if (name === 'undo') return {result: await undoPingdomMove(live, stage, digest!, actor)}
-     const {prior, source} = await standing(live, stage)
+     const {receipt, prior, source} = await standing(live, stage)
      if (prior) return {result: await previewOrReplay(live, stage, digest)}
      if (!source) throw new ToolRefusal('stage_not_found')
-     return {result: await pingdomMove(live, {...source, digest}, actor, !readOnly, stage)}
+     return {result: await pingdomMove(live, {...source, digest}, actor, !readOnly, stage, receipt)}
     } catch (error) { return moveRefusal(error) }
    },
   }
@@ -130,13 +131,14 @@ async function stageFor(input: Record<string, unknown>, context: ToolContext) {
 // The move this stage stands for: the applied one, or, once that is undone, the capture staged since. Without a new
 // stage an undone move keeps answering as undone, so a late replay brings nothing back.
 async function standing(env: Bindings, stage: {id: string; agentRef: string}) {
- const prior = await moveReceipt(env)
- const source = prior && !prior.undo_receipt ? null : await stagedPingdomMove(env, stage.id, stage.agentRef)
- return {prior: source ? null : prior, source}
+ const reads = {...env, DB: joinedReads(env.DB)}
+ const [receipt, staged] = await Promise.all([moveReceipt(reads), stagedPingdomMove(reads, stage.id, stage.agentRef)])
+ const source = receipt && !receipt.undo_receipt ? null : staged
+ return {receipt, prior: source ? null : receipt, source}
 }
 async function previewOrReplay(env: Bindings, stage: {id: string; agentRef: string}, digest?: string) {
  try {
-  const {prior, source} = await standing(env, stage)
+  const {receipt: last, prior, source} = await standing(env, stage)
   if (prior) {
    if (prior.stage_id !== stage.id || prior.agent_ref !== stage.agentRef) throw new ToolRefusal('stage_not_found')
    const receipt = JSON.parse(prior.receipt)
@@ -144,7 +146,7 @@ async function previewOrReplay(env: Bindings, stage: {id: string; agentRef: stri
    return {...receipt, unchanged: true, undone: Boolean(prior.undo_receipt)}
   }
   if (!source) throw new ToolRefusal('stage_not_found')
-  const plan = await pingdomMove(env, source, {kind: 'feature', ref: 'pingdom-preview'}, false, stage)
+  const plan = await pingdomMove(env, source, {kind: 'feature', ref: 'pingdom-preview'}, false, stage, last)
   if (digest !== undefined && digest !== plan.digest) throw new ToolRefusal('stale_preview')
   return plan
  } catch (error) { return moveRefusal(error) }

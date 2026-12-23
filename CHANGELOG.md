@@ -14,11 +14,15 @@ The gap itself comes from the deployment tool, not from Uptime. A rer version th
 
 A scheduled run reads one more database row and makes no more database calls, except in the first run after an update and the run that ends a gap.
 
+Before a company leaves its old monitoring service, its agent can show what Uptime would have done. uptime.dry_runs.run sets the old service's outages beside Uptime's own record and today's checks and alert rules. It says what Uptime saw, when it would have alerted, and what it cannot tell. The owner opens every case on one page. A dry run opens no incident, tells no one and changes no check or figure.
+
 Checks moved in from Pingdom now run. In v0.5.95 and earlier, checks that an agent brought in with uptime.pingdom.apply looked switched on but never ran and stayed Unknown, with no error. They now run from the first minute, also when the agent's token has only uptime:import. Checks that an earlier version brought in start by themselves after the update; nobody has to pause and resume them. A check stays stopped when its agent, its consent or its sponsor was withdrawn, or while the company policy has lapsed. If you moved from Pingdom before, look at those checks after updating: they visit their addresses from the next minute, and outages alert the contacts of every route you have opened.
 
 Undoing a Pingdom move now stops all of it. uptime.pingdom.undo left every check running that had been edited, and opening a check's alert route counts as an edit, so in practice most checks kept running and alerting. It now pauses them all, keeps their settings, routes and evidence, and marks each edited one with edited in its answer. Resume the ones you want to keep. If you undid a move with an earlier version, the checks its answer called edited are still running; pause them if you do not want them.
 
 You can move from Pingdom again after an undo. Until now staging was refused for good with "This installation already completed a Pingdom move". Checks of the undone move come back under their own history with alerts held, broughtBack in the preview names them, and checks you kept are left alone. Pingdom history is continued and never counted twice.
+
+A Pingdom move now fits a free Cloudflare plan, which lets one request ask the database 50 times. Applying a move of any size asked 54 times, and undoing one asked several times for each check. Both now stay under 50, and so does a dry run: it looks up at most 120 outages that Uptime raised no incident for, and asks for a shorter period above that.
 
 One long silence no longer refuses a whole Pingdom move. A maintenance window that Uptime cannot hold, such as a weekly one that runs for more than 366 days, refused the import with only stage_conflict. Now everything else comes in, and losses in the preview and the answer name that window and why it was left out. Its checks run and alert during it until you plan it in Uptime.
 

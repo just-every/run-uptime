@@ -8,8 +8,8 @@ import {activeMaintenance} from '../planned-maintenance.mjs'
 /** One check decided by the live rules: when it ran, what the locations agreed on, and whether maintenance held alerts. */
 export type Decision={at:number;candidate:string;maintenance:boolean}
 export type Incident={startedAt:number;endedAt:number|null}
-/** What one request may still replay or look up. */
-export type Budget={checks:number;lookups:number}
+/** What one request may still replay. */
+export type Budget={checks:number}
 
 const grid=(at:number,interval:number)=>Math.ceil(at/interval)*interval
 /** The first check at or after `from` that a planned pause does not stop. */

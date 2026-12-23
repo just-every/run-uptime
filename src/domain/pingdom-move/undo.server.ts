@@ -1,7 +1,8 @@
 import {auditStatement, mutationGuard, type AuditActor} from '../audit.server.ts'
-import {get, revisionStatements, type Bindings} from '../control.server.ts'
+import {revisionStatements, type Bindings} from '../control.server.ts'
+import {joinedReads} from '../joined-reads.ts'
 import {fail} from './capture.ts'
-import {moveReceipt} from './move.server.ts'
+import {moveReceipt, savedChecks} from './move.server.ts'
 import type {MoveStage} from './stage.server.ts'
 
 // Undo stops the whole move: every check it brought in is paused, also one that was edited here since. Opening the alert
@@ -16,19 +17,22 @@ export async function undoPingdomMove(env: Bindings, stage: MoveStage, digest: s
  const now = Date.now()
  const statements = [mutationGuard(env, 'EXISTS(SELECT 1 FROM pingdom_move_receipts WHERE stage_id=? AND agent_ref=? AND undo_receipt IS NULL)', [stage.id, stage.agentRef])]
  const outcomes: {monitorId: string; outcome: 'paused' | 'missing'; edited?: true}[] = []
+ const reads = {...env, DB: joinedReads(env.DB)}
+ const [saved, routes] = await Promise.all([savedChecks(reads, revisions.map(r => r.id)),
+  reads.DB.prepare(`SELECT scope_value AS id,revision FROM alert_routes WHERE scope_kind='monitor'`).all<{id: string; revision: number}>()])
+ const routeOf = new Map(routes.results.map(row => [row.id, row.revision]))
  for (const {id, revision, route: moved = 1} of revisions) {
-  const monitor = await get(env, id)
+  const {old: monitor, started} = saved.get(id) ?? {}
   if (!monitor) {
    outcomes.push({monitorId: id, outcome: 'missing'})
    continue
   }
-  const route = await env.DB.prepare(`SELECT revision FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?`).bind(id).first<number>('revision')
   if (monitor.definition.enabled) {
-   statements.push(...(await revisionStatements(env, {...monitor.definition, enabled: false}, monitor, id, now, actor, {keepHeartbeatToken: true})).statements)
+   statements.push(...(await revisionStatements(env, {...monitor.definition, enabled: false}, monitor, id, now, actor, {keepHeartbeatToken: true, started})).statements)
   } else {
    statements.push(mutationGuard(env, 'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)', [id, monitor.revision]))
   }
-  outcomes.push({monitorId: id, outcome: 'paused', ...(monitor.revision !== revision || route !== moved ? {edited: true as const} : {})})
+  outcomes.push({monitorId: id, outcome: 'paused', ...(monitor.revision !== revision || routeOf.get(id) !== moved ? {edited: true as const} : {})})
  }
  const result = {digest, undoneAt: now, outcomes}
  statements.push(env.DB.prepare('UPDATE pingdom_move_receipts SET undo_receipt=? WHERE singleton=1').bind(JSON.stringify(result)),

@@ -8,6 +8,8 @@ import {withScheduledInstallation,minute,origin} from './scheduled-run-support.m
 // A small company moves its checks from Pingdom, on the emitted Worker and its own schedule: after the move every check is really
 // visited and an outage reaches the person who had the alert before, also for a move made by an earlier version.
 const day=86400;
+/** What Cloudflare's free plan lets one request ask D1, a batch counting once. */
+const FREE_QUERIES=50;
 /** Saved Pingdom responses for a few public checks that all alert one contact, and weekly silences of the given weeks. The first
  * check is down at `then` and comes back ten minutes later, which a later capture shows. */
 const then=seconds()-7200;
@@ -37,6 +39,7 @@ await withScheduledInstallation(async f=>{
  };
  const move=async(step,body,scope='uptime:import')=>{
   const answer=await f.fetcher(origin+'/api/rer/pingdom-move/'+step,{method:'POST',headers:{authorization:'Bearer '+await accessToken(c,{scope}),'content-type':'application/json'},body:JSON.stringify(body)});
+  assert.ok(f.queries()<=FREE_QUERIES,`${step} asked D1 ${f.queries()} times`);
   return {status:answer.status,data:await answer.json()};
  };
  const bring=async(source,scope)=>{
@@ -102,6 +105,11 @@ await withScheduledInstallation(async f=>{
  const report=await pingdom();
  assert.deepEqual(report.sourceHistory.sourceIncidents.map(row=>row.durationSeconds),[600,1800]);
  assert.deepEqual([report.availability.observedMs,report.availability.notPassingMs],[(10*day+3000)*1000,2400*1000],'no second is missing or counted twice');
+ // A dry run over a hundred outages, each looked up in what the checks recorded, fits in one request of a free plan.
+ const to=f.now()-1000,events=Array.from({length:100},(_,i)=>({address:`https://${site(801+i%3)}/`,from:to-20000+i*100,to:to-5000}));
+ const large=await f.agent('uptime.dry_runs.run',{from:to-7200000,to,service:'Pingdom',events});
+ assert.ok(!large.refused&&large.data.cases>=100,JSON.stringify(large.answer.result));
+ assert.ok(f.queries()<=FREE_QUERIES,`the dry run asked D1 ${f.queries()} times`);
  assert.equal((await move('stage',{capture:capture([804])})).status,400,'one move at a time');
  const last=await move('undo',{...again.reviewed,idempotency_key:randomUUID()},'uptime:import uptime:operate uptime:read');
  assert.deepEqual(last.data.outcomes?.map(row=>[row.monitorId,row.outcome,row.edited]),[[again.ids[801],'paused',undefined],[again.ids[803],'paused',undefined]],JSON.stringify(last.data));

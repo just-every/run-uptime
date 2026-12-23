@@ -166,8 +166,9 @@ export const carryHeartbeatTokenSql=`UPDATE heartbeat_authority SET revision=?1
 // edit never makes checks run closer together than either cadence, and never delays one by a whole new longer interval. The caller adds its own guards and runs everything in one batch.
 // A heartbeat revision retires the monitor's token, unless the caller keeps it (a definition file never carries tokens):
 // a kept token moves to the new revision with its sequence and last receipt, so the owner's jobs keep pinging.
-export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=false}={}){
- const revision=(old?.revision??0)+1,data=JSON.stringify(definition),started=old?await lastScheduledStart(env,key):null,nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,old!.definition.intervalMs));
+export async function revisionStatements(env:Bindings,definition:any,old:Awaited<ReturnType<typeof get>>,key:string,now:number,actor:AuditActor,{keepHeartbeatToken=false,started}:{keepHeartbeatToken?:boolean;/** The last scheduled start, where the caller has read it. */started?:number|null}={}){
+ if(started===undefined)started=old?await lastScheduledStart(env,key):null
+ const revision=(old?.revision??0)+1,data=JSON.stringify(definition),nextDue=Math.max(now,started===null?now:started+Math.min(definition.intervalMs,old!.definition.intervalMs));
  const state=JSON.stringify({state:'Unknown',confirmedFailure:old?.storedState.confirmedFailure??false,notificationOpen:old?.storedState.notificationOpen??false,incidentKey:old?.storedState.incidentKey??null,incidentRevision:old?.storedState.incidentRevision??null});
  return {revision,statements:[
   ...(activeFlow(definition)?[mutationGuard(env,...flowRunnerCheck(definition))]:[]),

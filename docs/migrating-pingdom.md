@@ -51,7 +51,7 @@ A company's agent can call `uptime.dry_runs.run` to set the old service's outage
  "events":[{"address":"https://shop.example.com/","from":"2026-11-10T09:02:00+01:00","to":"2026-11-10T09:31:00+01:00","alertedAt":"2026-11-10T09:07:00+01:00"}]}
 ```
 
-Leave `events` out to use the outage history already imported here. Give `alertedAt` where the old service recorded it: without it the answer does not say who was first. An outage that has not ended has `"to": null`. One call takes up to 366 days and 300 outages.
+Leave `events` out to use the outage history already imported here. Give `alertedAt` where the old service recorded it: without it the answer does not say who was first. An outage that has not ended has `"to": null`. One call takes up to 366 days and 300 outages. Where Uptime was already checking, it takes up to 120 outages that Uptime raised no incident for. Above that it asks for a shorter period.
 
 - **Where Uptime was already checking the address**, the answer compares the two records as they stand, including alerts that only Uptime raised. An incident that opened while no contact was switched on is answered by today's alert route, so you can run Uptime silently beside the old service and still see what it would have sent.
 - **Elsewhere it replays each outage** through the check, retries, confirmation, maintenance and alert route saved today. This assumes that every location met the same failure for the whole outage, so it cannot show outages the old service missed.
