@@ -6,6 +6,8 @@ import {QUIET_FIELDS,stateNotes} from './betterstack-notes.ts'
 // Field semantics/defaults: https://betterstack.com/docs/uptime/api/create-a-new-monitor/
 // Read 23 October 2026. This reader never calls a provider or carries source request secrets.
 const present=(v:any)=>v!==undefined&&v!==null&&v!==''&&v!==false&&!(Array.isArray(v)&&!v.length)
+// Better Stack's region codes as Uptime's own (src/domain/region.mjs).
+const PLACES={us:['na','North America'],eu:['eu','Europe'],as:['apac','Asia-Pacific']} as const
 const named=(value:any)=>typeof value.attributes.pronounceable_name==='string'&&value.attributes.pronounceable_name.trim()?` (“${value.attributes.pronounceable_name.trim().slice(0,100)}”)`:''
 function records(text:string){
  const values=jsonValues(text,'Better Stack monitor file'),pages=values.length===1&&Array.isArray(values[0])?values[0] as any[]:values
@@ -31,7 +33,7 @@ function map(value:any):Mapping{
  if(!Array.isArray(regions)||regions.some((r:any)=>!['us','eu','as','au'].includes(r))||new Set(regions).size!==regions.length)return {refused:'Better Stack regions must name distinct documented us, eu, as or au regions.'}
  const group=a.monitor_group_id
  if(group!=null&&!(typeof group==='string'&&/^\d+$/.test(group)||Number.isSafeInteger(group)&&group>0))return {refused:'Better Stack monitor_group_id must be a group identifier.'}
- const differences=[...stateNotes(a),`Imported paused. check_frequency ${a.check_frequency} seconds becomes ${a.check_frequency*1000} ms; request_timeout ${sourceTimeout} ${protocol?'milliseconds':'seconds'} becomes ${timeoutMs} ms.`,...regions.map((r:string)=>`Region ${r} is retained as a label; no installed geographic location matches it. Assign and verify your own runner location before enabling.`), 'Confirmation and recovery use two scheduled results, with no retries. Source history is not transferred.',...(third&&'notes' in third?third.notes:[])]
+ const differences=[...stateNotes(a),`Imported paused. check_frequency ${a.check_frequency} seconds becomes ${a.check_frequency*1000} ms; request_timeout ${sourceTimeout} ${protocol?'milliseconds':'seconds'} becomes ${timeoutMs} ms.`,'Confirmation and recovery use two scheduled results, with no retries. Source history is not transferred.',...(third&&'notes' in third?third.notes:[])]
  if(group!=null)differences.push(`Group ${group} becomes a label; the saved monitor page supplies its identifier, not its name or membership settings.`)
  // Better Stack saves -1 or null for a reminder that is off.
  if(a.ssl_expiration>0)differences.push(`Better Stack warned ${a.ssl_expiration} days before the certificate expired. Add a TLS monitor for this host with that warning day.`)
@@ -41,16 +43,20 @@ function map(value:any):Mapping{
  const mapped=new Set([...QUIET_FIELDS,'follow_redirects','ssl_expiration','domain_expiration','expiration_policy_id','url','pronounceable_name','monitor_type','check_frequency','request_timeout','regions','monitor_group_id','verify_ssl','http_method','required_keyword','expected_status_codes','port'])
  if(kind==='ping')mapped.add('ip_version')
  for(const key of Object.keys(a))if(!mapped.has(key)&&present(a[key]))differences.push(`Source field ${key} is not converted; retain it for review before cutover.`)
+ // Uptime's own regions; it has none in Australia, so au stays a label and is named.
+ const own=regions.filter((r:string)=>r!=='au').map((r:string)=>PLACES[r as keyof typeof PLACES]),australia=regions.includes('au')?' Region au has no Uptime region: nothing checks from Australia.':''
+ const places={regions:own.map(([id]:readonly string[])=>id),kept:`Better Stack checked from ${regions.join(', ')}. Uptime checks from ${own.map(([,name]:readonly string[])=>name).join(', ')}${own.length>1?`, and counts a failure when ${Math.floor(own.length/2)+1} of the ${own.length} regions see it`:''}.${australia}`,
+  lost:regions.map((r:string)=>`Region ${r} is retained as a label; no installed geographic location matches it. Assign and verify your own runner location before enabling.`)}
  const common={name:a.pronounceable_name,enabled:false,intervalMs:a.check_frequency*1000,timeoutMs,probes:['local-a'],failureQuorum:1,retries:0,confirmSlots:2,recoverSlots:2,freshnessMs:Math.min(86400000,Math.max(180000,a.check_frequency*3000)),tags:regions.map((r:string)=>`betterstack-region:${r}`),...(group==null?{}:{group:`Better Stack group ${group}`})}
  if(kind==='ping'){
   if(a.ip_version!=null&&!['ipv4','ipv6'].includes(a.ip_version))return {refused:'Better Stack ip_version must be ipv4, ipv6 or null.'}
   differences.push('Ping uses one family, three packets, zero allowed loss and 1000 ms RTT; review this against the source ping policy. An unspecified source family becomes IPv4, not dual-stack.')
-  return {definition:{...common,type:'ping',ping:{host:a.url,family:a.ip_version==='ipv6'?6:4},assertions:{}},differences}
+  return {definition:{...common,type:'ping',ping:{host:a.url,family:a.ip_version==='ipv6'?6:4},assertions:{}},differences,places:{...places,regions:[]}}
  }
  if(kind==='tcp'){
   if(typeof a.port!=='string'||!/^\d+$/.test(a.port))return {unsupported:'Better Stack TCP requires one explicit port; multi-port checks need separate TCP monitors.'}
   differences.push('TCP performs one connection check and sends no payload; source banner criteria are not inferred.')
-  return {definition:{...common,type:'tcp',tcp:{host:a.url,port:Number(a.port)},assertions:{}},differences}
+  return {definition:{...common,type:'tcp',tcp:{host:a.url,port:Number(a.port)},assertions:{}},differences,places:{...places,regions:[]}}
  }
  const method=typeof a.http_method==='string'?a.http_method.toUpperCase():'GET'
  if(!['GET','HEAD','POST','PUT','PATCH','OPTIONS'].includes(method))return {refused:'Better Stack http_method is not a request method Uptime supports.'}
@@ -66,7 +72,7 @@ function map(value:any):Mapping{
   assertions[kind==='keyword'?'bodyIncludes':'bodyExcludes']=a.required_keyword
  }
  if(a.verify_ssl===false)differences.push('The explicit source SSL verification exception applies only to the initial HTTPS origin and requires a private runner; it grants no credential authority.')
- return {definition:{...common,type:kind.startsWith('keyword')?'keyword':'http',url:a.url,method,assertions,...(a.verify_ssl===false?{tlsTrust:{mode:'ignore',acknowledged:true}}:{})},differences}
+ return {definition:{...common,type:kind.startsWith('keyword')?'keyword':'http',url:a.url,method,assertions,...(a.verify_ssl===false?{tlsTrust:{mode:'ignore',acknowledged:true}}:{})},differences,places}
 }
 export const betterStackMonitorImporter:Importer={source:'betterstack-monitors',label:'Better Stack saved monitor pages',detect(text){try{records(text);return true}catch{return false}},
  entries(text){return boundEntries(records(text)).map((value,index)=>({index,label:`Better Stack monitor ${index+1}${named(value)}`,value}))},
