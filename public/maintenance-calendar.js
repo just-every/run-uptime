@@ -16,7 +16,7 @@ export function localStart(value,timeZone,label='start'){
 }
 export function maintenanceTime(at,timeZone){return new Intl.DateTimeFormat(undefined,{timeZone,dateStyle:'medium',timeStyle:'long'}).format(at)}
 export const weekdayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-export const modeDescription=mode=>mode==='pause'?'Pause execution and notifications':'Continue checks; suppress notifications';
+export const modeDescription=mode=>mode==='pause'?'Pause execution and notifications':'Continue checks; suppress new alerts';
 export function windowDescription(window){
  if(window.weekly){const rule=window.weekly;return `${rule.weekdays.map(day=>weekdayNames[day]).join(', ')} at ${rule.localTime} · ${rule.durationMinutes} elapsed minutes · ${rule.fromDate} through ${rule.untilDate} · ${window.timeZone}`}
  return `${maintenanceTime(window.startsAt,window.timeZone)} – ${maintenanceTime(window.endsAt,window.timeZone)} · ${window.timeZone}`;

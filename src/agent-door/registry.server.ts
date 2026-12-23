@@ -75,7 +75,7 @@ const windowTime={type:['string','integer'],description:'ISO time with a UTC off
 const maintenanceWindow={type:'object',description:'One planned window: id, name, timeZone and mode, with either startsAt and endsAt or weekly. Send the same window to preview and update. To give a saved window a later or earlier end, call uptime.maintenance.move_end. To cancel it or end it now, call uptime.maintenance.cancel. To move its start, cancel it and apply a new one.',properties:{
  id:{type:'string',description:'Your own new ID: letters, numbers, underscore or hyphen.'},name:{type:'string'},
  timeZone:{type:'string',description:'IANA time zone, such as UTC or Europe/London.'},
- mode:{type:'string',description:'suppress keeps checking and recording without opening incidents or alerting. pause also stops checks.'},
+ mode:{type:'string',description:'suppress keeps checking and recording without opening new incidents; one already open goes on and can recover. pause also stops checks.'},
  startsAt:windowTime,endsAt:windowTime,
  weekly:{type:'object',description:'{weekdays:[0-6, Sunday 0],localTime:"HH:mm",durationMinutes,fromDate:"YYYY-MM-DD",untilDate:"YYYY-MM-DD"}, instead of startsAt and endsAt.'}}}
 const facts=(cls:ClassId,extra:object={}):ClassAndFacts=>({class:cls,facts:{measure:1,...extra}})

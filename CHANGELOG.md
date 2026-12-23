@@ -4,6 +4,8 @@
 
 Uptime no longer gives up on an on-call tool that is down when the outage starts. It used to try six times in about five minutes and then dropped the alarm. Now it goes on offering the same alarm every few minutes, until the tool takes it or the outage is over. The event ID stays the same, so nothing is paged twice, and nothing arrives after the outage. A retry limit you saved yourself still ends the delivery. When a contact does not take an alarm, the owner is told in another way after about two minutes, and once more when it is taken or over.
 
+A maintenance window no longer silences an outage that began before it. The all-clear used to wait for the end of the window, and a contact who should be told later was never told. Now such an outage goes on as usual: it closes as soon as checks pass, everyone who took its alarm hears so at once, and contacts with a delay and reminders follow while it lasts. A failure that begins during the window still opens nothing and tells nobody. If you save a window that began before the outage, its later contacts and reminders wait, because the work may have caused it. A window that also pauses the checks can show no recovery, so it reports none; the first checks after it decide. To quiet an outage from before the work, acknowledge it or stop its follow-up.
+
 ## 0.5.97 — 2026-12-23
 
 You can now move the end of a quiet window in one act, with no gap in which people are paged. A copy of Uptime on your own computer says plainly when nobody is told and when an outage cannot be confirmed, and it no longer fills the disk. The public pages take a newcomer to a watched site.

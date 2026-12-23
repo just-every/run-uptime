@@ -12,7 +12,7 @@ Destinations are installation-wide. By default, enabled destinations apply to ev
 
 ## How delivery works
 
-Only scheduled incident changes produce notifications: a trigger when a failure is confirmed, and a recovery when it clears. Maintenance suppresses these events, and manual checks never create them.
+Only scheduled incident changes produce notifications: a trigger when a failure is confirmed, and a recovery when it clears. [Maintenance](/docs/monitors#maintenance-and-manual-checks) opens no incident for a failure that begins during it; an incident from before it can still recover and say so. Manual checks never create these events.
 
 On a hosted installation the Cloudflare Worker sends queued email, signed JSON and Slack requests itself, with no private runner needed. Owner-console requests prompt due checks and sends while you use it. The one-minute Cron schedule continues work afterwards, but Cloudflare can take up to about two hours to activate it after deployment; queued does not promise delivery within a minute. A [private runner](/docs/runner), if you keep one, also sends them when it polls; whichever claims a delivery first sends it, under the same claim and attempt rules. On your own computer the local runner sends signed JSON and Slack requests; development email completes without sending.
 
