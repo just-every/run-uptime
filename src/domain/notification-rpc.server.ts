@@ -3,12 +3,13 @@ import {lampReceipt} from './lamp-receipt.ts'
 import {takesOutagesOnly} from './slow-recipients.server.ts'
 import {IndependentSteps} from './independent-steps.ts'
 import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
-import {beforeRetryEnd,sendReady} from './incident-contacts.server.ts'
+import {beforeRetryEnd,sendReady,standingOffer} from './incident-contacts.server.ts'
+import {noteUntaken} from './untaken-alarms.server.ts'
 import {startClaim} from './notification-grant.server.ts'
 import {currentReservation,freshJob,queuedDelivery} from './notification-history.server.ts'
 import {exhaustRetries,recoverExpiredDeliveries} from './notification-expiry.server.ts'
 import {notificationWorkDue} from './due-notifications.server.ts'
-import {deduplicatedNotification,lookupUnavailable,notificationRetryTime} from './notification-retry.ts'
+import {deduplicatedNotification,lookupUnavailable,notificationRetryTime,STANDARD_RETRY,storedRetry} from './notification-retry.ts'
 import {contactReady} from './contact-scheduler.server.ts'
 import {attemptPhase} from './notification-fallback.server.ts'
 import {ensureNotificationCustody,readCredential,retireObsoleteCredentials,notificationDestinationHash,notificationKeyPresent} from './notification-credentials.server.ts'
@@ -83,7 +84,7 @@ export class NotificationRepository extends IntegrationsRepository {
   // The grant start is stored on the database clock and this finish arrives on the Worker clock. A Worker that lags by more than the
   // send took would store a finish before its own start, which the history checks refuse for good. Keep one clock for the attempt: shift
   // the finish, and any deadline given with it, by exactly the lead the start has over this Worker's reading.
-  const row=await this.env.DB.prepare(`SELECT d.*,p.window_ms,(SELECT MAX(COALESCE(c.started_at,0),a.started_at) FROM integration_attempts a
+  const row=await this.env.DB.prepare(`SELECT d.*,p.window_ms,(SELECT ${standingOffer('d','j')} FROM notification_jobs j WHERE j.id=d.id) standing,(SELECT MAX(COALESCE(c.started_at,0),a.started_at) FROM integration_attempts a
     LEFT JOIN notification_claim_custody c ON c.claim=a.id AND c.delivery_id=a.delivery_id WHERE a.namespace=d.namespace AND a.id=? AND a.delivery_id=d.id) started_floor
    FROM integration_deliveries d JOIN notification_retry_policy p ON p.delivery_id=d.id WHERE d.namespace=? AND d.id=?`).bind(claim,NOTIFICATION_NAMESPACE,id).first<any>();
   const lead=Math.max(0,Number(row?.started_floor??0)-now);now+=lead;nextAt=nextAt===null?null:nextAt+lead;
@@ -97,6 +98,16 @@ export class NotificationRepository extends IntegrationsRepository {
   }
   const preflight=Number(outcome.kind==='rejected'&&outcome.code==='preflight_failed'||outcome.kind===lookupUnavailable.kind&&outcome.code===lookupUnavailable.code);
   const state=outcome.kind==='retryable'?(nextAt===null?'rejected':'queued'):outcome.kind;
+  // Only a standing offer is queued again with every stored attempt used. The attempt before the latest makes room for the next one.
+  const full=`EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace='uptime-notifications' AND id=?1 AND state='queued' AND attempts=max_attempts)`,last=`(SELECT max_attempts FROM integration_deliveries WHERE namespace='uptime-notifications' AND id=?1)`;
+  const makeRoom=state==='queued'&&row&&row.attempts===row.max_attempts?[
+   `DELETE FROM notification_claim_custody WHERE claim=(SELECT id FROM integration_attempts WHERE namespace='uptime-notifications' AND delivery_id=?1 AND number=${last}-1) AND ${full}`,
+   `DELETE FROM notification_delivery_attempts WHERE delivery_id=?1 AND number=${last}-1 AND ${full}`,
+   `DELETE FROM integration_attempts WHERE namespace='uptime-notifications' AND delivery_id=?1 AND number=${last}-1 AND ${full}`,
+   `UPDATE integration_attempts SET number=number-1 WHERE namespace='uptime-notifications' AND delivery_id=?1 AND number=${last} AND ${full}`,
+   `UPDATE notification_delivery_attempts SET number=number-1 WHERE delivery_id=?1 AND number=${last} AND ${full}`,
+   `UPDATE integration_deliveries SET attempts=attempts-1 WHERE namespace='uptime-notifications' AND id=?1 AND ${full}`,
+  ].map(sql=>this.env.DB.prepare(sql).bind(id)):[];
   const result=await this.env.DB.batch([
    this.env.DB.prepare(`UPDATE integration_attempts SET finished_at=?,outcome=?
     WHERE namespace=? AND id=? AND delivery_id=? AND finished_at IS NULL AND outcome IS NULL
@@ -108,9 +119,11 @@ export class NotificationRepository extends IntegrationsRepository {
     .bind(now,JSON.stringify(outcome),NOTIFICATION_NAMESPACE,claim,id,id,claim,now,runner,Number(!legacy),preflight,preflight),
    this.env.DB.prepare(`UPDATE integration_deliveries SET state=?,claim=NULL,claim_until=NULL,next_at=?
     WHERE changes()=1 AND namespace=? AND id=? AND state='sending' AND claim=?`).bind(state,nextAt??now,NOTIFICATION_NAMESPACE,id,claim),
+   ...makeRoom,
    this.env.DB.prepare(`INSERT INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,key_reference)
     SELECT j.id,j.destination_id,d.attempts+1,${attemptPhase()},d.next_at,j.event_id FROM notification_jobs j JOIN integration_deliveries d ON d.id=j.id AND d.namespace=?
     WHERE changes()=1 AND j.id=? AND d.state='queued'`).bind(NOTIFICATION_NAMESPACE,id),
+   ...(state==='accepted'?[]:[noteUntaken(this.env,'j.id=?',id)]),
   ]);
   return Boolean(result[1].meta.changes);
  }
@@ -135,11 +148,11 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
    AND j.state='queued' AND ${sendReady()} AND ${contactReady()} ${incidents?'':`AND NOT (${incidentKind()})`}
    AND ((${freshJob}) OR EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.id=j.id AND d.next_at<=MIN(?,${sqlNow})
     AND ${beforeRetryEnd('d','j')} AND ${queuedDelivery}))
-  ORDER BY j.created_at,j.id LIMIT 20`).bind(proof.json,proof.now).all<any>());
+  ORDER BY COALESCE((SELECT d.attempts FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=j.id),0)>=${STANDARD_RETRY.maxAttempts},j.created_at,j.id LIMIT 20`).bind(proof.json,proof.now).all<any>());
  const jobs:{id:string;credentialId:string;credential:any;event:any;destinationHash:string}[]=[];
  // A job is rejected only for its own fault (an unreadable credential, an envelope that cannot be prepared). A storage fault is
  // never recorded as a rejection: it surfaces typed and the next poll finds the job still queued.
- const prepare=async(row:any)=>{let credential;try{credential=await readCredential(env,{...row,id:row.credential_record_id,destination_id:row.credential_destination_id,created_at:row.credential_created_at})}catch(error){if(classifyStorage(error))throw error;if(!notificationKeyPresent(env))return;await op('notifications.poll.rejectCredential',()=>env.DB.batch([env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='credential_unavailable',finished_at=? WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=notification_jobs.id AND d.state<>'queued')").bind(now,row.id,NOTIFICATION_NAMESPACE),env.DB.prepare("UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace=? AND id=? AND state='queued'").bind(now,NOTIFICATION_NAMESPACE,row.id)]));return}const event=JSON.parse(row.event);
+ const prepare=async(row:any)=>{let credential;try{credential=await readCredential(env,{...row,id:row.credential_record_id,destination_id:row.credential_destination_id,created_at:row.credential_created_at})}catch(error){if(classifyStorage(error))throw error;if(!notificationKeyPresent(env))return;await op('notifications.poll.rejectCredential',()=>env.DB.batch([env.DB.prepare("UPDATE notification_jobs SET state='rejected',code='credential_unavailable',finished_at=? WHERE id=? AND state='queued' AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace=? AND d.id=notification_jobs.id AND d.state<>'queued')").bind(now,row.id,NOTIFICATION_NAMESPACE),env.DB.prepare("UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace=? AND id=? AND state='queued'").bind(now,NOTIFICATION_NAMESPACE,row.id),noteUntaken(env,"j.id=? AND j.state='rejected'",row.id)]));return}const event=JSON.parse(row.event);
   // A status page would publish a slow notice as an outage, and Oncall would page for one: both take confirmed outages only. The
   // end of one that was sent before still goes, so that the receiver can close it.
   if(row.kind==='webhook'&&['slow','slow_reminder'].includes(event.kind)&&takesOutagesOnly(credential)){
@@ -148,12 +161,11 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
   repository.setTemplateSnapshot(row.id,row.kind==='webhook'?webhookConfigText(credential):null);
   const service=new DeliveryService({repository,hashDestination:url=>notificationDestinationHash(env,checkedNotificationEndpoint(credential,event,url)),protocols:notificationProtocols(credential,row.credential_id,event),transport:{async send(){throw Error('Preparing a job never sends it')}}});
   const existing=await repository.get(row.id);
-  const settings=await env.DB.prepare('SELECT max_attempts FROM notification_retry_settings WHERE singleton=1').first<{max_attempts:number}>();
+  const settings=await env.DB.prepare('SELECT max_attempts maxAttempts,window_ms windowMs FROM notification_retry_settings WHERE singleton=1').first<{maxAttempts:number;windowMs:number}>();
   const eligible=deduplicatedNotification(credential,event);repository.setRetryEligibility(row.id,eligible);
-  const maxAttempts=eligible?settings?.max_attempts??6:1;
-  try{if(!existing)await op('notifications.poll.enqueue',()=>service.enqueue({id:row.id,tenant:NOTIFICATION_NAMESPACE,destinationId:row.credential_id,event:event.eventType,protocol:row.kind==='slack'?SLACK_WEBHOOK_PROTOCOL:'webhook',body:row.kind==='slack'?slackContent(event):notificationEnvelopeBody(credential,event)},{maxAttempts,retryDelaysMs:Array.from({length:maxAttempts-1},(_,i)=>1000*2**i)}))}
+  try{if(!existing)await op('notifications.poll.enqueue',()=>service.enqueue({id:row.id,tenant:NOTIFICATION_NAMESPACE,destinationId:row.credential_id,event:event.eventType,protocol:row.kind==='slack'?SLACK_WEBHOOK_PROTOCOL:'webhook',body:row.kind==='slack'?slackContent(event):notificationEnvelopeBody(credential,event)},storedRetry(eligible,event,settings??undefined)))}
   catch(error){if(classifyStorage(error))throw error;await op('notifications.poll.rejectPreparation',()=>env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='preparation_failed',finished_at=?
-    WHERE j.id=? AND ${freshJob}`).bind(Date.now(),row.id).run());return}
+    WHERE j.id=? AND ${freshJob}`).bind(Date.now(),row.id).run());await noteUntaken(env,"j.id=? AND j.state='rejected'",row.id).run();return}
   jobs.push({id:row.id,credentialId:row.credential_id,credential,event,destinationHash:await notificationDestinationHash(env,credential.endpoint)});
  }
  for(const row of rows.results)await steps.run('alerts.prepare',()=>prepare(row));

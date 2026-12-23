@@ -5,7 +5,8 @@ import type {NotificationEvent} from './notification-content.ts'
 // never counts as a recovery. A pause is kept on the incident's own timeline, as the `pause_applied` entry whose id starts `closed:`,
 // so releases before this one read the same stores and archives; where both are there, the pause came first. These are SQL over the
 // incident's opening `outbox` row, named by the caller.
-export const closedByPause=(opened:string)=>`EXISTS(SELECT 1 FROM incident_timeline p WHERE p.incident_id=${opened}.id AND p.kind='pause_applied' AND p.id GLOB 'closed:*')`
+export const pausedIncident=(id:string)=>`EXISTS(SELECT 1 FROM incident_timeline p WHERE p.incident_id=${id} AND p.kind='pause_applied' AND p.id GLOB 'closed:*')`
+export const closedByPause=(opened:string)=>pausedIncident(`${opened}.id`)
 const recoveryOf=(opened:string,select:string)=>`SELECT ${select} FROM outbox r WHERE r.monitor_id=${opened}.monitor_id AND r.kind='recovery' AND json_extract(r.event,'$.incidentKey')=json_extract(${opened}.event,'$.incidentKey')`
 export const incidentOpen=(opened:string)=>`(NOT EXISTS(${recoveryOf(opened,'1')}) AND NOT ${closedByPause(opened)})`
 /** What ended the incident, as JSON, or NULL while it is open. */

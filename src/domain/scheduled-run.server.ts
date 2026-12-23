@@ -6,6 +6,7 @@ import {ownerAccount} from './owner-account.server.ts'
 import {mailSender} from './mail.server.ts'
 import {notificationLocalTime} from './notification-context.ts'
 import {notificationPreferences} from './notification-preferences.server.ts'
+import {judgeUntaken,untakenEndWording,untakenWording,UNTAKEN,UNTAKEN_PACE,type Untaken,type UntakenEnd} from './untaken-alarms.server.ts'
 import type {NotificationEvent} from './notification-content.ts'
 // @ts-ignore Shared five-field cron calendar.
 import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
@@ -17,6 +18,7 @@ import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
 //  run-quiet:PART              when the owner last heard that PART works again
 //  run-history                 outcome is {version,gaps}: the version of this Worker the latest run had, new since `at`, and the last times runs
 //                              stood still. Written only when one of them changes.
+//  run-untaken:DELIVERY        an alarm its receiver did not take (untaken-alarms.server.ts)
 // `monitoring_watch` never travels in an archive, so none of this binds another release.
 const FAILING='run-failing:',NOTICE='run-notice:',QUIET='run-quiet:'
 const COMPLETE='run-complete',PARTIAL='run-partial',HISTORY='run-history'
@@ -104,7 +106,8 @@ export function recordFailure(db:D1Database,{part,errorClass}:RunFailure,now:num
 }
 
 type Item={name:string;since:number;errorClass:string}
-type Notice={kind:'open'|'over'|'gap';way:string;parts:Item[];dropped?:string[];still?:string[];from?:number;to?:number;lastComplete?:number|null}
+type Notice={kind:'open'|'over'|'gap';way:string;parts:Item[];dropped?:string[];still?:string[];from?:number;to?:number;lastComplete?:number|null}|
+ {kind:'untaken';way:string;except:string[];alarms:Untaken[]}|{kind:'ended';way:string;except:string[];ends:UntakenEnd[]}
 
 /** Ends a scheduled run: records whether everything worked, and tells the owner once when a failure lasts and once when it is over. */
 export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
@@ -125,7 +128,9 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const settles=due===null?null:updateSettles(update,known,due)
  const gap:Gap|null=last&&due!==null&&now>due&&hostedInstallation(env)?{from:last.at,to:now,cause:settles!==null&&now<=settles?'update':'unknown'}:null
  const updated=update!==null&&update.version!==known?.version
- if(!rows.length&&!owed.length&&!gap&&!updated)return
+ const paced=before.results.some(row=>row.id===QUIET+'untaken'&&row.at>now-UNTAKEN_PACE)
+ const untaken=!paced&&before.results.some(row=>row.id.startsWith(UNTAKEN))?await judgeUntaken(env,now):null
+ if(!rows.length&&!owed.length&&!gap&&!updated&&!untaken)return
 
  const over=(row:Row)=>row.settled&&!parts.has(row.id.slice(FAILING.length))
  const open=rows.filter(row=>!over(row)),closed=rows.filter(over)
@@ -155,19 +160,35 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
   owe(`${NOTICE}${untold[0].at}:open`,{kind:'open',way,parts:untold.map(item),lastComplete})
   each("UPDATE monitoring_watch SET outcome='told:'||?||':'||outcome WHERE outcome NOT GLOB 'told:*' AND id IN(SELECT value FROM json_each(?))",untold.map(row=>row.id),way)
  }
+ if(untaken){
+  each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.done)
+  const except=untaken.receivers,other=untaken.tell.length||untaken.ended.length?await ownerWay(env,parts.has('alerts'),except):null
+  if(other){
+   if(untaken.tell.length){
+    owe(`${NOTICE}${now}:untaken`,{kind:'untaken',way:other,except,alarms:untaken.tell.map(row=>row.alarm)})
+    each("UPDATE monitoring_watch SET outcome='told' WHERE id IN(SELECT value FROM json_each(?))",untaken.tell.map(row=>row.id))
+   }
+   if(untaken.ended.length){
+    owe(`${NOTICE}${now}:ended`,{kind:'ended',way:other,except,ends:untaken.ended.map(row=>row.end)})
+    each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.ended.map(row=>row.id))
+   }
+   statements.push(write(QUIET+'untaken',now,'told'))
+  }
+ }
  if(statements.length)await db.batch(statements)
  for(const {id,notice} of notices)await send(env,id,notice,now)
 }
 
 // Only people are told: a webhook's receiver knows outages of monitors, not of Uptime.
 const proven=`SELECT d.id FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL AND d.kind IN('email','slack') AND EXISTS(SELECT 1 FROM alert_drills p
-  WHERE p.destination_id=d.id AND p.credential_id=d.credential_id AND p.confirmed_at IS NOT NULL)`
-/** An address or Slack channel whose recipient confirmed a drill, or else the owner's sign-in address. That address also stands in while alerts cannot leave. */
-async function ownerWay(env:Bindings,alertsFail:boolean){
+  WHERE p.destination_id=d.id AND p.credential_id=d.credential_id AND p.confirmed_at IS NOT NULL) AND d.id NOT IN(SELECT value FROM json_each(?))`
+/** An address or Slack channel whose recipient confirmed a drill, or else the owner's sign-in address. That address also stands in while alerts cannot leave.
+ * `except` names the destinations the message is about: they are no way to the owner. */
+async function ownerWay(env:Bindings,alertsFail:boolean,except:string[]=[]){
  let mail=false
  try{mail=Boolean(mailSender(env))}catch{}
  if(mail&&alertsFail)return 'mail'
- return await env.DB.prepare(proven+' LIMIT 1').first()?'alerts':mail?'mail':null
+ return await env.DB.prepare(proven+' LIMIT 1').bind(JSON.stringify(except)).first()?'alerts':mail?'mail':null
 }
 
 // A warning stays short however many monitors it is about: an archive takes no more than 4,096 characters.
@@ -176,6 +197,8 @@ const named=(names:string[])=>[...names.slice(0,NAMED),...(names.length>NAMED?[`
 /** Times stand in the installation's own zone, as in every other alert. */
 function wording(notice:Notice,timeZone:string){
  const local=(value:number)=>notificationLocalTime(value,timeZone)
+ if(notice.kind==='untaken')return untakenWording(notice.alarms,local)
+ if(notice.kind==='ended')return untakenEndWording(notice.ends,local)
  const list=named(notice.parts.map(part=>`${part.name} (since ${local(part.since)}, ${part.errorClass})`))
  if(notice.kind==='gap')return {title:'Uptime did not run for a while',explanation:`Uptime's schedule did not run between ${local(notice.from!)} and ${local(notice.to!)}. It is running again. Nothing was checked and no alert was sent in that time, so it counts as Unknown, not as up.`}
  if(notice.kind==='over'){
@@ -215,7 +238,7 @@ async function send(env:Bindings,noticeId:string,notice:Notice,now:number){
  await ensureNotificationCustody(env)
  await env.DB.batch([
   env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at)
-   SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE id IN(${proven})`).bind(id,id,JSON.stringify(event),now),
+   SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE id IN(${proven})`).bind(id,id,JSON.stringify(event),now,JSON.stringify('except' in notice?notice.except:[])),
   env.DB.prepare('DELETE FROM monitoring_watch WHERE id=?').bind(noticeId),
  ])
 }

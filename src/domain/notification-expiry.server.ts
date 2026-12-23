@@ -4,6 +4,7 @@ import {quietReservation} from './notification-claims.server.ts'
 import type {Bindings} from './control.server.ts'
 import {sqlNow} from './incident-admission.server.ts'
 import {beforeRetryEnd} from './incident-contacts.server.ts'
+import {noteUntaken} from './untaken-alarms.server.ts'
 
 // Exhaust only a proved pending schedule. An elapsed retry window cannot
 // resolve conflicting evidence. The first-send quiet exception still applies.
@@ -40,6 +41,7 @@ export async function recoverExpiredDeliveries(env:Bindings,now:number){
    .bind(now,JSON.stringify({kind:'uncertain',code:'claim_expired'}),batch),
   env.DB.prepare(`UPDATE integration_deliveries SET state='uncertain',claim=NULL,claim_until=NULL
    WHERE namespace='uptime-notifications' AND id IN (${selected}) RETURNING id`).bind(batch),
+  noteUntaken(env,`j.id IN (${selected})`,batch),
   env.DB.prepare("UPDATE notification_jobs SET claim=NULL WHERE state='queued' AND claim=?").bind(batch),
  ])
  return result[2].results.map(row=>row.id)

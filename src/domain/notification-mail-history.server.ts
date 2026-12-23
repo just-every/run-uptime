@@ -2,6 +2,7 @@ import type {Bindings} from './control.server.ts'
 import {missingOpening} from './recovery-settlement.server.ts'
 import {noDeliveryHistory,openOutcome,scheduleIdentity,unprepared} from './notification-history.server.ts'
 import {sqlNow} from './incident-admission.server.ts'
+import {noteUntaken} from './untaken-alarms.server.ts'
 
 // Mail has no Base reservation. Only a completed rate limit with a stored
 // delay explains a previous attempt on an otherwise sendable mail job.
@@ -62,6 +63,7 @@ export function expireMailClaims(env:Bindings,now:number){
    WHERE EXISTS(SELECT 1 FROM notification_jobs j WHERE j.id=s.delivery_id AND j.claim_until<=? AND ${submitted})`).bind(now,batch,now),
   env.DB.prepare(`UPDATE notification_jobs SET state='uncertain',code='claim_expired',claim=NULL,claim_until=NULL,finished_at=?
    WHERE (id,attempts) IN(SELECT delivery_id,number FROM notification_delivery_attempts WHERE code=?)`).bind(now,batch),
+  noteUntaken(env,'j.id IN(SELECT delivery_id FROM notification_delivery_attempts WHERE code=?)',batch),
   env.DB.prepare("UPDATE notification_delivery_attempts SET code='claim_expired' WHERE code=?").bind(batch),
  ]
 }
@@ -83,5 +85,6 @@ export async function finishMail(env:Bindings,id:string,claim:string,lease:numbe
    WHERE j.id=? AND j.attempts=? AND j.claim=? AND j.claim_until=? AND j.claim_until>?
     AND (changes()=1 OR (${unsubmittedMail}))`)
    .bind(state,code,retryAt??null,retryAt===undefined?now:null,id,attempt,claim,lease,now),
+  ...(state==='accepted'?[]:[noteUntaken(env,'j.id=? AND j.claim IS NULL',id)]),
  ])
 }
