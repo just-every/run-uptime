@@ -67,7 +67,7 @@ You can go back as long as the UptimeRobot account exists. Uptime does not chang
 4. Let the scheduled jobs report to both services until each has reported to UptimeRobot once.
 5. Pause the monitors in Uptime, and take away its call to an outside watcher if you set one up (`UPTIME_HEARTBEAT_URL`), or that watcher raises an alarm. Settings, history and incidents stay in Uptime, and paused monitors alert nobody.
 
-Pausing a heartbeat monitor retires its check-in address. If you come back to Uptime, resume the monitors, then create a new address for each job in the console and give it to the job.
+A paused heartbeat monitor keeps its check-in address and refuses calls. If you come back to Uptime, resume the same monitors: each job goes on with the address it has, and there is no need to import again.
 
 ## Keep your old history
 
