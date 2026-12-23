@@ -18,6 +18,11 @@ On a hosted installation the Cloudflare Worker sends queued email, signed JSON a
 
 Email, Slack, unsigned webhooks, tests and drills get one attempt per destination. Signed-webhook incident deliveries can retry with their stable ID, and a route can name [fallback contacts](#fallback-contacts) for a failed or uncertain send. When the RER Managed relay returns 429 with Retry-After, the unaccepted email stays queued until that delay expires. For single-attempt destinations, a request that ends without a clear answer is Uncertain and is never sent again automatically.
 
+## See how long it was down and who was told
+
+- **Who was told, and when:** **Sent alerts**, on **Settings › Alerts**, lists each message with its destination, time and result. **Notes and follow-up** on an incident shows the same for that incident alone, and an agent reads it with `uptime.incidents.read`.
+- **How long:** open **Incidents** on the monitor's page. **Started** is when the last of the required failed checks confirmed the outage, and **Ended** is when enough passing checks confirmed the recovery. With a check every minute, each can be a minute or two after the real change. **Recent checks** shows the first failed and the first passing check.
+
 ## Send a test
 
 Use **Send test** on a destination to queue a separate test event. A test does not change monitor evidence, open an incident or recover one.

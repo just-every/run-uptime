@@ -655,7 +655,7 @@
       "executable": true
     },
     "docs/getting-started.md": {
-      "sha256": "1423b39dd6792d1f887dfab968b4fa1a05fe5a76f8de4ed5971a2047f6ec9c99",
+      "sha256": "2ff6a574e310a894a3abd62bfe3b35abe575e29b8c7aa45c75b6d56d6a81fab9",
       "executable": false
     },
     "docs/grafana/uptime-dashboard.json": {
@@ -715,7 +715,7 @@
       "executable": false
     },
     "docs/notifications.md": {
-      "sha256": "44fd3bf1e6703b670f83946fc36bc77929ede39236ac4958d047a36fe00aedac",
+      "sha256": "0890c1d66f6308c68e235930863705a9d6b7a95d31a5b3da1ced1fde7cd1c082",
       "executable": false
     },
     "docs/oncall-handoff.md": {

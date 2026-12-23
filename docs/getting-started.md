@@ -54,6 +54,8 @@ A local copy checks and alerts only while the computer is on, awake and online. 
   cd "$HOME/run-uptime" && "$HOME/.local/bin/rer" dev --detach --port 8787
   ```
 
+  A scheduler often searches fewer folders for programs than your terminal does. If the line answers `rer: Node is missing`, put the folder of the Node you use, which `dirname "$(command -v node)"` prints, on the scheduler's `PATH`.
+
 - **Keep the port.** `--port` makes a start fail when another program holds the port. Without it Uptime can start on the next free one, and a [scheduled job's check-in address](/docs/heartbeat-jobs) names the old one.
 - **Keep the credentials.** If a check uses [a private header or sign-in](/docs/runner), set `UPTIME_CREDENTIAL_DIR` on every start, in the scheduler's line too.
 - **Choose who is told.** This copy sends no email. In **Settings › Alerts**, choose **Add destination** and give a Slack incoming webhook or your own webhook. Links in those messages open only on this computer.
