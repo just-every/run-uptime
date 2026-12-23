@@ -61,6 +61,9 @@ with `owner_agent_required`.
 An agent can propose another email address with `uptime.destinations.propose`. It
 is saved switched off, and switching it on asks for a fresh second factor, as
 adding it by hand does. The agent cannot send it a test or a drill before then.
+The outside service that notices when Uptime itself stops works the same way: an
+agent proposes its address with `uptime.watcher.propose`, and setting, replacing
+or removing it in Settings › Alerts asks the owner for a fresh second factor.
 
 The same holds for the owner adding the company's own Oncall as an **Oncall handoff**
 destination, when the deployment names that intake in `ONCALL_HANDOFF_URL` and

@@ -34,7 +34,8 @@ The [monitor response](https://betterstack.com/docs/uptime/api/list-all-existing
 4. Resume the other monitors **before you add an alert destination**. Uptime checks beside Better Stack and tells nobody. Wait until each monitor has a result and compare the two.
 5. In one sitting, in working hours: add the alert destinations, send a drill to each until a person confirms it, and hear the phone ring if somebody must be woken. Then pause the monitors and heartbeats in Better Stack. Between the two an outage can alert twice; the other order leaves a time in which nobody is told.
 6. Do not pause while an outage is open. Better Stack announced it, and Uptime does not announce again what it found before step 5.
-7. Pause in Better Stack and delete nothing until you are sure.
+7. Name a service elsewhere that notices when Uptime itself stops, in **Settings › Alerts › When Uptime itself stops**. Until it says **Working**, nobody would be told. A Better Stack heartbeat can do it, as long as that account stays: give it a grace of at least 20 minutes and do not pause it in step 5.
+8. Pause in Better Stack and delete nothing until you are sure.
 
 ## Go back
 
@@ -42,6 +43,6 @@ While the Better Stack account is open and its monitors are only paused, you can
 
 1. Check that the people, on-call calendar and maintenance windows in Better Stack are still right. Copy by hand what you added or changed in Uptime meanwhile.
 2. Let each job call both addresses again. Resume the monitors and heartbeats in Better Stack, and wait until each shows a fresh result.
-3. Then pause the monitors in Uptime, when no outage is open. Their history stays.
+3. Then pause the monitors in Uptime, when no outage is open. Their history stays. If you switch Uptime itself off, first end the check of it at the outside service, or that service raises an alarm.
 
 To switch again later, resume the same monitors in Uptime. There is no need to import a second time.

@@ -54,6 +54,7 @@ The preview lists each of these on the monitor it affects. Nothing is dropped wi
 3. Resume the other monitors **before you add an alert destination**. Uptime now checks beside UptimeRobot and can tell nobody. Wait until each monitor has a result and compare it with UptimeRobot. A site that is already down opens an incident in Uptime without an alert.
 4. In one sitting, add and test the alert destinations in Uptime, then pause the monitors in UptimeRobot. Between the two, a new outage can alert twice; the other order leaves a moment in which nobody is told.
 5. Outages that were open before step 4 were announced by UptimeRobot, and Uptime does not announce them again. Follow them in Uptime's incidents.
+6. Name a service elsewhere that notices when Uptime itself stops, in **Settings › Alerts › When Uptime itself stops**. Until it says **Working**, nobody would be told. An UptimeRobot heartbeat monitor can do it, as long as that account stays: give it a grace of at least 20 minutes and do not pause it in step 4.
 
 You can close the UptimeRobot account when every monitor you need has a fresh result in Uptime, every job reports to its new heartbeat URL, a test alert reached each person, your status pages have a new home and you have saved the incidents. UptimeRobot deletes incidents after 3 to 24 months, depending on the plan.
 
@@ -65,7 +66,7 @@ You can go back as long as the UptimeRobot account exists. Uptime does not chang
 2. Put the people on UptimeRobot's lists who get the alerts **today**. A list saved before the switch brings back old addresses and people who have left. Copy also what changed in Uptime since: new and removed sites, keywords, intervals and planned silences.
 3. Raise one test alarm in UptimeRobot and let each person say that it arrived. Only then set the alert routes in Uptime to nobody. In between, an outage alerts twice; the other order leaves a moment in which nobody is told.
 4. Let the scheduled jobs report to both services until each has reported to UptimeRobot once.
-5. Pause the monitors in Uptime, and take away its call to an outside watcher if you set one up (`UPTIME_HEARTBEAT_URL`), or that watcher raises an alarm. Settings, history and incidents stay in Uptime, and paused monitors alert nobody.
+5. Pause the monitors in Uptime. If you switch Uptime itself off, first end the check of it at the outside service, or that service raises an alarm. Settings, history and incidents stay in Uptime, and paused monitors alert nobody.
 
 A paused heartbeat monitor keeps its check-in address and refuses calls. If you come back to Uptime, resume the same monitors: each job goes on with the address it has, and there is no need to import again.
 

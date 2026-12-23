@@ -8,8 +8,7 @@ import {hostedInstallation} from './hosted-runner.ts'
 import {listRunners} from './runner-registration.server.ts'
 import {unstartedListed} from './check-setup.server.ts'
 import {legacyMonitoringWarning} from './legacy-monitoring.server.ts'
-// @ts-ignore Edition-owned URL boundary.
-import {publicTarget} from './public-target.mjs'
+import {watcherCalls} from './outside-watcher.server.ts'
 import {ordinaryMonitor,watchableMonitor,watchDuration,type DueWatch} from './due-watch.server.ts'
 async function ownerNotice(env:Bindings,id:string,subject:string,text:string,now:number,retryMs:number){
  if(!mailSender(env))return;
@@ -54,14 +53,19 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  if(!due.heartbeat&&(!runnersHealthy||!canMail))return;
  const response=await selfCheck();if(!response.ok)return;
  const pingMs=watchDuration(env.UPTIME_HEARTBEAT_INTERVAL_MS,300000);
- if(due.heartbeat&&env.UPTIME_HEARTBEAT_URL){
-  const url=publicTarget(env.UPTIME_HEARTBEAT_URL);if(url.protocol!=='https:')throw Error('External heartbeat requires HTTPS');
+ const watcher=await watcherCalls(env);
+ if(due.heartbeat&&watcher.calls.length){
   const id='external-heartbeat';
   const attempt=await claimAuxiliary(env,'watch',id,now,{repeatMs:pingMs});
   if(attempt){
    await submitAuxiliary(env,attempt);
-   let outcome='uncertain',code='heartbeat_result_unknown';
-   try{const result=await demoEffect(()=>fetch(url.href,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(10000)}),()=>new Response(null,{status:200}));outcome=result.ok?'accepted':'rejected';code=result.ok?'heartbeat_accepted':'heartbeat_rejected';await result.body?.cancel()}catch{}
+   // The host's address and the owner's are one execution with one time. The code says which of the two did not take the call.
+   const answers=await Promise.all(watcher.calls.map(async({by,url})=>{
+    try{const result=await demoEffect(()=>fetch(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(10000)}),()=>new Response(null,{status:200}));const taken=result.ok;await result.body?.cancel();return {by,outcome:taken?'accepted':'rejected'}}
+    catch{return {by,outcome:'uncertain'}}
+   }));
+   const failed=answers.filter(answer=>answer.outcome!=='accepted'),outcome=failed.find(answer=>answer.outcome==='uncertain')?.outcome??failed[0]?.outcome??'accepted';
+   const code=!failed.length?'heartbeat_accepted':failed.length<answers.length?`heartbeat_${failed[0].by}_failed`:outcome==='rejected'?'heartbeat_rejected':'heartbeat_result_unknown';
    await finishAuxiliary(env,attempt,outcome,code);
   }
  }
@@ -70,7 +74,8 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  const digestId=`healthy-digest:${Math.floor(now/digestMs)}`;
  const sent=await env.DB.prepare("SELECT 1 FROM auxiliary_attempts WHERE scope='watch' AND job_id=? AND outcome IN ('accepted','uncertain')").bind(digestId).first();
  if(sent)return;
- if(env.UPTIME_HEARTBEAT_URL){
+ if(watcher.lost)return;
+ if(watcher.calls.length){
   const ping=await env.DB.prepare("SELECT at,outcome FROM monitoring_watch WHERE id='external-heartbeat'").first<{at:number;outcome:string}>();
   if(ping?.outcome!=='accepted'||now-ping.at>pingMs)return;
  }
@@ -83,5 +88,5 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
   WHERE ${ordinaryMonitor} AND NOT EXISTS(SELECT 1 FROM uptime_agent_disposable_monitors own WHERE own.monitor_id=m.id)`).first<{total:number;paused:number}>(),{total,paused}=watching!;
  const pausedText=paused?`${paused} of ${total} checks ${paused===1?'is':'are'} paused`:'';
  const warningText=await legacy();
- await ownerNotice(env,digestId,warningText?'Uptime: monitoring configuration needs attention':paused*2>total?`Uptime: ${pausedText}`:'Uptime: all healthy',`${pausedText?`${pausedText}. Nothing is checked or alerted there until you resume ${paused===1?'it':'them'}. Every check that runs is healthy.\n\n`:''}Scheduled monitoring and runner contact are healthy as this mail is written. It is not a report on the past week: open a monitor's Reports to see how much of that time was observed.${env.UPTIME_HEARTBEAT_URL?' The configured external heartbeat is healthy.':''} Keep the mailbox and phone receiving watcher notices independent of the hosting provider. A missing weekly digest is a signal to investigate.${warningText?`\n\n${warningText}`:''}`,now,retryMs)
+ await ownerNotice(env,digestId,warningText?'Uptime: monitoring configuration needs attention':paused*2>total?`Uptime: ${pausedText}`:'Uptime: all healthy',`${pausedText?`${pausedText}. Nothing is checked or alerted there until you resume ${paused===1?'it':'them'}. Every check that runs is healthy.\n\n`:''}Scheduled monitoring and runner contact are healthy as this mail is written. It is not a report on the past week: open a monitor's Reports to see how much of that time was observed.${watcher.calls.length?' The configured external heartbeat is healthy.':' No outside service watches Uptime itself: set one in Settings › Alerts, so that somebody is told when Uptime stops.'} Keep the mailbox and phone receiving watcher notices independent of the hosting provider. A missing weekly digest is a signal to investigate.${warningText?`\n\n${warningText}`:''}`,now,retryMs)
 }

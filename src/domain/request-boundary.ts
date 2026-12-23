@@ -104,6 +104,8 @@ export const apiRoutes:readonly Route[]=[
  {method:'DELETE',path:'/api/runners/:id/binding',params:id,body:'none'},
  {method:'GET',path:'/api/external-check',body:'none'},
  {method:'POST',path:'/api/external-check',body:'object'},
+ {method:'GET',path:'/api/outside-watcher',body:'none'},
+ {method:'POST',path:'/api/outside-watcher',body:'object'},
  {method:'POST',path:'/api/runner/join',body:'object'},
  {method:'POST',path:'/api/runner/enroll',body:'object'},
  {method:'POST',path:'/api/runner/claim',body:'empty'},
