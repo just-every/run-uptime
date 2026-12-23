@@ -129,7 +129,7 @@ export class NotificationRepository extends IntegrationsRepository {
  }
  // A dispatcher must supply custody in the reservation transaction.
  async claim(_id:string,_now:number,_leaseMs:number):ReturnType<IntegrationsRepository['claim']>{throw Error('Notification reservation required')}
- async recoverExpired(now:number){await releaseQuietClaims(this.env,now);const recovered=await recoverExpiredDeliveries(this.env,now);await this.env.DB.batch(expireMailClaims(this.env,now));await retireObsoleteCredentials(this.env);return recovered}
+ async recoverExpired(now:number){await releaseQuietClaims(this.env,now);const recovered=await recoverExpiredDeliveries(this.env,now);await expireMailClaims(this.env,now);await retireObsoleteCredentials(this.env);return recovered}
 }
 /** Sends queued email, then prepares queued webhook and Slack jobs for whichever dispatcher claims them first: the
  * hosted Worker's cron or a private runner's poll. Both use one Base delivery row, so a job is sent at most once. */

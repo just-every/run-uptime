@@ -2,6 +2,8 @@ import {incidentProof,incidentReady,sqlNow as databaseNow} from './incident-admi
 import {effectiveState,withdrawn} from './incident-contacts.server.ts'
 import {reportDeliveryReady} from './reports/recurring.server.ts'
 import {teamDeliveryReady} from './alert-team-policy.ts'
+import {offeredAgain,OUTAGE_OVER} from './alert-route-delivery.server.ts'
+import {mayHaveArrived} from './mail-offers.ts'
 import {contactQuietUntil,type ContactQuietHours} from './contact-quiet.ts'
 import type {Bindings} from './control.server.ts'
 import {auditStatement,automated} from './audit.server.ts'
@@ -52,15 +54,16 @@ export async function refreshContactQuiet(env:Bindings,id?:string){
    .bind(until,checkedUntil,row.trigger_job_id,row.quiet_rules,row.route_quiet_rules,now);
  }));
 }
-// A first notice that failed or stayed uncertain is never sent again, but the reminders chosen for this contact still come:
-// each is a new message, and this contact is the one that has not heard of the outage. A fallback contact that steps in does not
-// change that: it may not take its notice either.
+// While a first notice waits for its next try, no reminder is made beside it. After one that is not sent again, failed or
+// uncertain, the reminders chosen for this contact still come: each is a new message, and this contact is the one that has
+// not heard of the outage. A fallback contact that steps in does not change that: it may not take its notice either.
 // At most one queued reminder per original contact. A send which missed
 // several slots covers them up to its own start, including a delayed initial.
 // One that came late also covers the slot that follows in less than half the
 // interval, so that nobody hears the same twice within minutes. Reminders set
-// less than ten minutes apart are meant to come that close.
-const COVERS_NEXT=10*60000
+// less than ten minutes apart are meant to come that close, but not within a
+// minute of a first mail that came late.
+const COVERS_NEXT=10*60000,LATE_COVERS=60000
 const sameContact=`${contactMatch('r')} AND json_extract(r.event,'$.kind')='reminder'`
 const repeatReady=`${active} AND ${incidentReady('t')}
  AND s.next_at<=${databaseNow} AND s.repeat_ms>0 AND t.state<>'imported-inactive'
@@ -80,6 +83,9 @@ export async function advanceContactSchedules(env:Bindings){
  await env.DB.batch([
   env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='team_recipient_ineligible',finished_at=? WHERE state='queued' AND NOT ${teamDeliveryReady()} AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=j.id AND d.state<>'queued')`).bind(now),
   env.DB.prepare(`UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace='uptime-notifications' AND state='queued' AND id IN(SELECT id FROM notification_jobs WHERE code='team_recipient_ineligible')`).bind(now),
+  // The outage ended before this mail got through: the contact gets one that says from when to when it was (alert-route-delivery).
+  env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='${OUTAGE_OVER}',claim_until=NULL,finished_at=? WHERE state='queued' AND json_extract(j.event,'$.kind')='trigger' AND ${offeredAgain('j')} AND NOT ${withdrawn()}
+   AND EXISTS(SELECT 1 FROM outbox r WHERE r.monitor_id=json_extract(j.event,'$.monitorId') AND r.kind='recovery' AND json_extract(r.event,'$.incidentKey')=json_extract(j.event,'$.incidentKey'))`).bind(now),
   env.DB.prepare(`UPDATE notification_jobs AS j SET state='rejected',code='contact_schedule_stopped',finished_at=? WHERE state='queued' AND json_extract(j.event,'$.kind') IN ('trigger','reminder','slow','slow_reminder','dependency') AND (${withdrawn()} OR (NOT ${contactReady('j',String(now))}
    AND EXISTS(SELECT 1 FROM alert_contact_schedules s JOIN notification_jobs t ON t.id=s.trigger_job_id WHERE t.destination_id=j.destination_id AND s.monitor_id=json_extract(j.event,'$.monitorId') AND s.incident_key=json_extract(j.event,'$.incidentKey') AND (${closed} OR ${dependencyPrimaryAccepted('j')} OR (json_extract(j.event,'$.kind') IN ('reminder','slow_reminder') AND NOT (${active}))))))
    AND NOT EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=j.id AND d.state<>'queued')`).bind(now),
@@ -90,12 +96,13 @@ export async function advanceContactSchedules(env:Bindings){
    (SELECT MAX(a.started_at) FROM notification_jobs r JOIN notification_delivery_attempts a ON a.delivery_id=r.id
      WHERE r.id=t.id OR (${sameContact})) last_start,
    (SELECT MAX(a.started_at) FROM notification_jobs r JOIN notification_delivery_attempts a ON a.delivery_id=r.id
-     WHERE a.outcome_category IN ('accepted','uncertain') AND (r.id=t.id OR (${sameContact}))) last_heard
+     WHERE (a.outcome_category='accepted' OR ${mayHaveArrived('a')}) AND (r.id=t.id OR (${sameContact}))) last_heard,
+  (SELECT MAX(a.started_at) FROM notification_delivery_attempts a WHERE a.delivery_id=t.id AND t.kind='email' AND a.number>1 AND (a.outcome_category='accepted' OR ${mayHaveArrived('a')})) late_first
    FROM alert_contact_schedules s JOIN notification_jobs t ON t.id=s.trigger_job_id
    WHERE s.next_at<=? AND ${repeatReady} ORDER BY s.next_at LIMIT 100`).bind(now,proof.json).all<any>();
  for(const row of rows.results){
   const future=row.due_at+(Math.floor((now-row.due_at)/row.repeat_ms)+1)*row.repeat_ms
-  if(JSON.parse(row.event).kind==='trigger'&&(row.last_start!==null&&row.last_start>=row.next_at||row.repeat_ms>=COVERS_NEXT&&row.last_heard!==null&&row.last_heard>row.next_at-row.repeat_ms/2)){
+  if(JSON.parse(row.event).kind==='trigger'&&(row.last_start!==null&&row.last_start>=row.next_at||row.repeat_ms>=COVERS_NEXT&&row.last_heard!==null&&row.last_heard>row.next_at-row.repeat_ms/2||row.late_first!==null&&row.late_first>row.next_at-LATE_COVERS)){
    await env.DB.prepare('UPDATE alert_contact_schedules SET next_at=? WHERE trigger_job_id=? AND next_at=?').bind(future,row.trigger_job_id,row.next_at).run()
    continue
   }
@@ -124,8 +131,8 @@ export async function nextContactFollowupDetail(env:Bindings,incidentId:string){
   WHERE initial.id=t.id AND (${effectiveState('initial','di')} IN ('queued','sending','accepted') OR (${effectiveState('initial','di')} IN ('rejected','uncertain')
    AND EXISTS(SELECT 1 FROM notification_delivery_attempts tried WHERE tried.delivery_id=initial.id)))))`;
  const row=await env.DB.prepare(`SELECT t.id AS deliveryId,
-  CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>?) THEN MAX(s.due_at,COALESCE(s.quiet_until,s.due_at)) WHEN ${active} AND s.next_at IS NOT NULL AND ${repeats} THEN MAX(s.next_at,COALESCE(s.quiet_until,s.next_at)) ELSE NULL END AS due,
-  CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>?) THEN 'notification' ELSE 'reminder' END AS kind
+  CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>? OR ${offeredAgain('t')}) THEN MAX(s.due_at,COALESCE(s.quiet_until,s.due_at),COALESCE(CASE WHEN ${offeredAgain('t')} THEN t.claim_until END,s.due_at)) WHEN ${active} AND s.next_at IS NOT NULL AND ${repeats} THEN MAX(s.next_at,COALESCE(s.quiet_until,s.next_at)) ELSE NULL END AS due,
+  CASE WHEN t.state='queued' AND (s.due_at>? OR s.quiet_until>? OR ${offeredAgain('t')}) THEN 'notification' ELSE 'reminder' END AS kind
   FROM alert_contact_schedules s JOIN notification_jobs t ON t.id=s.trigger_job_id WHERE t.event_id=? AND NOT ${closed} ORDER BY due IS NULL,due,t.id LIMIT 1`).bind(now,now,now,now,incidentId).first<{deliveryId:string;due:number|null;kind:'notification'|'reminder'}>();
  return row?.due===null||!row?null:row;
 }

@@ -16,11 +16,17 @@ Only scheduled incident changes produce notifications: a trigger when a failure 
 
 On a hosted installation the Cloudflare Worker sends queued email, signed JSON and Slack requests itself, with no private runner needed. Owner-console requests prompt due checks and sends while you use it. The one-minute Cron schedule continues work afterwards, but Cloudflare can take up to about two hours to activate it after deployment; queued does not promise delivery within a minute. A [private runner](/docs/runner), if you keep one, also sends them when it polls; whichever claims a delivery first sends it, under the same claim and attempt rules. On your own computer the local runner sends signed JSON and Slack requests; development email completes without sending.
 
-Email, Slack, unsigned webhooks, tests and drills get one attempt per destination. Signed-webhook incident deliveries can retry with their stable ID, and a route can name [fallback contacts](#fallback-contacts) for a failed or uncertain send. When the RER Managed relay returns 429 with Retry-After, the unaccepted email stays queued until that delay expires. For single-attempt destinations, a request that ends without a clear answer is Uncertain and is never sent again automatically.
+What Uptime does when a message is not taken depends on its kind:
+
+- **Emails that say an outage began or ended** are [offered again](#when-the-mail-provider-does-not-take-an-email) until the mail provider takes them or nobody needs them any more.
+- **Signed webhooks** about an incident are [offered again](#when-a-contact-does-not-take-an-alarm) with the same ID.
+- **Everything else gets one attempt:** Slack messages, unsigned webhooks, tests, drills, reports and every other email, reminders included. A request that ends without a clear answer is Uncertain and is never sent again automatically. One exception: when the RER Managed relay returns 429 with Retry-After, the unaccepted email stays queued until that delay expires.
+
+A route can name [fallback contacts](#fallback-contacts) for a failed or uncertain send.
 
 ## See how long it was down and who was told
 
-- **Who was told, and when:** **Sent alerts**, on **Settings › Alerts**, lists each message with its destination, time and result. **Notes and follow-up** on an incident shows the same for that incident alone, and an agent reads it with `uptime.incidents.read`.
+- **Who was told, and when:** **Sent alerts**, on **Settings › Alerts**, lists each message with its destination, time and result. **Notes and follow-up** on an incident shows the same for that incident alone, and an agent reads it with `uptime.incidents.read`. Under **Follow-up** it first says whether anybody took a notice of the outage, and lists each notice that has not got through: since when, why, and when it is tried next.
 - **How long:** open **Incidents** on the monitor's page. **Started** is when the last of the required failed checks confirmed the outage, and **Ended** is when enough passing checks confirmed the recovery. With a check every minute, each can be a minute or two after the real change. **Recent checks** shows the first failed and the first passing check.
 
 ## Send a test
@@ -68,7 +74,7 @@ Consent, schedules, internal reminders and proposals stay installation-local and
 
 ## Uncertain results
 
-Email, Slack, unsigned webhooks, test sends and drills get one automatic attempt. A server error, timeout, lost connection or unrecognized response stays Uncertain and is not resent automatically. Signed-webhook incident deliveries retry with the same stable ID; an alarm that was not taken is [offered on](#when-a-contact-does-not-take-an-alarm) until it is taken or the outage is over, unless you saved a limit of your own. Look at the receiver before taking manual action.
+Slack, unsigned webhooks, test sends, drills and every email that does not say an outage began or ended get one automatic attempt. A server error, timeout, lost connection or unrecognized response stays Uncertain and is not resent automatically. An email about the beginning or end of an outage is [offered again](#when-the-mail-provider-does-not-take-an-email). Signed-webhook incident deliveries retry with the same stable ID; an alarm that was not taken is [offered on](#when-a-contact-does-not-take-an-alarm) until it is taken or the outage is over, unless you saved a limit of your own. Look at the receiver before taking manual action.
 
 ## Keep secrets safe
 
@@ -102,7 +108,7 @@ There is no Teams, Discord, SMS, on-call paging, escalation or public status com
 
 Choose the scope and contacts, then **Preview route**. Review every selected/excluded contact, unavailable credential or mail sender, and every affected monitor before **Apply reviewed route**. A narrower monitor route remains visible when editing a broader scope. A change to the route, a recipient, a credential or an affected monitor invalidates the preview. A change to another scope invalidates it only where it alters who an affected monitor tells, so several reviewed routes can be applied one after the other. Changes are audited, and the panel retains recent before/after selections.
 
-A confirmed incident binds its trigger’s recipients and credential versions. Recovery waits for provider acceptance of that trigger and goes only to the same still-enabled contact and credential. An unsuccessful or uncertain trigger, deleted/disabled contact or rotated credential cannot receive an orphan recovery; a newly selected contact cannot receive recovery for an incident it missed. Acceptance remains separate from human receipt. Pausing or changing the monitor never erases its observations.
+A confirmed incident binds its trigger’s recipients and credential versions. Recovery waits for the outcome of that trigger and goes only to the same still-enabled contact and credential that accepted it, or that may have got it by email. Any other unsuccessful or uncertain trigger, a deleted/disabled contact or a rotated credential cannot receive an orphan recovery; only an email that waited until the outage was over is followed by one that [says so](#when-the-mail-provider-does-not-take-an-email); a newly selected contact cannot receive recovery for an incident it missed. Acceptance remains separate from human receipt. Pausing or changing the monitor never erases its observations.
 
 Owner APIs are `GET /api/monitors/{id}/alert-route` and POST `.../preview` and `.../apply`. The installation default also has `GET /api/alert-route` and POST `/api/alert-route/preview` and `/api/alert-route/apply`, which take the same fields at installation scope (no `scope`, or `installation`); its read adds each destination's readiness and `overrides`, the monitors whose route is set at monitor, service or group scope. Preview accepts `scope` (monitor/service/group/installation), `mode` (inherit or selected; all replaces inherit for installation), `destinationIds`, an optional `fallback` (`{"destinationIds":[…],"deadlineSeconds":120}`) and the current `expectedRevision`. Apply adds the reviewed `digest`. Route configuration, detailed history and trigger/recovery matching remain installation-local; opaque action audit is portable, and restored monitoring stays inactive. Certificate and domain expiry warnings and renewals go once to the contacts and teams the route selects; its filters, delays, reminders, quiet hours and fallbacks do not apply to them.
 
@@ -124,8 +130,11 @@ open incidents keep their confirmation-time policy and credential.
 
 Delays start at confirmed failure. Recovery before a delay expires cancels that
 contact's trigger and recovery. Recovery goes only to a contact that accepted the
-trigger or one of its reminders, with recovery enabled. A contact whose trigger
-failed or stayed uncertain still gets its reminders, also when a [fallback
+trigger or one of its reminders, or that may have got one by email, with recovery
+enabled. While an email trigger waits for its [next
+try](#when-the-mail-provider-does-not-take-an-email), its reminders wait too. A
+contact whose trigger failed or stayed uncertain and is not sent again
+still gets its reminders, also when a [fallback
 contact](#fallback-contacts) steps in. A notice that arrives late, for example
 after quiet hours, also counts for the reminder due less than half an interval
 after it. Every reminder is a new event with the
@@ -153,19 +162,56 @@ restore. Monitor and destination erasure remove their schedules.
 
 ## When a contact does not take an alarm
 
-Signed webhook incident deliveries retry with the same stable webhook ID. The default is six attempts within ten minutes, with exponential backoff and at most 20% jitter. Retry-After is a minimum; a delay beyond the remaining window of a limit you saved fails with `retry_window_exhausted`. Other 4xx responses stop immediately and retain their HTTP code. Email, Slack, unsigned webhook, test and drill sends keep one attempt; proven-unaccepted relay mail 429 requeue is unchanged. An owner can PATCH `/api/notifications/preferences` with `{"retryPolicy":{"maxAttempts":6,"windowMs":600000}}` (1–10 attempts; 1000–86400000 ms). Changes apply to newly prepared deliveries.
+Signed webhook incident deliveries retry with the same stable webhook ID. The default is six attempts within ten minutes, with exponential backoff and at most 20% jitter. Retry-After is a minimum; a delay beyond the remaining window of a limit you saved fails with `retry_window_exhausted`. Other 4xx responses stop immediately and retain their HTTP code. Slack, unsigned webhook, test and drill sends keep one attempt: nobody can tell there whether a second message would arrive beside the first. Email has [rules of its own](#when-the-mail-provider-does-not-take-an-email), and the retry limit does not apply to it. An owner can PATCH `/api/notifications/preferences` with `{"retryPolicy":{"maxAttempts":6,"windowMs":600000}}` (1–10 attempts; 1000–86400000 ms). Changes apply to newly prepared deliveries.
 
 With the default, Uptime does not give up on an alarm. When none of the six tries was taken, it offers the same alarm again about every five minutes in the first hour and about every fifteen minutes after that, until the receiver takes it or the outage is over. The webhook ID stays the same, so a receiver that did take an earlier try opens nothing twice. After the outage, a pause of the monitor or a stop of the incident's follow-up, it is not offered any more. **Sent alerts** keeps the first tries and the latest two. An alarm refused with another 4xx, or put off for more than 24 hours, is not offered again. If you save a limit other than six attempts in ten minutes, that limit is the end of the delivery. Recoveries, reminders and other messages keep the limit in both cases.
 
-When a contact does not take an alarm, you are told in another way: at once if it is refused for good, otherwise about two minutes after the first try. One message names every such alarm of that moment, and there is at most one in five minutes. You get one more when the alarm is taken or over. It goes to the other email and Slack destinations whose recipient confirmed a [drill](#run-an-alert-drill), or to the owner's sign-in address when there is none. Because the message names monitors, only a destination that hears of every monitor gets it. This covers email and Slack contacts too, which are never sent the same alarm twice. Without email and without such a destination, only **Sent alerts** shows it.
+When a contact does not take an alarm, you are told in another way: at once if it is refused for good, otherwise about two minutes after the first try. One message names every such alarm of that moment, and there is at most one in five minutes. You get one more when the alarm is taken or over. It goes to the other email and Slack destinations whose recipient confirmed a [drill](#run-an-alert-drill), or to the owner's sign-in address when there is none. Because the message names monitors, only a destination that hears of every monitor gets it. This covers email and Slack contacts too. A Slack message is not sent twice; an email about the outage is offered again, and the message says so. While the mail provider does not take such emails, no other email contact is asked to pass the news on: the message goes to a Slack destination as above, or else to the owner's sign-in address, and if that is refused too, you are told later of the alarms that are still not taken. Without email and without such a destination, only **Sent alerts** and the incident show it.
 
 Retry times and attempt metadata survive restart, are included in inactive archives, and are erased with their destination or monitor.
+
+## When the mail provider does not take an email
+
+Uptime hands an email to your mail provider. When the provider does not take an email that says an outage began or ended, Uptime offers the same email again. An outage nobody hears of is worse than an email that comes twice. Reminders, reports, tests, drills and all other emails still get one attempt.
+
+What happens next depends on the provider's answer:
+
+| Answer | What Uptime does |
+| --- | --- |
+| Refused for good, such as HTTP 400 or an address, key or sender that is not valid | It does not try again. The first [fallback contact](#fallback-contacts) is told at once, and you are told the reason. |
+| Out of service or too busy for now: HTTP 503, 521, 523, 525 or 429 | It tries again after about a minute, then with pauses that grow to 5 minutes in the first hour. After that it tries every 15 minutes, and every hour after the first day. If the RER Managed relay names a time with a 429, Uptime waits at least until then. |
+| No clear answer: a timeout, a lost connection or another server error such as HTTP 500 | The email may have arrived. Uptime tries again after 2 minutes, then 4, 8, 16 and so on up to 4 hours, but no longer than the reminder interval you set for that contact, for as many tries as there would be reminders. |
+
+**A second email can arrive.** After an answer that was not clear, the first email may already be in the inbox. Resend drops a second email with the same delivery ID for 24 hours, so with Resend Uptime keeps to the shorter pauses for the first 23 hours. We know of no such promise from SendGrid, Cloudflare Email Sending or the RER Managed relay: with them, the same "Down" email can arrive more than once.
+
+**How long.** A "Down" email is offered until the provider takes it or the outage is over. It also stops when:
+
+- somebody stops the incident's follow-up or resolves it;
+- somebody acknowledges the incident, if you chose that acknowledgement stops this contact's reminders;
+- the monitor is paused;
+- the destination is disabled, deleted or given another address;
+- for a fallback contact, the contact before it takes the alarm.
+
+After a pause, the next fallback contact is still told at the deadline. After an acknowledgement it is told too, unless acknowledgement stops its own reminders.
+
+A "Recovered" email is offered for at most 24 hours. When the answers are not clear, it is tried three times at most, except with Resend.
+
+**Meanwhile.** This contact's reminders wait, so that nothing arrives beside the first email. Quiet hours hold the next try too. A fallback contact is told once the deadline in the route has passed since the first try. While the provider refuses, each run sends one waiting email to see whether it works again; the others keep their place. Emails that were never tried go first, then waiting "Down" emails, then waiting "Recovered" ones.
+
+**When the outage is over.**
+
+- A contact that took a notice, or may have got one, gets the "Recovered" email, if it is set to receive recoveries.
+- A contact whose "Down" email was tried and never got through gets one email instead: "Was down:" with the monitor's name. It says from when to when it was down, whether it is up now, and that the mail provider did not take the earlier email. This contact gets it even if it is set to receive no recoveries.
+- If the monitor is down again by the time a late email leaves, the email says so.
+- A contact that was never tried, because of its delay or quiet hours, gets nothing. Nor does one whose email was stopped by a pause or a person before it could have arrived.
+
+**Where you see it.** The incident's **Follow-up** says whether anybody took a notice, for example "Nobody has been told of this outage.", and lists what waits, why, and the time of the next try. **Sent alerts** shows the same for each email. An agent finds it under `notices` in `uptime.incidents.list` and `uptime.incidents.read`.
 
 ## Fallback contacts
 
 A route that selects its contacts can also name up to three fallback contacts, in order, and an uncertain deadline (5 to 3600 seconds; 120 by default). Set them under **Fallback contacts** in **Edit alert route**, or send `fallback` to the route API.
 
-When a selected contact's trigger fails, or is still uncertain at the deadline (a signed webhook that is still retrying counts), the first fallback gets the same incident with a line naming that contact and its outcome. If that fallback also fails or stays uncertain, the next one gets it. Each fallback keeps its own delay, quiet hours and recovery setting. Uptime messages only contacts the route names.
+When a selected contact's trigger fails, or is still uncertain at the deadline (a signed webhook or an email that is still being tried counts, from its first try), the first fallback gets the same incident with a line naming that contact and its outcome. If that fallback also fails or stays uncertain, the next one gets it. Each fallback keeps its own delay, quiet hours and recovery setting. Uptime messages only contacts the route names.
 
 Open **Quiet hours** under a fallback contact to hold its alerts during a daily window. Choose start and end times and an IANA time zone, such as `Australia/Brisbane`. An end earlier than the start means overnight; equal times are refused. Quiet hours are off by default. The API accepts `contactSettings[contactId].quietHours` as `{"timeZone":"Australia/Brisbane","start":"22:00","end":"07:00"}`. Omit it to turn quiet hours off.
 
@@ -179,7 +225,7 @@ This informs you and never refuses a save. To close such a gap, shorten one cont
 
 **Sent alerts** shows both sides: the earlier contact lists the fallback it started, and the fallback names the contact it followed. A later acceptance of the earlier contact does not recall a fallback; both stay visible. When the last fallback also fails, the history says the chain ended and follow-up is yours.
 
-A followed provider's dependency notice starts the route's chain as a trigger does. Reminders, slow notices, tests and drills never start a chain. Email and Slack are still never resent. Every attempt, including email and fallback attempts, is kept with its scheduled and start times, outcome, code and any Retry-After, but never a request body or credential. Archives carry these records and webhook deliveries without webhook request bodies; restore rebuilds webhook bodies from their archived events and never sends anything. Other historical message data is preserved. Erasing a destination also erases fallback alerts that name it.
+A followed provider's dependency notice starts the route's chain as a trigger does. Reminders, slow notices, tests and drills never start a chain. A dependency notice by email or Slack is still never resent. Every attempt, including email and fallback attempts, is kept with its scheduled and start times, outcome, code and any Retry-After, but never a request body or credential. Archives carry these records and webhook deliveries without webhook request bodies; restore rebuilds webhook bodies from their archived events and never sends anything. Other historical message data is preserved. Erasing a destination also erases fallback alerts that name it.
 
 ## Dependency notices
 

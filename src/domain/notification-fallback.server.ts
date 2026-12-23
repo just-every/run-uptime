@@ -8,9 +8,12 @@ import {defaultContactSettings,type ContactSettings} from './contact-schedule.ts
 const namespace='uptime-notifications';
 /** Attempts on a fallback contact's own delivery are fallback-phase records; others are the contact's retries. */
 export const attemptPhase=(job='j')=>`CASE WHEN json_extract(${job}.event,'$.fallbackContext') IS NULL THEN 'retry' ELSE 'fallback' END`;
-const jobState=`CASE WHEN j.state<>'queued' THEN j.state ELSE COALESCE(d.state,j.state) END`;
+// A pause or an acknowledgment ends the further tries of a mail that nobody took, not the turn of the next contact.
+const stoppedMail=`(j.kind='email' AND j.code='contact_schedule_stopped' AND EXISTS(SELECT 1 FROM notification_delivery_attempts tried
+ WHERE tried.delivery_id=j.id AND tried.finished_at IS NOT NULL))`;
+const jobState=`CASE WHEN ${stoppedMail} THEN 'uncertain' WHEN j.state<>'queued' THEN j.state ELSE COALESCE(d.state,j.state) END`;
 const jobRows=`SELECT j.id,j.destination_id,j.destination_name,j.kind,j.event,j.finished_at,${jobState} state,
- CASE WHEN j.state='rejected' THEN j.code ELSE COALESCE((SELECT a.code FROM notification_delivery_attempts a WHERE a.delivery_id=j.id AND a.finished_at IS NOT NULL ORDER BY a.number DESC LIMIT 1),j.code) END code,
+ CASE WHEN j.state='rejected' AND NOT ${stoppedMail} THEN j.code ELSE COALESCE((SELECT a.code FROM notification_delivery_attempts a WHERE a.delivery_id=j.id AND a.finished_at IS NOT NULL ORDER BY a.number DESC LIMIT 1),j.code) END code,
  (SELECT MIN(a.started_at) FROM notification_delivery_attempts a WHERE a.delivery_id=j.id) started_at
  FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='${namespace}' AND d.id=j.id`;
 // Codes that end a send without it failing to reach its contact: nothing to escalate.

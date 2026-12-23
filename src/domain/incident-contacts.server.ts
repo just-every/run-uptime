@@ -1,5 +1,5 @@
 import {incidentKind,incidentReady,sqlNow} from './incident-admission.server.ts'
-import {recoveryAccepted} from './alert-route-delivery.server.ts'
+import {offeredAgain,recoveryAccepted} from './alert-route-delivery.server.ts'
 import {pausedIncident} from './incidents.server.ts'
 import {OFFER_EVERY_MS} from './notification-retry.ts'
 
@@ -13,17 +13,19 @@ export const parentAccepted=(job:string)=>`NOT EXISTS(
  LEFT JOIN notification_jobs parent ON parent.id=json_extract(named.value,'$.deliveryId') LEFT JOIN integration_deliveries pd ON pd.id=parent.id AND pd.namespace='uptime-notifications'
  WHERE (parent.event_id=${job}.event_id AND ${effectiveState('parent','pd')}<>'accepted')
  OR (parent.id IS NULL AND json_extract(named.value,'$.code')='destination_unavailable'))`
+const ownAck=(job:string)=>`(SELECT stop_on_ack FROM alert_contact_schedules WHERE trigger_job_id=${job}.id)`
 export const withdrawn=(job='j')=>`(json_extract(${job}.event,'$.kind')='trigger' AND
- (${stopped(job+'.event_id','0')} OR (json_extract(${job}.event,'$.fallbackContext') IS NOT NULL AND
- (${parentAccepted(job)} OR ${stopped(job+'.event_id',`(SELECT stop_on_ack FROM alert_contact_schedules WHERE trigger_job_id=${job}.id)`)}))))`
+ (${stopped(job+'.event_id','0')} OR (${offeredAgain(job)} AND (${pausedIncident(job+'.event_id')} OR ${stopped(job+'.event_id',ownAck(job))})) OR (json_extract(${job}.event,'$.fallbackContext') IS NOT NULL AND
+ (${parentAccepted(job)} OR ${stopped(job+'.event_id',ownAck(job))}))))`
 
 // When a new incident overtakes a queued close for this same contact,
 // give the matched close its own turn first, without blocking other contacts.
+// A close that its mail provider refused has had that turn.
 const pendingClose=(job:string)=>`EXISTS(SELECT 1 FROM notification_jobs prior
  LEFT JOIN integration_deliveries old ON old.namespace='uptime-notifications' AND old.id=prior.id
  WHERE prior.destination_id=${job}.destination_id AND prior.credential_id=${job}.credential_id
  AND json_extract(prior.event,'$.monitorId')=json_extract(${job}.event,'$.monitorId')
- AND json_extract(prior.event,'$.kind')='recovery' AND prior.created_at<=${job}.created_at
+ AND json_extract(prior.event,'$.kind')='recovery' AND prior.created_at<=${job}.created_at AND NOT (prior.state='queued' AND ${offeredAgain('prior')})
  AND ${effectiveState('prior','old')} IN ('queued','sending') AND ${recoveryAccepted('prior')})`
 export function sendReady(job='j'){
  return `(${incidentReady(job)} AND ${recoveryAccepted(job)} AND NOT ${withdrawn(job)}

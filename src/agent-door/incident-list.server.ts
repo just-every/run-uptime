@@ -3,6 +3,7 @@ import type {Bindings} from '../domain/control.server.ts'
 import type {AgentAccess} from '../domain/access.server.ts'
 import type {CredentialAuthority} from '../domain/api-keys/model.server.ts'
 import {nativeIncidentPage} from '../domain/incident-list.server.ts'
+import {incidentNotices} from '../domain/incident-work/notices.server.ts'
 import {lampRefusals,linkedRecords} from '../domain/incident-work/linked-records.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {partResult} from '../domain/state-reason.ts'
@@ -67,9 +68,10 @@ async function detailed(env:Bindings,access:Access,page:any[]){
  const shown=access.kind==='agent'&&access.role==='owner'&&!access.scopes.length
  const incidents=page.map(incident=>({id:incident.id,monitorId:incident.monitorId,key:incident.incidentKey}))
  // A scoped key gets states without reasons, here as in uptime.monitors.read.
- const [reasons,linked,refused]=await Promise.all([access.kind==='agent'?failureReasons(env,incidents.map(incident=>incident.id)):null,
+ const open=page.filter(incident=>incident.endedAt===null&&incident.status!=='imported-inactive').map(incident=>incident.id as string)
+ const [notices,reasons,linked,refused]=await Promise.all([access.kind==='agent'?incidentNotices(env,open,shown):null,access.kind==='agent'?failureReasons(env,incidents.map(incident=>incident.id)):null,
   shown?linkedRecords(env,incidents):null,shown?lampRefusals(env,incidents):null])
- return page.map(incident=>({...row(incident),name:incident.name,status:incident.endedAt===null?incident.response:'resolved',version:incident.version,...(reasons?{reason:reasons.get(incident.id)??null}:{}),
+ return page.map(incident=>({...row(incident),name:incident.name,status:incident.endedAt===null?incident.response:'resolved',version:incident.version,...(reasons?{reason:reasons.get(incident.id)??null}:{}),...(notices?.has(incident.id)?{notices:notices.get(incident.id)}:{}),
   ...(linked?.get(incident.id)??{}),...(refused?.has(incident.id)?{lampRefused:refused.get(incident.id)}:{})}))
 }
 

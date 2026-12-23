@@ -24,20 +24,21 @@ export async function proveFallbackChains({f,ok,rpc,edge,mail,confirm,restart,de
  const failedAt=rows[0].attemptHistory[0].finished_at;
  await dispatchNotifications(rpc,edge);
  rows=await forMonitor(dead.id);const viaEmail=rows.find(d=>d.destinationId===email.id);
- assert.ok(viaEmail,'the first fallback contact receives the alert');assert.equal(viaEmail.state,'uncertain');
+ assert.ok(viaEmail,'the first fallback contact receives the alert');assert.equal(viaEmail.state,'queued','an answer that is not clear leaves the mail waiting for its next try');
  const emailSends=mail.records.filter(r=>r.deliveryId===viaEmail.id);assert.equal(emailSends.length,1);
  assert.ok(emailSends[0].at-failedAt<5000,'a Failed primary escalates within the deadline');
  assert.match(emailSends[0].text,/Fallback 1: Dead Slack \(slack\) failed \(slack_no_team\)\./);
  assert.deepEqual(viaEmail.event.fallbackContext.previous.map(p=>[p.destinationId,p.outcome,p.code]),[[slack.id,'failed','slack_no_team']]);
  assert.deepEqual(viaEmail.attemptHistory.map(a=>[a.number,a.phase,a.outcome_category,a.key_reference]),[[1,'fallback','uncertain',viaEmail.eventId]]);
- // The uncertain email is not resent and the next contact waits for the deadline.
+ // The monitor was paused, so the uncertain email is not resent. The next contact still waits for the deadline, and is told then.
  await dispatchNotifications(rpc,edge);assert.equal(sent('https://escalation.example.com'),0);
  await sleep(viaEmail.attemptHistory[0].started_at+5000-Date.now()+50);
  await dispatchNotifications(rpc,edge);await dispatchNotifications(rpc,edge);
  rows=await forMonitor(dead.id);const viaHook=rows.find(d=>d.destinationId===hook.id);
  assert.equal(viaHook.state,'accepted');const hookBody=JSON.parse(edge.sent.find(s=>s.url.startsWith('https://escalation.example.com')).body);
  assert.equal(hookBody.fallbackContext.step,2);assert.deepEqual(hookBody.fallbackContext.previous.map(p=>[p.destinationName,p.outcome]),[['On-call email','uncertain']]);
- assert.equal(mail.records.filter(r=>r.deliveryId===viaEmail.id).length,1,'email is never resent automatically');
+ assert.equal(mail.records.filter(r=>r.deliveryId===viaEmail.id).length,1,'the email of a paused monitor is not sent again');
+ assert.equal(rows.find(d=>d.id===viaEmail.id).state,'rejected','its further tries ended with the pause');
  const views=Object.fromEntries(rows.map(d=>[d.destinationId,d.chain]));
  assert.deepEqual(views[slack.id].fallbacks,[{id:viaEmail.id,destinationName:'On-call email',state:'uncertain'}]);
  assert.deepEqual(views[email.id].after.map(p=>[p.destinationName,p.outcome,p.stateNow]),[['Dead Slack','failed','rejected']]);

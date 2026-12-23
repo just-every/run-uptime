@@ -8,7 +8,7 @@ const problem=code=>({destination_disabled:'destination disabled',destination_de
 const label=deliveryLabel;
 export function retryNote(d){
  const next=(d.attemptHistory??[]).at(-1);
- return d.code==='waiting_for_contact_quiet'?`Quiet hours: waiting${d.quietUntil?` until ${new Date(d.quietUntil).toLocaleString()}`:''}.`:d.code==='retry_window_exhausted'?'Retry window exhausted. No further automatic retry.':d.code==='retry_attempts_exhausted'?'Attempt limit reached. No further automatic retry.':d.state==='queued'&&d.attempts>0&&next?.started_at===null?`Retry scheduled: ${new Date(next.scheduled_at).toLocaleString()}.`:null;
+ return d.code==='waiting_for_contact_quiet'?`Quiet hours: waiting${d.quietUntil?` until ${new Date(d.quietUntil).toLocaleString()}`:''}.`:d.code==='retry_window_exhausted'?'Retry window exhausted. No further automatic retry.':d.code==='retry_attempts_exhausted'?'Attempt limit reached. No further automatic retry.':d.state==='queued'&&d.attempts>0&&next?.started_at===null?`Retry scheduled: ${new Date(next.scheduled_at).toLocaleString()}.`:d.state==='queued'&&d.nextTryAt?`Not accepted yet${d.attemptHistory.some(a=>a.outcome_category==='uncertain')?', but it may have arrived':''}. Next try: ${new Date(d.nextTryAt).toLocaleString()}.`:null;
 }
 export function chainLines(chain){
  const lines=(chain.after??[]).map(p=>`Fallback ${chain.step} after ${p.destinationName}: ${p.outcome==='failed'?'Failed':'Uncertain'} (${problem(p.code)})${p.stateNow&&label(p.stateNow)!==(p.outcome==='failed'?'Failed':'Uncertain')?`; now ${label(p.stateNow)}`:''}.`);

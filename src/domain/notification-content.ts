@@ -1,5 +1,6 @@
 import {renderSlackEvent,serializeSlackMessage,escapeSlackText} from '../base/modules/integrations/slack/message.ts'
-import {downtimeHuman,triggerContext,recoveryContext,incidentContextText,incidentUrl,type IncidentContext} from './notification-context.ts'
+import {downtimeHuman,notificationLocalTime,triggerContext,recoveryContext,incidentContextText,incidentUrl,type IncidentContext} from './notification-context.ts'
+import type {LateRecovery} from './recovery-mail.server.ts'
 import {eventWebhookContext,type WebhookContext} from './notification-webhook-context.ts'
 export interface NotificationEvent {
  preparedBy?:{label:string;agent:{id:string;name:string};for:{id:string;name:string}};
@@ -53,25 +54,36 @@ export function testEvent(origin:string):NotificationEvent {
 export function notificationText(event:NotificationEvent){return [event.title,...(event.fallbackContext?fallbackText(event.fallbackContext):[]),event.url?`URL: ${event.url}`:'',`State: ${event.state}`,event.monitorId?`Monitor: ${event.monitorId}`:'',event.incidentKey?`Incident: ${event.incidentKey}`:'',`Why: ${event.explanation}`,...(event.dependency?dependencyText(event.dependency):[]),`Time: ${new Date(event.observedAt).toISOString()}`,...event.probes.map(p=>`Probe ${p.name}: ${p.outcome} — ${p.reason}`),event.consoleUrl?`Console: ${event.consoleUrl}`:'',...(event.incidentContext?incidentContextText(event.incidentContext):[])].filter(Boolean).join('\n')}
 export function escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))}
 /** The first sentence of an incident mail, for a reader who does not run Uptime. It repeats recorded facts only; every detail follows below. */
-export function mailSummary(event:NotificationEvent){
+export function mailSummary(event:NotificationEvent,late?:LateRecovery){
  const context=event.incidentContext;if(!context||!['trigger','reminder','recovery'].includes(event.kind))return '';
  const since=context.confirmedStartedLocal??new Date(context.confirmedStartedAt).toISOString();
- if(event.kind==='recovery')return `${event.monitorName} is up again. It was confirmed down for ${(context.downtimeSeconds??0)<60?'less than a minute':downtimeHuman(Math.round((context.downtimeSeconds??0)/60)*60000)}, since ${since}.`;
+ if(event.kind==='recovery'){
+  const lasted=(context.downtimeSeconds??0)<60?'less than a minute':downtimeHuman(Math.round((context.downtimeSeconds??0)/60)*60000)
+  const until=context.confirmedRecoveredLocal??new Date(context.confirmedRecoveredAt??event.observedAt).toISOString()
+  const now=late?.downAgainAt?`It is down again since ${context.version===2?notificationLocalTime(late.downAgainAt,context.timeZone):new Date(late.downAgainAt).toISOString()}.`:'It is up again.'
+  if(late?.unheard)return `${event.monitorName} was down from ${since} to ${until}, for ${lasted}. ${now} The mail provider did not take the mail that should have told you while it was down.`
+  if(late?.downAgainAt)return `${event.monitorName} recovered at ${until}, after it was confirmed down for ${lasted}, since ${since}. ${now}`
+  return `${event.monitorName} is up again. It was confirmed down for ${lasted}, since ${since}.`
+ }
  const reasons=[...new Set(context.failedLocations.map(location=>location.reason))];
  return `${event.monitorName} is ${event.kind==='reminder'?'still ':''}down. This was confirmed at ${since}.${reasons.length?` What the check found: ${reasons.join('; ')}.`:''}`;
 }
-export function mailContent(event:NotificationEvent){
+/** `late` is for a mail about the end of an outage, which can leave long after it. */
+export function mailContent(event:NotificationEvent,late?:LateRecovery){
+ const heading=late?.unheard?`Was down: ${event.monitorName}`:late?.downAgainAt?`Recovered, then down again: ${event.monitorName}`:event.title;
  // Mail uses friendly check labels; persisted Slack envelopes retain their byte-stable rendering.
  // A recovery's explanation names no location, but its incident keeps the ones that failed.
  const hosted=event.explanation.includes('Cloudflare Worker')||!!event.incidentContext?.failedLocations.some(p=>p.probe==='local-a'&&p.name==='Cloudflare Worker');
- const display={...event,probes:event.probes.map(p=>({...p,name:p.name==='local-a'&&hosted?'Cloudflare Worker':/^local-[a-z]$/.test(p.name)?`Check ${p.name.charCodeAt(6)-96}`:p.name}))};
- const summary=mailSummary(event);
+ const display={...event,title:heading,probes:event.probes.map(p=>({...p,name:p.name==='local-a'&&hosted?'Cloudflare Worker':/^local-[a-z]$/.test(p.name)?`Check ${p.name.charCodeAt(6)-96}`:p.name}))};
+ const summary=mailSummary(event,late);
  // Mail can end up as a phone's text message that holds only its first characters: the reason comes first, the references last.
- const why=`Why: ${event.explanation}`,first=[...(event.fallbackContext?fallbackText(event.fallbackContext):[]),why],last=[`Monitor: ${event.monitorId}`,`Incident: ${event.incidentKey}`];
- const [title,...lines]=notificationText(display).split('\n'),rank=(line:string)=>first.includes(line)?0:last.includes(line)?2:1;
+ // To a contact that never heard of the outage, the reason is why it was down, not why it counts as up.
+ const why=`Why: ${event.explanation}`,first=[...(event.fallbackContext?fallbackText(event.fallbackContext):[]),...(late?.unheard?[]:[why])],last=[`Monitor: ${event.monitorId}`,`Incident: ${event.incidentKey}`];
+ const [title,...all]=notificationText(display).split('\n'),lines=late?.unheard?all.filter(line=>line!==why):all;
+ const rank=(line:string)=>first.includes(line)||late?.unheard&&line.startsWith('Original down reason')?0:last.includes(line)?2:1;
  const text=[summary?`${summary}\n\nDetails`:'',event.preparedBy?event.preparedBy.label:'',title,...lines.sort((a,b)=>rank(a)-rank(b))].filter(Boolean).join('\n');let link='';
  if(event.consoleUrl){const url=new URL(event.consoleUrl);if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.origin!==event.consoleUrl)throw Error('Invalid console origin');link=event.incidentContext?`<p><a href="${escapeHtml(event.incidentContext.incidentUrl)}">Open incident in Uptime</a></p>`:`<p><a href="${escapeHtml(event.consoleUrl)}/app">Open Uptime console</a></p>`}
- return {subject:event.title.replace(/[\r\n\x00-\x1f\x7f]/g,' '),text,html:`<pre>${escapeHtml(text)}</pre>${link}`}
+ return {subject:heading.replace(/[\r\n\x00-\x1f\x7f]/g,' '),text,html:`<pre>${escapeHtml(text)}</pre>${link}`}
 }
 // Slack bounds the escaped text, so split complete Unicode code points after
 // measuring their escaped size. Preserve all evidence without creating mentions.

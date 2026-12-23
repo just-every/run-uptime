@@ -5,6 +5,7 @@ import {notificationKeyPresent} from './notification-credentials.server.ts'
 import {queueTestEvent,NOTIFICATION_NAMESPACE} from './notifications.server.ts'
 import {drillEvent,drillMailContent,drillWebhookBody,drillSlackBody,type DrillDetails} from './alert-drill-content.ts'
 import {mailContent} from './notification-content.ts'
+import {lateRecovery} from './recovery-mail.server.ts'
 import type {Bindings} from './control.server.ts'
 import {mutationGuard} from './audit.server.ts'
 // An alert drill is a labelled test send whose message carries a one-time confirmation link. The capability is random;
@@ -37,7 +38,9 @@ async function details(env:Bindings,deliveryId:string):Promise<DrillDetails|null
  return {startedBy:(row.event?JSON.parse(row.event).preparedBy?.label:null)??row.display_name??'An owner of this Uptime installation',startedAt:row.started_at,expiresAt:row.expires_at,confirmUrl:`${env.UPTIME_ORIGIN}/alert-drill?token=${row.id}.${secret}`};
 }
 export async function notificationMail(env:Bindings,job:{id:string;event:string}){
- const event=JSON.parse(job.event),drill=await details(env,job.id);
+ const event=JSON.parse(job.event);
+ if(event.kind==='recovery')return mailContent(event,await lateRecovery(env,job.id));
+ const drill=await details(env,job.id);
  return drill?drillMailContent(event,drill):mailContent(event);
 }
 // The runner reads a claimed delivery through `get`. Only while it holds the claim does a drill body carry its link;

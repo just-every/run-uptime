@@ -5,6 +5,7 @@ import {ensureNotificationCustody} from './notification-credentials.server.ts'
 import {ownerAccount} from './owner-account.server.ts'
 import {mailSender} from './mail.server.ts'
 import {judgeUntaken,untakenEndWording,untakenWording,UNTAKEN,UNTAKEN_PACE,type Untaken,type UntakenEnd} from './untaken-alarms.server.ts'
+import {refusedForNow} from './mail-offers.ts'
 import {notificationLocalTime} from './notification-context.ts'
 import {notificationPreferences} from './notification-preferences.server.ts'
 import {selectedRouteSql} from './alert-routes-policy.ts'
@@ -24,6 +25,8 @@ import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
 //  run-untaken:DELIVERY        an alarm its receiver did not take (untaken-alarms.server.ts)
 // `monitoring_watch` never travels in an archive, so none of this binds another release.
 const FAILING='run-failing:',NOTICE='run-notice:',ALARM_NOTICE='run-alarm-notice:',QUIET='run-quiet:'
+// The outcome of run-quiet:untaken when that message went past the mail contacts. Any other means that it did not.
+const NO_MAIL_CONTACT='no-mail-contact'
 const COMPLETE='run-complete',PARTIAL='run-partial',HISTORY='run-history'
 const between=(prefix:string,column='id')=>`${column}>='${prefix}' AND ${column}<'${prefix.slice(0,-1)};'`
 const CHECK='check:'
@@ -110,7 +113,7 @@ export function recordFailure(db:D1Database,{part,errorClass}:RunFailure,now:num
 
 type Item={name:string;since:number;errorClass:string}
 type Notice={kind:'open'|'over'|'gap';way:string;parts:Item[];dropped?:string[];still?:string[];from?:number;to?:number;lastComplete?:number|null;except?:string[]}|
- {kind:'untaken';way:string;except:string[];alarms:Untaken[]}|{kind:'ended';way:string;except:string[];ends:UntakenEnd[]}
+ {kind:'untaken';way:string;except:string[];alarms:Untaken[];notes?:string[]}|{kind:'ended';way:string;except:string[];ends:UntakenEnd[]}
 
 /** Ends a scheduled run: records whether everything worked, and tells the owner once when a failure lasts and once when it is over. */
 export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
@@ -169,18 +172,32 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  }
  if(untaken){
   each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.done)
-  const except=untaken.receivers,other=untaken.tell.length||untaken.ended.length?await ownerWay(env,parts.has('alerts'),except):null
-  if(other){
-   if(untaken.tell.length){
-    owe(`${ALARM_NOTICE}${now}:untaken`,{kind:'untaken',way:other,except,alarms:untaken.tell.map(row=>row.alarm)})
-    each("UPDATE monitoring_watch SET outcome='told' WHERE id IN(SELECT value FROM json_each(?))",untaken.tell.map(row=>row.id))
-   }
-   if(untaken.ended.length){
-    owe(`${ALARM_NOTICE}${now}:ended`,{kind:'ended',way:other,except,ends:untaken.ended.map(row=>row.end)})
-    each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.ended.map(row=>row.id))
-   }
-   statements.push(write(QUIET+'untaken',now,'told'))
+  // While the mail provider takes no alarms, no other mail contact is a way to say so: a Slack channel is, and else the sign-in address,
+  // whose message is put back when it is refused. The end goes the way of the beginning, and to nobody whose alarm it is about.
+  const lastWay=before.results.find(row=>row.id===QUIET+'untaken')?.outcome
+  const reach=async(without:string[],noMail:boolean)=>{
+   const except=noMail?[...new Set([...without,...(await db.prepare("SELECT id FROM notification_destinations WHERE kind='email' AND deleted_at IS NULL").all<{id:string}>()).results.map(row=>row.id)])]:without
+   return {except,way:await ownerWay(env,parts.has('alerts'),except),noMail}
   }
+  let used:string|null=null
+  if(untaken.tell.length){
+   const {except,way,noMail}=await reach(untaken.receivers,untaken.mailStalls)
+   if(way){
+    const notes=untaken.tell.map(row=>row.id)
+    owe(`${ALARM_NOTICE}${now}:untaken`,{kind:'untaken',way,except,alarms:untaken.tell.map(row=>row.alarm),notes})
+    each("UPDATE monitoring_watch SET outcome='told' WHERE id IN(SELECT value FROM json_each(?))",notes)
+    used=noMail?NO_MAIL_CONTACT:'told'
+   }
+  }
+  if(untaken.ended.length){
+   const {except,way}=await reach([...new Set([...untaken.receivers,...untaken.ended.map(row=>row.destinationId)])],lastWay===NO_MAIL_CONTACT)
+   if(way){
+    owe(`${ALARM_NOTICE}${now}:ended`,{kind:'ended',way,except,ends:untaken.ended.map(row=>row.end)})
+    each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.ended.map(row=>row.id))
+    used??=lastWay??'told'
+   }
+  }
+  if(used)statements.push(write(QUIET+'untaken',now,used))
  }
  if(statements.length)await db.batch(statements)
  for(const {id,notice} of notices)await send(env,id,notice,now)
@@ -224,24 +241,26 @@ function wording(notice:Notice,timeZone:string){
 
 const noticeKey=(id:string)=>id.slice(id.indexOf(':')+1)
 /** Mails the owner's sign-in address. The message is taken off the list before it leaves, so it is handed over at most once, and put
- * back only when the provider refused it. */
-async function mail(env:Bindings,noticeId:string,subject:string,text:string,now:number){
- const sender=mailSender(env),owner=sender&&await ownerAccount(env)
+ * back only when the provider refused it. One about untaken alarms is not: they are told of again as they stand then, or not at all. */
+async function mail(env:Bindings,noticeId:string,notice:Notice,subject:string,text:string,now:number){
+ let status:number|undefined
+ const sender=mailSender(env,{fetch:async(url:RequestInfo|URL,init:RequestInit)=>{const response=await fetch(url,init);status=response.status;return response}}),owner=sender&&await ownerAccount(env)
  if(!sender||!owner){await env.DB.prepare('DELETE FROM monitoring_watch WHERE id=?').bind(noticeId).run();return}
  const taken=await env.DB.prepare('DELETE FROM monitoring_watch WHERE id=? AND at<=? RETURNING outcome').bind(noticeId,now).first<{outcome:string}>()
  if(!taken)return
  let refused=false
  try{
   const result=await sender.send({deliveryId:`scheduled-run:${noticeKey(noticeId)}`,from:env.MAIL_FROM,to:[owner.email],subject,text})
-  refused=result.status==='rejected'||result.status==='rate_limited'
+  refused=result.status==='rejected'||result.status==='rate_limited'||result.status==='uncertain'&&refusedForNow(status)
  }catch{/* What became of it is unknown: it is not sent again. */}
- if(refused)await env.DB.prepare('INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) VALUES(?,?,?)').bind(noticeId,now+5*MINUTE,taken.outcome).run()
+ if(refused&&notice.kind==='untaken'&&notice.notes)await env.DB.prepare("UPDATE monitoring_watch SET outcome='' WHERE outcome='told' AND id IN(SELECT value FROM json_each(?))").bind(JSON.stringify(notice.notes)).run()
+ else if(refused)await env.DB.prepare('INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) VALUES(?,?,?)').bind(noticeId,now+5*MINUTE,taken.outcome).run()
 }
 
 async function send(env:Bindings,noticeId:string,notice:Notice,now:number){
  const {title,explanation}=wording(notice,(await notificationPreferences(env)).timeZone)
  if(notice.way==='mail'){
-  await mail(env,noticeId,title,explanation+(env.UPTIME_ORIGIN?`\n\n${env.UPTIME_ORIGIN}/app`:''),now)
+  await mail(env,noticeId,notice,title,explanation+(env.UPTIME_ORIGIN?`\n\n${env.UPTIME_ORIGIN}/app`:''),now)
   return
  }
  // The form of a stopped checker's warning, also for the message that it is over: releases before this one refuse to export any other.

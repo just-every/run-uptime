@@ -1,5 +1,6 @@
 import {incidentTiming} from '../incidents.server.ts'
 import {incidentTransport} from './transport.server.ts'
+import {incidentNotices} from './notices.server.ts'
 import {handoffFacts} from './handoff.server.ts'
 import type {Access} from '../access.server.ts'
 import {nextFallbackDue} from '../notification-fallback.server.ts'
@@ -38,6 +39,8 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  const contact=incident.end?null:await nextContactFollowupDetail(env,id),escalation=incident.end?null:await nextFallbackDue(env,id)
  const followup=escalation&&(!contact||escalation.due<contact.due!)?escalation:contact
  const nextDue=followup?.due??null
+ const everything=access?.role==='owner'&&!access.scopes.length&&!env.readCredential
+ const notices=incident.status==='imported-inactive'?null:(await incidentNotices(env,[id],everything||!agentProjection&&!env.readCredential)).get(id)!
  const people=new Map(operators.results.map(row=>[row.id,row.display_name]))
  const person=(id:string|null)=>({id:id&&people.has(id)?id:null,displayName:id&&people.has(id)?people.get(id)!:'Former member'})
  const feature=(displayName:string)=>({id:null,displayName,kind:'feature'})
@@ -60,7 +63,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
  return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.end,now),
   machineState:incident.recovery?'recovered':incident.closure?'closed':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
-  ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results,access?.role==='owner'&&!access.scopes.length&&!env.readCredential)}:{}),
+  ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results,everything)}:{}),notices,
   version:work?.version??0,owner:work?work.owner_id?person(work.owner_id):null:fallbackOwner,
   status:incident.end?'resolved':work?.status??'open',stopReason:incident.recovery?'recovery':incident.closure?.reason??work?.stop_reason??null,
   acknowledgedAt:work?.acknowledged_at??null,resolvedAt:incident.end?.observedAt??work?.resolved_at??null,nextDue,nextDueKind:followup?.kind??null,
