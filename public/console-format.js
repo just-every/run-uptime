@@ -32,5 +32,8 @@ export function humaneDuration(ms,{roundUp=false}={}){
   return rest?`${part(whole,unit)} ${part(rest,next)}`:part(whole,unit);
  }
 }
+// A save of other settings leaves the planned windows out: the server then keeps them as they are, also when somebody moved the end
+// of one after this page read it.
+export const withoutWindows=({maintenanceWindows,...definition})=>definition;
 // The state a monitor shows: Paused when disabled, Unknown while the overview could not be refreshed.
 export const shownState=(m,readUnavailable)=>m.definition.enabled?(readUnavailable||m.checking?.reporting===0&&m.checking?.missing?.length?'Unknown':m.state.state):'Paused';

@@ -1,4 +1,5 @@
 import {ADDABLE} from './monitor-rules-table.js';
+import {withoutWindows} from './console-format.js';
 // Pass/fail rules and locations changed in place on a monitor's page (U15). Every editor is a <details> (a rule's chip, the
 // two number chips, "+ Add a rule", "+ Location"): one is open at a time, Esc cancels and Enter saves. Save sends the
 // monitor's full definition from the latest refresh with the one change (PATCH /api/monitors/<id>, as Pause does), so each
@@ -59,7 +60,7 @@ function close(page,details,{focus=true}={}){
 async function save(page,details,body,copy){
  const kind=details.dataset.kind,{m,api,action,ui}=page;
  delete ui.errors[kind];
- const result=await action(async()=>{try{return await api(`/api/monitors/${encodeURIComponent(m.id)}`,'PATCH',body)}catch(problem){ui.errors[kind]=problem.message;throw problem}},
+ const result=await action(async()=>{try{return await api(`/api/monitors/${encodeURIComponent(m.id)}`,'PATCH',withoutWindows(body))}catch(problem){ui.errors[kind]=problem.message;throw problem}},
   {pending:copy.pending,success:copy.success,onSuccess:()=>{details.open=false;if(ui.adding===kind)ui.adding=null}});
  // Refused: the editor stays open with its message and the typed value, and focus goes back to its first field. A removed
  // rule's row is gone: focus goes to "+ Add a rule", where it can be added again.

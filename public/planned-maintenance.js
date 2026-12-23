@@ -1,4 +1,4 @@
-import {escape} from './console-format.js';
+import {escape,withoutWindows} from './console-format.js';
 import {dialogFocusReturn} from './notification-dialogs.js';
 import {localDateTime,localStart,maintenanceTime,modeDescription,windowDescription} from './maintenance-calendar.js';
 import {plannerFields,previewMarkup} from './maintenance-markup.js';
@@ -147,7 +147,7 @@ export async function moveMaintenanceEnd({monitor,windowId,api,action}){
 // Quiet alerts for 15 min starts the quick window: one new revision changing only maintenanceUntil. End now ends it, then
 // reads the monitor again, so its notice says when a planned window that still runs ends.
 export function quietAlerts(monitor,{end=false,api,action}){
- const id=encodeURIComponent(monitor.id),save=until=>api(`/api/monitors/${id}`,'PATCH',{...monitor.definition,maintenanceUntil:until});
+ const id=encodeURIComponent(monitor.id),save=until=>api(`/api/monitors/${id}`,'PATCH',{...withoutWindows(monitor.definition),maintenanceUntil:until});
  if(!end){const until=Date.now()+900000;return action(()=>save(until),{pending:'Starting maintenance…',success:`Alerts quiet until ${clock(until)}.`})}
  return action(async()=>{
   await save(0);

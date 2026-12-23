@@ -41,7 +41,8 @@ export function mountManualForm({form,overview,definition,id,returnTo,message,mo
    const fields=readFields(form,definition),result=regions.length
     ?{...fields,regions,probes:['local-a','local-b','local-c'].slice(0,regions.length),assignments:undefined,...(own?{canaryUrl:own}:{})}
     :{...fields,regions:undefined,...(!heartbeat?assignmentsFor(definition,runnerIds):{}),...(own?{canaryUrl:own}:{})};
-   delete result.externalCheck;result.failureQuorum=Math.min(result.failureQuorum??1,result.probes.length);
+   // The editor does not show the planned windows, so it leaves them out and the server keeps them as they are now.
+   delete result.maintenanceWindows;delete result.externalCheck;result.failureQuorum=Math.min(result.failureQuorum??1,result.probes.length);
    const saved=await api(id?`/api/monitors/${id}`:'/api/monitors',id?'PATCH':'POST',result,{stepUp:result.network==='private'});
    // Only a successful explicit creation requests the one-time URL on the next page. No secret enters storage.
    if(!id&&heartbeat&&saved?.id)sessionStorage.setItem('uptime-heartbeat-created',saved.id);

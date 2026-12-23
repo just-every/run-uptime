@@ -1,7 +1,7 @@
 // What the console shows for a browser flow (FLOW-001) on the monitor's existing page: what the flow says it tests, the outcomes it
 // requires, which revision is running and how the requirements moved between revisions, and each check's step trace in plain
 // words. A passing flow is evidence of that flow only, and the wording here never says more.
-import {escape,duration,humaneDuration} from './console-format.js';
+import {escape,duration,humaneDuration,withoutWindows} from './console-format.js';
 
 const seconds=ms=>`${(ms/1000).toFixed(ms<10000?1:0)} s`;
 const kinds={goto:'Opened a page',click:'Clicked',fill:'Filled a field from a runner credential',waitFor:'Waited for',expect:'Expected',outcome:'Required outcome'};
@@ -91,7 +91,7 @@ export function bindFlowTiming(area,m,{api,action}){
   if(total!==undefined)flow.maxMs=total;
   const feedback=form.querySelector('#flow-timing-feedback');
   if(JSON.stringify(flow)===JSON.stringify(m.definition.flow)){feedback.textContent='These time budgets are already saved.';return}
-  const result=await action(()=>api(`/api/monitors/${encodeURIComponent(m.id)}`,'PATCH',{...m.definition,flow}),{pending:'Saving time budgets…',success:'Time budgets saved in a new revision. New scheduled evidence is required.'});
+  const result=await action(()=>api(`/api/monitors/${encodeURIComponent(m.id)}`,'PATCH',{...withoutWindows(m.definition),flow}),{pending:'Saving time budgets…',success:'Time budgets saved in a new revision. New scheduled evidence is required.'});
   if(!result.ok&&form.isConnected)feedback.textContent='Time budgets were not saved. '+(result.error?.message??'Review the action error and try again.');
  };
 }
@@ -102,7 +102,7 @@ export function bindFlowProfile(area,m,{api,action}){
   event.preventDefault();
   const fields=new FormData(form),browser=fields.get('browser'),device=fields.get('device'),feedback=form.querySelector('#flow-profile-feedback');
   if(browser===(m.definition.flow.browser??'chromium')&&device===(m.definition.flow.device??'desktop')){feedback.textContent='This browser and device are already saved.';return}
-  const result=await action(()=>api(`/api/monitors/${encodeURIComponent(m.id)}`,'PATCH',{...m.definition,flow:{...m.definition.flow,browser,device}}),{pending:'Saving browser and device…',success:'Browser and device saved in a new revision. New scheduled evidence is required.'});
+  const result=await action(()=>api(`/api/monitors/${encodeURIComponent(m.id)}`,'PATCH',{...withoutWindows(m.definition),flow:{...m.definition.flow,browser,device}}),{pending:'Saving browser and device…',success:'Browser and device saved in a new revision. New scheduled evidence is required.'});
   if(!result.ok&&form.isConnected)feedback.textContent='Browser and device were not saved. '+(result.error?.message??'Review the action error and try again.');
  };
 }

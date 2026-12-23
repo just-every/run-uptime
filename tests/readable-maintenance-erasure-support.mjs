@@ -64,6 +64,22 @@ export async function proveReadableMaintenanceAndErasure(page,origin,monitor,{pr
  const planned=await current();assert.equal(planned.revision,before.revision+1);
  assert.deepEqual(planned.definition.maintenanceWindows.find(w=>w.id===preview.window.id),preview.window,'the exact reviewed window is saved unchanged');
  assert.equal(planned.definition.enabled,false,'planning does not resume the paused monitor');
+ // The work takes longer: the same window ends later, and its history says who moved the end. Settings that a page saves from what
+ // it read before somebody else moved the end again keep that newer end.
+ const held=async()=>(await current()).definition.maintenanceWindows.find(w=>w.id===preview.window.id),later=preview.window.endsAt+3600000;
+ await page.getByRole('button',{name:'Change end',exact:true}).click();
+ const mover=page.getByRole('dialog',{name:'Change the end of this window',exact:true}),end=mover.getByLabel(/^New end/);
+ await end.waitFor();assert.ok((await mover.innerText()).includes(monitor.definition.name),'the change names the monitor');
+ assert.equal(Date.parse(await end.inputValue()+'Z')%60000,0);
+ await end.fill(new Date(Date.parse(await end.inputValue()+'Z')+3600000).toISOString().slice(0,16));
+ await accessible(mover);await screenshots('maintenance-longer');
+ await mover.getByRole('button',{name:'Save new end',exact:true}).click();await mover.waitFor({state:'detached'});
+ assert.deepEqual(await held(),{...preview.window,endsAt:later},'only the end moved');
+ await page.locator('.maintenance-panel').getByText(/moved the end from/).waitFor();await screenshots('maintenance-history');
+ const again=await page.request.post(origin+'/api/maintenance/move-end',{headers:{origin},data:{monitorIds:[monitor.id],windowId:preview.window.id,currentEndsAt:later,endsAt:later+3600000}});assert.equal(again.status(),200);
+ await page.getByRole('button',{name:'Quiet alerts for 15 min',exact:true}).click();await page.locator('#end-quiet-alerts').click();await page.locator('#quiet-alerts').waitFor();
+ assert.deepEqual(await held(),{...preview.window,endsAt:later+3600000},'an earlier read of the window does not undo its present end');
+ const reviewed=await current();
  await page.getByRole('button',{name:'Cancel window',exact:true}).click();
  const cancellation=page.getByRole('dialog',{name:'Cancel maintenance window',exact:true});
  await cancellation.locator('#maintenance-confirm-cancel:enabled').waitFor();
@@ -72,7 +88,7 @@ export async function proveReadableMaintenanceAndErasure(page,origin,monitor,{pr
  await assertPlainMonitorText(cancellation);assert.ok(!(await cancellation.innerText()).includes(monitor.id));
  await accessible(cancellation);await screenshots('maintenance-cancellation');
  await cancellation.getByRole('button',{name:'Cancel window',exact:true}).click();await cancellation.waitFor({state:'detached'});
- const cancelled=await current();assert.equal(cancelled.revision,planned.revision+1);
+ const cancelled=await current();assert.equal(cancelled.revision,reviewed.revision+1);
  assert.ok(!cancelled.definition.maintenanceWindows?.some(w=>w.id===preview.window.id),'only the reviewed window is cancelled');
  assert.equal(cancelled.definition.enabled,false,'cancellation does not resume the paused monitor');
 
