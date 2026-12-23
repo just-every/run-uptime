@@ -10,7 +10,7 @@ import {newest,type RunnerClaim} from '../domain/attempt-claims.server.ts'
 // @ts-ignore Shared immutable maintenance calendar.
 import {activeMaintenance} from '../domain/planned-maintenance.mjs'
 // Native helpers also run under Node; load the Worker composition only for agent work.
-const agentDoor=async(env:Bindings,trace?:CronTrace,claim?:RunnerClaim)=>(await import('./index.server.ts')).uptimeAgentDoor(env,trace,claim)
+const agentDoor=async(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,dispatchScope?:string)=>(await import('./index.server.ts')).uptimeAgentDoor(env,trace,claim,dispatchScope)
 export type SavedPrincipal={drillConsentId?:string;person:{id:string};agent:Principal['agent'];scopes:string[];clientId?:string;consent?:string;operationId?:string;idempotencyKey?:string|null;attribution?:ToolContext['actor'];approvers?:{id:string;name:string}[]}
 export const delegation=(c:ToolContext):SavedPrincipal=>({person:{id:c.person.id},agent:{...c.agent},scopes:[...c.scopes],operationId:c.operationId,idempotencyKey:c.idempotencyKey,attribution:c.actor,approvers:c.approvers.map(person=>({...person})),...(c.clientId?{clientId:c.clientId}:{}),...(c.consent?{consent:c.consent}:{})})
 // Legacy queue snapshots cannot establish the originating admission. They need
@@ -83,7 +83,9 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    // Base separately checks current Pause, policy, scopes and consent at invoke.
    const invoke=async ()=>{
     const {access}=await dispatchMonitor(env,who,pending.monitor_id,'respond')
-    return {access,outcome:await (await agentDoor(env,trace,claim)).invoke('uptime.checks.dispatch',args,who)}
+    // The import scope admits moving checks in without operating Uptime. A check it created runs under that same scope.
+    const scope=who.scopes.includes('uptime:import')&&!who.scopes.includes('uptime:operate')?'uptime:import':undefined
+    return {access,outcome:await (await agentDoor(env,trace,claim,scope)).invoke('uptime.checks.dispatch',args,who)}
    };
    const {access,outcome}=await (trace?trace.measure('agentAdmissionAndClaim',invoke):invoke());
    if(outcome.outcome==='pending')return skip('approval_pending');

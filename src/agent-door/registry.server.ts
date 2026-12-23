@@ -134,7 +134,7 @@ async function recordTarget(env:Bindings,name:string,args:Record<string,unknown>
  const record=await current(env,ctx,id)
  return {kind:'monitor',id:record.id}
 }
-export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Request):ToolDefinition[]{
+export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Request,dispatchScope='uptime:operate'):ToolDefinition[]{
  const definitions:ToolDefinition[]=[]
  function read(name:string,title:string,input:JsonSchemaObject,clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classes:ClassId[]=['standard'],outputSchema:JsonSchemaObject={type:'object'}){
   // Classifying reads the record, so a call the caller may not see is refused before policy; its run takes that read.
@@ -239,6 +239,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   const task=await claimAdmittedAttempt({...env,DB:await monitorDatabase(env,mcp,c,access,monitor.definition,[mutationGuard(env,"EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[a.id,a.version])])},a.runner_id,c.operationId,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
  },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
+ dispatch.scope=dispatchScope
  dispatch.target=async(a,c)=>{
   const id=String(a.id)
   await dispatchMonitor(env,c,id,'read')
