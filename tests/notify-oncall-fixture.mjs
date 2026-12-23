@@ -62,7 +62,10 @@ async function createInConsole(ui,f,{name,url,source,service,environment,severit
  const {page}=ui;await ui.width(1440);await ui.alerts();
  await page.locator('#add-destination').click();const dialog=page.locator('dialog.destination-dialog');await dialog.waitFor();
  await dialog.locator('[name=kind]').selectOption('webhook');await dialog.locator('[name=name]').fill(name);
- await dialog.locator('[name=webhookFormat]').selectOption('oncall');
+ // The ready text message is a template of its own: whoever goes on to the custom format starts from it.
+ const format=dialog.locator('[name=webhookFormat]');await format.selectOption('text');await dialog.locator('[name=textTo]').fill('+15550100100');await format.selectOption('custom');
+ assert.deepEqual(JSON.parse(await dialog.locator('[name=webhookPayload]').inputValue()),{to:'+15550100100',text:'{{alert.name}}: {{monitor.name}}. {{console.url}}'});
+ await format.selectOption('oncall');
  for(const hidden of ['webhookPayload','webhookHeaders','webhookSigning','webhookImport'])assert.equal(await dialog.locator(`[name=${hidden}]`).isVisible(),false,hidden+' is hidden for an Oncall handoff');
  assert.equal(await dialog.locator('[name=webhookPayload]').isDisabled(),true);
  assert.equal(await dialog.locator('[name=oncallToken]').getAttribute('type'),'password');assert.equal(await dialog.locator('[name=oncallToken]').getAttribute('autocomplete'),'off');

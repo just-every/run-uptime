@@ -10,6 +10,14 @@ Uptime validates the destination, pins public DNS answers and verifies TLS befor
 4. Select **Preview request**. Review the exact URL, payload, encoding and named variable differences for trigger, recovery, expiry and slow examples.
 5. Save the destination and its one-time signing secret, if signing is enabled. Use **Send test**, then inspect its status and bounded response excerpt. Tests do not change monitor health. Enable the destination when its receiver is ready.
 
+### Send a text message
+
+Uptime sends no texts itself, but a text message company can. Choose **Text message (to, text)** as the request format. Enter the company's HTTPS URL, the phone number and the value of its `Authorization` header. Uptime then sends the fields `to` and `text`, as JSON or as a form, with one line such as `Down: Shop. https://…`. **Send test** sends `Test: Example shop is down (nothing is wrong).` in the same form. If the company names its fields otherwise, choose **Custom request template** next: it starts from this message.
+
+Each text is sent once and is not tried again, because the company could deliver both. Set reminders in the [alert route](/docs/notifications), so that a lost text does not leave somebody without word of an outage. One destination is one phone number.
+
+### Change a receiver
+
 Changing the URL, template or local headers replaces that credential version and cancels queued sends using the old version. A custom template can send tests; recipient-acknowledgement drills require the default signed JSON envelope.
 
 ## Configuration
