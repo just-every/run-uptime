@@ -1,6 +1,7 @@
 import {ago,duration,escape,tip} from './console-format.js';
 import {checkedFrom,hostOf,quoted,responseTime,statusText} from './monitor-rules.js';
 import {checkResultSummary} from './monitor-timeline.js';
+import {workerJudges} from './heartbeat-rules.js';
 // What a monitor's page says about itself in one plain sentence, and what a finished check says. The engine's own
 // explanation stays in Full check details; a failure is said in the page's own words for each kind of rule.
 export const joinNames=names=>names.length<3?names.join(' and '):`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`;
@@ -75,7 +76,7 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
  const d=m.definition,state=m.state,runners=data.runner.runners??[],where=joinNames(checkedFrom(d,runners))||'your locations',now=Number.isSafeInteger(data.now)?data.now:Date.now();
  const last=m.availability?.lastCheckAt,checked=Number.isSafeInteger(last)&&last<=Date.now()?last:null;
  if(readUnavailable)return 'Couldn’t refresh. Showing the last result.';
- if(d.enabled&&d.type==='heartbeat'&&data.runner.hosted&&!data.runner.privateRunnerReady)return 'No private runner is in contact, so receipts are not read yet. Start the command in the Heartbeat section.';
+ if(d.enabled&&d.type==='heartbeat'&&data.runner.hosted&&!data.runner.privateRunnerReady&&!workerJudges(d))return 'No private runner is in contact, so receipts are not read yet. Start the command in the Heartbeat section.';
  if(m.setup)return m.setup;
  if(!d.enabled)return 'Paused. Nothing is checked until you resume.';
  const stopped=checkerWarning(m);if(stopped)return stopped;

@@ -1,7 +1,7 @@
 import {escape} from './console-format.js';
 import {firstMount} from './dom-patch.js';
 import {confirmDestination} from './notification-dialogs.js';
-import {heartbeatRuleDetails} from './heartbeat-rules.js';
+import {heartbeatRuleDetails,workerJudges} from './heartbeat-rules.js';
 
 // POSIX single quoting: each value reaches the command as one literal word, whatever characters a monitor id holds.
 const shellQuote=value=>`'${String(value).replaceAll("'","'\\''")}'`;
@@ -41,7 +41,7 @@ export function bindHeartbeatKey(area,m,{api,action}){
 export function heartbeatCheckInPanel(m){
  if(m.definition.type!=='heartbeat')return '';
  return `<section class="ui-card panel heartbeat-checkin" id="heartbeat-checkin" data-owned="${escape(m.id)}:${m.revision}" aria-labelledby="heartbeat-checkin-heading"><h2 id="heartbeat-checkin-heading">Connect your job</h2>
- <p>Send a check-in after your job succeeds. If no success arrives by its deadline, a scheduled check marks it down. A start measures run duration. Only signed scheduled checks change health. A private runner must be running.</p>
+ <p>Send a check-in after your job succeeds. If no success arrives by its deadline, a scheduled check marks it down. A start measures run duration. Only signed scheduled checks change health.${workerJudges(m.definition)?'':' A private runner must be running.'}</p>
  <dl class="heartbeat-details ui-dl">${heartbeatRuleDetails(m.definition.heartbeat)}</dl>
  <div id="heartbeat-checkin-secret" hidden><label>Check-in URL<input id="heartbeat-checkin-url" class="ui-mono" readonly autocomplete="off" spellcheck="false"></label><button type="button" id="copy-heartbeat-url">Copy check-in URL</button>
  <p>Add this line to the end of your job, after it succeeds:</p><pre id="heartbeat-checkin-command" tabindex="0" aria-label="Job check-in command"></pre><button type="button" id="copy-heartbeat-line">Copy command</button>
