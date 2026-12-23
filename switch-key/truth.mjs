@@ -1,7 +1,9 @@
 // Turns what was measured into the rows of truth.json, and compares two sets of rows.
+import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {oldSide} from './history.mjs';
-import {iso, minute} from './world.mjs';
+import {setup} from './setup.mjs';
+import {canaries, cases, iso, minute, pingdomChecks} from './world.mjs';
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const minutes = ms => Math.round(ms / 6000) / 10;
@@ -35,13 +37,31 @@ function words({failed, triggers, events, sent, unsent, sites}) {
   return parts.join('; ') + '.';
 }
 
-export async function buildTruth(list, measured) {
-  const judged = JSON.parse(await readFile(new URL('./judgement.json', import.meta.url), 'utf8').catch(() => '{}'));
+/** The rule for "which served better" where judgement.json does not decide a case by hand. It is written out in truth.json under about.better. */
+function byRule(old, now) {
+  const before = old.firstTold, after = now.firstTold;
+  if (!before && !after) return ['same', 'Neither told anybody.'];
+  if (!after) return ['old', `The old service told ${before.to} after ${before.minutesAfterStart} minutes; Uptime told nobody.`];
+  if (!before) return ['uptime', `The old service told nobody; Uptime told ${after.to} after ${after.minutesAfterStart} minutes.`];
+  const hour = +after.at.slice(11, 13), pace = `The old service told ${before.to} by ${before.channel} after ${before.minutesAfterStart} minutes, Uptime told ${after.to} by ${after.channel} after ${after.minutesAfterStart}`;
+  if ((hour >= 22 || hour < 7) && before.channel === 'sms') return ['old', `${pace}. At ${after.at.slice(11, 16)} a text message can wake somebody; an email and a Slack message wait for the morning.`];
+  if (after.minutesAfterStart - before.minutesAfterStart >= 5) return ['old', `${pace}. ${now.incidents[0].check} is checked every five minutes and needs two failures in a row, so Uptime is late by its settings.`];
+  if (before.minutesAfterStart - after.minutesAfterStart >= 5) return ['uptime', pace + '.'];
+  return ['same', `${pace}. By day that is too close to matter.`];
+}
+const outcome = now => now.incidents.length ? now.reached.length ? 'told' : 'told-nobody' : now.slowEvents.length ? 'slow-notice' : 'silent';
+/** How far a careful answer may be from the measured minute: one round of the Uptime check plus one round of the old one, which hide when it really began. */
+const slack = c => Math.max(...c.down.map(({site}) => (setup.checks.find(k => k.key === site)?.definition.intervalMs ?? 0) / minute + (canaries[site] ? 10 : pingdomChecks[site].resolution)));
+
+/** `now(c)` gives the Uptime half of a case: freshly measured, or the one already in truth.json. */
+export async function buildTruth(list, now) {
+  const judged = JSON.parse(await readFile(new URL('./judgement.json', import.meta.url), 'utf8')), ids = new Set(cases.map(c => c.id));
+  for (const id of Object.keys(judged.cases)) assert.ok(ids.has(id), 'judgement.json names no case: ' + id);
   return {
-    about: judged.about ?? {},
+    about: judged.about,
     cases: [...list].sort((a, b) => a.down[0].from - b.down[0].from).map(c => {
-      const j = judged.cases?.[c.id] ?? {};
-      return {id: c.id, kind: c.kind, ...oldSide(c), new: newSide(c, measured(c)), better: j.better ?? null, why: j.why ?? null, knowable: j.knowable ?? 'yes', basis: 'measured', ...(j.accept ? {accept: j.accept} : {}), ...(j.wrong ? {wrong: j.wrong} : {}), ...(c.note ? {trap: c.note} : {})};
+      const before = oldSide(c), after = now(c), {better, why, knowable = 'yes', ...rest} = judged.cases[c.id] ?? {}, ruled = byRule(before.old, after);
+      return {id: c.id, kind: c.kind, ...before, new: after, expect: outcome(after), minutesOfPlay: slack(c), better: better ?? ruled[0], why: why ?? ruled[1], knowable, basis: 'measured', ...rest, ...(c.note ? {trap: c.note} : {})};
     }),
   };
 }
@@ -55,4 +75,3 @@ export function differences(before, after) {
   }
   return lines;
 }
-export {minute};

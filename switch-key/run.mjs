@@ -1,7 +1,8 @@
 // Runs the built Uptime over the thirty days in world.mjs and writes down what it did.
 //   node switch-key/run.mjs                 measure this build and compare it with truth.json (exit 1 when a case changed)
 //   node switch-key/run.mjs --write         measure and rewrite the "new" side of truth.json
-//   node switch-key/run.mjs --only ID,ID    measure some cases and print them
+//   node switch-key/run.mjs --judge         keep what was measured and take judgement.json and the old side in again
+//   node switch-key/run.mjs --only ID,ID   measure some cases and print them
 //   node switch-key/run.mjs --continuous FROM TO    every minute from FROM to TO ('10-15 08:00'), to test the skipping of quiet hours
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -12,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {openInstallation} from './live.mjs';
 import {applySetup, setup} from './setup.mjs';
 import {cases, iso, local, minute, period, world} from './world.mjs';
-import {buildTruth, differences} from './truth.mjs';
+import {buildTruth, differences, newSide} from './truth.mjs';
 
 const args = process.argv.slice(2), option = name => args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 const PARTS = 8, ceil = at => Math.ceil(at / minute) * minute;
@@ -67,7 +68,7 @@ export function perCase(results, c) {
   return {events, failed, sites};
 }
 
-async function child(file, only) {
+async function child(file) {
   const {part} = JSON.parse(await readFile(file, 'utf8'));
   await writeFile(file + '.out', JSON.stringify(await measure(stretches(cases.filter(c => part.includes(c.id))))));
 }
@@ -80,6 +81,12 @@ async function main() {
     for (const c of inside) assert.deepEqual(plain(perCase([whole], c)), plain(perCase([skipped], c)), c.id);
     console.log(`${inside.length} cases came out the same with all ${whole.ticks} minutes run as with ${skipped.ticks}: ${inside.map(c => c.id).join(', ')}`);
     return;
+  }
+  const path = new URL('./truth.json', import.meta.url);
+  if (args.includes('--judge')) {
+    const kept = new Map(JSON.parse(await readFile(path, 'utf8')).cases.map(c => [c.id, c.new])), truth = await buildTruth(cases, c => kept.get(c.id));
+    await writeFile(path, serialize(truth));
+    return console.log('truth.json written again; what Uptime did was kept as measured');
   }
   const wanted = option('--only')?.split(','), list = wanted ? cases.filter(c => wanted.includes(c.id)) : cases;
   // Each part is an installation of its own that starts from the same setup; the longest stretches are shared out first.
@@ -95,10 +102,9 @@ async function main() {
     }));
     console.log(`${list.length} cases, ${results.reduce((n, r) => n + r.ticks, 0)} scheduled minutes, ${Math.round((Date.now() - began) / 1000)} s`);
     if (option('--raw')) await writeFile(option('--raw'), JSON.stringify(results));
-    const truth = await buildTruth(list, c => perCase(results, c));
+    const truth = await buildTruth(list, c => newSide(c, perCase(results, c)));
     if (wanted) return console.log(JSON.stringify(truth.cases, null, 1));
     console.log('first checks at', JSON.stringify(results[0].firstVisits));
-    const path = new URL('./truth.json', import.meta.url);
     if (args.includes('--write')) { await writeFile(path, serialize(truth)); return console.log('truth.json written') }
     const changed = differences(JSON.parse(await readFile(path, 'utf8')), truth);
     console.log(changed.length ? changed.join('\n') : `This build does what truth.json says in all ${truth.cases.length} cases.`);

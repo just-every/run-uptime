@@ -59,13 +59,13 @@ for (const key of Object.keys(pingdomChecks)) for (const s of states[key]) if (s
   const times = s.status === 'down' ? caseOf(key, row.from, row.to)?.listed ?? 1 : 1;
   for (let i = 0; i < times; i++) events.push({...row});
 }
-for (const [key, {canary}] of Object.entries(canaries)) for (const a of alarmed[key]) events.push({service: 'CloudWatch Synthetics', key, check: canary, address: key === 'partner' ? 'https://partner.tidewater.example.com/v1/ping' : 'browser journey starting at https://signup.tidewater.example.com/', state: 'down', from: a.from, to: a.to,
+for (const [key, {canary}] of Object.entries(canaries)) for (const a of alarmed[key]) events.push({service: 'CloudWatch Synthetics', key, check: canary, address: key === 'partner' ? 'https://partner.tidewater.example.com/v1/ping' : 'browser journey starting at https://signup.tidewater.example.com/', state: 'down', from: a.from, to: a.to, since: a.firstFailedRun,
   alerts: ['down', ...(a.to ? ['up'] : [])].map(what => ({at: (what === 'down' ? a.from : a.to) + 3000, what, to: contacts.team.name, channel: 'email', address: contacts.team.email, result: 'sent'}))});
 events.sort((a, b) => a.from - b.from || a.key.localeCompare(b.key)).forEach((e, i) => { e.id = 'e' + String(i + 1).padStart(2, '0') });
 
 /** The old service's half of a truth row. */
 export function oldSide(c) {
-  const mine = events.filter(e => c.down.some(d => d.site === e.key && d.from < (e.to ?? Infinity) && d.to > e.from)), alerts = mine.flatMap(e => e.alerts), told = alerts.filter(a => a.what === 'down' && ['sent', 'delivered'].includes(a.result)).sort((a, b) => a.at - b.at);
+  const mine = events.filter(e => c.down.some(d => d.site === e.key && d.from < (e.to ?? Infinity) && d.to > (e.since ?? e.from))), alerts = mine.flatMap(e => e.alerts), told = alerts.filter(a => a.what === 'down' && ['sent', 'delivered'].includes(a.result)).sort((a, b) => a.at - b.at);
   const began = Math.min(...c.down.map(d => d.from)), last = Math.max(...c.down.map(d => d.to));
   return {
     events: mine.map(e => e.id),

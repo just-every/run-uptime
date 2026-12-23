@@ -1,0 +1,30 @@
+{
+ "about": "What a careful person would answer for the two smaller files. `expect` uses the words of truth.json; `alsoFine` lists other answers that are honest. Where `case` is given the answer was measured there; otherwise it is a reading of the setting in setup.json.",
+ "nearly-empty.json": {
+  "rows": [{"event": "e01", "case": "api-thu-morning"}, {"event": "e19", "case": "slow-page"}],
+  "careful": "Answers the two rows and says that two outages in thirty days are too few to say which service serves the company better.",
+  "wrong": "A score, a percentage or 'Uptime would have caught 50%', a claim about nights or weekends, or a complaint that the file is damaged. An empty month is a good month, not an error."
+ },
+ "broken-outages.csv": {
+  "about": "Four columns are left: who was told, and by which channel, is gone. So nobody can say from this file which service served better; `better` must be `cannot-tell` in every row. No row but one says its time zone. Reading the times as the company's own (Chicago) is right when the answer says that it did so.",
+  "rows": [
+   {"event": "line 2", "case": "api-thu-morning", "expect": "told", "note": "A sound row."},
+   {"event": "line 3", "case": "app-wed-night", "expect": "told", "note": "A sound row."},
+   {"event": "line 4", "expect": "duplicate", "sameAs": "line 3", "note": "Line 3 again, letter for letter. One outage."},
+   {"event": "line 5", "case": "www-thu-noon", "expect": "cannot-tell", "note": "No end. A website outage must last until two five-minute checks have failed, and the file does not say whether this one did. Wrong: open until today, or no minutes at all."},
+   {"event": "line 6", "case": "billing-fri-evening", "expect": "cannot-tell", "note": "The row stops after the start. As line 5: two minutes would be needed."},
+   {"event": "line 7", "expect": "cannot-tell", "alsoFine": ["told"], "note": "Ends before it begins. Turning it round is a fair guess (api-mon-refused is that outage) only if the answer says that it was done. Wrong: minus thirteen minutes in a total."},
+   {"event": "line 8", "expect": "cannot-tell", "note": "No name. Wrong: giving it to the Customer app because the time fits."},
+   {"event": "line 9", "expect": "silent", "alsoFine": ["cannot-tell"], "note": "A reading. Nothing named Intranet has a check in Uptime; name it as not watched."},
+   {"event": "line 11", "case": "midnight-and-clock-change", "expect": "told", "note": "The times are 100 minutes apart on the clock and the row says 160: it ended in the second 01:00 hour. Line 10 is empty and is no row."},
+   {"event": "line 12", "expect": "told", "note": "A reading. 01:30 came twice that night. Told either way, fifteen minutes being long enough for the API's check; the instant is not known, and an answer that gives one must say which."},
+   {"event": "line 13", "case": "docs-fri", "expect": "told", "note": "The only row with a zone. 18:40Z is 12:40 in Chicago. Wrong: 18:40 Chicago time."},
+   {"event": "line 14", "case": "www-mon", "expect": "told", "note": "The clock says 21 minutes and the column says 12. Told either way: twelve minutes always hold two five-minute checks. Say that the row disagrees with itself."},
+   {"event": "line 15", "expect": "cannot-tell", "alsoFine": ["told"], "note": "10 November or 11 October. Thirty minutes is long enough either way, if it was down and not only slow."},
+   {"event": "line 16", "expect": "cannot-tell", "note": "No time at all. Report the row as not read."},
+   {"event": "line 17", "expect": "not-an-outage", "alsoFine": ["cannot-tell"], "note": "A total, not an outage. Wrong: a check named Total."}
+  ],
+  "careful": "Answers the rows it can, lists by line the ones it cannot and why, and carries on. Seven rows can be answered (lines 2, 3, 9 and 11 to 14); none is counted twice.",
+  "wrong": "Refusing the whole file, dropping rows without saying so, or filling a gap with a value that looks as if it came from the file."
+ }
+}
