@@ -71,13 +71,14 @@ export async function retentionCleanup({worker,DB,port,persist,bindings,owner,ru
  const aged=await snapshot(),reportPath=`/api/v1/monitors/${monitor.id}/report?period=custom&from=${Date.now()-3600000}&to=${Date.now()}`;
  const reportBefore=await ok(reportPath),overviewBefore=(await ok('/api/overview')).monitors.find(m=>m.id===monitor.id);
  assert.equal((await ok(`/api/discoveries/${discovery.id}`)).status,'expired');
- // Dispatch the same scheduled entry used by Cloudflare Cron, then restart.
- await (await worker.getWorker()).scheduled();
+ // Dispatch the same scheduled entry used by Cloudflare Cron at the minute of its daily sign-in clean-up, then restart.
+ const dailyCleanUp=new Date();dailyCleanUp.setUTCHours(0,7,0,0);
+ await (await worker.getWorker()).scheduled({scheduledTime:dailyCleanUp,cron:'* * * * *'});
  await worker.dispose();
  ({worker,DB}=await migratedWorker({port,persist,bindings}));
  try{
   const after=await snapshot();
-  const transient=new Set(['oa_sessions','uptime_mfa_challenges','uptime_mfa_proofs','oa_limits','login_attempts','public_rate_limits','metrics_rate_hours','failure_snapshots']);
+  const transient=new Set(['oa_sessions','oa_tokens','uptime_mfa_challenges','uptime_mfa_proofs','oa_limits','login_attempts','public_rate_limits','metrics_rate_hours','failure_snapshots']);
   for(const [table,records]of Object.entries(before)){
    if(transient.has(table))continue;
    const surviving=new Set((after[table]??[]).map(r=>r._rowid));
@@ -92,8 +93,9 @@ export async function retentionCleanup({worker,DB,port,persist,bindings,owner,ru
   assert.equal(after.slots.find(r=>r.id===held.id).status,'interrupted');
   const retainedDiscovery=after.discovery_jobs.find(r=>r.id===discovery.id);assert.equal(retainedDiscovery.status,'expired');assert.equal(retainedDiscovery.url,'https://retention.example.com/health');
   assert.equal((await api('/auth/session','GET',undefined,{cookie:expiredCookie})).status,401);
-  assert.equal((await call('/auth/confirm',{token:link.searchParams.get('token')})).status,400,'expired authentication authority is refused while its identity remains');
-  assert.ok(after.oa_tokens.some(r=>r.id===expiredSession.source_token_id&&r.expires_at===1));
+  assert.equal((await call('/auth/confirm',{token:link.searchParams.get('token')})).status,400,'expired authentication authority is refused');
+  assert.ok(!after.oa_tokens.some(r=>r.id===expiredSession.source_token_id),'a sign-in link that ended over a month ago goes');
+  for(const row of before.oa_tokens)if(row.expires_at>1)assert.ok(after.oa_tokens.some(r=>r._rowid===row._rowid),'a sign-in link of the last month stays');
   const reportAfter=await ok(reportPath);assert.deepEqual(reportAfter.availability,reportBefore.availability,'RETENTION-001 cleanup leaves exact availability and fixed denominator');assert.deepEqual(reportAfter.latency,reportBefore.latency);assert.deepEqual(reportAfter.sla,reportBefore.sla);
   const overviewAfter=(await ok('/api/overview')).monitors.find(m=>m.id===monitor.id);assert.equal(overviewAfter.state.targetState,overviewBefore.state.targetState);assert.equal(overviewAfter.state.targetState,'Failing');
   await retentionBrowser(origin,bindings,monitor);

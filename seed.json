@@ -813,6 +813,14 @@
         "environment": "all"
       },
       {
+        "path": "/auth/operator/email",
+        "match": "exact",
+        "kind": "authentication",
+        "class": "authentication",
+        "authentication": "Base owner session with a fresh second factor; changes another person's sign-in address.",
+        "environment": "all"
+      },
+      {
         "path": "/auth/step-up",
         "match": "exact",
         "kind": "authentication",

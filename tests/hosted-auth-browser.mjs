@@ -4,7 +4,7 @@ import {mkdtemp, readFile, readdir, rm, mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright';
-import {testAuthBindings} from './auth-test-support.mjs';
+import {arrives, testAuthBindings} from './auth-test-support.mjs';
 import {hostedBrowserRuntime} from './hosted-browser-runtime.mjs';
 import {splitSql} from './migration-support.mjs';
 
@@ -141,8 +141,9 @@ try {
   assert.equal(acknowledgement.searchParams.get('notice'), 'sent');
   await login.waitForURL(acknowledgement.href);
   await login.getByRole('status').waitFor();
+  const signInMail = await arrives(() => mails.find(m=>m.subject.startsWith('Your sign-in link')));
   assert.equal(mails.filter(m=>m.subject.startsWith('Your sign-in link')).length, 1);
-  const link = new URL(mails.find(m=>m.subject.startsWith('Your sign-in link')).content.find(content => content.type === 'text/plain').value.match(/https:\/\/[^\s]+/)[0]);
+  const link = new URL(signInMail.content.find(content => content.type === 'text/plain').value.match(/https:\/\/[^\s]+/)[0]);
   assert.equal(link.origin, runtime.origin);
   await login.goto(link.href);
   assert.equal((await db.prepare('SELECT consumed_at FROM oa_tokens').first()).consumed_at, null);

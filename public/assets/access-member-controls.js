@@ -39,6 +39,8 @@ export function accessMemberControls({accounts,security,api,action,closeConsole,
   const save=document.createElement('button'),remove=document.createElement('button');save.textContent='Save assignment';remove.type='button';remove.textContent='Remove member';buttons.append(save,remove);form.append(buttons);
   form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{const result=await request(`/api/access/members/${encodeURIComponent(person.id)}`,'POST',{role:form.elements.role.value,scopes:scopes(form)});await load(result.unchanged?'Assignment unchanged.':'Assignment saved.',person.id)}catch(error){form.append(status);status.textContent=refused(error);status.scrollIntoView({block:'nearest'})}finally{save.disabled=false}};
   remove.onclick=()=>confirmDestination({title:`Remove ${person.displayName}?`,explanation:'They can no longer sign in.',button:'Remove member',tone:'danger',onConfirm:async()=>{remove.disabled=true;try{await request(`/api/access/members/${encodeURIComponent(person.id)}`,'DELETE',undefined,{title:`Confirm removing ${person.displayName}`});await load('Member removed.',person.id)}catch(error){form.append(status);status.textContent=refused(error);status.scrollIntoView({block:'nearest'});remove.disabled=false}}});
+  // Where no mail reaches anyone but the owner, a teammate cannot confirm a new address, so the owner sets it.
+  if(self.setsAddresses&&person.role!=='owner'&&person.status==='active')item.append(addressForm(person));
   // Erasure is the owner's. Nobody can erase the last active owner, and an invitation is not an account to erase yet.
   const lastOwner=person.role==='owner'&&person.status==='active'&&owners===1;
   if(self.role==='owner'&&person.status!=='invited'&&!lastOwner){
@@ -46,6 +48,15 @@ export function accessMemberControls({accounts,security,api,action,closeConsole,
    erase.onclick=()=>confirmErasure({kind:'operator',name:person.email,onConfirm:()=>eraseOperator(person)});
   }
   return item;
+ }
+ const ADDRESS_REFUSALS={step_up_required:'Confirm it is you first: sign out and in again, then save the email within ten minutes.',confirm_by_mail:'Mail reaches this address, so its holder changes it.'};
+ function addressForm(person){
+  const form=document.createElement('form'),label=document.createElement('label'),caption=document.createElement('span'),input=document.createElement('input'),save=document.createElement('button');
+  form.className='member-access';form.dataset.memberAddress='';caption.id='access-member-field-'+(++nextField);caption.textContent='Sign-in email';
+  input.type='email';input.name='email';input.required=true;input.maxLength=254;input.autocomplete='off';input.value=person.email;input.setAttribute('aria-labelledby',caption.id);save.textContent='Save email';
+  label.append(caption,input);form.append(label,save);
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;try{await request('/auth/operator/email','POST',{operatorId:person.id,email:input.value.trim()});await load('Sign-in email saved.',person.id)}catch(error){form.append(status);status.textContent=ADDRESS_REFUSALS[error.code]??refused(error);status.scrollIntoView({block:'nearest'})}finally{save.disabled=false}};
+  return form;
  }
  // A completion line sits beside what it speaks about: under the person's row, or under the invite.
  async function load(message,memberId){

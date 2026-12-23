@@ -3,7 +3,7 @@ import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {hostedRuntime} from './hosted-auth-runtime.mjs';
-import {testAuthBindings} from './auth-test-support.mjs';
+import {arrives,testAuthBindings} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {splitSql} from './migration-support.mjs';
 
@@ -27,7 +27,7 @@ export async function proveUncertainSigninMail(){
   const owner=await call('/auth/bootstrap',{token:bindings.SETUP_TOKEN,displayName:'Owner'});assert.equal(owner.status,303,await owner.clone().text());
   const first=owner.headers.get('set-cookie').split(';')[0];
   await completeSecondFactor(origin,first,(url,init)=>call(new URL(url).pathname,init.body===undefined?undefined:JSON.parse(init.body),first));
-  const request=async()=>{sent.length=0;const response=await call('/auth/magic-link',{email:bindings.OWNER_EMAIL,returnTo:'/app'});return {response,message:sent.at(-1)}};
+  const request=async()=>{sent.length=0;const response=await call('/auth/magic-link',{email:bindings.OWNER_EMAIL,returnTo:'/app'});return {response,message:await arrives(()=>sent.at(-1))}};
   const tokenOf=message=>new URL(message.text.match(/https?:\/\/[^\s]+/)[0]).searchParams.get('token');
   const confirm=token=>call('/auth/confirm',{token});
 
@@ -49,7 +49,8 @@ export async function proveUncertainSigninMail(){
   // A definite refusal (4xx) still revokes the link it sent.
   answer=400;
   const refused=await request();
-  assert.equal(refused.response.status,503);assert.deepEqual(await refused.response.json(),{error:'mail_unavailable'});
+  assert.deepEqual({status:refused.response.status,body:await refused.response.text()},neutral,'the answer comes before the send, so a refusal says nothing about the account');
+  await arrives(async()=>!(await db.prepare('SELECT 1 FROM oa_tokens WHERE consumed_at IS NULL AND revoked_at IS NULL').first()),'a refused send revokes its link');
   assert.notEqual((await confirm(tokenOf(refused.message))).status,303,'a refused send revokes its link');
   console.log('PASS a relay 504 keeps the owner sign-in link live; a 4xx still revokes it');
  }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}

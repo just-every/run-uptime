@@ -495,8 +495,9 @@ const handler={async fetch(request,env,execution){
  // On a Business-provisioned install the owner's first claim opens the import door (claim-door.server.ts).
  if(path==='/auth/owner-claim')return afterClaim(bindings,request,(await ownerClaim(bindings,request))!);
  if(path==='/api/editor/config')return editorConfigResponse(bindings,request);
- if(path.startsWith('/auth/'))return nativeClaimFailure(request,await afterClaim(bindings,request,(await authRoute(bindings,request))!),bindings.UPTIME_DEPLOY_ENVIRONMENT);
- if(path==='/signin')return signInDocument(bindings,request);
+ const later=(work:Promise<unknown>)=>execution.waitUntil(work);
+ if(path.startsWith('/auth/'))return nativeClaimFailure(request,await afterClaim(bindings,request,(await authRoute(bindings,request,later))!),bindings.UPTIME_DEPLOY_ENVIRONMENT);
+ if(path==='/signin')return signInDocument(bindings,request,later);
  if(path==='/setup')return firstRun(bindings,request);
  if(path==='/alert-drill')return alertDrillDocument(bindings,request);
  // Once an owner is admitted the first-owner claim is spent, so sign-in stops offering it.

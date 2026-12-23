@@ -3,7 +3,7 @@ import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {hostedRuntime} from './hosted-auth-runtime.mjs';
-import {testAuthBindings} from './auth-test-support.mjs';
+import {arrives,testAuthBindings} from './auth-test-support.mjs';
 import {completeSecondFactor} from './mfa-auth-support.mjs';
 import {splitSql} from './migration-support.mjs';
 
@@ -69,8 +69,7 @@ export async function proveOwnerOnlyMail(){
  await run('rer MAIL_RECIPIENTS=owner sends the owner sign-in link and alerts through Base\'s owner relay sender and refuses every other address',relay,async({drill,sent,messages,call,owner})=>{
   const requested=await call('/auth/magic-link',{email:owner,returnTo:'/app'});
   assert.equal(requested.status,202,await requested.clone().text());
-  const signIn=messages.findLast(message=>message.subject.startsWith('Your sign-in link'));
-  assert.ok(signIn,'the relay received the owner sign-in link');
+  const signIn=await arrives(()=>messages.findLast(message=>message.subject.startsWith('Your sign-in link')),'the relay received the owner sign-in link');
   assert.equal(signIn.to,owner);
   const link=new URL(signIn.text.match(/https?:\/\/[^\s]+/)[0]);
   const confirmed=await call('/auth/confirm',{token:link.searchParams.get('token')});

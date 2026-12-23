@@ -4,7 +4,7 @@ import {auditSql} from './audit.server.ts'
 import {permission,accessResponse} from './access.server.ts'
 import {authorizedDatabase} from './access-database.server.ts'
 // Edition wiring only. Credential, session and operator authority belongs to Base.
-import {mailSender} from './mail.server.ts'
+import {mailReach,mailSender} from './mail.server.ts'
 import {authDocument} from './auth-document.server.ts'
 import branding from '../branding.json' with {type:'json'}
 import {businessOpenProof} from '../base/modules/owner-claim/business-open.mjs'
@@ -25,13 +25,15 @@ export function invitationResult(env:AuthBindings,result:{status:'accepted'}){
 // The operator-auth configuration; the local-only dev entry builds the same one. Its sign-in and confirmation pages wear the
 // same theme and mark as the Lobby (src/identity.ts).
 export function authConfig(env:AuthBindings){const local=env.UPTIME_LOCAL_REVIEW==='true';return {origin:env.UPTIME_ORIGIN!,local,branding:{productName:branding.name,accentColor:branding.primaryColor,signInPath:'/login',theme:'/rer-theme.css',mark:'/brand/mark.svg'},OWNER_EMAIL:env.OWNER_EMAIL!,SESSION_SECRET:env.SESSION_SECRET!,...(env.SETUP_TOKEN?{SETUP_TOKEN:env.SETUP_TOKEN}:{}),...(env.MAIL_FROM?{MAIL_FROM:env.MAIL_FROM}:{}),...(local?{ipLimit:1000,emailLimit:1000}:{})}}
-export function operatorAuth(env:AuthBindings){
+// `waitUntil` lets a sign-in link leave after the answer, which then takes as long for an unknown address as for a known one.
+type WaitUntil=(promise:Promise<unknown>)=>void
+export function operatorAuth(env:AuthBindings,waitUntil?:WaitUntil){
  const local=env.UPTIME_LOCAL_REVIEW==='true',development=developmentMail(env);
  // A link that names another address, as after a move, opens nothing here and keeps nobody from signing in.
  const trust=env.RER_OWNER_CLAIM_APP_ORIGIN===env.UPTIME_ORIGIN?installationTrust(env):null;
  if(env.MAIL_PROVIDER==='development'&&!development)throw new AuthError('invalid_configuration',503);
- return createOperatorAuth({db:env.DB,config:authConfig(env),
- hooks:{audit:({action,actorId,now})=>action==='sessions.revoke'?[auditSql({kind:'operator',ref:actorId},'session_revoke','session',crypto.randomUUID(),'1',[],now)]:[]},
+ return createOperatorAuth({db:env.DB,config:authConfig(env),waitUntil,
+ hooks:{...mailReach(env),audit:({action,actorId,now})=>action==='sessions.revoke'?[auditSql({kind:'operator',ref:actorId},'session_revoke','session',crypto.randomUUID(),'1',[],now)]:[]},
  ...(trust?{businessOpenProof:businessOpenProof({db:env.DB,trust,doorKey:DOOR_KEY})}:{}),
  ...(mailSender(env)?{mailSender:operatorMailSender(env,development)}:{}),clientIp:(request:Request)=>local?'loopback':request.headers.get('CF-Connecting-IP')??''})
 }
@@ -40,12 +42,12 @@ export function operatorAuth(env:AuthBindings){
 // Document gates need the authenticated identity to distinguish a refused member from a signed-out visitor.
 export async function authenticatedSession(env:AuthBindings,request:Request){return operatorAuth(env).getSession(request)}
 export async function operatorSession(env:AuthBindings,request:Request){const session=await authenticatedSession(env,request);return session?.operator.role==='owner'?session:null}
-const authPaths=new Set(['/auth/owner-signin','/auth/one-click','/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/session','/auth/operators','/auth/sessions','/auth/signout','/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/setup-complete','/auth/business-open','/auth/step-up']);
+const authPaths=new Set(['/auth/owner-signin','/auth/one-click','/auth/bootstrap','/auth/magic-link','/auth/confirm','/auth/session','/auth/operators','/auth/sessions','/auth/signout','/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role','/auth/session/revoke','/auth/setup-complete','/auth/business-open','/auth/step-up','/auth/operator/email']);
 const localOwnerVerification='/login?verify=local-owner';
 function localOwnerHandoff(env:AuthBindings,url:URL){
  return env.UPTIME_LOCAL_REVIEW==='true'&&env.RER_DEV_IDENTITY===undefined&&env.RER_DEMO!=='1'&&isLoopbackHost(url.hostname);
 }
-export async function authRoute(env:AuthBindings,request:Request){try{
+export async function authRoute(env:AuthBindings,request:Request,waitUntil?:WaitUntil){try{
  const url=new URL(request.url),path=url.pathname;
  if(path==='/auth/rer-mail-proof'){
   // Base reserves its signed, single-use proof in oa_limits. Sign-in mail
@@ -56,7 +58,7 @@ export async function authRoute(env:AuthBindings,request:Request){try{
  }
  if(!authPaths.has(path))return new Response('Not found',{status:404});
  let configured=env;
- if((path==='/auth/operators'&&request.method==='GET')||(['/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role'].includes(path)&&request.method==='POST')){
+ if((path==='/auth/operators'&&request.method==='GET')||(['/auth/invite','/auth/invite/cancel','/auth/operator/status','/auth/operator/role','/auth/operator/email'].includes(path)&&request.method==='POST')){
   try{const actor=await permission(env,request);configured={...env,DB:authorizedDatabase(env,actor)}}catch(error){const denied=accessResponse(error);if(denied)return Response.json({error:'forbidden'},{status:403,headers:{'cache-control':'no-store'}});throw error}
  }
  if(path==='/auth/sessions'||path==='/auth/session/revoke'){
@@ -75,7 +77,7 @@ export async function authRoute(env:AuthBindings,request:Request){try{
   if(request.headers.get('origin')!==env.UPTIME_ORIGIN||request.headers.get('sec-fetch-site')==='cross-site')return Response.json({error:'invalid_origin'},{status:403,headers:{'cache-control':'no-store'}});
   return Response.json({error:'mail_unavailable'},{status:503,headers:{'cache-control':'no-store'}});
  }
- const response=await createAuthHandler(operatorAuth(configured))(request)
+ const response=await createAuthHandler(operatorAuth(configured,waitUntil))(request)
  if(path==='/auth/owner-signin'&&request.method==='POST'&&response?.status===303&&
     response.headers.get('location')==='/app'&&localOwnerHandoff(env,url)){
   const headers=new Headers(response.headers);
@@ -111,7 +113,7 @@ export async function signedInOwnerRedirect(env:AuthBindings,request:Request){
 
 // Keep /signin as a browser alias; /login is the declared sign-in and native return path.
 // Enabled email renders the alias through Base so validation, escaping and login_hint stay shared.
-export async function signInDocument(env:AuthBindings,request:Request){
+export async function signInDocument(env:AuthBindings,request:Request,waitUntil?:WaitUntil){
  const forward=await signedInOwnerRedirect(env,request);if(forward)return forward;
  if(env.MAIL_PROVIDER==='none'){
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{allow:'GET, HEAD'}});
@@ -120,5 +122,5 @@ export async function signInDocument(env:AuthBindings,request:Request){
  }
  const url=new URL(request.url);url.pathname='/login';
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{allow:'GET, HEAD'}});
- return (await createSignInHandler(operatorAuth(env),{defaultReturnTo:'/setup'})(new Request(url,request)))!;
+ return (await createSignInHandler(operatorAuth(env,waitUntil),{defaultReturnTo:'/setup'})(new Request(url,request)))!;
 }

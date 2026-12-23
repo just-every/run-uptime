@@ -5,7 +5,7 @@ import {createHmac} from 'node:crypto';
 import {join} from 'node:path';
 import {readFile,readdir} from 'node:fs/promises';
 import {migratedWorker,runtimeDirectory,cleanupDirectory,availablePorts} from './notify-acceptance-runtime.mjs';
-import {testAuthBindings,authRequest,sessionCookie,emailSignIn,finishSetup} from './auth-test-support.mjs';
+import {testAuthBindings,arrives,authRequest,sessionCookie,emailSignIn,finishSetup} from './auth-test-support.mjs';
 import {hostedRuntime} from './hosted-auth-runtime.mjs';
 import {splitSql} from './migration-support.mjs';
 import {proveMemberLifecycle} from './access-admin-support.mjs';
@@ -50,8 +50,9 @@ try{
   await DB.prepare('UPDATE oa_sessions SET expires_at=?').bind(Date.now()-1000).run();
   async function login(){
    if(!hosted)return emailSignIn(origin,{bindings,fetcher});
+   const before=mails.length;
    assert.equal((await call('/auth/magic-link',{email:bindings.OWNER_EMAIL})).status,202);
-   const link=new URL(mails.at(-1).content.find(c=>c.type==='text/plain').value.match(/https:\/\/[^\s]+/)[0]);
+   const link=new URL((await arrives(()=>mails[before])).content.find(c=>c.type==='text/plain').value.match(/https:\/\/[^\s]+/)[0]);
    const cookie=sessionCookie(await call('/auth/confirm',{token:link.searchParams.get('token')}));await completeSecondFactor(origin,cookie,fetcher);return cookie;
   }
   const revoked=await login();assert.equal((await call('/auth/signout',{}, {cookie:revoked})).status,204);
@@ -110,8 +111,9 @@ try{
    // BASE-ACCESS-004: a signed-in member is not an owner. Every owner read and mutation, every owner-only account change and
    // first-run setup refuse it, and nothing durable changes.
    await DB.prepare("INSERT INTO oa_operators VALUES('member','member@example.test','Member','member','active',1,?)").bind(Date.now()).run();
+   const mailed=mails.length;
    assert.equal((await call('/auth/magic-link',{email:'member@example.test'})).status,202);
-   const memberCookie=sessionCookie(await call('/auth/confirm',{token:new URL(mails.at(-1).content.find(c=>c.type==='text/plain').value.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')}));
+   const memberCookie=sessionCookie(await call('/auth/confirm',{token:new URL((await arrives(()=>mails[mailed])).content.find(c=>c.type==='text/plain').value.match(/https:\/\/[^\s]+/)[0]).searchParams.get('token')}));
    const ownerId=(await DB.prepare("SELECT id FROM oa_operators WHERE role='owner'").first()).id,memberBefore=await everything(DB);
    for(const path of reads)assert.equal((await call(path,undefined,{cookie:memberCookie})).status,401,`member GET ${path}`);
    for(const [method,path] of writes){const response=await fetcher(origin+path,{method,redirect:'manual',headers:{host:new URL(origin).host,origin,'content-type':'application/json',cookie:memberCookie},...(method==='DELETE'?{}:{body:'{}'})});assert.equal(response.status,401,`member ${method} ${path}`)}

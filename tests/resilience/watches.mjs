@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {hostedRuntime} from '../hosted-auth-runtime.mjs';
 import {readFile,readdir,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {testAuthBindings} from '../auth-test-support.mjs';
+import {arrives,testAuthBindings} from '../auth-test-support.mjs';
 import {splitSql} from '../migration-support.mjs';
 import {deliveredMessages} from '../mail-provider-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -116,7 +116,7 @@ await proveRunnerStartupConfiguration();
   assert.equal((await schedule()).status,204);assert.equal((await schedule()).status,204);
   const after=(await DB.prepare('SELECT * FROM auxiliary_attempts ORDER BY rowid').all()).results;assert.equal(after.length,2);assert.ok(after.every(row=>row.outcome==='uncertain'&&row.code==='lease_expired_submitted'&&row.finished_at===now));assert.deepEqual(after.map(row=>row.id),before.map(row=>row.id));assert.equal(mailCalls,1);assert.equal(heartbeatCalls,1,'restart does not replay a possibly accepted ping before the next interval');
   assert.equal((await DB.prepare("SELECT outcome FROM monitoring_watch WHERE id='external-heartbeat'").first()).outcome,'uncertain');
-  assert.equal((await call('/auth/magic-link',{email:bindings.OWNER_EMAIL})).status,202,'a newly requested auth execution remains usable');assert.equal(mailCalls,2);const latest=await DB.prepare("SELECT * FROM auxiliary_attempts WHERE scope='auth-mail' ORDER BY rowid DESC LIMIT 1").first();assert.equal(latest.outcome,'accepted');assert.ok(latest.finished_at!==null);
+  assert.equal((await call('/auth/magic-link',{email:bindings.OWNER_EMAIL})).status,202,'a newly requested auth execution remains usable');const latest=await arrives(()=>DB.prepare("SELECT * FROM auxiliary_attempts WHERE scope='auth-mail' AND finished_at IS NOT NULL AND id<>? ORDER BY rowid DESC LIMIT 1").bind(before.find(row=>row.scope==='auth-mail').id).first());assert.equal(mailCalls,2);assert.equal(latest.outcome,'accepted');assert.ok(latest.finished_at!==null);
   assert.ok(!JSON.stringify(after).includes(bindings.OWNER_EMAIL));assert.ok(!JSON.stringify(after).includes(bindings.SENDGRID_API_KEY));
   await worker.dispose();worker=null;
   // Restore the interrupted executions into a receiving installation whose

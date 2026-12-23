@@ -6,6 +6,7 @@ import {CRON_MINUTE} from './schedule.ts'
 import {SubrequestBudget} from './worker-budget.ts'
 import {recordHostedContact} from './worker-checks.server.ts'
 import {IndependentSteps} from './independent-steps.ts'
+import {retentionParts} from './maintenance.server.ts'
 import {openFailures,runFailure,type RunFailure} from './scheduled-run.server.ts'
 
 // `contactAt` is the latest result this run's checks had accepted: the Worker's own contact,
@@ -73,7 +74,16 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
 
  // Legacy custody and expired agent replays are also handled on their
  // public doors. A periodic sweep handles installations with no activity.
- if(custodySweep)await attempt('upkeep','custody_sweep',()=>sweepCustody(env,now));
+ if(custodySweep){
+  await attempt('upkeep','custody_sweep',()=>sweepCustody(env,now));
+  await attempt('upkeep','sign_in_limits',async()=>(await import('./operator-auth.server.ts')).operatorAuth(env).expireLimits());
+  // Once a day is enough for rows that ended a month ago, and it keeps the store's own table list out of the read budget.
+  if(Math.floor(scheduledAt/CRON_MINUTE)%1440===7)await attempt('upkeep','sign_in_rows',async()=>{
+   // Second-factor rows go before their session, as in every run's own clean-up.
+   await env.DB.batch(retentionParts(env.DB,now).sessions);
+   await (await import('../base/modules/operator-auth/index.mjs')).expireSignInRows(env.DB);
+  });
+ }
  if(watch&&!watch.stale)await watching();
  return failures;
 }
