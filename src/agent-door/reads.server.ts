@@ -1,3 +1,4 @@
+import {jobAddressWarning} from './job-address.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import {recentQuietSlots} from '../domain/quiet-checks.ts'
 import type {Context} from './authority.server.ts'
@@ -35,7 +36,8 @@ type Page={cursor?:string;limit?:number}
 export async function monitorRead(env:Bindings,ctx:Context,id:string){
  const {items,schedule}=await monitorPage(env,ctx,{limit:1},id)
  if(!items.length)throw unavailable()
- return {...items[0],schedule}
+ const [item]=items,warnings='check' in item?await jobAddressWarning(env,id,item.definition):[]
+ return {...item,schedule,...(warnings.length?{warnings}:{})}
 }
 // The list also says whether a service outside Uptime notices when Uptime itself stops: no monitor can tell.
 export async function monitorList(env:Bindings,ctx:Context,page:Page={}){

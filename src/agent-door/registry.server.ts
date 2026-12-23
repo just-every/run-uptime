@@ -93,6 +93,8 @@ function nativeRefusal(error:unknown):never{if(error instanceof ToolRefusal)thro
  if(isD1Overloaded(error))throw new ToolRefusal('d1_overloaded',D1_OVERLOADED_MESSAGE,{retry_after:D1_OVERLOAD_RETRY_SECONDS});const e=error as Error&{status?:number},code=e.status===409?'revision_conflict':e.status===404?'not_found':e.status===403?'native_permission_required':'native_operation_refused'
  const reason=code==='native_operation_refused'||e.status===409?nativeReason(error):undefined;throw new ToolRefusal(code,reason,reason?{reason}:{})}
 function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record<string,unknown>,c:ToolContext)=>{try{return {result:JSON.parse(JSON.stringify(await run(a,c)))}}catch(error){return nativeRefusal(error)}}}
+// The read's own warnings stay beside those of the change.
+function withWarnings(view:any,more:any){const warnings=[...view.warnings??[],...more.warnings??[]],{warnings:_none,...rest}={...view,...more};return {...rest,...(warnings.length?{warnings}:{})}}
 function summaryItems(value:any,prefix=''):string[]{
  if(Array.isArray(value))return value.flatMap((item,index)=>summaryItems(item,`${prefix} ${index+1}`))
  if(value&&typeof value==='object')return Object.keys(value).sort().filter(key=>!['id','version','proof_reference'].includes(key)).flatMap(key=>summaryItems(value[key],[prefix,key.replaceAll('_',' ')].filter(Boolean).join(' / ')))
@@ -281,7 +283,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    const access=await authority(env,c,'check_write',[],a.definition,true)
    const result=await save({...env,DB:await monitorDatabase(env,mcp,c,access,a.definition)},a.definition,undefined,actor(c))
    c.emit('monitor.created',`uptime://monitors/${result!.id}`)
-   return {...await reads.monitorRead(env,c,result!.id),...await createdMonitor(env,c,result!.id,result!.definition,a.definition)}
+   return withWarnings(await reads.monitorRead(env,c,result!.id),await createdMonitor(env,c,result!.id,result!.definition,a.definition))
   },async(a,c)=>{
    if(a.lifecycle==='creator_managed'){
     if((a.definition as any).enabled){const reason='definition.enabled must be false or left out: a disposable check starts paused. Nothing was saved. Create it, then start it with uptime.monitors.resume.';throw new ToolRefusal('invalid_arguments',reason,{reason})}
@@ -313,7 +315,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   c.emit('monitor.updated',`uptime://monitors/${a.id}`,{revision:result!.revision})
   const slow:{warnings?:{code:string;reason:string}[]}=change.slow?await slowWarning(env,c,a.id,next):{}
   const warnings=[...slow.warnings??[],...('definition' in result!?quorumWarnings(change.failureQuorum,result.definition):[])]
-  const view={...await reads.monitorRead(env,c,a.id),...(warnings.length?{warnings}:{})}
+  const view=withWarnings(await reads.monitorRead(env,c,a.id),{warnings})
   if(!view.enabled&&change.enabled===false)return {...view,inFlight:'unknown',notice:'Scheduling paused. A check already handed off may still finish.'}
   return view
  }
