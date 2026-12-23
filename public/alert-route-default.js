@@ -50,7 +50,9 @@ export function mountDefaultRoute(card,{api,notes}){
    const small=pick.querySelector('small');if(small.textContent!==line)small.textContent=line;
   }
   const own=saved.overrides.map(o=>o.name),shown=own.length>3?[...own.slice(0,2),`${own.length-2} more`]:own;
-  foot.textContent=own.length?`${list(shown)} ${own.length===1?'chooses its own':'choose their own'}.`:'';foot.hidden=!own.length;
+  // The hours in which the saved default tells nobody; a choice not yet applied shows its own in the review.
+  const gap=saved.unheard&&!changed()&&saved.destinations.some(d=>d.eligible)?saved.unheard.text:'';
+  foot.textContent=[gap,own.length?`${list(shown)} ${own.length===1?'chooses its own':'choose their own'}.`:''].filter(Boolean).join(' ');foot.hidden=!foot.textContent;
   review();
  }
  function review(problem){
@@ -60,7 +62,7 @@ export function mountDefaultRoute(card,{api,notes}){
   if(problem){text.textContent=`Not previewed: ${problem}`;return}
   if(!preview){text.textContent='Checking who would be told…';return}
   const ready=preview.recipients.filter(r=>r.selected&&r.eligible).map(r=>r.name),missed=preview.recipients.filter(r=>r.selected&&!r.eligible),using=preview.affected.filter(m=>m.effective.scope==='installation').length,monitors=`${using} monitor${using===1?'':'s'}`;
-  text.textContent=`${ready.length?`Alerts for ${monitors} would go to ${list(ready)}.`:`Nobody would be told about ${monitors}.`}${missed.length?` ${list(missed.map(r=>`${r.name} (${skipped[r.reason]??r.reason})`))} would be skipped.`:''}${preview.fallback.length?` Fallback: ${preview.fallback.map(f=>f.name).join(', then ')}.`:''}`;
+  text.textContent=`${ready.length?`Alerts for ${monitors} would go to ${list(ready)}.`:`Nobody would be told about ${monitors}.`}${missed.length?` ${list(missed.map(r=>`${r.name} (${skipped[r.reason]??r.reason})`))} would be skipped.`:''}${preview.fallback.length?` Fallback: ${preview.fallback.map(f=>f.name).join(', then ')}.`:''}${ready.length&&preview.unheard?` ${preview.unheard.text}`:''}`;
  }
  // The preview follows the draft; a stale revision is read again and previewed once more, keeping the draft.
  async function previewDraft(retried=false){

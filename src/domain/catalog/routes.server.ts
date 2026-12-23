@@ -2,7 +2,7 @@ import {MONITOR_SELECTION_LIMIT} from '../monitor-cap.ts'
 import type {Bindings} from '../control.server.ts'
 import {auditStatement,mutationGuard,type AuditActor} from '../audit.server.ts'
 import {digest} from '../archive-schema.ts'
-import {namedAlertRoute,prepareNamedAlertRouteAssignment,prepareAlertRouteAssignment,alertRouteAssignmentStatements,readAlertRoute} from '../alert-routes.server.ts'
+import {namedAlertRoute,prepareNamedAlertRouteAssignment,prepareAlertRouteAssignment,alertRouteAssignmentStatements,readAlertRoute,unheardIn} from '../alert-routes.server.ts'
 import {fields,fail} from './input.ts'
 const stale=()=>Object.assign(Error('Alert routes or monitors changed; review the batch again'),{status:409})
 const warning='This batch creates, confirms and messages no recipient. No confirmed recipient is established by assignment; existing consent and recipient proof are unchanged.'
@@ -21,7 +21,10 @@ async function plan(env:Bindings,raw:any){
  const view={route:{id:route.id,name:route.name},counts:{change:entries.filter(e=>e.action==='change').length,unchanged:entries.filter(e=>e.action==='unchanged').length,refused:entries.filter(e=>e.action==='refused').length},entries:entries.map(({prepared,...entry})=>entry),warning};
  return {view,digest:await digest(JSON.stringify({route,view})),entries,route};
 }
-export async function previewCatalogRoutes(env:Bindings,raw:any){const prepared=await plan(env,raw);return {...prepared.view,digest:prepared.digest}}
+export async function previewCatalogRoutes(env:Bindings,raw:any){
+ const prepared=await plan(env,raw),unheard=await unheardIn(env);
+ return {...prepared.view,entries:prepared.view.entries.map((entry,index)=>{const route=prepared.entries[index].prepared;return route?{...entry,unheard:unheard(route,route.monitor)}:entry}),digest:prepared.digest};
+}
 export async function applyCatalogRoutes(env:Bindings,raw:any,approved:unknown,actor:AuditActor){
  owner(actor);const prepared=await plan(env,raw);
  if(typeof approved!=='string'||approved!==prepared.digest)throw stale();

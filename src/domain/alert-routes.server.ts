@@ -6,6 +6,9 @@ import {get,type Bindings} from './control.server.ts'
 import {destinations} from './notification-destinations.server.ts'
 import {mailConfigured,mailSimulated} from './mail.server.ts'
 import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
+import {installationTimeZone} from './notification-preferences.server.ts'
+import {unheardReader,type Reach,type Unheard} from './unheard-hours.ts'
+import type {ContactQuietHours} from './contact-quiet.ts'
 import {digest} from './archive-schema.ts'
 import {startDrill} from './alert-drills.server.ts'
 import {routeScopes,scopeValue,defaultPolicy,routePolicy,effectivePolicy,normalizeFallback,type RouteScope,type RoutePolicy} from './alert-routes-policy.ts'
@@ -67,12 +70,36 @@ function previewRecipients(policies:RoutePolicy[],contacts:any[],noMail:string|n
  });
  return {effective,recipients,fallback,quietHours:effective.quietHours,fallbackDeadlineSeconds:effective.fallback.deadlineSeconds,readyCount:recipients.filter(d=>d.eligible).length};
 }
+type Previewed=Pick<ReturnType<typeof previewRecipients>,'effective'|'recipients'|'fallback'>;
+type Watched={id:string;definition:any};
+/** Whom an outage reaches under a previewed route, taking every configured location to fail. A followed service sends a
+ * dependency notice instead, which no contact's delay holds back. */
+function outageReach({effective,recipients,fallback}:Previewed,definition:any,followed:boolean):Reach{
+ const {filters}=effective,rules=(d:any)=>[effective.quietHours,d.contactSettings.quietHours].filter((rule):rule is ContactQuietHours=>!!rule),delay=(d:any)=>followed?0:d.contactSettings.delayMinutes;
+ // A held contact does not start the fallback chain, but an email contact without a mail sender fails and does.
+ const spare=fallback.find(d=>d.eligible),failing=spare?recipients.filter(d=>d.selected&&d.reason==='mail_not_configured'):[];
+ return {contacts:[...recipients.filter(d=>d.eligible).map(d=>({delayMinutes:delay(d),quiet:rules(d)})),...failing.map(d=>({delayMinutes:Math.max(delay(d),spare!.contactSettings.delayMinutes),quiet:[...rules(d),...rules(spare)]}))],
+  filtered:filterReasons(filters,definition?definition.environment:filters.environments?.[0],{kind:followed?'dependency':'trigger',regions:definition?definition.probes??[]:filters.regions??[],at:0}).length>0,fallback:fallback.length>0};
+}
+/** Reads, for any previewed route, the hours of the week in which an outage would tell nobody. Without a monitor the team
+ * members it would add are not known, so a route with teams gets no answer. */
+export async function unheardIn(env:Bindings){
+ const [timeZone,rows]=await Promise.all([installationTimeZone(env),env.DB.prepare('SELECT monitor_id FROM followed_services').all<{monitor_id:string}>()]);
+ const read=unheardReader(timeZone),followed=new Set(rows.results.map(r=>r.monitor_id));
+ return (route:Previewed,monitor:Watched|null)=>monitor||!route.effective.teamIds.length?read(outageReach(route,monitor?.definition,!!monitor&&followed.has(monitor.id))):undefined;
+}
+/** For routes that already exist: the hours of the week in which an outage of each monitor would tell nobody. */
+export async function unheardByMonitor(env:Bindings,monitors:{id:string;definition:string}[]){
+ if(!monitors.length)return new Map<string,Unheard|null|undefined>();
+ const [rows,contacts,candidates,unheard]=await Promise.all([env.DB.prepare('SELECT * FROM alert_routes ORDER BY scope_kind,scope_value').all<any>(),destinations(env,{readOnly:true}),teamCandidates(env,monitors.length===1?monitors[0].id:undefined),unheardIn(env)]);
+ return new Map(monitors.map(({id,definition:saved})=>{const monitor={id,definition:JSON.parse(saved)};
+  return [id,unheard(previewRecipients(monitorPolicies(rows.results,monitor),contacts,mailGap(env),candidates.filter(c=>c.monitor_id===id)),monitor)]}));
+}
 export async function readAlertRoute(env:Bindings,monitorId:string,{readOnly=false}={}){
- const ctx=await context(env,monitorId,{readOnly});
+ const ctx=await context(env,monitorId,{readOnly}),preview=previewRecipients(ctx.policies,ctx.destinations,mailGap(env),await teamCandidates(env,monitorId)),unheard=(await unheardIn(env))(preview,ctx.monitor);
+ const onlySimulatedEmail=!preview.readyCount&&preview.recipients.some(d=>d.reason==='email_simulated');
  const changes=await env.DB.prepare(`SELECT * FROM alert_route_changes WHERE (scope_kind='monitor' AND scope_value=?) OR (scope_kind='service' AND scope_value=?) OR (scope_kind='group' AND scope_value=?) OR scope_kind='installation' ORDER BY changed_at DESC,rowid DESC LIMIT 30`).bind(monitorId,scopeValue('service',ctx.monitor!),scopeValue('group',ctx.monitor!)).all<any>();
- const told=previewRecipients(ctx.policies,ctx.destinations,mailGap(env),await teamCandidates(env,monitorId));
- const onlySimulatedEmail=!told.readyCount&&told.recipients.some(d=>d.reason==='email_simulated');
- return {monitorId,policies:ctx.policies,...told,...(onlySimulatedEmail?{onlySimulatedEmail}:{}),teams:(await env.DB.prepare('SELECT id,name,enabled FROM alert_teams ORDER BY name,id').all<any>()).results.map(t=>({id:t.id,name:t.name,enabled:!!t.enabled})),locations:(ctx.monitor!.definition.probes??[]).map((id:string)=>({id,label:ctx.monitor!.definition.assignments?.[id]?.networkLabel??id})),environment:ctx.monitor!.definition.environment??null,gaps,changes:changes.results.map(r=>({id:r.id,scope:r.scope_kind,value:r.scope_value,previous:JSON.parse(r.previous_policy),current:JSON.parse(r.current_policy),changedAt:r.changed_at,actorRef:r.actor_ref}))};
+ return {monitorId,policies:ctx.policies,...preview,...(onlySimulatedEmail?{onlySimulatedEmail}:{}),unheard,teams:(await env.DB.prepare('SELECT id,name,enabled FROM alert_teams ORDER BY name,id').all<any>()).results.map(t=>({id:t.id,name:t.name,enabled:!!t.enabled})),locations:(ctx.monitor!.definition.probes??[]).map((id:string)=>({id,label:ctx.monitor!.definition.assignments?.[id]?.networkLabel??id})),environment:ctx.monitor!.definition.environment??null,gaps,changes:changes.results.map(r=>({id:r.id,scope:r.scope_kind,value:r.scope_value,previous:JSON.parse(r.previous_policy),current:JSON.parse(r.current_policy),changedAt:r.changed_at,actorRef:r.actor_ref}))};
 }
 async function plan(env:Bindings,monitorId:string|null,raw:any,{readOnly=false}={}){
  const input=validate(raw);
@@ -92,18 +119,26 @@ async function plan(env:Bindings,monitorId:string|null,raw:any,{readOnly=false}=
  const policies=ctx.policies.map(p=>p.scope===input.scope?current:p),preview=previewRecipients(policies,ctx.destinations,mailGap(env),monitorId===null?[]:await teamCandidates(env,monitorId));
  const monitors=await env.DB.prepare('SELECT id,revision,definition FROM monitors ORDER BY id').all<any>();
  const candidates=await teamCandidates(env);
+ const routes:[Previewed,Watched][]=[];
  const affected=monitors.results.filter(m=>input.scope==='installation'||(input.scope==='monitor'?m.id===monitorId:JSON.parse(m.definition)[input.scope]===value)).map(m=>{
   const monitor={id:m.id,definition:JSON.parse(m.definition)};
   const p=previewRecipients(monitorPolicies(ctx.rows,monitor,current),ctx.destinations,mailGap(env),candidates.filter(c=>c.monitor_id===m.id));
+  routes.push([p,monitor]);
   return {id:m.id,name:monitor.definition.name,revision:m.revision,effective:p.effective,readyCount:p.readyCount,selectedIds:p.recipients.filter(d=>d.selected).map(d=>d.id),blocked:p.recipients.filter(d=>d.selected&&!d.eligible).map(d=>({id:d.id,reason:d.reason}))};
  });
  if(await snapshot(env)!==before)throw Object.assign(Error('Routing inputs changed; preview again'),{status:409});
  const result={input,value,previous,current,policies,...preview,affected,gaps};
  // The digest binds what was reviewed: this policy and who each affected monitor tells. Another scope's policy counts only where it decides that.
  const {policies:_scopes,...reviewed}=result;
- return {...result,digest:await digest(JSON.stringify({...reviewed,monitorRevision:ctx.monitor?.revision??null})),monitor:ctx.monitor,snapshot:before};
+ return {...result,digest:await digest(JSON.stringify({...reviewed,monitorRevision:ctx.monitor?.revision??null})),monitor:ctx.monitor,snapshot:before,routes};
 }
-export async function previewAlertRoute(env:Bindings,monitorId:string,input:any){const {monitor,snapshot,...result}=await plan(env,monitorId,input);return result}
+/** What a person or an agent reviews: the plan, with the hours in which nobody would be told. They inform and refuse nothing,
+ * and stand beside the digest: they move with the clock, which must not make a reviewed preview stale. */
+async function reviewed(env:Bindings,{monitor,snapshot,routes,...result}:Awaited<ReturnType<typeof plan>>){
+ const unheard=await unheardIn(env);
+ return {...result,unheard:unheard(result,monitor),affected:result.affected.map((m,index)=>({...m,unheard:unheard(...routes[index])}))};
+}
+export async function previewAlertRoute(env:Bindings,monitorId:string,input:any,options:{readOnly?:boolean}={}){return reviewed(env,await plan(env,monitorId,input,options))}
 // A batch assigns monitors' own routes, so its plans always name their monitor.
 const monitorPlan=async(env:Bindings,monitorId:string,input:any)=>{const prepared=await plan(env,monitorId,input,{readOnly:true});return {...prepared,monitor:prepared.monitor!}};
 export async function prepareAlertRouteAssignment(env:Bindings,monitorId:string,input:any){return monitorPlan(env,monitorId,input)}
@@ -137,9 +172,10 @@ export async function readInstallationRoute(env:Bindings){
  const ctx=await context(env,null),policy=ctx.policies[0],monitors=await env.DB.prepare('SELECT id,definition FROM monitors ORDER BY rowid').all<any>();
  // Monitors whose route is set at monitor, service or group scope choose their own recipients.
  const overrides=monitors.results.map(m=>({id:m.id,definition:JSON.parse(m.definition)})).flatMap(monitor=>{const scope=effectivePolicy(monitorPolicies(ctx.rows,monitor)).scope;return scope==='installation'?[]:[{monitorId:monitor.id,name:monitor.definition.name,scope}]});
- return {mode:policy.mode,destinationIds:policy.destinationIds,contactSettings:policy.contactSettings,fallback:policy.fallback,teamIds:policy.teamIds,revision:policy.revision,updatedAt:policy.updatedAt,destinations:previewRecipients(ctx.policies,ctx.destinations,mailGap(env)).recipients,overrides};
+ const preview=previewRecipients(ctx.policies,ctx.destinations,mailGap(env));
+ return {mode:policy.mode,destinationIds:policy.destinationIds,contactSettings:policy.contactSettings,fallback:policy.fallback,teamIds:policy.teamIds,revision:policy.revision,updatedAt:policy.updatedAt,destinations:preview.recipients,unheard:(await unheardIn(env))(preview,null),overrides};
 }
-export async function previewInstallationRoute(env:Bindings,raw:any){const {monitor,snapshot,...result}=await plan(env,null,installationScope(raw));return result}
+export async function previewInstallationRoute(env:Bindings,raw:any){return reviewed(env,await plan(env,null,installationScope(raw)))}
 export async function applyInstallationRoute(env:Bindings,raw:any,actor:AuditActor){return {...await applyPlan(env,null,installationScope(raw),actor),...await readInstallationRoute(env)}}
 
 async function teamCandidates(env:Bindings,monitorId?:string){

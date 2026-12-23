@@ -37,7 +37,7 @@ export async function proveRoutingConsole(f,ok,screens){
   assert.equal((await ok('/api/routing/recipient')).destinations.find(d=>d.id===ownerEmail.id).optedIn,true,'owner opt-in saved from the console');
   // 2. Production and staging routes in the route editor.
   const openRoute=async monitor=>{await page.goto(f.origin+`/app/monitors/${monitor.id}#alerts`);await page.getByRole('button',{name:'Edit alert route',exact:true}).click();const dialog=page.getByRole('dialog');await dialog.locator('#route-mode').waitFor();await dialog.locator('#route-mode').selectOption('selected');return dialog};
-  const reviewAndApply=async dialog=>{await dialog.getByRole('button',{name:'Preview route',exact:true}).click();await dialog.locator('#route-preview').getByText('Review recipients').waitFor();await dialog.getByRole('button',{name:'Apply reviewed route',exact:true}).click();await dialog.waitFor({state:'detached'})};
+  const reviewAndApply=async dialog=>{await dialog.getByRole('button',{name:'Preview route',exact:true}).click();await dialog.locator('#route-preview').getByText('Review recipients').waitFor();const text=await dialog.locator('#route-preview').innerText();await dialog.getByRole('button',{name:'Apply reviewed route',exact:true}).click();await dialog.waitFor({state:'detached'});return text};
   let dialog=await openRoute(prod);
   await dialog.locator('#route-targeting-fields').getByLabel('Production responders').check();
   await dialog.locator('#route-limit-environments').check();await dialog.locator('#route-environments').fill('production');
@@ -47,7 +47,9 @@ export async function proveRoutingConsole(f,ok,screens){
   await dialog.locator('#route-quiet-kind').selectOption('business');await dialog.locator('#route-quiet-zone').fill('America/New_York');
   assert.equal(await dialog.locator('#route-quiet-start').inputValue(),'09:00');assert.equal(await dialog.locator('#route-quiet-end').inputValue(),'17:00');
   await dialog.locator('#route-targeting-fields').scrollIntoViewIfNeeded();await page.screenshot({path:`${screens}/routing-targeting-1440.png`});
-  await reviewAndApply(dialog);
+  const unheard=/Nobody would be told of an outage confirmed in these hours: Mon–Thu \d\d:00–\d\d:00; Fri \d\d:00 – Mon \d\d:00 \([^)]+\)\./;
+  assert.match(await reviewAndApply(dialog),unheard,'the review names the hours in which nobody would be told, and the route is saved');
+  await page.goto(f.origin+`/app/monitors/${prod.id}#alerts`);await page.locator('#alert-route-summary').getByText(unheard).waitFor();
   let p=await policy(prod.id);
   assert.deepEqual(p.teamIds,[prodTeam.id]);assert.deepEqual(p.filters.environments,['production']);assert.deepEqual(p.filters.severities,['critical','warning']);assert.deepEqual(p.filters.origins,['monitor','slow']);assert.deepEqual(p.filters.regions,['local-a']);
   assert.deepEqual(p.quietHours,{timeZone:'America/New_York',start:'09:00',end:'17:00',openDays:[1,2,3,4,5]});

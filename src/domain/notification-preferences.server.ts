@@ -11,10 +11,15 @@ export function notificationTimeZone(value:unknown):string {
  const timeZone=ianaTimeZone(value);if(timeZone===null)throw Error('Choose an IANA time zone, such as America/Chicago');
  return timeZone;
 }
-export async function notificationPreferences(env:Bindings){
+/** The installation's time zone: the one saved in Settings, else the deploy's. */
+export async function installationTimeZone(env:Bindings):Promise<string>{
  const row=await env.DB.prepare('SELECT time_zone FROM notification_preferences WHERE singleton=1').first<{time_zone:string}>();
+ return row?.time_zone??deployTimeZone(env)??'UTC';
+}
+export async function notificationPreferences(env:Bindings){
+ const timeZone=await installationTimeZone(env);
  const policy=await env.DB.prepare('SELECT max_attempts,window_ms FROM notification_retry_settings WHERE singleton=1').first<{max_attempts:number;window_ms:number}>();
- return {timeZone:row?.time_zone??deployTimeZone(env)??'UTC',retryPolicy:{maxAttempts:policy?.max_attempts??6,windowMs:policy?.window_ms??600000}};
+ return {timeZone,retryPolicy:{maxAttempts:policy?.max_attempts??6,windowMs:policy?.window_ms??600000}};
 }
 export async function saveNotificationPreferences(env:Bindings,input:any,actor:AuditActor){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['timeZone','retryPolicy'].includes(k))||(!Object.hasOwn(input,'timeZone')&&!Object.hasOwn(input,'retryPolicy')))throw Error('Supply the notification time zone or retry policy');

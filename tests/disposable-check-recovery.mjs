@@ -4,14 +4,20 @@ import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs
 export async function isolateRoute(ok,id){
  const inherited=await ok('routes.read',{id});
  assert.equal(inherited.effective.scope,'installation');assert.equal(inherited.readyCount,1);
- const route={scope:'monitor',mode:'selected',destinationIds:[],teamIds:[],fallback:{destinationIds:[],deadlineSeconds:120},expectedRevision:inherited.policies.find(p=>p.scope==='monitor').revision};
+ // The agent reads in which hours nobody would be told: before it saves, and for a route that exists already.
+ const everyone=inherited.recipients.filter(r=>r.eligible).map(r=>r.id),office={scope:'monitor',mode:'selected',destinationIds:everyone,quietHours:{timeZone:'UTC',start:'22:00',end:'06:30'},expectedRevision:inherited.policies.find(p=>p.scope==='monitor').revision};
+ assert.equal((await ok('monitors.read',{id})).unheard,null);
+ const nights=await ok('routes.preview',{id,route:office});assert.deepEqual(nights.unheard.hours,['every day 22:00–06:30']);
+ await ok('routes.update',{id,route:office,digest:nights.digest});
+ assert.match((await ok('monitors.list')).items.find(m=>m.id===id).unheard.text,/^Nobody would be told of an outage confirmed in these hours: every day 22:00–06:30 \(UTC\)\./);
+ const route={scope:'monitor',mode:'selected',destinationIds:[],teamIds:[],quietHours:null,fallback:{destinationIds:[],deadlineSeconds:120},expectedRevision:office.expectedRevision+1};
  const preview=await ok('routes.preview',{id,route});
  assert.deepEqual(preview.affected.map(row=>[row.id,row.readyCount,row.selectedIds]),[[id,0,[]]]);
  await ok('routes.update',{id,route,digest:preview.digest});
  const isolated=await ok('routes.read',{id});
  assert.equal(isolated.effective.scope,'monitor');assert.equal(isolated.effective.mode,'selected');
  assert.deepEqual(isolated.effective.destinationIds,[]);assert.deepEqual(isolated.effective.teamIds,[]);
- assert.deepEqual(isolated.fallback,[]);assert.equal(isolated.readyCount,0);
+ assert.deepEqual(isolated.fallback,[]);assert.equal(isolated.readyCount,0);assert.equal(isolated.unheard.always,true);
 }
 
 async function checkHistory(ok,id,statuses){

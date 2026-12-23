@@ -33,13 +33,14 @@ async function alerts(env:Bindings,ctx:Context,id:string):Promise<{alerts:object
  const access=await authority(env,ctx,'read',[id])
  if(access.kind==='credential'||access.scopes.length||!permitted(access.role,'settings_write'))
   return {alerts:{known:false,reason:'This connection may not read alert routes, so it cannot tell who hears about an outage. Ask the workspace owner.'},warnings:[]}
- const {recipients,fallback,onlySimulatedEmail}=await readAlertRoute(env,id,{readOnly:true})
+ const {recipients,fallback,onlySimulatedEmail,unheard}=await readAlertRoute(env,id,{readOnly:true})
  const ready=recipients.filter(row=>row.eligible),lamp=await lampDestinations(env,ready.filter(row=>row.kind==='webhook'&&!row.webhookTemplate).map(row=>row.id))
  const reaches=ready.map(row=>({id:row.id,kind:lamp.has(row.id)?'lamp':row.kind}))
  const notReady=recipients.filter(row=>!row.eligible&&row.reason!=='fallback_only').map(row=>({id:row.id,kind:row.kind,reason:row.reason}))
  const answer={known:true,reaches,notReady}
  // Lamp picks each monitor's component itself, so it cannot know a monitor that was only just made.
  const warnings:Warning[]=reaches.some(row=>row.kind==='lamp')?[{code:'lamp_needs_component',reason:`Lamp refuses this check's alerts until its component is picked there. Pass monitor_id ${id} to lamp.alerts.patch_uptime_monitors.`}]:[]
+ if(ready.length&&unheard)warnings.push({code:'outage_unheard_hours',reason:unheard.text})
  // A copy that only records its email counts it as accepted, so it never goes on to a fallback contact.
  if(reaches.some(row=>row.kind!=='lamp')||!onlySimulatedEmail&&fallback.some(row=>row.eligible))return {alerts:answer,warnings}
  const next=mailSimulated(env)?'This copy runs on one computer and sends no email: it only records one as sent. A person adds Slack or a webhook in Settings › Alerts.'

@@ -169,6 +169,12 @@ Open **Quiet hours** under a fallback contact to hold its alerts during a daily 
 
 Quiet hours hold triggers, reminders and recoveries without changing the original delay or repeat cadence. **Sent alerts** shows the saved hold end. A restart retains that time, and a prepared send checks the quiet rule again immediately before handoff. Test sends and drills bypass contact schedules.
 
+### Hours in which nobody would be told
+
+Quiet hours of the contacts and of the route can together leave hours in which an outage tells nobody. A contact held by quiet hours has not failed, so no fallback contact steps in for it. The review in **Edit alert route**, the **Alerts** part of the monitor page and **Settings › Alerts** name these hours, for example: "Nobody would be told of an outage confirmed in these hours: Mon–Fri 18:00–20:00; Sat, Sun 08:00–20:00 (Europe/Amsterdam)." The times are in the time zone chosen in **Settings › General**. They count each contact's delay, and take every location of the monitor to fail. If the clocks change on different days in two time zones, the text also says from which date in the coming year the hours differ.
+
+This informs you and never refuses a save. To close such a gap, shorten one contact's quiet hours or select a contact without any.
+
 **Sent alerts** shows both sides: the earlier contact lists the fallback it started, and the fallback names the contact it followed. A later acceptance of the earlier contact does not recall a fallback; both stay visible. When the last fallback also fails, the history says the chain ended and follow-up is yours.
 
 A followed provider's dependency notice starts the route's chain as a trigger does. Reminders, slow notices, tests and drills never start a chain. Email and Slack are still never resent. Every attempt, including email and fallback attempts, is kept with its scheduled and start times, outcome, code and any Retry-After, but never a request body or credential. Archives carry these records and webhook deliveries without webhook request bodies; restore rebuilds webhook bodies from their archived events and never sends anything. Other historical message data is preserved. Erasing a destination also erases fallback alerts that name it.

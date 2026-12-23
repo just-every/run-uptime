@@ -44,6 +44,16 @@ The preview/apply body still requires `scope`, `mode`, `destinationIds` and
   on the same day. Omission preserves it; null clears it. This holds every
   selected contact and fallback, in addition to any contact's own quiet window.
 
+The answers of `route`, `preview` and `apply` carry `unheard`: null when an
+outage tells somebody at every hour, otherwise `always`, `hours` (such as
+`Mon–Fri 18:00–20:00`), `timeZone` (the installation's), `later` (`from` a date
+in the coming year, the `hours` after a clock change) and the same as `text`.
+In a preview each monitor under `affected` has its own. The hours are computed
+from the rules that hold the alarms and count each contact's delay. They only
+inform: they are not part of the `digest` and refuse nothing. A held contact
+does not start the fallback chain. The installation default leaves `unheard`
+out while it names teams, because their members differ per monitor.
+
 Apply requires the exact preview `digest`. Membership, consent, Base identity,
 role/scopes, monitor, credentials and route changes invalidate a stale preview.
 Inheritance remains monitor → service → group → installation. Filters belong

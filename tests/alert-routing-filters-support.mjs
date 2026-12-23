@@ -38,6 +38,22 @@ export async function proveRoutingFilters(f,ok){
   assert.ok((await ok(`/api/monitors/${m.id}/slow-policy`)).status,'real Slow opens despite route exclusion');
   assert.equal((await rows(m.id)).length,0);await f.pause(m);await ok('/api/monitors/'+m.id+'/erase',{name:m.definition.name});
  }
+ // Two contacts whose quiet hours leave hours in which an outage tells nobody, not even the fallback. The preview, the save
+ // and the saved route name them, and nothing is refused.
+ const hook=name=>ok('/api/notifications/destinations',{name:`Synthetic ${name}`,kind:'webhook',url:`https://routing-filter.example.com/${name}`,enabled:true}),office=await hook('office'),night=await hook('night');
+ const shop=await f.monitor({name:'Unheard hours',enabled:false,runners:[f.first],canary:true}),shopPath=`/api/monitors/${shop.id}/alert-route`;
+ const reviewed=async(expectedRevision,nightQuiet,delayMinutes=0)=>{
+  const input={scope:'monitor',mode:'selected',destinationIds:[office.id,night.id],teamIds:[],fallback:{destinationIds:[destination.id],deadlineSeconds:120},expectedRevision,contactSettings:{
+   [office.id]:{quietHours:{timeZone:'UTC',start:'08:00',end:'18:00',openDays:[1,2,3,4,5]}},[night.id]:{delayMinutes,quietHours:nightQuiet}}};
+  const preview=await ok(shopPath+'/preview',input),saved=await ok(shopPath+'/apply',{...input,digest:preview.digest});
+  assert.deepEqual([saved.unheard,preview.affected[0].unheard,(await ok(shopPath)).unheard],[preview.unheard,preview.unheard,preview.unheard]);return preview.unheard;
+ };
+ const gap=await reviewed(0,{timeZone:'UTC',start:'08:00',end:'20:00'});
+ assert.deepEqual(gap.hours,['Mon–Fri 18:00–20:00','Sat, Sun 08:00–20:00']);assert.deepEqual(gap.later,[]);assert.match(gap.text,/^Nobody would be told of an outage confirmed in these hours: Mon–Fri 18:00–20:00; Sat, Sun 08:00–20:00 \(UTC\)\..*fallback contact does not step in/);
+ assert.deepEqual((await reviewed(1,{timeZone:'UTC',start:'08:00',end:'20:00'},30)).hours,['Mon–Fri 07:30–08:00','Mon–Fri 18:00–19:30','Sat, Sun 07:30–19:30'],'a delay moves the hours of its contact');
+ assert.ok((await reviewed(2,{timeZone:'America/New_York',start:'03:00',end:'15:00'})).later.length,'the clocks of two zones change on their own days');
+ assert.equal(await reviewed(3,undefined),null,'a contact without quiet hours always hears');
+ await ok('/api/monitors/'+shop.id+'/erase',{name:shop.definition.name});
  f.modes.target=503;f.modes.delayMs=0;
  // Disable an unsent primary during route quiet: its terminal failure advances
  // the real fallback chain, whose otherwise unrestricted contact must inherit
