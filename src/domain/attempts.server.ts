@@ -9,6 +9,7 @@ import {validateHostedPass} from './hosted-pass-evidence.ts'
 import {finalAttempts,terminalSlot,projectAttempts,foldAttempts} from './attempt-projection.ts'
 import {attemptSnapshot,checkpointStatement,type AttemptClockRow,type ClaimedSlot} from './attempt-checkpoint.server.ts'
 import {classifyAttempts} from './attempt-classification.ts'
+import {incidentTransition} from './incident-transition.ts'
 import {HOSTED_RUNNER_ID,hostedRefusal,usesHostedMinuteGrid} from './hosted-runner.ts'
 import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
 import {closedByPause,recoveriesOwed} from './incidents.server.ts'
@@ -91,14 +92,14 @@ async function acceptAttempts(env:Bindings,input:any,runnerId:string,hosted?:{sl
   const state=projectAttempts(definition,classified,combined,now,snapshot.checkpoint),current=m.revision===slot.revision&&!slot.manual;
   // Followed catalog services raise dependency notices on the same confirmed transitions.
   const openKind=followed?'dependency':'trigger',closeKind=followed?'dependency_recovery':'recovery';
-  const open=last?.kind===openKind;if(open&&state.targetState==='Healthy'&&state.recoveryStreak<definition.recoverSlots){state.targetState=state.underlyingState='Recovering';if(!state.maintenance)state.state='Recovering';state.confirmedFailure=true}state.notificationOpen=open;state.incidentKey=open?JSON.parse(last.event).incidentKey:null;state.incidentRevision=open?JSON.parse(last.event).monitorRevision??null:null;if(open){
+  // A pause closed the last incident without a word. Once checks pass again, whoever was told of it hears that it is over.
+  const open=last?.kind===openKind,change=incidentTransition(definition,state,open?'open':last?.kind==='closed'?'closed':null);
+  state.notificationOpen=open;state.incidentKey=open?JSON.parse(last.event).incidentKey:null;state.incidentRevision=open?JSON.parse(last.event).monitorRevision??null:null;if(open){
    const {definitionChange,definitionChangeNote}=await import('./flow-changes.server.ts');
    const changed=await definitionChange(env,m.id,state.incidentRevision,slot.revision,definition);
    if(changed){state.definitionChange=changed;state.reason+=definitionChangeNote(changed)}
   }
-  // A pause closed the last incident without a word. Once checks pass again, whoever was told of it hears that it is over.
-  const owed=last?.kind==='closed'&&state.targetState==='Healthy'&&state.recoveryStreak>=definition.recoverSlots;
-  const kind=current&&!state.maintenance?(state.targetState==='Failing'&&!open?openKind:state.targetState==='Healthy'&&(open||owed)?closeKind:null):null;
+  const kind=!current||!change?null:change==='open'?openKind:closeKind;
   if(kind){state.notificationOpen=kind===openKind;if(kind===openKind){state.incidentKey=`${followed?'dependency':'incident'}:${slot.id}`;state.incidentRevision=slot.revision}}
   const authority=`EXISTS(SELECT 1 FROM slots WHERE id=? AND status IN ('running','complete')
    AND lease_until>MAX(?,CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))

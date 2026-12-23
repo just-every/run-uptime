@@ -54,6 +54,8 @@ import {retainedDrill,committedDisposal,createDisposable,disposableSelection,dis
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
 import {checkedDefinition,nativeReason} from './monitor-definition.server.ts'
 import {previewFile} from './definition-plan.server.ts'
+import {dryRun} from '../domain/dry-run/run.server.ts'
+import {EVENT_LIMIT} from '../domain/dry-run/history.server.ts'
 import {DefinitionFileError} from '../domain/definitions/format.ts'
 import {ReportInputError} from '../domain/reports/period.ts'
 import {acceptShownIds} from './incident-id.server.ts'
@@ -348,6 +350,18 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    for(const id of a.monitorIds)c.emit('monitor.updated',`uptime://monitors/${id}`)
    return result
   },async(a,c)=>{await authority(env,c,'maintenance_write',a.monitorIds as string[]);return [facts('live',{service:'monitoring-maintenance'})]})
+ const instant={type:['string','integer'],minimum:0,maxLength:40}
+ const rehearsal=mutation('dry_runs.run','Show what Uptime would have done over an old monitoring service\'s outages',schema({
+   from:{...instant,description:'Start of the period: ISO 8601 with Z or an offset, or UTC epoch milliseconds.'},to:{...instant,description:'End of the period, no later than now. At most 366 days after from.'},
+   service:{...string,maxLength:40,description:'The old service\'s name as the owner knows it, such as Pingdom. Used with events.'},
+   events:{type:'array',maxItems:EVENT_LIMIT,description:'The old service\'s outages in the period, one entry each; [] when it had none. Leave events out to use the history already imported into Uptime.',items:schema({
+    address:{...string,maxLength:2048,description:'What the old check watched: a web address, a host or host:port.'},monitorId:{...string,description:'The Uptime monitor for it, in place of address.'},
+    from:{...instant,description:'When the old service says the outage began.'},to:{...instant,type:['string','integer','null'],description:'When it ended. Null while it goes on.'},
+    alertedAt:{...instant,description:'When the old service alerted, if known. Without it Uptime does not say who was first.'},note:{type:'string',maxLength:300}},['from','to'])}},['from','to']),
+  ['standard'],['HISTORY-001'],async(a,c)=>{const access=await authority(env,c,'settings_write',[],undefined,true);return dryRun(env,authorizedDatabase(env,access),a)},
+  async(_a,c)=>{await authority(env,c,'settings_write',[],undefined,true);return [facts('standard')]})
+ rehearsal.description='Before a company leaves another monitoring service, compare that service\'s outages with Uptime, case by case: whether Uptime saw each one, how much sooner or later it alerted, and which alerts only one of them raised. Where Uptime was already checking, it reads Uptime\'s own record; otherwise it replays the outage through the checks and alert routes saved now. It tells no one and changes no check, incident or figure. The answer\'s fields go unchanged into the company\'s Business, on the page where its owner switches services. url opens a page with every case; Uptime keeps the newest 20.'
+ rehearsal.summary=async(a:any)=>({target:{name:rehearsal.title},items:[`Period: ${a.from} to ${a.to}`,a.events?`Outages of ${a.service??'the old service'}: ${a.events.length}`:'Outages: the history already imported into Uptime','No one is alerted.']})
  const alertRoute={type:'object',description:'For one monitor: {"scope":"monitor","mode":"selected","destinationIds":["…"],"expectedRevision":0}. Read uptime.routes.read first: destination IDs are the ids in recipients, and expectedRevision is the revision of that scope in policies. mode inherit with no destinationIds returns the monitor to its wider route. Optional: fallback {"destinationIds":["…"],"deadlineSeconds":120}, contactSettings, teamIds, filters and quietHours. Preview first, then update with the same id and route and the returned digest.'}
  mutation('routes.preview','Preview a native alert route',schema({id:string,route:alertRoute}),['standard'],['ROUTING-001'],async(a,c)=>{await authority(env,c,'route_write',[a.id],undefined,true);const {monitor,snapshot,...view}=await prepareAlertRouteAssignment(env,a.id,a.route);return view},async(a,c)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);return [facts('standard')]})
  const route=mutation('routes.update','Apply an exact native alert-route preview',schema({id:string,route:alertRoute,digest:string}),['live','external','access'],['ROUTING-001'],async(a,c)=>{const access=await authority(env,c,'route_write',[a.id],undefined,true);const result=await applyAlertRoute({...env,DB:authorizedDatabase(env,access)},a.id,{...a.route,digest:a.digest},actor(c),await disposableCreatorBinding(env,c)??undefined);c.emit('route.updated',`uptime://routes/${a.id}`);return result},async(a,c,completed)=>{await authority(env,c,'route_write',[String(a.id)],undefined,true);if(completed){await reads.routeRead(env,c,String(a.id));return [...completed]}const p=await prepareAlertRouteAssignment(env,String(a.id),a.route);return [facts('live',{service:'alert-routing'}),facts('external',{measure:(p as any).readyCount??0,counterparty:'known'}),facts('access',{direction:'widens'})]})

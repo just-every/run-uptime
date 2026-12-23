@@ -1,0 +1,142 @@
+/** Who did better on one case or measure: the old service, Uptime ('new'), neither, or null when it cannot be said. */
+export type Better='old'|'new'|'same'|null
+export type Basis='replay'|'side_by_side'
+export type Outcome={basis:Basis;seen:boolean;incidentAt:number|null;alertAt:number|null;endedAt:number|null;
+ /** An incident was already open when the outage began, so it brought no alert of its own. */
+ covered:boolean;why:string;
+ /** `alertAt` comes from the alert route saved today, not from an alert that was sent. */
+ today:boolean;
+ /** Set when the alert times do not decide it. */
+ better?:Better}
+export type Case={n:number;kind:'outage'|'extra';title:string;address:string;monitorId:string|null;paused:boolean;
+ old:{from:number;to:number|null;alertedAt:number|null}|null;note:string;outcome:Outcome}
+export type CaseRow={n:number;at:string;title:string;address:string;watched:boolean;basis:Basis;old:string;new:string;better:Better;note:string}
+export type Measure={label:string;old:string|null;new:string;better:Better}
+
+const SAME=60000,EXAMPLES=12,GOOD=3
+/** What the company's Business takes in one example; the page keeps every word. */
+const TITLE=160,SIDE=240
+const short=(text:string,max:number)=>text.length>max?text.slice(0,max-1).trimEnd()+'…':text
+const iso=(at:number)=>new Date(at).toISOString()
+const clock=(at:number)=>iso(at).slice(0,16).replace('T',' ')+' UTC'
+
+export function duration(ms:number){
+ const seconds=Math.round(Math.abs(ms)/1000)
+ const parts=[[Math.floor(seconds/86400),'d'],[Math.floor(seconds/3600)%24,'h'],[Math.floor(seconds/60)%60,'min'],[seconds%60,'s']].filter(([n])=>n)
+ return parts.length?parts.slice(0,2).map(([n,unit])=>`${n} ${unit}`).join(' '):'0 s'
+}
+const after=(ms:number)=>Math.abs(ms)<500?'at once':ms<0?`${duration(ms)} before it began`:`after ${duration(ms)}`
+const plural=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
+const sooner=(difference:number):Better=>Math.abs(difference)<SAME?'same':difference<0?'new':'old'
+
+export function verdict({old,outcome}:Pick<Case,'old'|'outcome'>):Better{
+ if(outcome.better!==undefined)return outcome.better
+ if(outcome.covered)return 'same'
+ if(old!.alertedAt!==null)return sooner(outcome.alertAt!-old!.alertedAt)
+ // Without the old alert's time, only an alert before the outage it recorded is known to be the first.
+ return outcome.alertAt!<=old!.from-SAME?'new':null
+}
+
+function row(c:Case,service:string):CaseRow{
+ const {old,outcome}=c,replayed=outcome.basis==='replay',from=old?.from??outcome.incidentAt!
+ const before=!old?`${service} recorded no outage`:`Down ${old.to===null?'to the end of its record':`for ${duration(old.to-old.from)}`}; ${old.alertedAt===null?'alert time not given':`alerted ${after(old.alertedAt-old.from)}`}`
+ let now
+ // Where nobody was set up to hear of an incident, the incident is on record and only its alert is today's.
+ const opened=outcome.incidentAt===null||!old?'':' '+after(outcome.incidentAt-from)
+ if(outcome.alertAt===null)now=outcome.incidentAt===null?`${outcome.seen?'Seen, but no alert':'Not seen'}: ${outcome.why}`:`${replayed?'Would have opened an incident':'Opened an incident'}${opened}, but no alert: ${outcome.why}`
+ else if(outcome.covered)now=`${outcome.today?'An alert would already be':'An alert was already'} open from ${duration(from-outcome.alertAt)} earlier, so no second one`
+ else now=`${replayed?'Would have alerted':outcome.today?`Opened an incident${opened}; today\'s alert rules would have alerted`:'Alerted'} ${after(outcome.alertAt-from)}${old||outcome.endedAt===null?'':`; over after ${duration(outcome.endedAt-from)}`}`
+ const note=[c.note&&(/[.!?]$/.test(c.note)?c.note:c.note+'.'),c.paused&&replayed?'This check is off today.':'',
+  old&&outcome.alertAt!==null&&verdict(c)===null?`When ${service} alerted was not given, so who was first is unknown.`:''].filter(Boolean).join(' ')
+ return {n:c.n,at:iso(from),title:c.title,address:c.address,watched:c.monitorId!==null,basis:outcome.basis,old:before,new:now,better:verdict(c),note}
+}
+
+const median=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b),middle=sorted.length>>1;return sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2}
+
+function measures(cases:Case[]):Measure[]{
+ const outages=cases.filter(c=>c.old),extras=cases.filter(c=>!c.old&&c.outcome.alertAt!==null),n=outages.length
+ const seen=outages.filter(c=>c.outcome.seen).length,alerted=outages.filter(c=>c.outcome.alertAt!==null),timed=outages.filter(c=>c.old!.alertedAt!==null)
+ const missed=n-alerted.length,every=timed.length===n
+ const pairs=alerted.filter(c=>c.old!.alertedAt!==null&&!c.outcome.covered)
+ const won=(better:Better)=>pairs.filter(c=>verdict(c)===better).length
+ const list:Measure[]=[
+  {label:'Outages seen',old:String(n),new:String(seen),better:seen<n?'old':'same'},
+  {label:'Outages it opened an incident for',old:null,new:String(outages.filter(c=>c.outcome.incidentAt!==null).length),better:null},
+  {label:'Outages alerted on',old:every?String(n):timed.length?`${timed.length} known`:'not given',new:String(alerted.length),better:timed.length>alerted.length?'old':every?'same':null},
+ ]
+ if(pairs.length){
+  const old=median(pairs.map(c=>c.old!.alertedAt!-c.old!.from)),now=median(pairs.map(c=>c.outcome.alertAt!-c.old!.from))
+  list.push({label:`Typical wait for an alert, where both alerted (${plural(pairs.length,'outage')})`,old:duration(old),new:now<0?after(now):duration(now),better:sooner(now-old)},
+   {label:'Alerted first, by a minute or more',old:String(won('old')),new:String(won('new')),better:won('old')===won('new')?'same':won('old')>won('new')?'old':'new'})
+ }else{
+  const own=alerted.filter(c=>!c.outcome.covered).map(c=>c.outcome.alertAt!-c.old!.from)
+  if(own.length){const wait=median(own);list.push({label:'Typical wait for an alert',old:'not given',new:wait<0?after(wait):duration(wait),better:null})}
+ }
+ const opened=outages.filter(c=>c.outcome.incidentAt!==null&&!c.outcome.covered).map(c=>c.outcome.incidentAt!-c.old!.from)
+ if(opened.length){const wait=median(opened);list.push({label:'Typical time to open an incident',old:null,new:wait<0?after(wait):duration(wait),better:null})}
+ list.push({label:'Reported by this service alone',old:String(missed),new:String(extras.length),better:null})
+ return list
+}
+
+function headline(cases:Case[],basis:Basis,service:string,from:number,to:number){
+ const outages=cases.filter(c=>c.old),extras=cases.filter(c=>!c.old&&c.outcome.alertAt!==null).length
+ const period=`between ${iso(from).slice(0,10)} and ${iso(to).slice(0,10)}`
+ const more=extras?`${plural(extras,'alert')} of its own`:''
+ if(!outages.length)return `${service[0].toUpperCase()+service.slice(1)} recorded no outage ${period}, and Uptime ${more?`raised ${more}`:basis==='replay'?'was not checking for all of it, so there is nothing to compare':'raised no alert'}.`
+ const mixed=outages.some(c=>c.outcome.basis!==basis&&c.monitorId)
+ const alerted=outages.filter(c=>c.outcome.alertAt!==null),count=(better:Better)=>alerted.filter(c=>verdict(c)===better).length
+ const today=alerted.filter(c=>c.outcome.today).length
+ const did=basis==='side_by_side'?!today?'Uptime alerted':today<alerted.length?'Uptime alerted, or would have under today\'s alert rules,':'Uptime was watching and, under today\'s alert rules, would have alerted':mixed?'Uptime alerted, or would have under today\'s checks and alert rules,':'Under today\'s checks and alert rules, Uptime would have alerted'
+ const first=count('new'),later=count('old'),same=count('same'),missed=outages.length-alerted.length
+ const parts=[first?`sooner on ${first}`:'',later?`later on ${later}`:'',same?`at about the same time on ${same}`:'',missed?`with no alert on ${missed}`:'',more?`and raised ${more}`:''].filter(Boolean)
+ return `${did} on ${alerted.length} of the ${plural(outages.length,'outage')} ${service} recorded ${period}${parts.length?': '+parts.join(', '):''}.`
+}
+
+function limits(cases:Case[],{service,to,outside,covered}:Input){
+ const outages=cases.filter(c=>c.old),replayed=outages.filter(c=>c.outcome.basis==='replay'&&c.monitorId),count=(test:(c:Case)=>unknown)=>outages.filter(test).length
+ const unwatched=count(c=>!c.monitorId),untimed=count(c=>c.old!.alertedAt===null),open=count(c=>c.old!.to===null),paused=replayed.filter(c=>c.paused).length,extras=cases.length-outages.length
+ const today=cases.filter(c=>c.outcome.basis==='side_by_side'&&c.outcome.today).length
+ return [
+  replayed.length?`${replayed.length===outages.length?'Every outage was':`${replayed.length} of ${outages.length} outages were`} replayed from the times ${service} recorded, as if every Uptime location met the same failure throughout and its external check passed; only running both shows what Uptime would really have met.`:'',
+  replayed.length?`A replay cannot show outages ${service} missed or alerts Uptime would have raised by itself, and its alert times can be off by up to one check interval.`:'',
+  untimed?`When ${service} alerted is not known for ${plural(untimed,'outage')}, so who was first is not judged there.`:'',
+  [unwatched?`${plural(unwatched,'outage')} ${unwatched===1?'was':'were'} at an address no Uptime check watches.`:'',
+   paused?`${plural(paused,'outage')} ${paused===1?'is':'are'} on a check that is off today, answered as if it were on.`:'',
+   outside?`${plural(outside,'event')} outside the period ${outside===1?'was':'were'} left out.`:'',
+   open?`${plural(open,'outage')} with no end ${open===1?'is':'are'} taken to last until ${clock(to)}.`:''].filter(Boolean).join(' '),
+  covered?`The imported history covers ${clock(covered.from)} to ${clock(covered.to)}; outside that, nothing is known of ${service}.`:extras?`Uptime's own alerts can be about addresses ${service} was not watching; the events do not say what it watched.`:'',
+  [today?`Uptime had no contact switched on for ${plural(today,'incident')} it opened, so what it would have sent there comes from today's alert rules.`:'',
+   'An alert counts from when Uptime hands it to the contact\'s provider, which does not show that anyone read it.'].filter(Boolean).join(' '),
+ ].filter(Boolean).slice(0,6)
+}
+
+/** Worst for Uptime first: outages it stayed silent on, then late alerts, then alerts of its own. A few better ones follow.
+ * A check that flapped shows once, with the number of cases like it, so that it does not crowd out the others. */
+function examples(cases:Case[]):[Case,number][]{
+ const length=(c:Case)=>(c.old!.to??Infinity)-c.old!.from,late=(c:Case)=>c.outcome.alertAt!-c.old!.alertedAt!
+ const longest=(a:Case,b:Case)=>length(a)===length(b)?a.n-b.n:length(b)-length(a)
+ const outages=cases.filter(c=>c.old),silent=outages.filter(c=>c.outcome.alertAt===null),told=outages.filter(c=>c.outcome.alertAt!==null)
+ const worst=[...silent.filter(c=>verdict(c)==='old').sort(longest),...told.filter(c=>verdict(c)==='old').sort((a,b)=>late(b)-late(a)),...cases.filter(c=>!c.old)]
+ const rest=[...told.filter(c=>verdict(c)==='new'),...told.filter(c=>verdict(c)==='same'),...told.filter(c=>verdict(c)===null),...silent.filter(c=>verdict(c)!=='old')]
+ const alike=(list:Case[])=>{
+  const groups=new Map<string,[Case,number]>()
+  for(const c of list){
+   const key=c.outcome.alertAt===null?`${c.monitorId??c.address} ${c.outcome.why}`:String(c.n),group=groups.get(key)
+   if(group)group[1]++;else groups.set(key,[c,0])
+  }
+  return [...groups.values()]
+ }
+ const bad=alike(worst),good=alike(rest),kept=bad.slice(0,EXAMPLES-Math.min(GOOD,good.length))
+ return [...kept,...good.slice(0,EXAMPLES-kept.length)]
+}
+
+type Input={url:string;service:string;from:number;to:number;now:number;cases:Omit<Case,'n'>[];outside:number;covered:{from:number;to:number}|null;ranBeside:boolean}
+export function report(input:Input){
+ const {url,service,from,to,now,ranBeside}=input,startOf=(c:Omit<Case,'n'>)=>c.old?.from??c.outcome.incidentAt!
+ const cases:Case[]=[...input.cases].sort((a,b)=>startOf(a)-startOf(b)).map((c,index)=>({...c,n:index+1}))
+ const watched=cases.filter(c=>c.monitorId),basis:Basis=(cases.length?watched.length>0&&watched.every(c=>c.outcome.basis==='side_by_side'):ranBeside)?'side_by_side':'replay'
+ return {basis,period:{from:iso(from),to:iso(to)},ran_at:iso(now),cases:cases.length,headline:headline(cases,basis,service,from,to),measures:measures(cases),
+  examples:examples(cases).map(([c,more])=>{const {at,title,old,new:now,better,note:own,n}=row(c,service),note=[own,more?`${plural(more,'more case')} like this.`:''].filter(Boolean).join(' ');return {at,title:short(title,TITLE),old:short(old,SIDE),new:short(now,SIDE),better,...(note?{note:short(note,SIDE)}:{}),url:`${url}#case-${n}`}}),
+  not_compared:limits(cases,input),url,service,all:cases.map(c=>row(c,service))}
+}
+export type Report=ReturnType<typeof report>

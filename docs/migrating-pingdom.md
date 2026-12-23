@@ -40,6 +40,22 @@ Use `stageId` from stage and `digest` from preview. Use the same Business agent,
 
 Open **Monitors**, each check's **Alerts** or **Period report**, and **Settings → Alerts** to check the move. Filter the period report over the source date range and expand **Pingdom history**. See SolarWinds' [alerting guide](https://documentation.solarwinds.com/en/success_center/pingdom/content/topics/alerting-setup.htm) for its distinction between alert contacts and sign-in users.
 
+## See what Uptime would have done before you switch
+
+A company's agent can call `uptime.dry_runs.run` to set the old service's outages beside Uptime. It works for any monitoring service. It needs an admin or owner as sponsor, without a team limit.
+
+```json
+{"from":"2026-11-01T00:00:00Z","to":"2026-12-01T00:00:00Z","service":"CloudWatch canaries",
+ "events":[{"address":"https://shop.example.com/","from":"2026-11-10T09:02:00+01:00","to":"2026-11-10T09:31:00+01:00","alertedAt":"2026-11-10T09:07:00+01:00"}]}
+```
+
+Leave `events` out to use the outage history already imported here. Give `alertedAt` where the old service recorded it: without it the answer does not say who was first. An outage that has not ended has `"to": null`. One call takes up to 366 days and 300 outages.
+
+- **Where Uptime was already checking the address**, the answer compares the two records as they stand, including alerts that only Uptime raised. An incident that opened while no contact was switched on is answered by today's alert route, so you can run Uptime silently beside the old service and still see what it would have sent.
+- **Elsewhere it replays each outage** through the check, retries, confirmation, maintenance and alert route saved today. This assumes that every location met the same failure for the whole outage, so it cannot show outages the old service missed.
+
+The answer has a headline, the main measures, up to 12 examples with the worst for Uptime first, and what it cannot show. `url` opens a page with every case, for a signed-in admin or owner. Uptime keeps the newest 20 dry runs. A dry run opens no incident, tells no one and changes no check, status or uptime figure. Erasing a monitor also erases the dry runs that name it.
+
 ## Import individual check definitions
 
 Open **Settings › Backup and files** to preview saved Pingdom check details or a documented capture package. Review every difference before applying. Accepted definitions arrive paused; credentials, runner authority and notification authority require local setup. Importing never executes a source script, contacts an incumbent account, enables monitoring or turns a source status snapshot into current health.

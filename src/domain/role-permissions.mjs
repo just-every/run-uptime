@@ -42,6 +42,8 @@ export function requestPermission(request,input){
  if(path==='/api/archive'||path==='/api/definitions/export'||path==='/api/erasure-journal')return {action:'export',workspace:true};
  if(path==='/api/restore')return {action:'archive_restore',workspace:true};
  if(path.startsWith('/_serverFn/'))return {action:'owner',workspace:true};
+ // A dry run names every monitor and how alerts are routed, as the alert route read does.
+ if(path.startsWith('/app/dry-runs/'))return {action:'settings_write',workspace:true};
  if(path.startsWith('/app'))return {action:'read',workspace:true};
  if(path.startsWith('/api/maintenance/'))return {action:'maintenance_write',workspace:false,monitorIds:Array.isArray(input?.monitorIds)?input.monitorIds:[]};
  if(monitor){

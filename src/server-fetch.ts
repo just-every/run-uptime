@@ -3,6 +3,7 @@ import {mutationGuard} from './domain/audit.server.ts'
 import {checkerStatus} from './domain/checker-status.ts'
 import {archiveTransfer} from './domain/archive-transfer.server.ts'
 import {drillReminderInbox,saveDrillConsent,revokeDrillConsent,drillScheduleView,declineDrillProposal} from './domain/alert-drill-schedules.server.ts'
+import {dryRunDocument,isDryRunPage} from './domain/dry-run/document.server.ts'
 import {agentDoorResponse,uptimeAgentDoor} from './agent-door/index.server.ts'
 import {pingdomMove} from './domain/pingdom-move/move.server.ts'
 import {registerSourceHistory} from './domain/source-history/routes.server.ts'
@@ -484,7 +485,7 @@ const handler={async fetch(request,env,execution){
  const state=await setupStateResponse(request,lobbyBindings,claimed);if(state)return state;
  const lobby=await installedLobby(bindings,request,claimed);if(lobby)return lobby;
  if(path==='/monitor'||path==='/monitor/')return consoleRedirect(canonicalConsolePath(url)!);
- if(!publicPath(path,bindings.UPTIME_LOCAL_REVIEW==='true')&&!isConsoleDocument(path)&&!isEvidencePage&&!path.startsWith('/_serverFn/')&&path!=='/api'&&!path.startsWith('/api/'))return notFoundDocument();
+ if(!publicPath(path,bindings.UPTIME_LOCAL_REVIEW==='true')&&!isConsoleDocument(path)&&!isEvidencePage&&!isDryRunPage(path)&&!path.startsWith('/_serverFn/')&&path!=='/api'&&!path.startsWith('/api/'))return notFoundDocument();
  if(isEvidencePage){if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405});try{const id=decodeURIComponent(path.split('/').pop()!);if(!await evidencePrincipal(bindings,request,id)){if(!await authenticatedSession(bindings,request))return new Response(null,{status:303,headers:{location:'/login','cache-control':'no-store'}});return failureEvidenceDenied()}const response=failureEvidenceDocument(id);return request.method==='HEAD'?new Response(null,response):response}catch(error){return authFailure(error)}}
  // On a Business-provisioned install the owner's first claim opens the import door (claim-door.server.ts).
  if(path==='/auth/owner-claim')return afterClaim(bindings,request,(await ownerClaim(bindings,request))!);
@@ -500,8 +501,9 @@ const handler={async fetch(request,env,execution){
  if(isPublicAsset(path))return publicAssetResponse(request,bindings.ASSETS);
  if(path!=='/health'&&path!=='/api'&&!path.startsWith('/api/')&&!isPublicDocument(path)){
   // Only native document routes and Start transports reach the private renderer.
-  if(!isConsoleDocument(path)&&!path.startsWith('/_serverFn/'))return notFoundDocument();
+  if(!isConsoleDocument(path)&&!isDryRunPage(path)&&!path.startsWith('/_serverFn/'))return notFoundDocument();
   try{const principal=await authenticatedSession(bindings,request);if(!principal)return new Response(null,{status:303,headers:{location:'/login','cache-control':'no-store'}});try{await permission(bindings,request)}catch(error){const owed=isConsoleDocument(path)?await ownerFactorDocument(bindings,principal,error,request.method):null;if(owed)return owed;if(accessResponse(error))return accessDeniedDocument(principal.operator.displayName,request.method==='HEAD');throw error}if(principal.operator.role==='owner')await openDoorForOwner(bindings);if(!await firstRunComplete(bindings))return setupRedirect()}catch(error){return authFailure(error)}
+  if(isDryRunPage(path))return ['GET','HEAD'].includes(request.method)?dryRunDocument(bindings,request):new Response(null,{status:405});
   const canonical=canonicalConsolePath(url);if(canonical)return consoleRedirect(canonical);
   if(isMonitorPage(path)&&undecodableMonitorId(path))return notFoundDocument();
  }

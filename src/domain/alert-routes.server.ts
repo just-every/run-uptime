@@ -141,11 +141,18 @@ async function teamCandidates(env:Bindings,monitorId?:string){
 }
 /** A non-sending sample uses the saved route and exactly the admission filter
  * semantics. Real confirmation / transport outcomes remain delivery history. */
-export async function sampleAlertRoute(env:Bindings,monitorId:string,raw:any,{readOnly=false}={}){
- const sample=normalizeRouteSample(raw),ctx=await context(env,monitorId,{readOnly}),candidates=await teamCandidates(env,monitorId)
- const override=sample.kind==='slow'&&Array.isArray(ctx.monitor!.definition.slow?.destinationIds)?{...effectivePolicy(ctx.policies),destinationIds:ctx.monitor!.definition.slow.destinationIds,teamIds:[],contactSettings:ctx.monitor!.definition.slow.contactSettings??{},mode:'selected' as const,fallback:{destinationIds:[],deadlineSeconds:120}}:null
- const result=previewRecipients(override?[override]:ctx.policies,ctx.destinations,mailConfigured(env),candidates,sample,ctx.monitor!.definition.environment)
- return {...result,sample,excludedMembers:candidates.filter(c=>result.effective.teamIds.includes(c.team_id)&&(!c.destination_id||!c.live||!c.team_enabled||!c.credential_current)).map(c=>({teamId:c.team_id,operatorId:c.operator_id,reason:!c.destination_id?'no_consent':!c.team_enabled?'team_disabled':'consent_inactive_or_out_of_scope'})),gaps}
+export async function sampleAlertRoute(env:Bindings,monitorId:string,raw:any,options:{readOnly?:boolean}={}){
+ const sample=normalizeRouteSample(raw)
+ return (await alertRouteSampler(env,monitorId,options))(sample)
+}
+/** The same sample for many instants of one monitor, after a single read of its saved route. */
+export async function alertRouteSampler(env:Bindings,monitorId:string,{readOnly=false}={}){
+ const ctx=await context(env,monitorId,{readOnly}),candidates=await teamCandidates(env,monitorId)
+ return (sample:RouteSample)=>{
+  const override=sample.kind==='slow'&&Array.isArray(ctx.monitor!.definition.slow?.destinationIds)?{...effectivePolicy(ctx.policies),destinationIds:ctx.monitor!.definition.slow.destinationIds,teamIds:[],contactSettings:ctx.monitor!.definition.slow.contactSettings??{},mode:'selected' as const,fallback:{destinationIds:[],deadlineSeconds:120}}:null
+  const result=previewRecipients(override?[override]:ctx.policies,ctx.destinations,mailConfigured(env),candidates,sample,ctx.monitor!.definition.environment)
+  return {...result,sample,excludedMembers:candidates.filter(c=>result.effective.teamIds.includes(c.team_id)&&(!c.destination_id||!c.live||!c.team_enabled||!c.credential_current)).map(c=>({teamId:c.team_id,operatorId:c.operator_id,reason:!c.destination_id?'no_consent':!c.team_enabled?'team_disabled':'consent_inactive_or_out_of_scope'})),gaps}
+ }
 }
 
 // Named routes keep an immutable copy of an already reviewed explicit route.

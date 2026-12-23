@@ -1,0 +1,165 @@
+import type {Bindings} from '../control.server.ts'
+import type {RouteSample} from '../alert-route-filters.ts'
+import {alertRouteSampler} from '../alert-routes.server.ts'
+import {windowBuckets} from '../availability-buckets.server.ts'
+import {summarizeAvailability} from '../availability-rollup.ts'
+import {switchedOnDefinition} from '../runner-registration.server.ts'
+import {incidentEnd,endingOf} from '../incidents.server.ts'
+import {ReportInputError} from '../reports/period.ts'
+import {sourceInstant} from '../source-history/model.ts'
+import type {Span} from '../source-history/segments.server.ts'
+import {PERIOD_DAYS,comparableMonitors,monitorAddress,oldHistory,type OldOutage,type Watched} from './history.server.ts'
+import {replay,type Budget} from './replay.ts'
+import {duration,report,type Case,type Outcome} from './report.ts'
+// @ts-ignore Shared maintenance calendar.
+import {activeMaintenance} from '../planned-maintenance.mjs'
+
+const DAY=86400000,MINUTE=60000,NATIVE_LIMIT=1000,REPLAY_CHECKS=60000
+/** Outages without an incident are each looked up in the check record; one request may ask D1 only so often. */
+const RECORD_LOOKUPS=150
+/** Dry runs kept for the owner to open again. */
+const KEPT=20
+
+type Native={id:string;monitor_id:string;startedAt:number;endedAt:number|null;alertAt:number|null;
+ /** An alert was made for at least one contact. Without one, no contact was on when the incident opened. */
+ told:boolean}
+/** The incidents Uptime's own checks raised, with the first time a contact's provider accepted the alert. */
+async function nativeIncidents(env:Bindings,from:number,to:number):Promise<Native[]>{
+ const rows=(await env.DB.prepare(`SELECT * FROM (SELECT o.id,o.monitor_id,json_extract(o.event,'$.observedAt') AS started_at,${endingOf('o')} AS ending,
+   (SELECT MIN(COALESCE((SELECT MIN(a.finished_at) FROM integration_attempts a WHERE a.namespace='uptime-notifications' AND a.delivery_id=j.id
+     AND json_extract(a.outcome,'$.kind')='accepted'),CASE WHEN j.state='accepted' THEN j.finished_at END)) FROM notification_jobs j WHERE j.event_id=o.id) AS alert_at,
+   EXISTS(SELECT 1 FROM notification_jobs j WHERE j.event_id=o.id) AS told
+  FROM outbox o WHERE o.kind='trigger' AND json_extract(o.event,'$.observedAt')<?1)
+  WHERE ending IS NULL OR json_extract(ending,'$.observedAt')>?2 ORDER BY started_at,id LIMIT ?3`).bind(to,from,NATIVE_LIMIT+1).all<any>()).results
+ if(rows.length>NATIVE_LIMIT)throw new ReportInputError(`Uptime raised more than ${NATIVE_LIMIT} incidents in this period. Choose a shorter period.`,'period_too_long')
+ return rows.map(row=>({id:row.id,monitor_id:row.monitor_id,startedAt:row.started_at,endedAt:incidentEnd(row.ending).end?.observedAt??null,alertAt:row.alert_at,told:Boolean(row.told)}))
+}
+
+const overlaps=(a:{startedAt:number;endedAt:number|null},from:number,to:number,slack=0)=>a.startedAt<=to+slack&&(a.endedAt??Infinity)>=from-slack
+/** The incident that answers for an outage: the first one it brought about, or else the one already open when it began. */
+function answering<T extends {startedAt:number;endedAt:number|null}>(incidents:T[],from:number,to:number,slack:number){
+ const near=incidents.filter(i=>overlaps(i,from,to,slack))
+ return near.find(i=>i.startedAt>=from-slack)??near[0]
+}
+
+type Sampler=Awaited<ReturnType<typeof alertRouteSampler>>
+/** What the saved alert route would do with an incident: the first contact it lets through, after that contact's own
+ * delay and quiet hours. A delayed alert goes out only while the incident is still open. */
+function firstAlert(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number):{at:number|null;why:string}{
+ const sample:RouteSample={kind:'trigger',regions:definition.probes,at:incident.startedAt}
+ const contacts=sampler(sample).recipients.filter((r:any)=>r.eligible)
+ if(!contacts.length)return {at:null,why:'no contact on today\'s alert route is ready to be told'}
+ const times=contacts.map((contact:any)=>{
+  const due=incident.startedAt+contact.contactSettings.delayMinutes*MINUTE
+  return (due===incident.startedAt?contact:sampler({...sample,at:due}).recipients.find((r:any)=>r.id===contact.id)).quietUntil??due
+ }).filter((at:number)=>at<(incident.endedAt??to))
+ return times.length?{at:Math.min(...times),why:''}:{at:null,why:'every contact\'s delay or quiet hours outlast it, or the period'}
+}
+
+const silent=(basis:Outcome['basis'],seen:boolean,why:string,better:Outcome['better']='old'):Outcome=>({basis,seen,incidentAt:null,alertAt:null,endedAt:null,today:false,covered:false,why,better})
+
+/** Whether and when contacts heard of an incident Uptime raised. An incident nobody was set up to hear of, as while Uptime
+ * runs beside the old service with its contacts off, is answered by today's alert route. */
+async function heard(sampler:()=>Promise<Sampler>,definition:any,incident:Native,to:number):Promise<{at:number|null;why:string;today:boolean}>{
+ if(incident.told)return {at:incident.alertAt,why:incident.alertAt===null?'no contact\'s provider accepted it':'',today:false}
+ return {...firstAlert(await sampler(),definition,incident,to),today:true}
+}
+
+/** What Uptime's own record holds for an outage while it was running, or null when its check was paused throughout. */
+async function recorded(env:Bindings,monitor:Watched,sampler:()=>Promise<Sampler>,native:Native[],outage:OldOutage,to:number,claimed:Set<string>,budget:Budget):Promise<Outcome|null>{
+ const end=outage.to??to,{definition}=monitor
+ const slack=Math.max(5*MINUTE,definition.confirmSlots*definition.intervalMs)
+ // The two services never note the same second. An incident next to an outage is its answer unless another outage claims it.
+ const incident=answering(native,outage.from,end,0)??answering(native.filter(i=>!claimed.has(i.id)),outage.from,end,slack)
+ if(incident){
+  claimed.add(incident.id)
+  const alert=await heard(sampler,definition,incident,to)
+  return {basis:'side_by_side',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:alert.today,
+   covered:incident.startedAt<outage.from-slack&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}
+ }
+ if(--budget.lookups<0)throw new ReportInputError(`Uptime raised no incident for more than ${RECORD_LOOKUPS} of these outages, which is more than one dry run can look up. Choose a shorter period.`,'period_too_long')
+ // A long outage is judged by its first day.
+ const until=Math.max(outage.from+1,Math.min(end,outage.from+DAY)),{totals:[seen]}=await summarizeAvailability(await windowBuckets(env.DB,monitor.id,outage.from,until),outage.from,until,'metrics')
+ if(seen.notPassing>0)return silent('side_by_side',true,'its checks did not fail often enough, or from enough places, to open an incident')
+ if(seen.up>0)return silent('side_by_side',false,'every check it holds for that time passed')
+ if(seen.maintenance>0)return silent('side_by_side',false,'planned maintenance held its alerts',null)
+ if(seen.paused>0)return null
+ return silent('side_by_side',false,'it holds no check result for that time')
+}
+
+async function replayed(env:Bindings,monitor:Watched,sampler:()=>Promise<Sampler>,outages:OldOutage[],to:number,budget:Budget):Promise<Map<OldOutage,Outcome>>{
+ let {definition}=monitor
+ if(definition.type==='heartbeat')return new Map(outages.map(outage=>[outage,silent('replay',false,'a heartbeat waits for the job\'s own signal, which an outage list does not hold',null)]))
+ if(!monitor.enabled)try{definition=await switchedOnDefinition(env,definition)}catch(error){
+  return new Map(outages.map(outage=>[outage,silent('replay',false,`Uptime cannot switch this check on as it is saved: ${(error as Error).message}`)]))
+ }
+ const result=replay(definition,outages.map((o):Span=>[o.from,o.to??to]),budget)
+ for(const incident of result.incidents)if(outages.some(o=>o.to===null)&&(incident.endedAt??0)>=to)incident.endedAt=null
+ const route=result.incidents.length?await sampler():null
+ const alerts=new Map(result.incidents.map(incident=>[incident,firstAlert(route!,definition,incident,to)]))
+ const slack=definition.timeoutMs*(definition.retries+1)
+ return new Map(outages.map((outage):[OldOutage,Outcome]=>{
+  const end=outage.to??to,during=result.decisions.filter(d=>d.at>=outage.from&&d.at<end)
+  // A check can be passed over while an incident is open, so the schedule says whether one was due.
+  const seen=during.some(d=>d.candidate!=='Healthy')||(!during.length&&result.firstCheck(outage.from)<end)
+  const incident=seen?result.incidents.find(i=>i.startedAt>=outage.from&&i.startedAt<=end+slack)??answering(result.incidents,outage.from,end,0):undefined
+  if(incident){
+   const alert=alerts.get(incident)!
+   return [outage,{basis:'replay',seen:true,incidentAt:incident.startedAt,alertAt:alert.at,endedAt:incident.endedAt,today:true,covered:incident.startedAt<outage.from&&alert.at!==null&&alert.at<=outage.from,why:alert.why,better:alert.at===null?'old':undefined}]
+  }
+  const every=duration(definition.intervalMs)
+  if(!seen&&!during.length&&activeMaintenance(definition,outage.from)?.mode==='pause')return [outage,silent('replay',false,'planned maintenance would have paused its checks',null)]
+  if(!seen)return [outage,during.length?silent('replay',false,'a second attempt passes before the check gives up'):silent('replay',false,`it runs every ${every} and no check was due in that time`)]
+  // The checks it passed over would have answered as the one before them did.
+  const decided=during.length?during:[result.decisions.findLast(d=>d.at<outage.from)!]
+  if(decided.some(d=>d.maintenance))return [outage,silent('replay',true,'planned maintenance would hold its alerts',null)]
+  if(decided.every(d=>d.candidate!=='Failing'))return [outage,silent('replay',true,'one location without a passing external check cannot confirm an outage')]
+  return [outage,silent('replay',true,definition.alarm?'too few checks fail to meet its alarm':`the outage ends before ${definition.confirmSlots} checks in a row fail`)]
+ }))
+}
+
+/** Compares an old monitoring service's outages with Uptime, case by case, and keeps the answer on one page. It reads
+ * definitions, evidence and routes and writes only its own record: no slot, incident, notification or state. */
+export async function dryRun(env:Bindings,store:D1Database,input:any){
+ const now=Date.now(),from=sourceInstant(input.from,'from'),to=sourceInstant(input.to,'to')
+ if(from>=to||to>now)throw new ReportInputError('The period must start before it ends, and end no later than now')
+ if(to-from>PERIOD_DAYS*DAY)throw new ReportInputError(`A dry run covers at most ${PERIOD_DAYS} days`,'period_too_long')
+ const monitors=await comparableMonitors(env),byId=new Map(monitors.map(m=>[m.id,m]))
+ const old=await oldHistory(env,input,monitors,from,to),native=(await nativeIncidents(env,from,to)).filter(i=>byId.has(i.monitor_id))
+ const claimed=new Set<string>(),outcomes=new Map<OldOutage,[Watched,Outcome][]>(old.outages.map(o=>[o,[]])),budget={checks:REPLAY_CHECKS,lookups:RECORD_LOOKUPS}
+ const samplers=new Map<string,Promise<Sampler>>()
+ const samplerOf=(id:string)=>()=>{if(!samplers.has(id))samplers.set(id,alertRouteSampler(env,id,{readOnly:true}));return samplers.get(id)!}
+ for(const monitor of monitors){
+  const own=native.filter(i=>i.monitor_id===monitor.id),outages=old.outages.filter(o=>o.monitorIds.includes(monitor.id)),pending:OldOutage[]=[]
+  for(const i of own)if(outages.some(o=>overlaps(i,o.from,o.to??to)))claimed.add(i.id)
+  for(const outage of outages){
+   const outcome=monitor.firstCheckAt!==null&&monitor.firstCheckAt<=outage.from?await recorded(env,monitor,samplerOf(monitor.id),own,outage,to,claimed,budget):null
+   if(outcome)outcomes.get(outage)!.push([monitor,outcome]);else pending.push(outage)
+  }
+  if(pending.length)for(const [outage,outcome] of await replayed(env,monitor,samplerOf(monitor.id),pending,to,budget))outcomes.get(outage)!.push([monitor,outcome])
+ }
+ const cases:Omit<Case,'n'>[]=old.outages.map(outage=>{
+  // Two checks can watch one address: the first to alert answers for it, or else the one that saw most.
+  const best=outcomes.get(outage)!.sort(([,a],[,b])=>(a.alertAt??Infinity)-(b.alertAt??Infinity)||Number(b.seen)-Number(a.seen))[0]
+  return {kind:'outage',title:best?.[0].name??outage.address.replace(/[?#].*/,''),address:outage.address,monitorId:best?.[0].id??null,paused:best?!best[0].enabled:false,
+   old:{from:outage.from,to:outage.to,alertedAt:outage.alertedAt},note:outage.note,outcome:best?.[1]??silent('replay',false,'no check in Uptime watches this address')}
+ })
+ for(const i of native)if(!claimed.has(i.id)){
+  // An alert is only Uptime's alone where the imported history shows the old service was watching.
+  const monitor=byId.get(i.monitor_id)!,span=old.covered?.get(i.monitor_id)
+  if(old.covered&&(!span||i.startedAt<span.from||i.startedAt>span.to))continue
+  const alert=await heard(samplerOf(monitor.id),monitor.definition,i,to)
+  cases.push({kind:'extra',title:monitor.name,address:monitorAddress(monitor.definition),monitorId:monitor.id,paused:!monitor.enabled,old:null,note:'',
+   outcome:{basis:'side_by_side',seen:true,incidentAt:i.startedAt,alertAt:alert.at,endedAt:i.endedAt,today:alert.today,covered:false,why:alert.why,better:null}})
+ }
+ const id=crypto.randomUUID(),url=`${env.UPTIME_ORIGIN}/app/dry-runs/${id}`
+ const ranBeside=monitors.some(m=>m.firstCheckAt!==null&&m.firstCheckAt<=from&&(!old.covered||old.covered.has(m.id)))
+ const spans=old.covered&&[...old.covered.values()],covered=spans&&{from:Math.min(...spans.map(s=>s.from)),to:Math.max(...spans.map(s=>s.to))}
+ const result=report({url,service:old.service,from,to,now,cases,outside:old.outside,covered,ranBeside})
+ const {all,service,...answer}=result
+ await store.batch([
+  store.prepare('INSERT INTO dry_runs(id,ran_at,monitor_ids,result) VALUES(?,?,?,?)').bind(id,now,JSON.stringify([...new Set([...cases.flatMap(c=>c.monitorId?[c.monitorId]:[]),...old.outages.flatMap(o=>o.monitorIds)])]),JSON.stringify(result)),
+  store.prepare('DELETE FROM dry_runs WHERE id NOT IN(SELECT id FROM dry_runs ORDER BY ran_at DESC,id LIMIT ?)').bind(KEPT),
+ ])
+ return answer
+}

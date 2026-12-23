@@ -736,6 +736,12 @@
       "name": "0117_monitor_names.sql",
       "sha256": "6b0218bc123f3933cfed650ea3e671094aeafc430e0906810492796c7237745d",
       "sql": "-- A delegated name edit is an immutable revision with its own preparer.\n-- Its check still belongs to the last operational revision and its preparer.\n-- Store that revision directly, even after consecutive renames.\nALTER TABLE uptime_agent_revisions ADD COLUMN check_revision INTEGER\n CHECK(check_revision IS NULL OR (check_revision>0 AND check_revision<revision));\n\n-- Keep the slot definition byte-for-byte tied to its revision. An ordinary\n-- save has no link, so immediately starts a new check and evidence boundary.\nCREATE VIEW checking_monitors AS\n SELECT m.id,COALESCE(a.check_revision,m.revision) AS revision,\n  CASE WHEN a.check_revision IS NULL THEN m.definition ELSE\n   (SELECT definition FROM revisions WHERE monitor_id=m.id AND revision=a.check_revision) END AS definition,\n  m.next_due,m.state,m.hosted_slot,m.hosted_claim,m.hosted_generation,\n  m.revision AS edit_revision,m.definition AS edit_definition,m.rowid AS position\n FROM monitors m LEFT JOIN uptime_agent_revisions a ON a.monitor_id=m.id AND a.revision=m.revision;\n\n-- Names appear in edit history, but do not end a coverage interval.\nCREATE VIEW check_revisions AS\n SELECT r.*,COALESCE((SELECT a.check_revision FROM uptime_agent_revisions a\n  WHERE a.monitor_id=r.monitor_id AND a.revision=r.revision-1),r.revision-1) AS previous_revision\n FROM revisions r WHERE NOT EXISTS(\n  SELECT 1 FROM uptime_agent_revisions a WHERE a.monitor_id=r.monitor_id\n   AND a.revision=r.revision AND a.check_revision IS NOT NULL);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0118_dry_runs.sql",
+      "sha256": "247a276f71f76a212c11a917dd7598543da50ba5ec68444b033673b1e0ff1d1d",
+      "sql": "-- What Uptime would have done over an old monitoring service's outage history, kept so its owner can open every case.\n-- No check, incident, notification or report reads this table.\nCREATE TABLE dry_runs (\n id TEXT PRIMARY KEY, ran_at INTEGER NOT NULL,\n monitor_ids TEXT NOT NULL CHECK(json_valid(monitor_ids)), result TEXT NOT NULL CHECK(json_valid(result))\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

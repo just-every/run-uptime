@@ -68,6 +68,8 @@ node scripts/definitions.mjs apply --input uptimerobot-incidents.json --source u
 
 `ISO_TIME` is when you saved the file, the same in both commands. The history stays apart from Uptime's own measurements: no row becomes an Uptime check, incident or state, and no uptime figure of Uptime's own includes it. Reports carry it as `sourceHistory` beside those figures, and `uptime.reports.read` with `from` and `to`, in UTC epoch milliseconds, finds an incident from last year. See [UptimeRobot source history](/docs/definitions#uptimerobot-source-history-api-and-cli) for the accepted columns and limits. The console's own preview of a CSV log only counts its rows and stores nothing.
 
+With that history imported, a company's agent can call `uptime.dry_runs.run` to see what Uptime would have done about each old outage. See [before you switch](/docs/migrating-pingdom#see-what-uptime-would-have-done-before-you-switch).
+
 ## What has been tested
 
 The mapping follows the field names in UptimeRobot's published v3 API description. The synthetic-file journey covers preview, paused apply, reading the saved definitions, export and undo, including status sets/ranges and both keyword conditions. An invented company of 91 monitors is moved, switched over, run for a week and undone by `tests/uptimerobot-company/rehearse.mjs`. Live account extraction, alert-contact mapping and status-page handoff are not implemented by this importer. It has not been tested with an export from a real UptimeRobot account. UptimeRobot does not publish its log export columns; Uptime looks for a date or time column and an event column.

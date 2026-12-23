@@ -138,6 +138,11 @@ export async function assignDefinition(env:Bindings,definition:any,input:any,pre
  const first=await ensureFirstRunner(env),rows=(await env.DB.prepare(`SELECT * FROM runners ORDER BY ${runnerOrder}`).all<Runner>()).results;
  return assignRunners(rows,first.runner_id,definition,input,await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)},previous);
 }
+// The definition that switching a paused monitor on would save, with its external check, or the refusal. Writes nothing.
+export async function switchedOnDefinition(env:Bindings,definition:any){
+ const rows=(await env.DB.prepare(`SELECT * FROM runners ORDER BY ${runnerOrder}`).all<Runner>()).results
+ return assignRunners(rows,rows[0]?.runner_id??'',{...definition,enabled:true},{assignments:definition.assignments},await externalCheck(env),env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)},definition)
+}
 // The pure assignment step, shared by saving and by a definition-file preview that must not write. `external` is the
 // installation's External check setting: an enabled public monitor or local HTTP practice monitor on one network with no
 // external check of its own follows it (externalCheck "settings"); a URL given for the monitor, or for one of its checks, is

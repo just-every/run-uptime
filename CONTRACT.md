@@ -1236,6 +1236,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.drills.bind` | Bind the creator's isolated sender to one Oncall drill route | ONCALL-001 | live, external | declared; unjudged |
 | `uptime.drills.inspect` | Read the creator's isolated route and its opening and recovery acknowledgments | ONCALL-001 | standard | declared; unjudged |
 | `uptime.drills.prepare` | Generate a dedicated credential for a fresh, paused creator-managed monitor and return its digest | ONCALL-001 | security | declared; unjudged |
+| `uptime.dry_runs.run` | Show what Uptime would have done over an old monitoring service's outages | HISTORY-001 | standard | declared; unjudged |
 | `uptime.evidence.read` | Read authorized private failure snapshots | EVIDENCE-001 | sensitive | declared; unjudged |
 | `uptime.evidence.witness` | Read native monitoring change witness | MONITOR-001, FOLLOWUP-001 | standard | declared; unjudged |
 | `uptime.grants.read` | Read native effect and evidence grants | API-004 | standard | declared; unjudged |

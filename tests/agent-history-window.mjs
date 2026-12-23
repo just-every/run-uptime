@@ -124,6 +124,15 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   assert.equal(empty.availability.uptimePercent,null);
   assert.ok(!JSON.stringify(first).includes(foreign.incident.id));
   assert.doesNotMatch(JSON.stringify(first),/example\.test|destination|handoff|transport|webhook|snapshot/i);
+  // A dry run over an old service's outages reaches nobody, even with a contact ready to be told.
+  await http.json('/api/notifications/destinations',{name:'Desk',enabled:true,kind:'webhook',url:'https://desk.example.com/hook'});
+  const event=(start,end,alertedAt)=>({address:definition.url,from:start,to:end,alertedAt});
+  const dry=(await c.tool('uptime.dry_runs.run',{from:from-7200000,to,service:'Old monitor',
+   events:[event(from-3600000,from-3300000,from-3500000),event(trigger.startedAt,incident.endedAt,trigger.startedAt)]})).result.structuredContent;
+  assert.deepEqual([dry.cases,dry.basis],[3,'replay']);
+  assert.deepEqual(dry.examples.map(e=>[e.better,/^(Would have alerted|Opened an incident.*; today's alert rules would have alerted)/.exec(e.new)?.[0].slice(0,18)]),
+   [[null,'Opened an incident'],['new','Would have alerted'],['same','Opened an incident']],'the other monitor\'s own incident, one replayed outage, one from the record');
+  assert.match(await (await http.send(new URL(dry.url).pathname)).text(),/Every case \(3\)/);
   assert.deepEqual(await snapshot(),before);
   const native=await http.json('/api/v1/monitors/'+id+'/uptime?'+new URLSearchParams({from,to,timeZone:'UTC'}));
   assert.deepEqual(a,native.availability);
