@@ -1,6 +1,7 @@
 import type {Bindings} from '../domain/control.server.ts'
 import {cronErrorClass,type CronTrace} from '../domain/cron-telemetry.server.ts'
 import type {ToolContext,Principal} from '../base/modules/agent-door/index.ts'
+import {operationKey} from '../base/modules/agent-door/operation.ts'
 import {monitorAdmission} from './monitor-authority.server.ts'
 import {accessFence} from '../domain/access.server.ts'
 import {authority,dispatchMonitor} from './authority.server.ts'
@@ -97,15 +98,20 @@ export async function agentRunnerTask(env:Bindings,runnerId:string,monitorId:str
    if(outcome.code==='call_in_progress'||outcome.code==='decision_busy')return skip(outcome.code);
    const task=(outcome.result as any)?.task
    const consume=env.DB.prepare('UPDATE uptime_agent_handoffs SET delivered_at=? WHERE id=? AND delivered_at IS NULL RETURNING id').bind(Date.now(),pending.id)
+   // From here on nobody can ask for this task again: its handoff is delivered. The call keeps its key, digest, decision and
+   // outcome for the whole replay window, and not a copy of the monitor's definition for every check.
+   const settle=env.DB.prepare(`UPDATE agent_door_calls SET outcome=json_set(outcome,'$.result',json('{"task":null}')) WHERE agent=? AND key=?
+    AND state='done' AND json_type(outcome,'$.result.task')='object' AND EXISTS(SELECT 1 FROM uptime_agent_handoffs WHERE id=? AND delivered_at IS NOT NULL)`)
+    .bind(who.agent.id,operationKey(who.operationId!,'uptime.checks.dispatch',who.idempotencyKey!,pending.id),pending.id)
    // A completed admission can replay. Consume stale handoffs too, but never
    // release a browser task after a pause, replacement, Stop or revocation.
    if(task?.definition.type==='flow'){
     const native=accessFence(access),policy=monitorAdmission(env,who,true,{revision:outcome.decision?.revision??null})
-    const [mark,live]=await env.DB.batch([consume,env.DB.prepare(`SELECT 1 FROM checking_monitors m JOIN runners r ON r.runner_id=?
+    const [mark,,live]=await env.DB.batch([consume,settle,env.DB.prepare(`SELECT 1 FROM checking_monitors m JOIN runners r ON r.runner_id=?
      WHERE m.id=? AND m.revision=? AND json_extract(m.definition,'$.enabled')=1 AND r.revoked_at IS NULL
      AND (${native.sql}) AND (${policy.sql})`).bind(runnerId,pending.monitor_id,pending.revision,...native.params,...policy.params)])
     if(!live.results.length||!mark.results.length)return skip('handoff_unavailable')
-   }else if(!(await consume.all()).results.length)return skip('handoff_already_delivered')
+   }else if(!(await env.DB.batch([consume,settle]))[0].results.length)return skip('handoff_already_delivered')
    if(outcome.outcome!=='done')return skip(outcome.code??'agent_refused');
    if(task&&trace?.claim)trace.claim.outcome='claimed';
    return task??skip('agent_no_claim');

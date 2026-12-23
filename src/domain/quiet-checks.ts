@@ -3,7 +3,8 @@
 // slot row. It waits on its monitor's availability tail, as the ninth element of its availability record,
 // and is stored with its availability bucket, in `checks`, under its slot id. Both hold
 // [leaseUntil, missedCount, hosted]: what the slot row would have held beyond its id and its revision's
-// definition. These fragments read a quiet check back as the slot row it replaces.
+// definition. These fragments read a quiet check back as the slot row it replaces. A check an agent's monitor made has its
+// rows first, and is stored this way once it is days old (stored-history.server.ts).
 
 /** The widest availability bucket. A check due at T is in a bucket that starts in (T-BUCKET_REACH, T]. */
 export const BUCKET_REACH=21_600_000
@@ -73,7 +74,8 @@ function quietFloor(monitor:string,through:string,floor='0'){
  * completed. A quiet check is the monitor's hosted checkpoint when it is written, and the checkpoint only moves
  * forward: when `through` reaches the checkpoint, the answer is the checkpoint itself or nothing, read from the
  * monitor's own row (and its bucket, once flushed). Only an earlier `through` searches the tail and the buckets,
- * never below `floor`, a time a slot row already covers. */
+ * never below `floor`, a time a slot row already covers. An agent's checks move another checkpoint and are stored as quiet
+ * checks days later (stored-history.server.ts), always below a newer slot row: such a row means an earlier `through` too. */
 export function newestQuiet(monitor:string,through:string,floor='0'){
  const path=(id:string,rest:string)=>`'$.'||json_quote(${id})||'${rest}'`
  const bucketOf=(id:string,due:string)=>`FROM availability_buckets b WHERE b.monitor_id=${monitor} AND b.starts_at>${due}-${BUCKET_REACH}
@@ -89,8 +91,8 @@ export function newestQuiet(monitor:string,through:string,floor='0'){
    COALESCE(json_extract(f.tail,${path("json_extract(f.found,'$[0]')",'[6][0]')}),
     (SELECT json_extract(b.slots,${path("json_extract(f.found,'$[0]')",'[6][0]')}) ${bucketOf("json_extract(f.found,'$[0]')","json_extract(f.found,'$[2]')")} LIMIT 1)) AS completed_at
   FROM (SELECT c.tail,CASE
+    WHEN c.due_at>${through} OR EXISTS(SELECT 1 FROM slots n INDEXED BY slots_monitor WHERE n.monitor_id=${monitor} AND n.due_at>${through}) THEN (${search})
     WHEN c.due_at IS NULL THEN NULL
-    WHEN c.due_at>${through} THEN (${search})
     WHEN CASE WHEN json_type(c.tail,${path('c.id','')}) IS NOT NULL THEN json_type(c.tail,${path('c.id','[8]')})='array'
       ELSE EXISTS(SELECT 1 ${bucketOf('c.id','c.due_at')}) END THEN json_array(c.id,c.revision,c.due_at)
     END AS found

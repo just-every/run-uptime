@@ -85,6 +85,9 @@ export async function runWorkerBackground(env:Bindings,scheduledAt:number,remain
   });
  }
  if(watch&&!watch.stale)await watching();
+ // Last, once checks, alerts and watches have had their turn: one short step that keeps what is stored small.
+ if(Math.floor(scheduledAt/CRON_MINUTE)%5===4)await attempt('upkeep','stored_history',async()=>
+  (await import('./stored-history.server.ts')).shrinkStoredHistory(env.DB,now));
  return failures;
 }
 

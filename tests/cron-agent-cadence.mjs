@@ -1,10 +1,58 @@
 import assert from 'node:assert/strict';
 import {randomUUID,webcrypto} from 'node:crypto';
-import {accessToken,autonomousPolicy,policyEnvelope,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
+import {accessToken,autonomousPolicy,policyEnvelope,renewalEnvelope,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
 import {sessionCookie,testAuthBindings} from './auth-test-support.mjs';
 import {seedTool} from './business-monitor-mcp.mjs';
 import {cadenceTarget,dispatchCron,migrate,migrationPlan,minute,origin,runtime} from './cron-d1-history-fixture.mjs';
 import {cleanupDirectory,runtimeDirectory} from './notify-acceptance-runtime.mjs';
+
+// Days later the finished checks, their handoffs and what an earlier version kept twice in the audit are stored in less room.
+// Nothing an owner or an agent reads about them changes.
+async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id,from,through,at}){
+ const db=await worker.getD1Database('DB'),service=await worker.getWorker();
+ const turn=Math.ceil((through+4*24*60*minute)/(5*minute))*5*minute+4*minute;
+ const count=async sql=>(await db.prepare(sql).first()).n;
+ const read=async()=>{
+  at(turn+10*minute);
+  const get=async path=>{const response=await request(path,{headers:{cookie}});assert.equal(response.status,200,path);return response.json()};
+  const audit=await get('/agents/api/audit');
+  const period=`period=custom&from=${from}&to=${through}`;
+  return {history:(await get(`/api/monitors/${id}/history`)).filter(slot=>slot.due_at<=through),
+   report:await get(`/api/v1/monitors/${id}/report?${period}`),responses:await get(`/api/v1/monitors/${id}/response-times?${period}`),
+   audit:audit.rows.filter(row=>row.at<=new Date(through).toISOString()),differs:audit.differs_from_policy};
+ };
+ // As an earlier version wrote it: every rule of the policy, and the use of each, whichever of them can decide the call.
+ const {sequence}=await db.prepare("SELECT sequence FROM agent_door_audit WHERE json_type(row,'$.continuation_item_id')='text' ORDER BY sequence LIMIT 1").first();
+ const others=Array.from({length:12},(_,index)=>({id:'other-'+index,class:'another-class-'+index,decision:'allow'}));
+ await db.prepare(`UPDATE agent_door_audit SET evidence=json_set(evidence,'$.document.rules',json(?),'$.usage',json(?)) WHERE sequence=?`).bind(
+  JSON.stringify([...JSON.parse((await db.prepare("SELECT json_extract(evidence,'$.document.rules') AS rules FROM agent_door_audit WHERE sequence=?").bind(sequence).first()).rules),...others]),
+  JSON.stringify(Object.fromEntries(others.map(rule=>[rule.id+':uptime:operate',7]))),sequence).run();
+ const length=()=>count(`SELECT length(evidence) AS n FROM agent_door_audit WHERE sequence=${sequence}`);
+ at(turn-2*minute);
+ const {policy}=await renewalEnvelope(manager,adopted);
+ assert.equal((await post('/api/rer/agent-policy',{policy})).status,200);
+ await dispatchCron(service,turn-minute);
+ const before=await read(),long=await length(),audits=await count(`SELECT COUNT(*) AS n FROM agent_door_audit WHERE at<='${new Date(through).toISOString()}'`);
+ const old=`FROM slots WHERE monitor_id='${id}' AND due_at<=${through}`;
+ assert.equal(await count(`SELECT COUNT(*) AS n ${old}`),before.history.length);
+ assert.ok(before.audit.length>=12&&before.differs===0,'the audit explains every decision');
+ assert.ok(before.history.length>=4&&before.report.availability,'the checks and their report are there to compare');
+ await dispatchCron(service,turn);
+ await dispatchCron(service,turn+5*minute);
+ assert.deepEqual(await read(),before,'history, report, response times and audit read exactly as before');
+ assert.equal(await count(`SELECT COUNT(*) AS n ${old}`),0,'finished checks have no rows of their own any more');
+ assert.equal(await count('SELECT COUNT(*) AS n FROM observations o WHERE NOT EXISTS(SELECT 1 FROM slots s WHERE s.id=o.slot_id)'),0);
+ assert.equal(await count('SELECT COUNT(*) AS n FROM runner_assignments a WHERE NOT EXISTS(SELECT 1 FROM slots s WHERE s.id=a.slot_id)'),0);
+ assert.ok(await length()<long/2,'an old audit row keeps only the rules that can decide its call');
+ assert.equal(await count(`SELECT COUNT(*) AS n FROM agent_door_audit WHERE at<='${new Date(through).toISOString()}'`),audits,'no audit row goes');
+ const handoffs=await db.prepare('SELECT COUNT(*) AS n,SUM(args=? AND principal=?) AS emptied,COUNT(DISTINCT operation_key) AS keys FROM uptime_agent_handoffs WHERE delivered_at<=?').bind('{}','{}',through).first();
+ assert.ok(handoffs.n>=12&&handoffs.emptied===handoffs.n&&handoffs.keys===handoffs.n,'a delivered handoff keeps its keys');
+ // A handoff outlives the thirty days in which its key can be repeated, and then goes.
+ await db.prepare('UPDATE uptime_agent_handoffs SET delivered_at=delivered_at-? WHERE delivered_at<=?').bind(30*24*60*minute,through).run();
+ await dispatchCron(service,turn+10*minute);
+ assert.equal(await count(`SELECT COUNT(*) AS n FROM uptime_agent_handoffs WHERE delivered_at<=${through}`),0);
+ assert.deepEqual(await read(),before);
+}
 
 export async function proveAgentCadence(){
  const directory=await runtimeDirectory();
@@ -13,7 +61,7 @@ export async function proveAgentCadence(){
  const keys={[signer.kid]:await webcrypto.subtle.exportKey('jwk',publicKey)};
  const {OWNER_EMAIL:email}=testAuthBindings;
  const business=randomUUID(),sub=randomUUID(),first=Math.ceil(Date.now()/minute)*minute+minute;
- const now=first-2000;
+ let now=first-2000;
  const signed=(type,fields)=>signJws(privateKey,signer.kid,type,{
   v:1,iss:signer.issuer,aud:origin,email,jti:randomUUID(),iat:seconds(now),exp:seconds(now)+300,...fields,
  });
@@ -46,7 +94,7 @@ export async function proveAgentCadence(){
   assert.equal((await post('/api/rer/business-settings',{settings})).status,200);
   const manager={origin,signer,person:{email,sub},business,consent:randomUUID(),agentId:'company-manager',
    now:()=>now,seq:0,revision:0,surface:{specialist:'monitoring-operator',tools:[{scope:'uptime:operate'},{scope:'uptime:read'}]}};
-  const {policy}=await policyEnvelope(manager,autonomousPolicy());
+  const {policy,payload:adopted}=await policyEnvelope(manager,autonomousPolicy());
   assert.equal((await post('/api/rer/agent-policy',{policy})).status,200);
   const access={resource:origin+'/mcp',access_token:await accessToken(manager)};
   const ids=[setup.id];
@@ -65,6 +113,16 @@ export async function proveAgentCadence(){
    assert.deepEqual(history.map(slot=>[slot.due_at,slot.status,slot.observations[0]?.outcome]),
     [first+3*minute,first+2*minute,first+minute,now].map(due=>[due,'complete','pass']),
     'setup and concurrently dispatched agent monitors persist each scheduled pass within the provider query budget');
+  }
+  // A delivered task is not kept a second time in the call that admitted it. What stops the call from running twice is.
+  const admissions=(await db.prepare(`SELECT c.state,c.digest,c.expires_at-c.created_at AS kept,json_type(c.outcome,'$.result.task') AS task,
+    json_extract(c.outcome,'$.outcome') AS outcome,json_type(c.outcome,'$.decision') AS decision,a.id IS NOT NULL AS audited
+   FROM agent_door_calls c JOIN uptime_agent_handoffs h ON h.delivered_at IS NOT NULL JOIN agent_door_audit a ON a.id=c.decision_id
+   WHERE json_type(c.outcome,'$.result.task') IS NOT NULL GROUP BY c.key`).all()).results;
+  assert.equal(admissions.length,3*scheduled.length,'each scheduled agent check keeps its admission');
+  for(const {digest,kept,...row} of admissions){
+   assert.deepEqual(row,{state:'done',task:'null',outcome:'done',decision:'object',audited:1});
+   assert.ok(digest&&kept>=30*24*60*minute,'its key answers for the whole replay window');
   }
   // Upgrade this populated installation to the declared queue topology.
   // Deliver the minute twice and count real target requests and accepted slots.
@@ -90,6 +148,9 @@ export async function proveAgentCadence(){
   }
   assert.deepEqual(completed.map(row=>row.monitor_id).sort(),ids.slice(1).sort(),'each manager monitor has an accepted slot at the boundary');
   assert.equal(probes,ids.length,'duplicate ticks send one real target probe per monitor including the setup monitor');
-  console.log('AGENT-CADENCE passed: setup and three manager-created monitors complete concurrent minute checks.');
+  await worker.dispose();
+  worker=await runtime('dist',directory,{bindings});
+  await proveStoredHistory({worker,request,post,cookie,manager,adopted,id:ids[1],from:first-minute,through:boundary+minute,at:value=>{now=value}});
+  console.log('AGENT-CADENCE passed: setup and three manager-created monitors complete concurrent minute checks; days later their finished checks take less room and read the same.');
  }finally{await worker?.dispose();await cleanupDirectory(directory)}
 }
