@@ -68,7 +68,7 @@ Consent, schedules, internal reminders and proposals stay installation-local and
 
 ## Uncertain results
 
-Email, Slack, unsigned webhooks, test sends and drills get one automatic attempt. A server error, timeout, lost connection or unrecognized response stays Uncertain and is not resent automatically. Signed-webhook incident deliveries retry within their saved attempt and time limits, using the same stable ID. Look at the receiver before taking manual action.
+Email, Slack, unsigned webhooks, test sends and drills get one automatic attempt. A server error, timeout, lost connection or unrecognized response stays Uncertain and is not resent automatically. Signed-webhook incident deliveries retry with the same stable ID; an alarm that was not taken is [offered on](#when-a-contact-does-not-take-an-alarm) until it is taken or the outage is over, unless you saved a limit of your own. Look at the receiver before taking manual action.
 
 ## Keep secrets safe
 
@@ -147,7 +147,15 @@ Routes and active schedules stay installation-local. Archives carry reminder
 events and delivery history as inactive records; they never resume reminders on
 restore. Monitor and destination erasure remove their schedules.
 
-Signed webhook incident deliveries retry with the same stable webhook ID. The default is six attempts within ten minutes, with exponential backoff and at most 20% jitter. Retry-After is a minimum; a delay beyond the remaining window fails with `retry_window_exhausted`. Other 4xx responses stop immediately and retain their HTTP code. Email, Slack, unsigned webhook, test and drill sends keep one attempt; proven-unaccepted relay mail 429 requeue is unchanged. An owner can PATCH `/api/notifications/preferences` with `{"retryPolicy":{"maxAttempts":6,"windowMs":600000}}` (1–10 attempts; 1000–86400000 ms). Changes apply to newly prepared deliveries. Retry times and attempt metadata survive restart, are included in inactive archives, and are erased with their destination or monitor.
+## When a contact does not take an alarm
+
+Signed webhook incident deliveries retry with the same stable webhook ID. The default is six attempts within ten minutes, with exponential backoff and at most 20% jitter. Retry-After is a minimum; a delay beyond the remaining window of a limit you saved fails with `retry_window_exhausted`. Other 4xx responses stop immediately and retain their HTTP code. Email, Slack, unsigned webhook, test and drill sends keep one attempt; proven-unaccepted relay mail 429 requeue is unchanged. An owner can PATCH `/api/notifications/preferences` with `{"retryPolicy":{"maxAttempts":6,"windowMs":600000}}` (1–10 attempts; 1000–86400000 ms). Changes apply to newly prepared deliveries.
+
+With the default, Uptime does not give up on an alarm. When none of the six tries was taken, it offers the same alarm again about every five minutes in the first hour and about every fifteen minutes after that, until the receiver takes it or the outage is over. The webhook ID stays the same, so a receiver that did take an earlier try opens nothing twice. After the outage, a pause of the monitor or a stop of the incident's follow-up, it is not offered any more. **Sent alerts** keeps the first tries and the latest two. An alarm refused with another 4xx, or put off for more than 24 hours, is not offered again. If you save a limit other than six attempts in ten minutes, that limit is the end of the delivery. Recoveries, reminders and other messages keep the limit in both cases.
+
+When a contact does not take an alarm, you are told in another way: at once if it is refused for good, otherwise about two minutes after the first try. One message names every such alarm of that moment, and there is at most one in five minutes. You get one more when the alarm is taken or over. It goes to the other email and Slack destinations whose recipient confirmed a [drill](#run-an-alert-drill), or to the owner's sign-in address when there is none. This covers email and Slack contacts too, which are never sent the same alarm twice. Without email and without such a destination, only **Sent alerts** shows it.
+
+Retry times and attempt metadata survive restart, are included in inactive archives, and are erased with their destination or monitor.
 
 ## Fallback contacts
 

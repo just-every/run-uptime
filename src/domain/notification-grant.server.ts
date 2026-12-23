@@ -5,7 +5,7 @@ import {authorizedDatabase} from './access-database.server.ts'
 import {contactReady,refreshContactQuiet} from './contact-scheduler.server.ts'
 import {auditStatement,automated} from './audit.server.ts'
 import {incidentProof,sqlNow} from './incident-admission.server.ts'
-import {beforeRetryEnd,sendReady} from './incident-contacts.server.ts'
+import {beforeRetryEnd,sendReady,standingOffer} from './incident-contacts.server.ts'
 import {releaseStatements,runnerLive,reservationDigest} from './notification-claims.server.ts'
 
 // A grant records permission, not provider entry. If the reply is lost the
@@ -43,7 +43,7 @@ export async function startClaim(env:Bindings,id:string,claim:unknown,reservatio
   env.DB.prepare(`UPDATE alert_drills SET submitted_at=(SELECT started_at FROM notification_claim_custody
     WHERE delivery_id=? AND claim=?) WHERE changes()=1 AND delivery_id=? AND submitted_at IS NULL
     AND EXISTS(SELECT 1 FROM notification_claim_custody WHERE delivery_id=? AND claim=? AND started_at IS NOT NULL)`).bind(id,claim,id,id,claim),
-  env.DB.prepare(`SELECT MIN(d.claim_until,COALESCE(CASE WHEN d.attempts>1 OR j.code<>'waiting_for_contact_quiet'
+  env.DB.prepare(`SELECT MIN(d.claim_until,COALESCE(CASE WHEN (d.attempts>1 OR j.code<>'waiting_for_contact_quiet') AND NOT ${standingOffer('d','j')}
     THEN d.created_at+p.window_ms END,d.claim_until)) deadline
    FROM integration_deliveries d JOIN notification_jobs j ON j.id=d.id LEFT JOIN notification_retry_policy p ON p.delivery_id=d.id
    WHERE d.namespace='uptime-notifications' AND d.id=? AND d.claim=?`).bind(id,claim),
