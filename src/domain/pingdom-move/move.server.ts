@@ -5,6 +5,7 @@ import {canonical, sha256} from '../definitions/format.ts'
 import {planState} from '../definitions/plan.server.ts'
 import {assignRunners} from '../runner-registration.server.ts'
 import {HOSTED_RUNNER_ID,hostedHttp,hostedInstallation} from '../hosted-runner.ts'
+import {setupReason,unstartedRunner} from '../check-setup.server.ts'
 import {normalizeContactSettings} from '../contact-schedule.ts'
 import {emailDestinationStatements} from '../notification-destinations.server.ts'
 import {archiveInserts} from '../archive-inserts.server.ts'
@@ -71,6 +72,10 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   const id=own.get(check.id)!, filters=[...new Set<string>(check.filters)]
   if(filters.length>3)fail('Check '+check.id+' exceeds three installed locations')
   const runnerIds=new Set<string>(), unplaced:string[]=[], regionIds:string[]=[]
+  const definition=validateDefinition(check.definition,[]), hosted=hostedInstallation(env)&&hostedHttp(definition)
+  // Nobody runs the private location a hosted installation starts with, so a check the Worker cannot run gets one that joined, or
+  // none: it then arrives paused with the reason (check-setup.server.ts).
+  const unstarted=hosted?undefined:unstartedRunner(state.runners), joined=state.runners.find(r=>r.runner_id!==HOSTED_RUNNER_ID&&r.last_contact_at!==null&&!r.revoked_at)
   for(const filter of filters){
    if(!Object.hasOwn(placement,filter)){unplaced.push(filter);continue}
    // A filter mapped to a managed region (us-east, europe, ...) is checked from whichever location Uptime has observed there.
@@ -82,17 +87,18 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   }
   if(regionIds.length&&(runnerIds.size||unplaced.length))fail('Check '+check.id+' maps some region filters to managed regions and others to runners or nothing; map all of its filters the same way')
   if(!regionIds.length&&(!filters.length||unplaced.length)){
-   const hosted=hostedInstallation(env)&&!check.requestHeld&&hostedHttp(validateDefinition(check.definition,[]))
-   const preferred=state.runners.find(r=>r.runner_id===(hosted?HOSTED_RUNNER_ID:state.first)&&!r.revoked_at)
-    ??fail('Check '+check.id+' needs an active installation location')
-   runnerIds.add(preferred.runner_id)
-   for(const filter of unplaced)move.losses.push({kind:'check',id:check.id,field:'probe_filters',reason:filter+' has no configured equivalent. Assigned to '+preferred.network_label})
+   const preferred=unstarted?joined
+    :state.runners.find(r=>r.runner_id===(hosted?HOSTED_RUNNER_ID:state.first)&&!r.revoked_at)??fail('Check '+check.id+' needs an active installation location')
+   if(preferred)runnerIds.add(preferred.runner_id)
+   for(const filter of unplaced)move.losses.push({kind:'check',id:check.id,field:'probe_filters',reason:filter+' has no configured equivalent. '+(preferred?'Assigned to '+preferred.network_label:'No location was assigned')})
   }
+  const waiting=!regionIds.length&&[...runnerIds].every(runnerId=>runnerId===unstarted)
+  if(waiting){runnerIds.clear();move.losses.push({kind:'check',id:check.id,field:'location',reason:setupReason({...definition,enabled:false})})}
   const assignments=Object.fromEntries([...runnerIds].map((runnerId,index)=>[['local-a','local-b','local-c'][index],runnerId]))
-  const probes=regionIds.length?['local-a','local-b','local-c'].slice(0,regionIds.length):Object.keys(assignments)
+  const probes=regionIds.length?['local-a','local-b','local-c'].slice(0,regionIds.length):waiting?['local-a']:Object.keys(assignments)
   const resumed=left.running.get(id),localMonitor=resumed??watched.get(watchedTarget(check.definition)??'')
   if(localMonitor)alreadyWatched.push({source:check.id,name:check.definition.name,localMonitor})
-  const raw={...check.definition,probes,...(regionIds.length?{regions:regionIds}:{}),...(localMonitor?{enabled:false}:{})}
+  const raw={...check.definition,probes,...(regionIds.length?{regions:regionIds}:{}),...(localMonitor||waiting?{enabled:false}:{})}
   const def=assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments:regionIds.length?undefined:assignments},state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted})
   const selected=new Map<string,{id:string,enabled:boolean}>()
   for(const source of check.recipients){
@@ -146,7 +152,7 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   }
  }
  // Hash the actual assignments and independent canary settings too; their authority stays installation-local.
- const runnerSnapshot=state.runners.map(r=>[r.runner_id,r.network_label,r.revoked_at,r.capabilities])
+ const runnerSnapshot=state.runners.map(r=>[r.runner_id,r.network_label,r.revoked_at,r.capabilities,r.runner_id!==HOSTED_RUNNER_ID&&r.last_contact_at!==null])
  const digest=await sha256(JSON.stringify(canonical({sourceDigest,runnerSnapshot,external:state.external,alreadyWatched,broughtBack,people})))
  const receipt={digest,counts,checks:ids,people,duplicates:move.duplicates,alreadyWatched,broughtBack,unknown:move.unknown,losses:move.losses,heldTargets:move.heldTargets,alertsHeld:true}
  if(apply){

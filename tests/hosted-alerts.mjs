@@ -199,6 +199,30 @@ try{
  const hostedRow=(await json(await call('/api/runners',undefined,cookie))).find(runner=>runner.runnerId===hostedId);
  assert.deepEqual({hosted:hostedRow.hosted,lastContactAt:hostedRow.lastContactAt},{hosted:true,lastContactAt:gapSince},'the manager reads the hosted contact gap on the runner list');
  console.log('PASS hosted Worker contact gap: no owner notice or attempt, gap readable on the runner list');
+ // A Pingdom check with a private header arrives without a location, says why and what to do, and cannot be switched on before.
+ // One an earlier release tied to the private location nobody uses mails nobody, and the hourly run brings it to the same state.
+ const secret='synthetic-uptime-header-value',moveCheck={id:8101,name:'Partner portal API',type:'http',hostname:'partner.example.test',resolution:1,status:'up',tags:[],probe_filters:['region: EU']};
+ const capture={format:'pingdom-api-3.1',capturedAt:Math.floor(Date.now()/1000),responses:{'/checks':{checks:[{...moveCheck,severity_level:'HIGH'}]},'/alerting/contacts':{contacts:[]},'/alerting/teams':{teams:[]},'/maintenance':{maintenance:[]},
+  '/checks/8101':{check:{...moveCheck,sendnotificationwhendown:2,notifyagainevery:0,notifywhenbackup:true,userids:'',teams:[],type:{http:{url:'/v1/status',encryption:true,verify_certificate:true,port:443,requestheaders:{'X-Api-Key':secret}}}}},
+  '/summary.outage/8101':{summary:{states:[]}}}};
+ const movePlan=await json(await call('/api/definitions/pingdom-move/preview',{capture},cookie)),moved=await json(await call('/api/definitions/pingdom-move/apply',{capture,digest:movePlan.digest},cookie)),heldId=moved.checks[0].target;
+ const why='This check is not running. It sends a private header, login or body, and Uptime never stores its value. Enter the value in pingdom-8101.json on a location you run (add one under Locations), then switch the check on.';
+ const heldState=async()=>{const m=(await json(await call('/api/overview',undefined,cookie))).monitors.find(m=>m.id===heldId);return {enabled:m.definition.enabled,assignments:m.definition.assignments,request:m.definition.request,setup:m.setup,reason:m.state.reason}};
+ const arrived={enabled:false,assignments:{},request:{credentialRef:'pingdom-8101'},setup:why,reason:why};
+ assert.ok(movePlan.losses.some(loss=>loss.id===8101&&loss.reason===why),'the preview says it before anything is written');
+ assert.deepEqual(await heldState(),arrived);
+ const early=await call('/api/monitors/'+heldId,{...JSON.parse((await resumedDB.prepare('SELECT definition FROM monitors WHERE id=?').bind(heldId).first()).definition),enabled:true},cookie,'PATCH');
+ assert.equal(early.status,400);assert.equal((await early.json()).error,why);
+ const unused=(await json(await call('/api/runners',undefined,cookie))).find(runner=>runner.builtIn&&!runner.hosted);assert.equal(unused.lastContactAt,null);
+ await resumedDB.batch([resumedDB.prepare("UPDATE monitors SET definition=json_remove(json_set(definition,'$.enabled',json('true'),'$.assignments',json(?)),'$.request') WHERE id=?").bind(JSON.stringify({'local-a':{runnerId:unused.runnerId,networkLabel:unused.networkLabel}}),heldId),
+  resumedDB.prepare('UPDATE runners SET registered_at=registered_at-600000 WHERE runner_id=?').bind(unused.runnerId),resumedDB.prepare("DELETE FROM alert_routes WHERE scope_value=?").bind(heldId)]);
+ const hour=Math.floor(Date.now()/3600000)*3600000;await tick(hour+60000);
+ assert.equal((await heldState()).setup,why.replace('switch the check on','choose that location for this check'),'an earlier import says so as soon as the release is installed');
+ await tick(hour);assert.deepEqual(await heldState(),arrived);
+ assert.deepEqual(mail.filter(message=>message.subject==='Uptime runner contact is stale'),[],'nobody is mailed about a machine that does not exist');
+ assert.deepEqual((await resumedDB.prepare("SELECT id FROM notification_jobs WHERE id LIKE 'checker-stopped:%'").all()).results,[]);
+ for(const table of ['monitors','revisions','pingdom_move_receipts'])assert.ok(!JSON.stringify((await resumedDB.prepare(`SELECT * FROM ${table}`).all()).results).includes(secret));
+ console.log('PASS Pingdom check with a private header: no location, one reason, no runner mail, and an earlier import follows');
  // The same public notification door in demo mode reports acceptance without sending to recipients.
  await worker.dispose();worker=null;let demoSends=0;await mkdir(join(directory,'demo'));
  worker=await hostedRuntime(join(directory,'demo'),{...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,RER_DEMO:'1'},request=>{

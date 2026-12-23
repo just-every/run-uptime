@@ -6,6 +6,7 @@ import {claimAuxiliary,submitAuxiliary,finishAuxiliary,reconcileAuxiliary} from 
 import {mailSender} from './mail.server.ts'
 import {hostedInstallation} from './hosted-runner.ts'
 import {listRunners} from './runner-registration.server.ts'
+import {unstartedListed} from './check-setup.server.ts'
 import {legacyMonitoringWarning} from './legacy-monitoring.server.ts'
 // @ts-ignore Edition-owned URL boundary.
 import {publicTarget} from './public-target.mjs'
@@ -31,6 +32,7 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  let warning:Promise<string>|undefined;
  const legacy=()=>warning??=legacyMonitoringWarning(env);
  let runners=due.stale||due.digest?await listRunners(env):[];
+ const unstarted=unstartedListed(runners);
  // A hosted install's dormant private-runner credential is optional. Watch the networks actually assigned to enabled checks.
  const rows=runners.length?await env.DB.prepare(`SELECT m.definition,(${watchableMonitor}) AS watchable FROM monitors m
   WHERE json_extract(m.definition,'$.enabled')=1`).all<{definition:string;watchable:number}>():null;
@@ -40,7 +42,8 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  runners=runners.filter(runner=>assigned.has(runner.runnerId)||(!hostedInstallation(env)&&!held.has(runner.runnerId)));
  // The hosted Worker has no host for the owner to review, so its contact gap is never owner mail: the runner list keeps it readable
  // (`hosted`, `lastContactAt`), and checks that did not run stay missed slots and incidents. Private runners keep their notice.
- if(due.stale)for(const row of runners as any[]){if(row.revokedAt!==null||row.hosted)continue;const contact=row.lastContactAt??row.registeredAt;
+ // The private location that no runner has used yet is no machine, so nothing there can go stale (check-setup.server.ts).
+ if(due.stale)for(const row of runners as any[]){if(row.revokedAt!==null||row.hosted||row.runnerId===unstarted)continue;const contact=row.lastContactAt??row.registeredAt;
   if(contact>now||now-contact>staleMs){
    if(assigned.has(row.runnerId))await queueCheckerStopped(env,row,staleMs,now);
    if(!canMail)continue;

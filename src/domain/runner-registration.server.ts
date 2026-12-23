@@ -17,6 +17,7 @@ import {housekeepingStatus} from './housekeeping-status.ts'
 import {observeContact} from './runner-binding.server.ts'
 import {regionalAssignments,type Capacity} from './runner-region-selection.ts'
 import {CHECKER_FRESH_MS} from './checker-status.ts'
+import {setupReason,unplaced,unstartedRunner} from './check-setup.server.ts'
 import {hostedRegionView,regionProbeQuery,type HostedRegion} from './region-probe-status.ts'
 export type Runner={runner_id:string;registered_at:number;network_label:string;key_ciphertext:string|null;legacy_key:number;revoked_at:number|null;last_contact_at:number|null;capabilities?:string;named_by?:string;join_hash?:string|null;contact_addr?:string|null;contact_place?:string|null;signed_contact_at?:number|null;bound_region?:string|null;bound_network?:string|null;bound_egress?:string|null;bound_by?:string|null;bound_at?:number|null;bound_until?:number|null;bound_mac?:string|null;region_state?:string|null}
 const runnerOrder=`CASE runner_id WHEN '${HOSTED_RUNNER_ID}' THEN 0 ELSE 1 END,registered_at,runner_id`
@@ -162,8 +163,24 @@ export function assignRunners(rows:Runner[],firstRunnerId:string,definition:any,
  const hosted=hostedHttp(definition)?available.find(r=>r.runner_id===HOSTED_RUNNER_ID):undefined;
  if(input.assignments!==undefined&&(!input.assignments||Array.isArray(input.assignments)||!definition.regions&&Object.keys(input.assignments).some(k=>!definition.probes.includes(k))))throw Error('Invalid probe assignments');
  const regional=definition.regions?regionalAssignments(rows,definition,input.assignments,capacity):null
+ // A check the Worker cannot run needs a location of the owner's. Until one is chosen or has joined, a paused check has none and
+ // cannot be switched on: the private location that no runner has used yet is never picked for it (check-setup.server.ts). The
+ // owner may still choose that one; a paused check that only kept it from an earlier import is placed anew when it is switched on.
+ let chosen=input.assignments;
+ const unstarted=hostedHttp(definition)||definition.regions||definition.type==='flow'?undefined:unstartedRunner(rows);
+ if(unstarted){
+  available=reporting;
+  const kept=definition.enabled&&previous&&!previous.enabled&&unplaced(previous,unstarted)&&unplaced({assignments:chosen??{}},unstarted);
+  if(kept||!Object.values<any>(chosen??{}).some(a=>typeof a==='string'||a?.runnerId)){
+   if(!available.length){
+    if(definition.enabled)throw Error(setupReason({...definition,enabled:false}));
+    const {externalCheck:_,...rest}=definition;return {...rest,assignments:{}};
+   }
+   chosen=Object.fromEntries(Object.entries<any>(chosen??{}).flatMap(([probe,a])=>a?.canaryUrl?[[probe,{canaryUrl:a.canaryUrl}]]:[]));
+  }
+ }
  for(const [i,probe] of definition.probes.entries()){
-  const given=input.assignments?.[probe]??(definition.type==='flow'&&previous?.type==='flow'?previous.assignments?.[probe]:undefined),requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
+  const given=chosen?.[probe]??(definition.type==='flow'&&previous?.type==='flow'?previous.assignments?.[probe]:undefined),requested=regional?{...(typeof given==='object'?given:{}),...regional[probe]}:given,runnerId=typeof requested==='string'?requested:requested?.runnerId??hosted?.runner_id??available[i%available.length]?.runner_id??firstRunnerId;
   if(runnerId===HOSTED_RUNNER_ID&&definition.type==='ping')throw Error('Cloudflare Workers cannot send ICMP echo requests. Choose a private runner for ping checks');
   const row=rows.find(r=>r.runner_id===runnerId);if(runnerId===HOSTED_RUNNER_ID&&!workerEligible(definition))throw Error('Worker checks require supported public checks, default certificate trust, no runner-local credentials, and an interval of at least one minute. Choose a private runner for other checks');
   // An archive keeps its original assignment but carries no runner authority.

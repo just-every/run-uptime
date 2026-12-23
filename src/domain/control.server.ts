@@ -5,6 +5,7 @@ export {get} from './monitor-row.server.ts'
 import {observationsAt,assignmentsAt} from './check-evidence-query.ts'
 import {recentQuietSlots} from './quiet-checks.ts'
 import {checkerStatus} from './checker-status.ts'
+import {setupNeeded} from './check-setup.server.ts'
 import {definitionTimeline} from './incident-work/definition-timeline.server.ts'
 import type {CredentialAuthority} from './api-keys/model.server.ts'
 // @ts-ignore Shared monitor metadata vocabulary.
@@ -73,7 +74,9 @@ async function monitorState(env:Bindings,m:ReturnType<typeof monitorRow>&{checkR
  const checking=checkerStatus(m.definition,runners,now,staleMs);
  const maintenanceEndsAt:number|undefined=activeMaintenance(m.definition,now)?.endsAt;
  const prepared=await env.DB.prepare('SELECT principal FROM uptime_agent_revisions WHERE monitor_id=? AND revision=?').bind(m.id,m.revision).first<{principal:string}>();
- return {...m,checking,...await flowUsage(env,m.id,m.checkRevision,m.definition,now),...(prepared?{preparedBy:JSON.parse(prepared.principal).attribution}:{}),...(maintenanceEndsAt===undefined?{}:{maintenanceEndsAt}),configurationWarning:m.definition.assignments?null:legacyWarning,activeVantages:activeLabels.size,state:m.definition.enabled?state:{...state,state:'Paused',targetState:'Unknown',reason:'Monitor paused; historical observations do not establish current target health.'}};
+ const setup=await setupNeeded(env,m.id,m.definition,runners);
+ if(setup)state.reason=setup;
+ return {...m,checking,...(setup?{setup}:{}),...await flowUsage(env,m.id,m.checkRevision,m.definition,now),...(prepared?{preparedBy:JSON.parse(prepared.principal).attribution}:{}),...(maintenanceEndsAt===undefined?{}:{maintenanceEndsAt}),configurationWarning:m.definition.assignments?null:legacyWarning,activeVantages:activeLabels.size,state:m.definition.enabled?state:{...state,state:'Paused',targetState:'Unknown',reason:setup??'Monitor paused; historical observations do not establish current target health.'}};
 }
 const overviewColumns='id,edit_revision AS revision,edit_definition AS definition,revision AS check_revision,next_due,state'
 // A monitor's page reads only its own monitor (`monitorId`): the same projection, its own alerts and no installation-wide
@@ -108,7 +111,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  // Match the list's status, failing locations and checker warnings. Probe
  // timestamps and confirmation counters belong to the detail view.
  const validator=list?await monitorListValidator(env,list.key,list.tag,[
-  monitors.map(m=>[m.id,m.revision,m.definition,m.flowUsage,m.configurationWarning,m.maintenanceEndsAt,
+  monitors.map(m=>[m.id,m.revision,m.definition,m.flowUsage,m.configurationWarning,m.setup,m.maintenanceEndsAt,
    m.state.state,m.state.notificationOpen,m.state.incidentKey,
    m.state.regions?.map(({probe,state}:any)=>[probe,state]),m.checking.reporting,
    m.checking.missing.map(({name,thisComputer})=>[name,thisComputer])]),

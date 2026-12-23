@@ -35,7 +35,7 @@ export function checkedFrom(definition,runners=[]){
 // A probe (local-a) as the location or region it runs from. A revision from before assignments ran every probe on this computer's
 // own location.
 export function locationNamer(definition,runners=[]){
- return probe=>{const assignment=definition?.assignments?.[probe];return (assignment?assignedName(assignment,runners):runners.find(r=>r.builtIn)?.networkLabel)??'Unavailable location'};
+ return probe=>{const assignment=definition?.assignments?.[probe];return (assignment?assignedName(assignment,runners):definition?.assignments?'No location yet':runners.find(r=>r.builtIn)?.networkLabel)??'Unavailable location'};
 }
 const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{return url}};
 // How an outage is agreed for this revision (src/domain/policy.mjs): two locations, or one while the external check its checks
@@ -43,6 +43,7 @@ const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'')}catch{r
 export function agreementRule(m,runners=[]){
  const d=m.definition;
  if(!d.assignments)return `${d.failureQuorum} failing checks agree`;
+ if(!Object.keys(d.assignments).length)return 'No location is chosen yet';
  const host=m.externalCheck?.url?hostOf(m.externalCheck.url):'',networks=new Set(Object.values(d.assignments).map(a=>a.networkLabel));
  if(networks.size<2)return host?`Fails from ${checkedFrom(d,runners)[0]} while ${host} still loads there`:`Fails from ${checkedFrom(d,runners)[0]}`;
  return host?`Fails from 2 locations, or from 1 while ${host} still loads there`:'Fails from 2 locations';

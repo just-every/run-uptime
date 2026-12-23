@@ -50,7 +50,7 @@ export async function metricsSnapshot(env:Bindings,params:URLSearchParams,now=Da
    if(!METRICS_STATES.includes(state))throw Error('Invalid monitor state')
    const probes=row.definition.probes.map((id:string)=>{
     const region=projection.regions.find((entry:any)=>entry.probe===id)
-    const runnerId=row.definition.assignments?.[id]?.runnerId??runnersResult.results.find(runner=>runner.legacy_key===1)?.runner_id??null
+    const runnerId=(row.definition.assignments?row.definition.assignments[id]?.runnerId:runnersResult.results.find(runner=>runner.legacy_key===1)?.runner_id)??null
     const runner=runnersResult.results.find(entry=>entry.runner_id===runnerId)
     const contactAt=runner?.last_contact_at??null
     return {id,runnerId,contactAt,contactFresh:Boolean(runner&&runner.revoked_at===null&&contactAt!==null&&contactAt<=now&&now-contactAt<=staleMs),evidenceFresh:Boolean(region&&region.state!=='Unknown'),state:region?.state??'Unknown'}

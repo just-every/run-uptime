@@ -3,6 +3,7 @@ import {expireCheckLeases,expireCheckClaims} from './hosted-lease.server.ts'
 import {cleanupPublicRateLimits} from './public-rate-limits.server.ts'
 import {retentionParts} from './maintenance.server.ts'
 import {closeLeftOpen} from './incident-work/definition-timeline.server.ts'
+import {releaseHeldRequests} from './pingdom-move/held-requests.ts'
 import {classifyStorage} from './storage-error.ts'
 import {cronErrorClass,type CronTrace} from './cron-telemetry.server.ts'
 import {clearHousekeepingStatus,recordHousekeepingFailures,type HousekeepingFailure} from './housekeeping-status.ts'
@@ -14,13 +15,14 @@ type Part=[name:string,statements:D1PreparedStatement[]];
 // whole batch rolls back, so each part then runs alone and only the failing ones are left undone.
 // `admission` guards every transaction. A failure is returned, never thrown, so it cannot replace the error of the run itself.
 export async function runHousekeeping(db:D1Database,scheduledAt:number,now:number,admission:()=>D1PreparedStatement[],trace?:CronTrace):Promise<HousekeepingFailure[]>{
- const pausedIncidents=closeLeftOpen(db,scheduledAt,now),parts:Part[]=[
+ const pausedIncidents=closeLeftOpen(db,scheduledAt,now),heldRequests=releaseHeldRequests(db,scheduledAt,now),parts:Part[]=[
   ['cronRun',[recordCronRun(db,now)]],
   ['checkLeases',[expireCheckLeases(db,now)]],
   ['checkClaims',expireCheckClaims(db,now)],
   ['publicRateLimits',cleanupPublicRateLimits(db,now)],
   ...Object.entries(retentionParts(db,now)),
   ...(pausedIncidents.length?[['pausedIncidents',pausedIncidents] as Part]:[]),
+  ...(heldRequests.length?[['heldRequests',heldRequests] as Part]:[]),
  ];
  const run=async(selected:Part[])=>{
   const guard=admission(),results=await db.batch([...guard,...selected.flatMap(([,statements])=>statements)]);

@@ -68,6 +68,7 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
  const last=m.availability?.lastCheckAt,checked=Number.isSafeInteger(last)&&last<=Date.now()?last:null;
  if(readUnavailable)return 'Couldn’t refresh. Showing the last result.';
  if(d.enabled&&d.type==='heartbeat'&&data.runner.hosted&&!data.runner.privateRunnerReady)return 'No private runner is in contact, so receipts are not read yet. Start the command in the Heartbeat section.';
+ if(m.setup)return m.setup;
  if(!d.enabled)return 'Paused. Nothing is checked until you resume.';
  const stopped=checkerWarning(m);if(stopped)return stopped;
  switch(state.state){
@@ -88,8 +89,9 @@ export function scheduleWarning(data,id){
  const failing=(s?.failing??[]).filter(row=>id===undefined||row.monitorId===undefined||row.monitorId===id);if(!failing.length)return '';
  return `Part of Uptime is not working: ${failing.map(row=>`${row.name} (since ${at(row.since)})`).join('; ')}.${s.lastCompleteRunAt?` Everything last worked at ${at(s.lastCompleteRunAt)}.`:''}`;
 }
-// The current checker warning is separate from historical target observations.
-export const missingCheckers=m=>m.definition.enabled?(m.checking?.missing??[]):[];
+// The current checker warning is separate from historical target observations. A check still to be set up (`setup`, from
+// src/domain/check-setup.server.ts) says so instead: nothing of it has stopped.
+export const missingCheckers=m=>m.definition.enabled&&!m.setup?(m.checking?.missing??[]):[];
 // A location pinned to a region (PROBE-001) is not checking from it when its binding does not verify now; the verdict says why. A
 // region the hosted Worker checks itself says why its last result was refused (the data center it measured).
 const regionMissing=r=>['refused','unavailable'].includes(r.reason)?`${r.regionLabel}: ${String(r.detail??'').replace(/\.$/,'')}`:`${r.regionLabel}: ${r.name} is not verified (${String(r.detail??'').replace(/\.$/,'')})`;

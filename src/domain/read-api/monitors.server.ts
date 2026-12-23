@@ -6,6 +6,8 @@ import {attemptSnapshot} from '../attempt-checkpoint.server.ts'
 import {projectRecentAttempts} from '../attempt-projection.ts'
 import {ReportInputError} from '../reports/period.ts'
 import {stateReason} from '../state-reason.ts'
+import {listRunners} from '../runner-registration.server.ts'
+import {setupNeeded} from '../check-setup.server.ts'
 import {currentDefinition,readSchedule,scheduleFor,type Schedule} from '../scheduled-run.server.ts'
 
 type MonitorRow = {id:string;revision:number;check_revision:number;definition:string;state:string}
@@ -16,6 +18,7 @@ export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:numb
  const running=schedule??await readSchedule(env,now)
  const monitors=rows.map(row=>({...row,definition:JSON.parse(row.definition),storedState:JSON.parse(row.state)}))
  const availability=await availabilityOverview(env.DB,monitors,now)
+ const runners=explain?await listRunners(env):null
  const result=[]
  // Keep the read door free of checkpoint writes and bound in-flight D1 work.
  for(let offset=0;offset<monitors.length;offset+=2)result.push(...await Promise.all(monitors.slice(offset,offset+2).map(async row=>{
@@ -28,6 +31,8 @@ export async function monitorSummaries(env:Bindings, rows:MonitorRow[], now:numb
   if(!row.definition.enabled)state='Paused'
   const why=explain?stateReason(definition,state,projection,visible,now):null
   if(why&&state==='Unknown'&&definition!==row.definition)why.reason=[why.reason,scheduleFor(running,now,id=>id===row.id).explanation].filter(Boolean).join(' ')
+  // What keeps a check from running at all says more than its state does.
+  const setup=runners&&await setupNeeded(env,row.id,row.definition,runners);if(why&&setup)why.reason=setup
   return {...await flowUsage(env,row.id,row.check_revision,row.definition,now),id:row.id,name:row.definition.name,type:row.definition.type,revision:row.revision,tags:row.definition.tags??[],enabled:row.definition.enabled,
    current:{state,lastCheckAt:availability.get(row.id)!.lastCheckAt,...(why?{reason:why.reason}:{}),
     coverage:{expected:row.definition.probes.length,observed:projection.regions.filter((region:any)=>region.state!=='Unknown').length,

@@ -233,6 +233,8 @@ export function readMove(capture:any) {
   if(!('definition' in mapped))fail('Check '+id+': '+('refused' in mapped?mapped.refused:mapped.unsupported))
   const definition:any={...(mapped as {definition:any}).definition,maintenanceWindows:byMonitor.get(id)??[],recoverSlots:1}
   if(requestHeld)definition.enabled=false
+  // The check names where its withheld values go, so switching it on can never send the request without them.
+  if(requestHeld&&summary.type==='http')definition.request={credentialRef:'pingdom-'+id}
   if(summary.type==='http'&&protocol.postdata)definition.method='POST'
   if(credential(definition))fail('Check '+id+' contains credential material in a stored field')
   if(saved.httpStatus!==undefined && (summary.type!=='http'||!Number.isInteger(saved.httpStatus)||saved.httpStatus<100||saved.httpStatus>599))

@@ -1,5 +1,6 @@
 import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
+import {unstartedRunnerSql} from './check-setup.server.ts'
 
 export type DueWatch={stale:boolean;heartbeat:boolean;digest:boolean};
 
@@ -26,7 +27,7 @@ export function watchDue(env:Bindings,now:number){
  // The hosted Worker's own contact gap is never a watch notice (monitoring-watch.server.ts), so it never makes `stale` due.
  return env.DB.prepare(`SELECT
   EXISTS(SELECT 1 FROM runners r WHERE revoked_at IS NULL
-    AND runner_id<>?2
+    AND runner_id<>?2 AND NOT ${unstartedRunnerSql}
     AND (COALESCE(last_contact_at,registered_at)<?3 OR COALESCE(last_contact_at,registered_at)>?4)
     AND ((?1 AND NOT ?5) OR EXISTS(SELECT 1 FROM monitors m CROSS JOIN json_each(m.definition,'$.assignments') a
       WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor} AND json_extract(a.value,'$.runnerId')=r.runner_id))

@@ -10,10 +10,10 @@ import {sql} from './snapshots.ts'
 
 // A region (PROBE-001) is resolved from a runner's binding and signed contact exactly as an editor save resolves it, so the guard
 // reads those columns too; the fence below still compares only the stable identity columns.
-type AssignmentRunner=Pick<Runner,'runner_id'|'registered_at'|'network_label'|'legacy_key'|'revoked_at'|'capabilities'|'signed_contact_at'|'bound_region'|'bound_until'|'region_state'>
+type AssignmentRunner=Pick<Runner,'runner_id'|'registered_at'|'network_label'|'legacy_key'|'revoked_at'|'capabilities'|'signed_contact_at'|'bound_region'|'bound_until'|'region_state'>&{joined:number}
 export async function assignmentPolicy(database:D1Database){
  const [{results},external]=await Promise.all([
-  database.prepare('SELECT runner_id,registered_at,network_label,legacy_key,revoked_at,capabilities,signed_contact_at,bound_region,bound_until,region_state FROM runners ORDER BY registered_at,runner_id').all<AssignmentRunner>(),
+  database.prepare('SELECT runner_id,registered_at,network_label,legacy_key,revoked_at,capabilities,signed_contact_at,bound_region,bound_until,region_state,last_contact_at IS NOT NULL AS joined FROM runners ORDER BY registered_at,runner_id').all<AssignmentRunner>(),
   database.prepare('SELECT url,legacy_url FROM external_check WHERE id=1').first<{url:string;legacy_url:string|null}>(),
  ])
  return {rows:results,external:{url:external?.url??null,legacyUrl:external?.legacy_url??null}}
@@ -23,7 +23,8 @@ export async function assignmentPolicy(database:D1Database){
 export function assignmentGuard(env:Bindings,definition:any,{rows,external}:Awaited<ReturnType<typeof assignmentPolicy>>,previous?:any):D1Sql{
  if(!definition||typeof definition!=='object')throw Error('BUSINESS_IMPORT_UNSUPPORTED_DEFINITION')
  if(!rows.length)throw Error('BUSINESS_IMPORT_RUNNER_NOT_CONFIGURED')
- const runners:Runner[]=rows.map(row=>({...row,key_ciphertext:null,last_contact_at:null}))
+ // Whether a runner has ever used a location decides if it can be chosen; when it last did so stays out.
+ const runners:Runner[]=rows.map(({joined,...row})=>({...row,key_ciphertext:null,last_contact_at:joined?0:null}))
  const first=rows.find(row=>row.legacy_key)?.runner_id??rows[0].runner_id
  const normalized=validateDefinition(definition,grants(env))
  const assigned=assignRunners(runners,first,normalized,{assignments:definition.assignments},external,env.RER_DEMO!=='1',env.UPTIME_ORIGIN,{now:Date.now(),staleMs:staleMs(env),hosted:hostedRegions(env)},previous)

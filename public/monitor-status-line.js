@@ -38,6 +38,7 @@ export function statusCard(m,{readUnavailable,data,seen}){
  if(tone==='up'&&slow){({text,action}=slowLine(m,slow,runners));tone='slow';slowMain=true}
  const held=[],schedule=readUnavailable?'':scheduleWarning(data,m.id);
  if(schedule)held.push(['schedule',`<span>${escape(schedule)}</span>`]);
+ if(m.setup&&!readUnavailable)held.push(['setup','<a class="ui-link" href="/app/locations">Locations</a> <a class="ui-link" href="/docs/runner#request-secrets-stay-with-the-runner">How to enter a request value</a>']);
  if(missingCheckers(m).length)held.push(['checker',`<span>${escape(checkerRestart(missingCheckers(m)))}</span> <a class="ui-link" href="/app/locations">Locations</a>`]);
  if(slow&&!slowMain&&!readUnavailable){const line=slowLine(m,slow,runners);held.push(['slow',`<span>${escape(line.text)}</span> ${line.action}`])}
  if(seen.debt&&seen.debt.open.length>=seen.debt.limit)held.push(['debt','<span>Setup is stopped until a cleanup is resolved.</span> <a class="ui-link" href="#cleanup">Cleanup debt</a>']);
