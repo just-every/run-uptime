@@ -49,7 +49,7 @@ The preview lists each of these on the monitor it affects. Nothing is dropped wi
 
 ## Switch over without a gap or a double alert
 
-1. Apply the import. Everything is paused, and UptimeRobot keeps watching.
+1. Apply the import. Everything it creates is paused, and UptimeRobot keeps watching. A check you already made here for the same address stays as it is and is not made again; the preview names it.
 2. Leave every monitor paused that the preview marks **Paused in UptimeRobot**. Set the maintenance windows, the external check URL, the local credentials and the new heartbeat URLs.
 3. Resume the other monitors **before you add an alert destination**. Uptime now checks beside UptimeRobot and can tell nobody. Wait until each monitor has a result and compare it with UptimeRobot. A site that is already down opens an incident in Uptime without an alert.
 4. In one sitting, add and test the alert destinations in Uptime, then pause the monitors in UptimeRobot. Between the two, a new outage can alert twice; the other order leaves a moment in which nobody is told.
