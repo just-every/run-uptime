@@ -125,8 +125,10 @@ open incidents keep their confirmation-time policy and credential.
 Delays start at confirmed failure. Recovery before a delay expires cancels that
 contact's trigger and recovery. Recovery goes only to a contact that accepted the
 trigger or one of its reminders, with recovery enabled. A contact whose trigger
-failed or stayed uncertain still gets its reminders, unless a [fallback
-contact](#fallback-contacts) takes over. Every reminder is a new event with the
+failed or stayed uncertain still gets its reminders, also when a [fallback
+contact](#fallback-contacts) steps in. A notice that arrives late, for example
+after quiet hours, also counts for the reminder due less than half an interval
+after it. Every reminder is a new event with the
 same incident key and its own delivery. Signed webhooks can retry that delivery
 with the same stable ID; single-attempt destinations never replay an uncertain send. Worker restarts preserve schedules. Missed reminder windows produce one
 due reminder after restart, then resume the confirmation-anchored cadence rather

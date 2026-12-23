@@ -1,6 +1,7 @@
 import type {Bindings} from './control.server.ts'
 import {sqlNow} from './incident-admission.server.ts'
-import {effectiveState,standingOffer} from './incident-contacts.server.ts'
+import {remindersOf} from './alert-route-delivery.server.ts'
+import {effectiveState,parentAccepted,standingOffer} from './incident-contacts.server.ts'
 import {closedByPause} from './incidents.server.ts'
 
 // An alarm its receiver did not take is noted in monitoring_watch, beside what the scheduled run records about itself, so that an
@@ -19,10 +20,11 @@ export const noteUntaken=(env:Pick<Bindings,'DB'>,where:string,...values:unknown
  FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
  WHERE json_extract(j.event,'$.kind')='trigger' AND ${where} AND ${effectiveState('j','d')}<>'accepted'`).bind(...values)
 
-/** `offered`: until taken or over, `limited` while tries of a limited retry are left, or no more. */
-export type Untaken={destination:string;monitor:string;since:number;reason:string;offered:boolean|'limited'}
-export type UntakenEnd={destination:string;monitor:string;how:'taken'|'over'|'stopped';at:number}
-type Row={id:string;at:number;outcome:string;job:string|null;destinationId:string;destination:string;monitor:string;since:number;state:string;code:string;last:string|null;overAt:number|null;paused:number;offered:number}
+/** `offered`: until taken or over, `limited` while tries of a limited retry are left, or no more. `reminded`: reminders of the outage still go. */
+export type Untaken={destination:string;monitor:string;since:number;reason:string;offered:boolean|'limited';reminded:boolean}
+/** `reminded`: it took a later reminder of the same outage. `relieved`: a fallback contact that was not needed any more. */
+export type UntakenEnd={destination:string;monitor:string;how:'taken'|'reminded'|'over'|'relieved'|'stopped';at:number}
+type Row={id:string;at:number;outcome:string;job:string|null;destinationId:string;destination:string;monitor:string;since:number;state:string;code:string;last:string|null;overAt:number|null;remindedAt:number|null;reminders:number;relieved:number;paused:number;offered:number}
 
 /** What became of the noted alarms: which to tell the owner of, which told ones ended, and which notes are done with. */
 export async function judgeUntaken(env:Pick<Bindings,'DB'>,now:number){
@@ -32,6 +34,9 @@ export async function judgeUntaken(env:Pick<Bindings,'DB'>,now:number){
      WHERE a.delivery_id=j.id AND a.finished_at IS NOT NULL ORDER BY a.number DESC LIMIT 1) AS last,
    (SELECT json_extract(r.event,'$.observedAt') FROM outbox r WHERE r.monitor_id=o.monitor_id AND r.kind='recovery'
      AND json_extract(r.event,'$.incidentKey')=json_extract(o.event,'$.incidentKey') LIMIT 1) AS overAt,
+   (SELECT MIN(a.finished_at) FROM notification_jobs rj JOIN notification_delivery_attempts a ON a.delivery_id=rj.id WHERE ${remindersOf('j')} AND a.outcome_category='accepted') AS remindedAt,
+   EXISTS(SELECT 1 FROM alert_contact_schedules s WHERE s.trigger_job_id=j.id AND s.next_at IS NOT NULL) AS reminders,
+   (json_extract(j.event,'$.fallbackContext') IS NOT NULL AND ${parentAccepted('j')}) AS relieved,
    ${closedByPause('o')} AS paused,${standingOffer('d','j')} AS offered
   FROM monitoring_watch w LEFT JOIN notification_jobs j ON j.id=substr(w.id,${UNTAKEN.length+1})
    LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id LEFT JOIN outbox o ON o.id=j.event_id
@@ -39,14 +44,15 @@ export async function judgeUntaken(env:Pick<Bindings,'DB'>,now:number){
  const tell:{id:string;alarm:Untaken}[]=[],ended:{id:string;end:UntakenEnd}[]=[],done:string[]=[],receivers=new Set<string>()
  for(const row of rows){
   const last=row.last?JSON.parse(row.last) as {code:string|null;status:number|null;at:number}:null
-  const how=row.state==='accepted'?'taken':row.overAt!==null?'over':row.paused||row.code==='contact_schedule_stopped'?'stopped':null
+  const how=row.state==='accepted'?'taken':row.remindedAt!==null?'reminded':row.overAt!==null?'over':row.relieved&&row.code==='contact_schedule_stopped'?'relieved':
+   row.paused||row.code==='contact_schedule_stopped'?'stopped':null
   if(!row.job||how&&row.outcome!=='told'){done.push(row.id);continue}
-  if(how){ended.push({id:row.id,end:{destination:row.destination,monitor:row.monitor,how,at:how==='taken'?last?.at??now:row.overAt??now}});continue}
+  if(how){ended.push({id:row.id,end:{destination:row.destination,monitor:row.monitor,how,at:how==='taken'?last?.at??now:how==='reminded'?row.remindedAt!:row.overAt??now}});continue}
   // While it takes no alarms, it is no way to say so either.
   receivers.add(row.destinationId)
   if(row.outcome==='told')continue
   const open=['queued','sending'].includes(row.state)
-  if(!open||now-row.at>=TELL_AFTER)tell.push({id:row.id,alarm:{destination:row.destination,monitor:row.monitor,since:row.since,reason:reason(last,row.code),offered:open&&(row.offered?true:'limited')}})
+  if(!open||now-row.at>=TELL_AFTER)tell.push({id:row.id,alarm:{destination:row.destination,monitor:row.monitor,since:row.since,reason:reason(last,row.code),offered:open&&(row.offered?true:'limited'),reminded:Boolean(row.reminders)}})
  }
  return {tell,ended,done,receivers:[...receivers]}
 }
@@ -64,17 +70,20 @@ const names=(items:{destination:string}[])=>{const all=[...new Set(items.map(ite
 /** `local` writes a time in the installation's own zone. */
 export function untakenWording(alarms:Untaken[],local:(at:number)=>string){
  const line=(alarm:Untaken)=>`${alarm.monitor}, down since ${local(alarm.since)}: ${alarm.destination} did not take the alarm (${alarm.reason})`
- const again=alarms.filter(alarm=>alarm.offered===true),limited=alarms.filter(alarm=>alarm.offered==='limited'),last=alarms.filter(alarm=>!alarm.offered)
+ const again=alarms.filter(alarm=>alarm.offered===true),limited=alarms.filter(alarm=>alarm.offered==='limited'),later=alarms.filter(alarm=>!alarm.offered&&alarm.reminded),last=alarms.filter(alarm=>!alarm.offered&&!alarm.reminded)
  return {title:`${names(alarms)} did not take ${alarms.length===1?'an alarm':`${alarms.length} alarms`}`,explanation:[
   again.length?`${listed(again.map(line))}. Uptime keeps offering ${again.length===1?'it':'them'} every few minutes until taken or the outage is over.`:'',
   limited.length?`${listed(limited.map(line))}. Uptime tries ${limited.length===1?'this one':'these'} again only until the retry limit saved with ${limited.length===1?'it':'them'} is used up.`:'',
+  later.length?`${listed(later.map(line))}. Uptime does not send ${later.length===1?'this one':'these'} again; the reminders set for the outage still go.`:'',
   last.length?`${listed(last.map(line))}. Uptime does not send ${last.length===1?'this one':'these'} again.`:'',
-  `Do not count on ${new Set(alarms.map(alarm=>alarm.destination)).size===1?'that contact':'those contacts'} to have told anybody. You get one more message when ${again.length||limited.length?'the alarm is taken or ':''}the outage is over.`].filter(Boolean).join(' ')}
+  `Do not count on ${new Set(alarms.map(alarm=>alarm.destination)).size===1?'that contact':'those contacts'} to have told anybody. You get one more message when ${again.length||limited.length?'the alarm is taken or ':later.length?'a reminder is taken or ':''}the outage is over.`].filter(Boolean).join(' ')}
 }
 export function untakenEndWording(ends:UntakenEnd[],local:(at:number)=>string){
  const line=(end:UntakenEnd)=>end.how==='taken'?`${end.destination} took the alarm for ${end.monitor} at ${local(end.at)}`:
+  end.how==='reminded'?`${end.destination} heard of ${end.monitor} by a reminder at ${local(end.at)}`:
+  end.how==='relieved'?`The contact before ${end.destination} took the alarm for ${end.monitor}, so ${end.destination} is not sent it any more`:
   end.how==='over'?`${end.monitor} recovered at ${local(end.at)}; ${end.destination} never took the alarm and is not sent it any more`:
   `The alarm for ${end.monitor} was ended by a pause or by a person, not by passing checks; ${end.destination} never took it and is not sent it any more`
- const taken=ends.every(end=>end.how==='taken')
- return {title:taken?`${names(ends)} took ${ends.length===1?'the alarm':'the alarms'}`:ends.length===1?`${ends[0].monitor}: the alarm ${ends[0].how==='over'?'is over':'was ended'}`:'Alarms that were not taken have ended',explanation:listed(ends.map(line))+'.'}
+ const taken=ends.every(end=>end.how==='taken'),heard=ends.every(end=>end.how==='taken'||end.how==='reminded')
+ return {title:taken?`${names(ends)} took ${ends.length===1?'the alarm':'the alarms'}`:heard?`${names(ends)} heard of ${ends.length===1?'the outage':'the outages'}`:ends.length===1?`${ends[0].monitor}: the alarm ${ends[0].how==='over'?'is over':'was ended'}`:'Alarms that were not taken have ended',explanation:listed(ends.map(line))+'.'}
 }
