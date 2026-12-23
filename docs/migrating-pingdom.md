@@ -50,6 +50,8 @@ An alert list set to follow its service, group or installation cannot be held. S
 
 Open **Monitors**, each check's **Alerts** or **Period report**, and **Settings → Alerts** to check the move. Filter the period report over the source date range and expand **Pingdom history**. See SolarWinds' [alerting guide](https://documentation.solarwinds.com/en/success_center/pingdom/content/topics/alerting-setup.htm) for its distinction between alert contacts and sign-in users.
 
+Before you end Pingdom, name a service elsewhere that notices when Uptime itself stops, in **Settings › Alerts › When Uptime itself stops**. Until it says **Working**, nobody would be told.
+
 ## See what Uptime would have done before you switch
 
 A company's agent can call `uptime.dry_runs.run` to set the old service's outages beside Uptime. It works for any monitoring service. It needs an admin or owner as sponsor, without a team limit.
