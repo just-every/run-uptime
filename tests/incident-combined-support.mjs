@@ -63,12 +63,13 @@ export async function proveCombinedIncident(inspect=async()=>{}){
   await restart();await new Promise(resolve=>setTimeout(resolve,Math.max(0,due-Date.now()+100)));
   await dispatchNotifications(rpc,edge);await dispatchNotifications(rpc,edge);
   let rows=await deliveries();const reminders=rows.filter(row=>row.event.monitorId===monitors[0].id&&row.event.kind==='reminder');
-  assert.equal(new Set(reminders.map(row=>row.eventId)).size,1,'one event for the due reminder');assert.equal(reminders.length,1);assert.equal(reminders[0].attempts,1);
-  assert.equal(reminders[0].destinationId,contact.id);assert.equal(reminders[0].state,'accepted');
+  // The contact whose first notice got no clear answer is reminded too: it may not know of the outage yet.
+  assert.deepEqual(reminders.map(row=>row.destinationId).sort(),[contact.id,primary.id].sort(),'one due reminder for each contact');assert.equal(new Set(reminders.map(row=>row.eventId)).size,2,'each its own event');
+  for(const reminder of reminders){assert.equal(reminder.attempts,1);assert.equal(reminder.state,'accepted')}
   const notices=received('alerts.example.com','reminder');
-  assert.deepEqual(notices.map(r=>r.event.id),[reminders[0].eventId]);
+  assert.deepEqual(notices.map(r=>r.event.id),[reminders.find(row=>row.destinationId===contact.id).eventId]);
   assert.equal(notices[0].event.incidentKey,uncertain.event.incidentKey);assert.ok(notices[0].at>=due);
-  assert.equal(received('hooks.slack.com').length,2,'only the two original Slack triggers');
+  assert.equal(received('hooks.slack.com').length,3,'only the two original Slack triggers and the one reminder');
   assert.equal(rows.filter(row=>row.event.monitorId===monitors[1].id&&row.event.kind==='reminder').length,0,'group acknowledgement stops only the selected stop-on-ack route');
   assert.equal(rows.find(row=>row.id===uncertain.id).state,'uncertain');assert.equal(rows.find(row=>row.id===uncertain.id).attempts,1,'the lost response never causes replay');
   assert.equal(receipts.filter(row=>row.url.includes('fallback.example.com')).length,1,'fallback sends once across both restarts');
@@ -81,7 +82,7 @@ export async function proveCombinedIncident(inspect=async()=>{}){
   await dispatchNotifications(rpc,edge);await restart();const before=receipts.length;await dispatchNotifications(rpc,edge);assert.equal(receipts.length,before,'resolution and resume add no duplicate send');
   assert.deepEqual(received('alerts.example.com','recovery').map(r=>r.event.monitorId).sort(),monitors.map(m=>m.id).sort());
   assert.deepEqual(received('fallback.example.com','recovery').map(r=>r.event.monitorId),[monitors[0].id]);
-  assert.equal(received('hooks.slack.com').length,3,'only the accepted Slack opening gets a recovery');
+  assert.equal(received('hooks.slack.com').length,5,'one recovery for each outage that Slack took a notice of, the opening or the reminder');
   await inspect({f,monitors,ids,phase:'final',detail:await ok(path(0))});
   first=await ok(path(0));const escalationEntries=first.timeline.filter(row=>row.kind.startsWith('escalation_'));
   assert.ok(escalationEntries.every(row=>row.at>0&&row.actor.displayName==='Router'));
