@@ -16,8 +16,11 @@ export function externalCheckResult(canary:Check|null|undefined,freshnessMs?:num
   reason:canary.outcome==='pass'?null:transport(canary)||null,completedAt:canary.completedAt}
 }
 
+// Which part of the certificate failed, without its names or dates.
+const CERTIFICATE:Record<string,string>={trust:'the certificate is not trusted',hostname:'the certificate does not cover this host name',validity:'the certificate has expired or is not valid yet'}
 function targetResult(type:string,check:Check){
  if(failed(check).some(row=>row.assertion==='timeout'))return 'no answer before the timeout'
+ if(type==='tls'){const rows=failed(check).map(row=>CERTIFICATE[row.assertion??'']).filter(Boolean);if(rows.length)return rows.join('; ')}
  if(!['http','keyword'].includes(type))return 'it did not pass its checks'
  if(check.status)return check.status<400?`HTTP ${check.status}, but the answer did not pass its checks`:`HTTP ${check.status}`
  // Without an HTTP answer nothing was compared, so only connection errors are left.
