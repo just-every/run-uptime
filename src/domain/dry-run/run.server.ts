@@ -206,6 +206,8 @@ function replayedAt(definition:any,timing:number,route:Sampler,outages:OldOutage
   // The checks it passed over would have answered as the one before them did.
   const decided=during.length?during:[result.decisions.findLast(d=>d.at<outage.from)!]
   if(decided.some(d=>d.maintenance))return [outage,silent('replay',true,'planned maintenance would hold its alerts',null)]
+  const next=decided.at(-1)!.at+definition.intervalMs
+  if(next<end&&activeMaintenance(definition,next)?.mode==='pause')return [outage,silent('replay',true,'planned maintenance paused its checks before enough of them had failed')]
   if(decided.every(d=>d.candidate!=='Failing'))return [outage,silent('replay',true,'one location without a passing external check cannot confirm an outage')]
   return [outage,silent('replay',true,definition.alarm?'too few checks fail to meet its alarm':`the outage ends before ${definition.confirmSlots} checks in a row fail`)]
  }))
