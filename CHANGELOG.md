@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.5.99 — 2026-12-23
+
+A company can now move here from UptimeRobot, StatusCake or Better Stack without losing an alarm, and go back again. When a new company's agent asks its first question, the question reaches the owner's Business at once. An owner can also let his own agent in with a key, without a Business. And Uptime no longer gives up on the email that says a site is down. Please update soon.
+
+Look at two things once after the update.
+- Who is warned of expiring certificates and domains. Only the contacts and teams named in the alert route of the check are warned, and told of the renewal. A contact that is named only as a fallback is not. To warn somebody, name that contact in the route; it then hears of that monitor's outages too. Checks without a route of their own follow Settings › Alerts › Who is told by default.
+- Outages that are open during the update. An email that failed before the update is not sent again. In Settings › Alerts, Sent alerts shows it as Failed or Uncertain: tell those people yourself.
+
+Messages that name monitors, about an alarm nobody took or about a check that fails inside Uptime, go only to an email or Slack contact that hears of every monitor, or else to the owner's sign-in address.
+
+An email about an outage that the mail provider does not take. It had one try. Now Uptime offers it again, after about a minute at first and then with growing pauses, until it is taken or the outage is over. A contact that could not be reached before the end gets one email, "Was down", with both times. It stops when somebody acknowledges the outage and that contact's reminders stop on it, stops the follow-up, pauses the monitor or changes the address. The page of an incident says whether anybody was told, and an agent reads the same. Reminders, reports, tests, drills and Slack messages still get one try.
+
+Two limits to know.
+- The message to you that an alarm was not taken goes through the same mail provider as the alarms. In six of nine nights we played with a failing provider, the owner heard neither that an alarm was not taken nor how it ended; the contacts did hear, late. Let a Slack contact hear of every monitor and confirm a drill: it does not depend on the mail provider.
+- Do not switch from UptimeRobot while an outage is open. Nobody is told of that outage by Uptime, nor that it is over.
+The same "Down" email can also arrive up to three times when the provider gave no clear answer. Resend drops the repeats for 24 hours; we know of no such protection at SendGrid, Cloudflare Email Sending or the RER mail relay.
+
+Your own agent, with a key. On the Agents page, under Your own agent, an owner makes a key for Claude Code, Codex or another agent, for 7, 30 or 90 days. No Business is needed. Look only reads, the private evidence of failed checks included, and is refused every change. Look and work also makes changes, within your agent policy. Without a Business and a policy of your own it does so without asking you, also when it changes who is told of an outage. Uptime shows the key once. Stop ends it at once, Pause holds every agent. Checks that the agent saved are yours and go on running and alarming after you stop the key. No key can bring in data, give access or erase.
+
+The first question of a company's agent. When a call must wait for you, the answer now holds the request that the agent brings to your Business, so you hear of it there. Open Uptime from your Business and answer: that proves who you are, and no email is needed. If you came in another way, Uptime asks for such a proof before your first yes. Requests that wait during the update are closed; the agent asks again.
+
+Imports have a switch. In an installation linked to a Business, that Business can bring records in unless you turn it off. Before, you had to turn it on. Each import still asks you where your rules say so. If you switched it off earlier it stays off. The switch stands on the Agents page, under Records coming in. It does not hold back an import that you run yourself.
+
+Moving in. The guides for UptimeRobot and Better Stack give the order of the switch and the way back. A check you made by hand stays as it is when a list from another product comes in, and the plan names it. StatusCake and Better Stack checks keep more of their settings, and the plan says what is lost in words you can act on. Texts through a text message company need no template any more: choose Text message (to, text) for a webhook.
+
+When Uptime itself stops, it cannot tell you, but a heartbeat service elsewhere can. Name its address in Settings › Alerts, under When Uptime itself stops. An agent can propose one; Uptime calls it only after your yes.
+
+Nobody left out by accident. An alert route now names the hours of the week in which an outage would tell nobody. An outage that began before a maintenance window goes on as usual during it. A contact whose first notice failed still gets its reminders and the all-clear. Certificates and domains about to end stand in the list of monitors and beside the incidents. A job that never got its new check-in address is missed on time, and an agent is told when a job check has no address.
+
+Backups. rer import --journal names a later backup of the same installation. Uptime now refuses an older backup that would bring back something erased since, restores nothing of it, and says which one to use.
+
+Seven migrations, 0120 to 0126, are applied with the update. They add to the database and close the agent requests that wait at that moment. No setting changes. rer is now 0.2.282.
+
+To undo, first tell the people yourself whose "Down" email still waits; v0.5.98 does not send it. Pause the check at an outside service whose address you set in Settings, or give the address as UPTIME_HEARTBEAT_URL. Put alert.name and monitor.name in webhook templates that use alert.title. Own keys do not work in v0.5.98, and its older switch in Settings decides again about imports from your Business. While v0.5.98 runs on this database it refuses to export and to erase; checks, alarms and agents of your Business go on. If you need an export or have to erase somebody, come back to v0.5.99 first. Then return the code to v0.5.98 on the same stores. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.98 — 2026-12-23
 
 Uptime no longer gives up on an on-call tool that is down when an outage starts, and it tells you when a contact did not take an alarm. A job's check-in address now survives a pause and every edit. A company can move in from Pingdom, go back and come in again without losing its edits, and an agent can practise the deployment before there is a Cloudflare account. Update soon if an on-call tool or a signed webhook takes your alarms.
