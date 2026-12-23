@@ -1,4 +1,4 @@
-import {DefinitionFileError,boundEntries,jsonValues} from '../format.ts'
+import {DEFINITION_MONITORS,DefinitionFileError,boundEntries,jsonValues} from '../format.ts'
 import type {Importer,Mapping} from './types.ts'
 import {thirdPartyService} from './third-party.ts'
 import {QUIET_FIELDS,stateNotes} from './betterstack-notes.ts'
@@ -14,7 +14,25 @@ function records(text:string){
  if(!pages.length||pages.some((p:any)=>!p||!Array.isArray(p.data)||!p.data.length||p.data.some((r:any)=>r?.type!=='monitor'||!r.attributes)))throw new DefinitionFileError('Use saved Better Stack pages containing monitor resources. Save heartbeat and status-page resources separately.')
  return pages.flatMap((p:any)=>p.data)
 }
-function map(value:any):Mapping{
+// A site's certificate reminder is a TLS monitor of its own in Uptime. Each is an entry after all monitors, with an id derived
+// from its monitor's, so no monitor's own identity moves; two monitors of one site with the same day and state warn once.
+const warned=(a:any)=>a.ssl_expiration>0&&typeof a.pronounceable_name==='string'&&a.pronounceable_name.trim()&&/^https:/i.test(String(a.url))&&URL.canParse(a.url)
+const siteOf=({attributes:a}:any)=>warned(a)?JSON.stringify([new URL(a.url).host,a.ssl_expiration,a.paused===true]):null
+function certificates(monitors:any[]){
+ const found:{at:string;value:any}[]=[]
+ for(const m of monitors){
+  const at=present(m.id)?siteOf(m):null
+  if(at&&!found.some(c=>c.at===at))found.push({at,value:{...m,id:`${m.id}:tls`,certificateSource:true,attributes:{...m.attributes,pronounceable_name:`${m.attributes.pronounceable_name.trim().slice(0,85)} – certificate`}}})
+ }
+ // A file at the size limit keeps every monitor; its reminders are then named, not added.
+ return monitors.length+found.length>DEFINITION_MONITORS?[]:found
+}
+function certificateCheck(a:any):Mapping{
+ const url=new URL(a.url)
+ return {definition:{name:a.pronounceable_name,type:'tls',tls:{host:url.hostname,port:Number(url.port)||443,warnDays:[a.ssl_expiration]},enabled:false,intervalMs:3600000,freshnessMs:10800000,timeoutMs:10000,probes:['local-a'],failureQuorum:1,retries:0,confirmSlots:2,recoverSlots:2,assertions:{}},
+  differences:[...stateNotes({paused:a.paused,paused_at:a.paused_at,policy_id:a.expiration_policy_id??a.policy_id}),`Better Stack's certificate reminder is a TLS monitor of its own in Uptime. It warns ${a.ssl_expiration} days before expiry, checks once an hour, and also fails when the certificate is not trusted or the host cannot be reached.`]}
+}
+function map(value:any,companion=false):Mapping{
  const a=value.attributes,kind=a.monitor_type
  if(typeof a.url!=='string'||typeof a.pronounceable_name!=='string'||!a.pronounceable_name.trim())return {refused:'Better Stack monitor requires url and pronounceable_name.'}
  const third=thirdPartyService(a.url,a.pronounceable_name)
@@ -36,7 +54,7 @@ function map(value:any):Mapping{
  const differences=[...stateNotes(a),`Imported paused. check_frequency ${a.check_frequency} seconds becomes ${a.check_frequency*1000} ms; request_timeout ${sourceTimeout} ${protocol?'milliseconds':'seconds'} becomes ${timeoutMs} ms.`,'Confirmation and recovery use two scheduled results, with no retries. Source history is not transferred.',...(third&&'notes' in third?third.notes:[])]
  if(group!=null)differences.push(`Group ${group} becomes a label; the saved monitor page supplies its identifier, not its name or membership settings.`)
  // Better Stack saves -1 or null for a reminder that is off.
- if(a.ssl_expiration>0)differences.push(`Better Stack warned ${a.ssl_expiration} days before the certificate expired. Add a TLS monitor for this host with that warning day.`)
+ if(a.ssl_expiration>0&&!companion)differences.push(`Better Stack warned ${a.ssl_expiration} days before the certificate expired. Add a TLS monitor for this host with that warning day.`)
  if(a.domain_expiration>0)differences.push(`Better Stack warned ${a.domain_expiration} days before the domain name expired. Add a domain monitor for the registered name with that warning day.`)
  if(a.effective_check_frequency!==undefined&&a.effective_check_frequency!==a.check_frequency)differences.push(`effective_check_frequency is ${a.effective_check_frequency}; the saved requested frequency is ${a.check_frequency}. Review the source frequency reason before enabling.`)
  if(a.follow_redirects===false&&!protocol)differences.push('Better Stack did not follow redirects; Uptime follows them, validating each hop.')
@@ -75,9 +93,9 @@ function map(value:any):Mapping{
  return {definition:{...common,type:kind.startsWith('keyword')?'keyword':'http',url:a.url,method,assertions,...(a.verify_ssl===false?{tlsTrust:{mode:'ignore',acknowledged:true}}:{})},differences,places}
 }
 export const betterStackMonitorImporter:Importer={source:'betterstack-monitors',label:'Better Stack saved monitor pages',detect(text){try{records(text);return true}catch{return false}},
- entries(text){return boundEntries(records(text)).map((value,index)=>({index,label:`Better Stack monitor ${index+1}${named(value)}`,value}))},
+ entries(text){const own=boundEntries(records(text)),added=certificates(own);return [...own.map((value:any)=>added.some(c=>c.at===siteOf(value))?{...value,certificateCompanion:true}:value),...added.map(c=>c.value)].map((value,index)=>({index,label:`Better Stack monitor ${index+1}${named(value)}`,value}))},
  map({value}){
-  const mapped=map(value),id=value.id
+  const mapped=value.certificateSource?certificateCheck(value.attributes):map(value,value.certificateCompanion),id=value.id
   // Better Stack lets several monitors share a name; the source id tells them apart.
   return 'definition' in mapped&&present(id)?{...mapped,distinctName:`${String(mapped.definition.name).trim().slice(0,70)} (${String(id).slice(0,27)})`}:mapped
  }}

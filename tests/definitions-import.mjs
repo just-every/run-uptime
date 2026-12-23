@@ -426,11 +426,22 @@ try{
   // A few years of use: what a real account's page holds beside the settings themselves.
   const kept={http_method:'get',monitor_type:'status',check_frequency:180,request_timeout:30,regions:['us','eu','as','au'],verify_ssl:true,follow_redirects:true,remember_cookies:true,status:'up',team_name:'Synthetic',created_at:'2024-03-11T09:12:44.000Z',updated_at:'2024-03-11T09:12:44.000Z',last_checked_at:'2026-12-01T09:12:44.000Z',confirmation_period:0,recovery_period:180,email:true,push:true,policy_id:301,ssl_expiration:null,domain_expiration:-1,paused:false,maintenance_from:null,maintenance_to:null,maintenance_timezone:'UTC',maintenance_days:['mon','tue','wed','thu','fri','sat','sun']};
   const used=(id,pronounceable_name,more={})=>({id,type:'monitor',attributes:{pronounceable_name,url:`https://used-${id}.example/`,...kept,...more}});
-  const usedPage=Buffer.from(JSON.stringify({data:[used('9101','Used page')],pagination:{next:null}}));
-  const usedPlan=await door.preview(usedPage);assert.equal(usedPlan.status,200,JSON.stringify(usedPlan.body));
+  const usedPage=Buffer.from(JSON.stringify({data:[
+   used('9101','Used page',{maintenance_from:'02:00:00',maintenance_to:'04:00:00',maintenance_days:['sun'],maintenance_timezone:'Amsterdam'}),
+   used('9102','Used page',{paused:true,paused_at:'2025-08-02T14:00:00.000Z',status:'paused',regions:['eu']}),
+   used('9103','Used mail',{monitor_type:'smtp',url:'smtp.example',port:'587'}),
+   used('9104','Used shop',{ssl_expiration:14}),
+  ],pagination:{next:null}}));
+  const usedPlan=await door.preview(usedPage),usedEntries=usedPlan.body.entries;assert.equal(usedPlan.status,200,JSON.stringify(usedPlan.body));
+  const says=(index,words)=>assert.ok(usedEntries[index].differences.some(d=>d.includes(words)),`${words}: ${JSON.stringify(usedEntries[index].differences)}`);
+  says(0,'every Sunday from 02:00 to 04:00, time zone Amsterdam');says(0,'does not phone or text');says(1,'Paused in Better Stack since 2025-08-02');says(2,'does not phone or text');
+  assert.ok(usedEntries[2].label.includes('Used mail')&&usedEntries[2].reason.includes('port 587'));
+  assert.ok(usedEntries.every(e=>!e.differences.some(d=>d.startsWith('Source field'))),'bookkeeping fields and reminders that are off say nothing');
   assert.equal((await door.apply(usedPlan.body)).status,200);
   const usedMonitors=(await get('/api/overview')).monitors.map(m=>m.definition).filter(d=>d.name.startsWith('Used'));
-  assert.equal(usedMonitors[0].timeoutMs,30000,'a page that may take 30 s at the source keeps 30 s');
+  assert.deepEqual(usedMonitors.map(d=>d.name).sort(),['Used page','Used page (9102)','Used shop','Used shop – certificate'],'a second monitor of the same name keeps its own place');
+  assert.deepEqual(usedMonitors.find(d=>d.type==='tls').tls,{host:'used-9104.example',port:443,warnDays:[14]},'a certificate reminder becomes a TLS monitor');
+  assert.ok(usedMonitors.filter(d=>d.type!=='tls').every(d=>d.timeoutMs===30000&&!d.enabled),'a page that may take 30 s at the source keeps 30 s');
   console.log('MIGRATE-003 saved monitors: read 12 = converted 7 + refused 1 + unsupported 4; groups/regions labelled, paused apply, unchanged re-import and retained-history undo.');
  }
  // MIGRATE-002 saved check details reconcile tags, geographic filters and TMS checks.
