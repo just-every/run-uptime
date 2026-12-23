@@ -73,7 +73,9 @@ try{
  for(const invalid of [{enabled:true},{network:'private'},{type:'api'},{method:'POST'}]){
   assert.equal(errorCode(await invoke(create,{lifecycle:'creator_managed',definition:{...target.definition,...invalid}})),'invalid_arguments');
  }
- const args={lifecycle:'creator_managed',definition:target.definition,idempotency_key:randomUUID()};
+ const refusedStart=await invoke(create,{lifecycle:'creator_managed',definition:{...target.definition,enabled:true}});
+ assert.match(JSON.stringify(refusedStart),/definition\.enabled must be false or left out/,'the refusal names the argument');
+ const args={lifecycle:'creator_managed',definition:{...target.definition,enabled:false},idempotency_key:randomUUID()};
  const unrelatedExport=await completedExport(http),unrelatedDigest=await unrelatedExport.download();
  const m=await ok(create,args),id=m.id;
  assert.equal(m.current.state,'Paused');assert.deepEqual(await ok(create,args),m);

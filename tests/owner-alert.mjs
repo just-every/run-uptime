@@ -95,8 +95,8 @@ try{
  assert.equal(JSON.parse(site.state).state,'Healthy','the website\'s long homepage passes its status check');
 
  // The deploy declares "Fleet heartbeat": the factorless owner issues its key, audited; an undeclared one still asks.
- const heartbeat=async name=>(await json(await call('/api/monitors',{name,type:'heartbeat',heartbeat:{maxAgeMs:600000,graceMs:1200000}},cookie))).id;
- const fleet=await heartbeat('Fleet heartbeat'),backup=await heartbeat('Nightly backup');
+ const heartbeat=async(name,intervalMs)=>(await json(await call('/api/monitors',{name,type:'heartbeat',intervalMs,heartbeat:{maxAgeMs:600000,graceMs:1200000}},cookie))).id;
+ const fleet=await heartbeat('Fleet heartbeat'),backup=await heartbeat('Nightly backup',300000);
  const keyed=await json(await call(`/api/monitors/${fleet}/heartbeat-key`,{},cookie));
  assert.ok(keyed.token&&keyed.capabilityPath.startsWith(`/api/heartbeats/${fleet}/url/`),'the declared monitor gets its key without a second factor');
  assert.equal((await db.prepare("SELECT COUNT(*) n FROM uptime_audit WHERE action='step_up_exempt_heartbeat' AND subject_kind='monitor'").first()).n,1,'the exemption is audited');
@@ -108,6 +108,7 @@ try{
  const WORKER='self-00000000-0000-4000-8000-000000000019',settings={maxAgeMs:600000,graceMs:1200000};
  const stored=async id=>(await db.prepare('SELECT definition,state FROM monitors WHERE id=?').bind(id).first());
  assert.deepEqual(JSON.parse((await stored(fleet)).definition).assignments,{'local-a':{runnerId:WORKER,networkLabel:'Cloudflare Worker'}},'a new heartbeat goes to the Worker, with no external check');
+ assert.equal(JSON.parse((await stored(backup)).definition).freshnessMs,900000,'a job checked every five minutes keeps its result until the next checks');
  const named=await send('PATCH',`/api/monitors/${backup}`,{name:'Nightly backup',type:'heartbeat',heartbeat:settings,assignments:{'local-a':{runnerId:WORKER}}},cookie);
  assert.equal(named.status,200,await named.clone().text());
  const judged=async id=>{
