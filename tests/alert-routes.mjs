@@ -36,6 +36,12 @@ test('owned routes preview inheritance, deliver matched triggers/recoveries and 
   await apply(monitor.id,'group','selected',[c.id,d.id]);
   assert.ok((await ok('/api/alert-route')).overrides.some(o=>o.monitorId===monitor.id&&o.scope==='group'),'a monitor with its own route chooses its own');
   let current=await read();assert.equal(current.effective.scope,'group');assert.equal(current.recipients.find(r=>r.id===d.id).reason,'disabled');assert.equal(current.recipients.find(r=>r.id===a.id).selected,false);
+  // Two reviewed routes are applied one after the other: the wider one does not void the narrower one it does not decide.
+  const wide={mode:'all',destinationIds:[],expectedRevision:(await ok('/api/alert-route')).revision},narrow=await input(monitor.id,'group','selected',[c.id,d.id]);
+  const widePlan=await ok('/api/alert-route/preview',wide),narrowPlan=await ok(route(monitor.id)+'/preview',narrow),inherit=await input(monitor.id,'group','inherit'),inheritPlan=await ok(route(monitor.id)+'/preview',inherit);
+  await ok('/api/alert-route/apply',{...wide,digest:widePlan.digest});
+  assert.equal((await f.request(route(monitor.id)+'/apply',{body:{...inherit,digest:inheritPlan.digest}})).status,409,'a wider change that alters who is told invalidates the preview');
+  await ok(route(monitor.id)+'/apply',{...narrow,digest:narrowPlan.digest});await installation('selected',[c.id]);
   const stale=await input(monitor.id,'service','selected',[a.id,b.id]),plan=await ok(route(monitor.id)+'/preview',stale);
   await ok(`/api/notifications/destinations/${d.id}`,{name:d.name,enabled:true},{method:'PATCH'});
   assert.equal((await f.request(route(monitor.id)+'/apply',{body:{...stale,digest:plan.digest}})).status,409,'recipient changes invalidate the reviewed preview');
