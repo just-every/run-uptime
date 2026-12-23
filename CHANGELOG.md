@@ -18,6 +18,8 @@ Checks moved in from Pingdom now run. In v0.5.95 and earlier, checks that an age
 
 Undoing a Pingdom move now stops all of it. uptime.pingdom.undo left every check running that had been edited, and opening a check's alert route counts as an edit, so in practice most checks kept running and alerting. It now pauses them all, keeps their settings, routes and evidence, and marks each edited one with edited in its answer. Resume the ones you want to keep. If you undid a move with an earlier version, the checks its answer called edited are still running; pause them if you do not want them.
 
+One long silence no longer refuses a whole Pingdom move. A maintenance window that Uptime cannot hold, such as a weekly one that runs for more than 366 days, refused the import with only stage_conflict. Now everything else comes in, and losses in the preview and the answer name that window and why it was left out. Its checks run and alert during it until you plan it in Uptime.
+
 To undo, return the code to v0.5.95 on the same stores. It ignores the new gap record and mails about every gap again. Checks moved in with an import-only token stop running again. Keep the database.
 
 ## 0.5.95 — 2026-12-22

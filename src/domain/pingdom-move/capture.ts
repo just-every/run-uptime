@@ -148,9 +148,8 @@ export function readMove(capture:any) {
  if(!Object.hasOwn(responses,'/maintenance'))fail('Missing saved response for /maintenance. If Pingdom refused the read (HTTP 403), save its error response as /maintenance')
  const maintenanceRefused=refusedRead(responses['/maintenance'])
  if(maintenanceRefused){used.add('/maintenance');unknown.push('maintenance windows: unknown (Pingdom refused the read)')}
- const windows=maintenanceRefused?[]:unique(pages('/maintenance').flatMap(p=>list(p.maintenance,'maintenance')),'windows')
- const byMonitor=new Map<number,any[]>()
- for(const w of windows){
+ const windows:any[]=[], byMonitor=new Map<number,any[]>()
+ for(const w of maintenanceRefused?[]:unique(pages('/maintenance').flatMap(p=>list(p.maintenance,'maintenance')),'windows')){
   fields(w,['id','description','from','to','effectiveto','recurrencetype','repeatevery','checks'],'window',w.id)
   const from=epoch(w.from,'maintenance.from'),to=epoch(w.to,'maintenance.to'),end=epoch(w.effectiveto??w.to,'maintenance.effectiveto')
   const base={id:'pingdom-'+w.id,name:w.description,timeZone:'UTC',mode:'pause'}
@@ -163,7 +162,13 @@ export function readMove(capture:any) {
    note('window',w.id,'recurrencetype','Recurrence uses the recorded UTC instants. The API supplies no wall-clock timezone')
    window={...base,weekly:{weekdays,localTime:start.toISOString().slice(11,16),durationMinutes:(to-from)/60000,fromDate:start.toISOString().slice(0,10),untilDate:new Date(lastDate).toISOString().slice(0,10)}}
   }
-  validateMaintenanceWindows([window])
+  // One window that cannot be held here does not keep the company's checks out. It is left out, named with its reason.
+  try{validateMaintenanceWindows([window])}
+  catch(error){
+   note('window',w.id,'left out',`"${String(w.description??'').slice(0,100)}" was not brought in, so its checks run and alert during it. ${(error as Error).message}. Plan it in Uptime after the move`)
+   continue
+  }
+  windows.push(w)
   if(w.checks?.tms?.length)note('window',w.id,'checks.tms','Transaction checks have no uptime monitor')
   for(const id of new Set(list(w.checks?.uptime,'maintenance.checks.uptime'))){
    if(!checksById.has(id))fail('Window '+w.id+' references missing check '+id)

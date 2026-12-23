@@ -8,9 +8,11 @@ import {withScheduledInstallation,minute,origin} from './scheduled-run-support.m
 // A small company moves its checks from Pingdom, on the emitted Worker and its own schedule: after the move every check is really
 // visited and an outage reaches the person who had the alert before, also for a move made by an earlier version.
 const day=86400;
-/** Saved Pingdom responses for a few public checks that all alert one contact. */
-function capture(ids){
- const at=seconds()-3600,from=at-10*day,responses={'/checks':{checks:[]},'/alerting/teams':{teams:[]},'/maintenance':{maintenance:[]},
+/** Saved Pingdom responses for a few public checks that all alert one contact, and weekly silences of the given weeks. */
+function capture(ids,silences={}){
+ const at=seconds()-3600,from=at-10*day,quiet=at-at%day+3*day;
+ const responses={'/checks':{checks:[]},'/alerting/teams':{teams:[]},
+  '/maintenance':{maintenance:Object.entries(silences).map(([description,weeks],index)=>({id:91+index,description,from:quiet,to:quiet+1800,recurrencetype:'week',repeatevery:1,effectiveto:quiet+1800+weeks*7*day,checks:{uptime:ids,tms:[]}}))},
   '/alerting/contacts':{contacts:[{id:41,name:'Ari Quill',paused:false,teams:[],notification_targets:{email:[{severity:'HIGH',address:'ari@example.com'}]}}]}};
  const savedSettings={};
  for(const id of ids){
@@ -49,8 +51,11 @@ await withScheduledInstallation(async f=>{
 
  // An earlier version made the move. It recorded no company authority, so its checks look switched on and are never visited.
  await f.db.prepare('DROP TRIGGER uptime_pingdom_import_authority').run();
- const first=await bring(capture([801,802]));
- assert.equal(first.receipt.counts.activeChecks,2);
+ // One of the two weekly silences runs for longer than Uptime can hold. It is left out and named; everything else comes in.
+ const first=await bring(capture([801,802],{'Backup night':10,'Weekly restart':60}));
+ assert.deepEqual([first.receipt.counts.activeChecks,first.receipt.counts.windowDefinitions,first.receipt.counts.windowAssignments],[2,1,2]);
+ const left=first.receipt.losses.filter(loss=>loss.field==='left out');
+ assert.deepEqual(left.map(loss=>[loss.kind,loss.id]),[['window',92]]);assert.match(left[0].reason,/"Weekly restart".*at most 366 days/);
  for(let i=0;i<2;i++)assert.deepEqual(await next(),[]);
  assert.deepEqual(await states(),{'Site 801':'Unknown','Site 802':'Unknown'});
  // The company withdrew the agent's consent before the update: the update starts nothing.
