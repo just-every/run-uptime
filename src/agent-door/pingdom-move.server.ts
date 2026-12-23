@@ -114,9 +114,8 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
     const digest = readOnly ? undefined : String(input.digest)
     try {
      if (name === 'undo') return {result: await undoPingdomMove(live, stage, digest!, actor)}
-     const prior = await moveReceipt(live)
+     const {prior, source} = await standing(live, stage)
      if (prior) return {result: await previewOrReplay(live, stage, digest)}
-     const source = await stagedPingdomMove(live, stage.id, stage.agentRef)
      if (!source) throw new ToolRefusal('stage_not_found')
      return {result: await pingdomMove(live, {...source, digest}, actor, !readOnly, stage)}
     } catch (error) { return moveRefusal(error) }
@@ -128,16 +127,22 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
 async function stageFor(input: Record<string, unknown>, context: ToolContext) {
  return {id: String(input.stage_id), agentRef: await moveStageOwner(context)}
 }
+// The move this stage stands for: the applied one, or, once that is undone, the capture staged since. Without a new
+// stage an undone move keeps answering as undone, so a late replay brings nothing back.
+async function standing(env: Bindings, stage: {id: string; agentRef: string}) {
+ const prior = await moveReceipt(env)
+ const source = prior && !prior.undo_receipt ? null : await stagedPingdomMove(env, stage.id, stage.agentRef)
+ return {prior: source ? null : prior, source}
+}
 async function previewOrReplay(env: Bindings, stage: {id: string; agentRef: string}, digest?: string) {
  try {
-  const prior = await moveReceipt(env)
+  const {prior, source} = await standing(env, stage)
   if (prior) {
    if (prior.stage_id !== stage.id || prior.agent_ref !== stage.agentRef) throw new ToolRefusal('stage_not_found')
    const receipt = JSON.parse(prior.receipt)
    if (digest !== undefined && digest !== receipt.digest) throw new ToolRefusal('stale_preview')
    return {...receipt, unchanged: true, undone: Boolean(prior.undo_receipt)}
   }
-  const source = await stagedPingdomMove(env, stage.id, stage.agentRef)
   if (!source) throw new ToolRefusal('stage_not_found')
   const plan = await pingdomMove(env, source, {kind: 'feature', ref: 'pingdom-preview'}, false, stage)
   if (digest !== undefined && digest !== plan.digest) throw new ToolRefusal('stale_preview')

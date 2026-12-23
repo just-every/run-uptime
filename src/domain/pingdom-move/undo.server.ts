@@ -12,11 +12,11 @@ export async function undoPingdomMove(env: Bindings, stage: MoveStage, digest: s
  if (!prior || prior.stage_id !== stage.id || prior.agent_ref !== stage.agentRef) return fail('Pingdom move not found')
  if (JSON.parse(prior.receipt).digest !== digest) return fail('Undo requires the applied digest')
  if (prior.undo_receipt) return {...JSON.parse(prior.undo_receipt), unchanged: true}
- const {revisions} = JSON.parse(prior.undo_state) as {revisions: {id: string; revision: number}[]}
+ const {revisions} = JSON.parse(prior.undo_state) as {revisions: {id: string; revision: number; route?: number}[]}
  const now = Date.now()
  const statements = [mutationGuard(env, 'EXISTS(SELECT 1 FROM pingdom_move_receipts WHERE stage_id=? AND agent_ref=? AND undo_receipt IS NULL)', [stage.id, stage.agentRef])]
  const outcomes: {monitorId: string; outcome: 'paused' | 'missing'; edited?: true}[] = []
- for (const {id, revision} of revisions) {
+ for (const {id, revision, route: moved = 1} of revisions) {
   const monitor = await get(env, id)
   if (!monitor) {
    outcomes.push({monitorId: id, outcome: 'missing'})
@@ -28,7 +28,7 @@ export async function undoPingdomMove(env: Bindings, stage: MoveStage, digest: s
   } else {
    statements.push(mutationGuard(env, 'EXISTS(SELECT 1 FROM monitors WHERE id=? AND revision=?)', [id, monitor.revision]))
   }
-  outcomes.push({monitorId: id, outcome: 'paused', ...(monitor.revision !== revision || route !== 1 ? {edited: true as const} : {})})
+  outcomes.push({monitorId: id, outcome: 'paused', ...(monitor.revision !== revision || route !== moved ? {edited: true as const} : {})})
  }
  const result = {digest, undoneAt: now, outcomes}
  statements.push(env.DB.prepare('UPDATE pingdom_move_receipts SET undo_receipt=? WHERE singleton=1').bind(JSON.stringify(result)),

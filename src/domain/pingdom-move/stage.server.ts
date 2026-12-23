@@ -26,14 +26,15 @@ export async function stagePingdomMove(env: Bindings, input: MoveInput, agentRef
  }
  const stageId = await sha256(JSON.stringify(canonical(clean)))
  const now = Date.now(), expiresAt = now + ttl
- const complete = await env.DB.prepare('SELECT stage_id,agent_ref FROM pingdom_move_receipts WHERE singleton=1').first<{stage_id: string; agent_ref: string}>()
+ // One move at a time. An undone one no longer stands in the way of the next.
+ const complete = await env.DB.prepare('SELECT stage_id,agent_ref FROM pingdom_move_receipts WHERE singleton=1 AND undo_receipt IS NULL').first<{stage_id: string; agent_ref: string}>()
  if (complete) {
   if (complete.stage_id !== stageId || complete.agent_ref !== agentRef) fail('This installation already completed a Pingdom move')
   return {stageId, unchanged: true}
  }
  const ciphertext = await seal(await key(env), associatedData(stageId, agentRef), clean)
  await env.DB.batch([
-  mutationGuard(env, 'NOT EXISTS(SELECT 1 FROM pingdom_move_receipts)', []),
+  mutationGuard(env, 'NOT EXISTS(SELECT 1 FROM pingdom_move_receipts WHERE undo_receipt IS NULL)', []),
   mutationGuard(env, 'NOT EXISTS(SELECT 1 FROM pingdom_move_stage WHERE agent_ref<>? AND expires_at>?)', [agentRef, now]),
   ...firstRunnerStatements(env),
   env.DB.prepare(`INSERT INTO pingdom_move_stage VALUES(1,?,?,?,?)
