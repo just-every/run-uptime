@@ -67,6 +67,6 @@ export function bindHeartbeatCheckIn(area,m,{api,action}){
    result.token='';result.urlToken='';result.capabilityPath='';result.snippets=[];
   }catch(error){status.textContent=error.message;throw error}
  },{pending:'Creating check-in URL…',success:'Check-in URL ready. Save it privately.'});
- panel.querySelector('#create-heartbeat-url').onclick=()=>confirmDestination({title:'Replace the check-in URL?',explanation:'The previous URL and key stop working immediately. Save the new URL in your job. Scheduled checks need a new success before they can pass.',button:'Create check-in URL',onConfirm:issue});
+ panel.querySelector('#create-heartbeat-url').onclick=()=>confirmDestination({title:'Create a check-in URL?',explanation:'If this job already has a check-in URL or key, that one stops working immediately. Save the new URL in your job. Scheduled checks need a new success before they can pass.',button:'Create check-in URL',onConfirm:issue});
  if(sessionStorage.getItem('uptime-heartbeat-created')===m.id){sessionStorage.removeItem('uptime-heartbeat-created');queueMicrotask(issue)}
 }
