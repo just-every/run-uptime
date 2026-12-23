@@ -2,7 +2,7 @@ import {committedResult} from '../../../agent-door/committed-result.server.ts'
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
 import type { CallNotice, CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
-import { audit, briefly, countsTowardDailyLimit, keptNames, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
+import { audit, briefly, cappedRules, countsTowardDailyLimit, keptNames, newAudit, recordDecision, outcomeRow, recoverAudit, rulesFor, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
 import { decide } from './policy/decide.ts'
@@ -146,8 +146,11 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       previous = { outcome: JSON.stringify(saved.result), decision_id: saved.decision_id }
     }
     if (key !== null) {
-      const saved = await rt.options.db.prepare('SELECT digest,outcome,decision_id,created_at FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; outcome: string | null; decision_id: string; created_at:number }>()
-      if (saved) {
+      const saved = await rt.options.db.prepare('SELECT digest,outcome,decision_id,created_at,expires_at FROM agent_door_calls WHERE agent=? AND key=?').bind(principal.agent.id, claimKey).first<{ digest: string; outcome: string | null; decision_id: string; created_at:number; expires_at: number | null }>()
+      // Clean-up goes in bounded steps, so this key's own call can be past its horizon and still here.
+      if (saved && saved.expires_at !== null && saved.expires_at <= rt.now())
+        await rt.options.db.prepare('DELETE FROM agent_door_calls WHERE agent=? AND key=? AND expires_at<=?').bind(principal.agent.id, claimKey, rt.now()).run()
+      else if (saved) {
         if (saved.digest !== requestDigest) return refuse('idempotency_conflict')
         if(tool.committedResult && validInput)recovered=await committedResult(rt,tool,args,ctx,saved)
         if (!saved.outcome&&!recovered) return refuse('call_in_progress')
@@ -244,7 +247,9 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     const paid = reread && cached && (tool.fixedRead || reread.saved.evidence.fixedRead)
       ? await paidRead(rt, tool, args, ctx, target, classes, state.document!, row, reread.saved, cached) : undefined
-    const sums = await usage(rt, state.document!, principal, original && cached ? { request: row, original, result: cached } : paid)
+    // Reads and work already admitted come by the thousand each day: they count only what a daily limit needs.
+    const routine = tool.readOnly || operationId !== undefined
+    const sums = await usage(rt, routine ? cappedRules(state.document!) : state.document!, principal, original && cached ? { request: row, original, result: cached } : paid)
     const policy = admission === 'independent' ? itemDecision! : policyDecision(sums)
     let decision = policy
     const meta: DecisionMeta = { id: row.id, disposition: decision.result, revision: state.revision,
@@ -361,6 +366,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       // an action may already have committed and must never be executed twice.
       const guard = standing ? standingGuard(rt, standing) : undefined
       if (standing) evidence.standing = row.standing_approval = standing.id
+      if (routine && decision.result === 'autonomous') evidence.document = rulesFor(state.document!, classes)
       await startExecution(rt, row, principal, classes, state, evidence, locked, claim, guard && asGuard(guard))
       owned = key !== null
       locked = false

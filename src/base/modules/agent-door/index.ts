@@ -18,7 +18,7 @@ import { relayDecisions } from './relay.ts'
 import { NATIVE_APPROVAL_READ_PATH, relayNativeApproval } from './native-approval-read.ts'
 import { STANDING_READ_PATH, relayStanding } from './standing-wire.ts'
 import { INSTALLER_GRANT_PATH, issueInstallerGrant, validateInstaller } from './installer-grants.ts'
-import { expireReplayCalls as expireCalls } from './erasure.ts'
+import { expireReplayCalls as expireCalls, expireUnansweredCalls } from './erasure.ts'
 import { dropFinishedPayloads } from './held-payload.ts'
 import { BEARER_MAX_LIFETIME_SECONDS } from './bearer-lifetime.ts'
 import { OWN_KEYS_PAGE, validateOwnKeys, withOwnKeys } from './own-keys.ts'
@@ -47,9 +47,11 @@ export type { ClassId, ClassFacts } from './policy/catalogue.ts'
 export const isAgentDoorPath = (path: string) => path === '/mcp' || path === '/agents' || path.startsWith('/agents/') || path.startsWith('/.well-known/oauth-protected-resource') ||
   ['/api/rer/agent-decisions', '/api/rer/agent-policy', ACCESS_REVOCATION_PATH, INSTALLER_GRANT_PATH, NATIVE_APPROVAL_READ_PATH, STANDING_READ_PATH].includes(path)
 
-/** For the app's scheduled cleanup: forget answers past the replay window and the contents of held calls that can no longer run. */
+/** For the app's scheduled cleanup: forget answers past the replay window, with the claims and usage that ended long before it, and
+ * the contents of held calls that can no longer run. */
 export async function expireReplayCalls(rt: Parameters<typeof dropFinishedPayloads>[0]) {
   await expireCalls(rt)
+  await expireUnansweredCalls(rt)
   await dropFinishedPayloads(rt)
 }
 

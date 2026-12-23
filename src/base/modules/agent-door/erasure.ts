@@ -6,9 +6,30 @@ import { rosterRetirementStatements } from '../business-settings/retire.ts'
 // The fixed replay window also bounds installation-private erasure aliases.
 export const REPLAY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 
-/** Call deletion and its alias-delete trigger execute in the same transaction. */
-export async function expireReplayCalls(rt: { options: { db: D1Database }; now(): number }) {
-  await rt.options.db.prepare('DELETE FROM agent_door_calls WHERE expires_at<=?').bind(rt.now()).run()
+type Store = { options: { db: D1Database }; now(): number }
+/** The most rows one clean-up statement deletes. A store that fell behind catches up over many short steps,
+ * so no single DELETE holds the database while other work waits. */
+export const EXPIRE_ROWS = 500
+
+/** Call deletion and its alias-delete trigger execute in the same transaction. Oldest first; `callTool` itself
+ * treats a call past its horizon that still waits here as gone. */
+export async function expireReplayCalls(rt: Store) {
+  await rt.options.db.prepare('DELETE FROM agent_door_calls WHERE rowid IN (SELECT rowid FROM agent_door_calls WHERE expires_at<=? ORDER BY expires_at LIMIT ?)')
+    .bind(rt.now(), EXPIRE_ROWS).run()
+}
+
+/** What the window above has no use for any more, for the scheduled cleanup alone. A claim without a horizon belongs
+ * to an execution that never came back, or to a request nobody decided: a request waits at most 30 days, so after two
+ * windows neither can be answered or run. A usage row counts towards its own day's limits, and proves a charge to a
+ * replay inside the window: it goes a day after that window. The audit row of each stays. */
+export async function expireUnansweredCalls(rt: Store) {
+  const { db } = rt.options
+  await db.batch([
+    db.prepare('DELETE FROM agent_door_calls WHERE rowid IN (SELECT rowid FROM agent_door_calls WHERE expires_at IS NULL AND created_at<=? LIMIT ?)')
+      .bind(rt.now() - 2 * REPLAY_WINDOW_MS, EXPIRE_ROWS),
+    db.prepare('DELETE FROM agent_door_usage WHERE rowid IN (SELECT rowid FROM agent_door_usage WHERE at<=? ORDER BY at LIMIT ?)')
+      .bind(rt.now() - REPLAY_WINDOW_MS - 24 * 60 * 60 * 1000, EXPIRE_ROWS),
+  ])
 }
 
 export interface Tombstone { erasure_id: string; at: string }

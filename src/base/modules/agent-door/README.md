@@ -359,8 +359,12 @@ extended by replay or erasure. A call with a recorded horizon keeps that horizon
 Incomplete erased calls complete as tombstones at erasure time. Upgraded legacy
 completed calls use their recorded start because no completion time was stored.
 Expired calls are purged on the next door call (or `expireReplayCalls` from the
-native scheduled cleanup); the database trigger deletes their private aliases
-in the same transaction. Expiry is enforced even before physical cleanup.
+native scheduled cleanup), oldest first and at most 500 at a time, so a store
+that fell behind catches up without one long DELETE; the database trigger
+deletes their private aliases in the same transaction. Expiry is enforced even
+before physical cleanup: a call past its horizon answers as if it were gone.
+The scheduled cleanup also removes a claim that never got a horizon after two
+windows, and a usage row one day after the window. Their audit rows stay.
 After expiry an old key is a new request under current authorization, and can
 never recover the erased value. Within the window it returns only the value-free
 `subject_erased` tombstone, with no effect. Aliases and their secret never enter

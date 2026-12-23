@@ -87,6 +87,13 @@ export function countsTowardDailyLimit(rt: Runtime, document: PolicyDocument, pr
     && (typeof rule.max_per_day !== 'object' || item.facts.currency === rule.max_per_day.currency)))
 }
 
+/** The part of a policy whose daily sums a decision reads. */
+export const cappedRules = (document: PolicyDocument): PolicyDocument => ({ ...document, rules: document.rules.filter(rule => rule.max_per_day !== undefined) })
+/** The part of a policy that can decide a call of these classes: `decide` reads no other rule, so it answers the same from it. The
+ * audit row of a read or of admitted work that ran without a person keeps this part instead of a copy of the whole policy. */
+export const rulesFor = (document: PolicyDocument, classes: ClassAndFacts[]): PolicyDocument =>
+  ({ ...document, rules: document.rules.filter(rule => rule.class === '*' || classes.some(item => item.class === rule.class)) })
+
 interface MutationReplay { request: AuditRow; original: AuditRow; result: CallResult }
 
 /** The pipeline has matched the claim and obtained a completed mutation result.
