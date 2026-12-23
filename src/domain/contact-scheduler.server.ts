@@ -58,7 +58,9 @@ export async function refreshContactQuiet(env:Bindings,id?:string){
 // At most one queued reminder per original contact. A send which missed
 // several slots covers them up to its own start, including a delayed initial.
 // One that came late also covers the slot that follows in less than half the
-// interval, so that nobody hears the same twice within minutes.
+// interval, so that nobody hears the same twice within minutes. Reminders set
+// less than ten minutes apart are meant to come that close.
+const COVERS_NEXT=10*60000
 const sameContact=`${contactMatch('r')} AND json_extract(r.event,'$.kind')='reminder'`
 const repeatReady=`${active} AND ${incidentReady('t')}
  AND s.next_at<=${databaseNow} AND s.repeat_ms>0 AND t.state<>'imported-inactive'
@@ -93,7 +95,7 @@ export async function advanceContactSchedules(env:Bindings){
    WHERE s.next_at<=? AND ${repeatReady} ORDER BY s.next_at LIMIT 100`).bind(now,proof.json).all<any>();
  for(const row of rows.results){
   const future=row.due_at+(Math.floor((now-row.due_at)/row.repeat_ms)+1)*row.repeat_ms
-  if(JSON.parse(row.event).kind==='trigger'&&(row.last_start!==null&&row.last_start>=row.next_at||row.last_heard!==null&&row.last_heard>row.next_at-row.repeat_ms/2)){
+  if(JSON.parse(row.event).kind==='trigger'&&(row.last_start!==null&&row.last_start>=row.next_at||row.repeat_ms>=COVERS_NEXT&&row.last_heard!==null&&row.last_heard>row.next_at-row.repeat_ms/2)){
    await env.DB.prepare('UPDATE alert_contact_schedules SET next_at=? WHERE trigger_job_id=? AND next_at=?').bind(future,row.trigger_job_id,row.next_at).run()
    continue
   }
