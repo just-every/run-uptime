@@ -92,12 +92,15 @@ try{
   const {stdout}=await promisify(execFile)(process.execPath,args,{env:{...process.env,UPTIME_SESSION_COOKIE:'',UPTIME_BUSINESS_AGENT_TOKEN:token}})
   return JSON.parse(stdout)
  }
- // The import waits on the owner's import door, and operating Uptime never reaches it, door or not.
+ // The Business link opens imports, the owner turns them off and on, and operating Uptime never reaches them, open or not.
  const operate=await company.token({scope:'uptime:operate events:read'})
  const stageBody={capture:{}} // Each refusal answers before the body is read.
  const refusal=async bearer=>{const r=await call('/api/rer/pingdom-move/stage',stageBody,{authorization:'Bearer '+bearer});return [r.status,(await r.json()).error]}
- assert.deepEqual(await refusal(token),[403,'import_disabled'],'the import waits on the owner’s import door')
+ assert.deepEqual(await refusal(token),[400,'Expected saved Pingdom API 3.1 responses'],'the signed link opens imports')
+ assert.equal((await post('/api/business-import-settings',{enabled:false,revokedKeyIds:[]})).status,200)
+ assert.deepEqual(await refusal(token),[403,'imports_closed'],'the owner turned imports off')
  assert.equal((await post('/api/business-import-settings',{enabled:true,revokedKeyIds:[]})).status,200)
+ assert.equal((await refusal(token))[0],400,'the owner turned them on again')
  assert.deepEqual(await refusal(operate),[403,'insufficient_scope'],'uptime:operate cannot move Pingdom in')
  assert.equal(await size('pingdom_move_stage'),0)
  const defaultStage=await cli('stage',{files:refusedFiles})

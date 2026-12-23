@@ -1,5 +1,6 @@
 import {fenceCaptureWrites} from '../disposable-transfer-write.server.ts'
 import {permission,accessResponse,type Access} from '../access.server.ts'
+import {ownerAccount} from '../owner-account.server.ts'
 import {authorizedDatabase} from '../access-database.server.ts'
 import type {Bindings} from '../control.server.ts'
 import {createImportDoorHandler} from '../../base/modules/import-kit/src/door/index.ts'
@@ -27,6 +28,7 @@ const unavailable=(error:unknown)=>{
  const status=error&&typeof error==='object'&&'status' in error?Number(error.status):503
  return Response.json({error:status===403?'owner_unavailable':'import_door_unavailable'},{status,headers})
 }
+const notFound=()=>Response.json({error:'not_found'},{status:404,headers})
 const secretsWithheld=()=>Response.json({error:'source_secrets_withheld'},{status:400,headers})
 const action=(request:Request)=>request.method==='POST'?new URL(request.url).pathname.split('/').pop()??'':''
 const outcome=async(response:Response)=>await response.clone().json().catch(()=>null) as Record<string,any>|null
@@ -72,19 +74,20 @@ async function custody(env:Bindings,request:Request,body:Body,answer:()=>Promise
  }
  return response
 }
-/** Business grants at /api/rer/import/*: 404 until the owner opts in. The door
- * resolves each verified grant's namespace through the same allow-list. */
+/** Business grants at /api/rer/import/*: open while this installation is linked to its Business and its owner has not turned
+ * imports off. Without a link it is 404 until the owner opts in. The door resolves each verified grant's namespace through
+ * the same allow-list. */
 export async function businessImportDoor(env:Bindings,request:Request){
- const row=await env.DB.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(DOOR_KEY).first<{enabled:number}>()
- if(row?.enabled!==1)return finishRequest(request,Response.json({error:'not_found'},{status:404,headers}))
+ // Without the Business's keys, or an owner for whom records could come in, there is no door to answer at.
+ if(!env.RER_OWNER_CLAIM_PUBLIC_KEYS||!await ownerAccount(env))return finishRequest(request,notFound())
  try{
   if(request.method==='POST')env=await fenceCaptureWrites(env)
   const owner=await businessOwner(env)
-  const handler=createImportDoorHandler({database:env.DB,targets:businessTargets(env,owner),claim:businessClaim(env),
+  const handler=createImportDoorHandler({database:env.DB,targets:businessTargets(env,owner),claim:businessClaim(env),setting:env.RER_IMPORT_DOOR,
    installationId:DOOR_KEY,ownerPrincipalId:owner,destination:BUSINESS_DESTINATION,format:'ndjson',limits,reversalPolicy:REVERSAL_POLICY,
    source:namespace=>importSource(env,namespace)})
   const read=await buffered(request)
-  return finishRequest(request,await custody(env,read.request,read.body,async()=>(await handler(read.request))!))
+  return finishRequest(request,await custody(env,read.request,read.body,async()=>await handler(read.request)??notFound()))
  }catch(error){return finishRequest(request,unavailable(error))}
 }
 /** The owner's own imports at /api/operator/import/*: the same pipeline under the
