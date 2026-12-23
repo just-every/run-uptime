@@ -15,6 +15,8 @@ import {fail,readMove} from './capture.ts'
 // @ts-ignore Shared managed-region vocabulary (PROBE-001).
 import {REGION_IDS} from '../region.mjs'
 import type {MoveInput, MoveStage} from './stage.server.ts'
+import {heldRoute,mergeCheck,mergeRoute,plain,type Change,type Moved} from './merge.ts'
+import {routePolicy,type RoutePolicy} from '../alert-routes-policy.ts'
 import {watchedMonitors,watchedTarget} from './watched.ts'
 
 export async function moveReceipt(env:Bindings){
@@ -26,14 +28,17 @@ export async function moveReceipt(env:Bindings){
 // configuration, routing, sourced history and the replay receipt before any schedule can see them.
 // A running installation can receive the move: imported contacts are reached only by their own
 // imported routes (never by an 'all' route), and a check a local monitor already watches arrives paused.
-// After an undo a new move may come in. What the undone one left is used again: a paused check is set up as in the new capture
-// with its alerts held, a contact keeps its state here, and history only grows by what comes after the part already here.
-// An imported check that somebody resumed since is theirs: it stays as it is and counts as already watched.
+// After an undo a new move may come in. What the undone one left is used again: a paused check follows the new capture except
+// for what was edited here (merge.ts), with its alerts held, a contact keeps its state here, and history only grows by what comes
+// after the part already here. The preview names every change at Pingdom and every kept edit. `replace` is the yes to give up the
+// edits of the checks it names. An imported check that somebody resumed since is theirs: it stays as it is and counts as
+// already watched.
 export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,apply:boolean,stage?:MoveStage,prior?:Awaited<ReturnType<typeof moveReceipt>>){
  const placement=input.locations??{}
  if(typeof placement!=='object'||Array.isArray(placement)||Object.values(placement).some(id=>typeof id!=='string'))fail('locations must map source region filters to installed runner IDs or to managed regions')
  const fileDigest=await sha256(JSON.stringify(canonical(input.capture)))
- const sourceDigest=await sha256(JSON.stringify([fileDigest,canonical(placement)]))
+ const replace=new Set(input.replace??[])
+ const sourceDigest=await sha256(JSON.stringify([fileDigest,canonical(placement),...(replace.size?[[...replace].sort((a,b)=>a-b)]:[])]))
  if(prior===undefined)prior=await moveReceipt(env)
  if(prior&&!prior.undo_receipt){
   if(prior.digest!==sourceDigest)fail('This installation already completed a different Pingdom move. No source or local edit was overwritten')
@@ -45,10 +50,14 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
  const reads=joinedReads(env.DB),state=await planState({...env,DB:reads})
  if(!state.first)fail('Wait for the installation runner, then preview the move again')
  const statements:D1PreparedStatement[]=[], now=Date.now(), ids:{source:number,target:string}[]=[], people:{source:number,target:string,enabled:boolean}[]=[]
- const revisions:{id:string;revision:number;route:number}[]=[], broughtBack:{source:number;name:string;monitorId:string}[]=[]
+ const revisions:Moved[]=[], broughtBack:{source:number;name:string;monitorId:string;pingdomChanges:Change[];keptEdits:string[];replacedEdits?:string[]}[]=[]
  const own=new Map(await Promise.all(move.checks.map(async check=>[check.id,await stableId(['check',check.id])] as const)))
- const left=await leftovers({...env,DB:reads},prior?state.monitors:[],new Set([...own.values(),...(prior?JSON.parse(prior.undo_state).revisions??[]:[]).map((r:{id:string})=>r.id)]),new Set(own.values()))
- const watched=watchedMonitors(state.monitors.filter(m=>!left.paused.has(m.id))), alreadyWatched:{source:number;name:string;localMonitor:{id:string;name:string}}[]=[]
+ const before=earlierMove(prior,state.monitors,[...own.values()]), left=await leftovers({...env,DB:reads},prior?state.monitors:[],before,new Set(own.values()))
+ const watched=watchedMonitors(state.monitors.filter(m=>!left.paused.has(m.id))), alreadyWatched:{source:number;name:string;localMonitor:{id:string;name:string};pingdomChanges?:Change[]}[]=[]
+ for(const source of replace){
+  const id=own.get(source)??fail('replace names check '+source+', which is not in these files')
+  if(!left.paused.has(id))fail('replace names check '+source+(left.running.has(id)?', which runs here. Pause it first to let Pingdom\'s settings replace yours':', which has no earlier settings here to replace'))
+ }
  const targets=new Map<number,{id:string,mailbox:string,severities:Set<string>,enabled:boolean}[]>()
  const counts={checks:move.checks.length,activeChecks:0,contacts:move.contacts.length,teams:move.teams.size,emailDestinations:0,enabledDestinations:0,routes:0,windowDefinitions:move.maintenanceRefused?null:move.windows.length,windowAssignments:0,historyIntervals:0,unknownIntervals:0,outages:0}
  for(const c of move.contacts){
@@ -96,10 +105,31 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   if(waiting){runnerIds.clear();move.losses.push({kind:'check',id:check.id,field:'location',reason:setupReason({...definition,enabled:false})})}
   const assignments=Object.fromEntries([...runnerIds].map((runnerId,index)=>[['local-a','local-b','local-c'][index],runnerId]))
   const probes=regionIds.length?['local-a','local-b','local-c'].slice(0,regionIds.length):waiting?['local-a']:Object.keys(assignments)
-  const resumed=left.running.get(id),localMonitor=resumed??watched.get(watchedTarget(check.definition)??'')
-  if(localMonitor)alreadyWatched.push({source:check.id,name:check.definition.name,localMonitor})
-  const raw={...check.definition,probes,...(regionIds.length?{regions:regionIds}:{}),...(localMonitor||waiting?{enabled:false}:{})}
-  const def=assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments:regionIds.length?undefined:assignments},state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted})
+  const resumed=left.running.get(id),active=definition.enabled&&!waiting
+  const assign=(raw:any,given:any,previous?:any)=>assignRunners(state.runners,state.first!,validateDefinition(raw,[]),{assignments:given},state.external,!state.demo,state.origin,{now:Date.now(),staleMs:state.staleMs,hosted:state.hosted},previous)
+  const enabledFor=(target:any)=>active&&!resumed&&!watched.get(watchedTarget(target)??'')
+  const pingdom=assign({...check.definition,probes,...(regionIds.length?{regions:regionIds}:{}),enabled:enabledFor(check.definition)},regionIds.length?undefined:assignments)
+  const {old,started}=left.saved.get(id)??{old:null,started:null},base=left.moved.get(id)
+  // What this check became here since the earlier move, laid over what Pingdom says now.
+  let def=pingdom,kept:string[]=[],changes:Change[]=[],stays=false
+  const yes=replace.has(check.id),replaced:string[]=[],merged=old&&base?mergeCheck(base.definition,old.definition,pingdom):null
+  if(old&&base&&merged&&yes){
+   replaced.push(...merged.kept,...(base.paused&&pingdom.enabled?['enabled']:[]));changes=merged.changes.map(change=>({...change,applied:true}))
+  }else if(old&&base&&merged){
+   kept=merged.kept;changes=merged.changes;stays=base.paused
+   const on=enabledFor(merged.definition)
+   if(on!==base.definition.enabled)changes.push({field:'enabled',applied:!stays,from:base.definition.enabled,to:on})
+   if(kept.length){
+    const located=kept.includes('locations')||kept.includes('type')
+    const {assignments:_,externalCheck:__,...raw}=merged.definition
+    try{def=assign(located?{...merged.definition,enabled:on&&!stays}:{...raw,enabled:on&&!stays},located?merged.definition.assignments:regionIds.length?undefined:assignments,old.definition)}
+    catch(error){fail(`Check ${check.id} (${old.definition.name}) keeps your edits to ${kept.join(', ')}, and they do not fit what changed at Pingdom: ${(error as Error).message.replace(/\.?$/,'.')} Change the check in Uptime, or let Pingdom's settings replace it by naming it in replace`)}
+   }else def={...pingdom,enabled:on&&!stays}
+   if(stays&&on)kept=[...kept,'enabled']
+  }
+  const localMonitor=resumed??watched.get(watchedTarget(def)??'')
+  const missed=resumed&&base?mergeCheck(base.definition,base.definition,{...pingdom,enabled:active}).changes.concat(active===base.definition.enabled?[]:[{field:'enabled',applied:false,...plain(base.definition.enabled,active)}]).map(change=>({...change,applied:false})):[]
+  if(localMonitor)alreadyWatched.push({source:check.id,name:check.definition.name,localMonitor,...(missed.length?{pingdomChanges:missed}:{})})
   const selected=new Map<string,{id:string,enabled:boolean}>()
   for(const source of check.recipients){
    const items=targets.get(source)
@@ -115,14 +145,40 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   const settings=normalizeContactSettings(Object.fromEntries(destinationIds.map(key=>[key,{delayMinutes:0,repeatMinutes:check.repeatMinutes,maxRepeats:null,recovery:check.recovery}])),destinationIds)
   ids.push({source:check.id,target:id})
   if(!resumed){
-   const {old,started}=left.saved.get(id)??{old:null,started:null},route=(left.routes.get(id)??0)+1
-   if(old)broughtBack.push({source:check.id,name:check.definition.name,monitorId:id})
-   const revision=await revisionStatements(env,def,old,id,now,actor,{started})
-   revisions.push({id,revision:revision.revision,route})
+   const entry:Moved={id,revision:0,...(stays?{paused:true as const}:{})}
+   // Pingdom's own settings go into the check's history before the edits kept over them, so that the next move can tell the two
+   // apart again, and the owner can too.
+   let last=old
+   if(old&&kept.some(field=>field!=='enabled')){
+    const asMoved={...pingdom,enabled:def.enabled},first=await revisionStatements(env,asMoved,old,id,now,actor,{started})
+    statements.push(...first.statements);entry.base=first.revision;last={...old,revision:first.revision,definition:asMoved}
+   }
+   const revision=await revisionStatements(env,def,last,id,now,actor,{started})
+   entry.revision=revision.revision
+   statements.push(...revision.statements)
+   const here=left.routes.get(id),held=heldRoute(id,destinationIds,settings,(here?.revision??0)+1,now)
+   let route=held
+   if(here){
+    const list=mergeRoute(left.lists.get(id),here,held)
+    if(yes&&list.edited)replaced.push('alertList')
+    // A route that hands its alerts on cannot hold them. It would alert at once, so Pingdom's contacts take its place until it is opened.
+    const keeps=!yes&&list.edited&&here.mode!=='inherit'
+    if(!yes&&list.edited&&!keeps)move.losses.push({kind:'rule',id:check.id,field:'alertList',reason:'Here this check followed the alerts of its service, group or installation. Such alerts cannot be held, so it has Pingdom\'s contacts, held. Set it back when you open its alerts'})
+    if(list.changed)changes.push({field:'alertList',applied:!keeps})
+    if(keeps){
+     kept=[...kept,'alertList'];entry.routeBase=held.revision
+     route={...here,filters:{...here.filters,origins:[]},namedRouteId:null,revision:held.revision+1,updatedAt:now}
+     statements.push(env.DB.prepare('INSERT INTO alert_route_changes VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(),'monitor',id,JSON.stringify(held),JSON.stringify(route),now,actor.ref))
+    }
+   }
+   entry.route=route.revision
+   if(old)broughtBack.push({source:check.id,name:check.definition.name,monitorId:id,pingdomChanges:changes,keptEdits:kept,...(yes?{replacedEdits:replaced}:{})})
+   revisions.push(entry)
    // No matching alert origin means neither an imported outage nor a new check can queue a delivery.
-   statements.push(...revision.statements,...(route>1?[env.DB.prepare("DELETE FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?").bind(id)]:[]),
-    env.DB.prepare(`INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,contact_settings,filters,revision,updated_at)
-     VALUES('monitor',?,'selected',?,?,?,?,?)`).bind(id,JSON.stringify(destinationIds),JSON.stringify(settings),JSON.stringify({origins:[]}),route,now))
+   statements.push(...(here?[env.DB.prepare("DELETE FROM alert_routes WHERE scope_kind='monitor' AND scope_value=?").bind(id)]:[]),
+    env.DB.prepare(`INSERT INTO alert_routes(scope_kind,scope_value,mode,destination_ids,contact_settings,fallback,team_ids,filters,quiet_hours,revision,updated_at)
+     VALUES('monitor',?,?,?,?,?,?,?,?,?,?)`).bind(id,route.mode,JSON.stringify(route.destinationIds),JSON.stringify(route.contactSettings),JSON.stringify(route.fallback),
+      JSON.stringify(route.teamIds),JSON.stringify(route.filters),route.quietHours?JSON.stringify(route.quietHours):null,route.revision,now))
    counts.activeChecks+=Number(def.enabled);counts.routes++;counts.windowAssignments+=def.maintenanceWindows.length
   }
   // Each known contiguous run has its own coverage. Gaps and unknown periods cannot inflate uptime.
@@ -156,8 +212,16 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
  }
  // Hash the actual assignments and independent canary settings too; their authority stays installation-local.
  const runnerSnapshot=state.runners.map(r=>[r.runner_id,r.network_label,r.revoked_at,r.capabilities,r.runner_id!==HOSTED_RUNNER_ID&&r.last_contact_at!==null])
- const digest=await sha256(JSON.stringify(canonical({sourceDigest,runnerSnapshot,external:state.external,alreadyWatched,broughtBack,people})))
- const receipt={digest,counts,checks:ids,people,duplicates:move.duplicates,alreadyWatched,broughtBack,unknown:move.unknown,losses:move.losses,heldTargets:move.heldTargets,alertsHeld:true}
+ // Checks of the earlier move that these files do not touch stay as they are. Those Pingdom no longer has are named, and so
+ // are those erased here, which come in anew.
+ const set=new Set(revisions.map(entry=>entry.id)),wanted=new Set(own.values()),here=new Map(state.monitors.map(m=>[m.id,m.definition]))
+ const untouched=before.filter(entry=>!set.has(entry.id)&&here.has(entry.id))
+ const goneAtPingdom=untouched.filter(entry=>!wanted.has(entry.id)).map(({id})=>({monitorId:id,name:String(here.get(id).name),paused:!here.get(id).enabled}))
+ const erased=new Set(before.filter(entry=>!here.has(entry.id)).map(entry=>entry.id))
+ const comesInAnew=move.checks.filter(check=>erased.has(own.get(check.id)!)).map(check=>({source:check.id,name:String(check.definition.name)}))
+ const since={...(goneAtPingdom.length?{goneAtPingdom}:{}),...(comesInAnew.length?{comesInAnew}:{})}
+ const digest=await sha256(JSON.stringify(canonical({sourceDigest,runnerSnapshot,external:state.external,alreadyWatched,broughtBack,people,...since})))
+ const receipt={digest,counts,checks:ids,people,duplicates:move.duplicates,alreadyWatched,broughtBack,...since,unknown:move.unknown,losses:move.losses,heldTargets:move.heldTargets,alertsHeld:true}
  if(apply){
   if(input.digest!==digest)fail('File, placement or installation changed. Preview again before applying')
   const once=mutationGuard(env,'NOT EXISTS(SELECT 1 FROM pingdom_move_receipts WHERE undo_receipt IS NULL)',[])
@@ -170,7 +234,7 @@ export async function pingdomMove(env:Bindings,input:MoveInput,actor:AuditActor,
   await env.DB.batch([once,localGuard,checkGuard,...runnerGuards,...stageGuard,...statements,...archiveInserts(env,new Map([['source_history_batches',batches],['source_history_rows',rows]])),...continued,
    env.DB.prepare('DELETE FROM pingdom_move_receipts WHERE undo_receipt IS NOT NULL'),
    env.DB.prepare('INSERT INTO pingdom_move_receipts(singleton,digest,receipt,stage_id,agent_ref,undo_state) VALUES(1,?,?,?,?,?)')
-    .bind(sourceDigest,JSON.stringify(receipt),stage?.id??null,stage?.agentRef??null,JSON.stringify({revisions})),
+    .bind(sourceDigest,JSON.stringify(receipt),stage?.id??null,stage?.agentRef??null,JSON.stringify({revisions,...(untouched.length?{earlier:untouched}:{})})),
    env.DB.prepare('DELETE FROM pingdom_move_stage WHERE singleton=1'),auditStatement(env,actor,'pingdom_move_apply','import')])
  }
  return {...receipt,unchanged:false}
@@ -181,16 +245,37 @@ export async function savedChecks(env:Bindings,ids:string[]){
  const rows=await Promise.all(ids.map(async id=>[id,...await Promise.all([get(env,id),lastScheduledStart(env,id)])] as const))
  return new Map(rows.flatMap(([id,old,started]):[string,SavedCheck][]=>old?[[id,{old,started}]]:[]))
 }
-/** What an earlier move left here: its checks, by whether they run, and the contacts, routes and history a new move meets. */
-async function leftovers(env:Bindings,monitors:{id:string;definition:any}[],imported:Set<string>,wanted:Set<string>){
- const mine=monitors.filter(m=>imported.has(m.id)),paused=new Set(mine.filter(m=>!m.definition.enabled).map(m=>m.id))
- const [contact,route,covered,saved]=mine.length?await Promise.all([env.DB.prepare("SELECT id,enabled,deleted_at FROM notification_destinations WHERE id GLOB 'pingdom-contact-*'").all<any>(),
-  env.DB.prepare("SELECT scope_value id,revision FROM alert_routes WHERE scope_kind='monitor'").all<any>(),
+/** The checks the undone move and those before it brought in. One without an entry was left alone by a later move of an earlier
+ * version: its first revision is what its move set up. */
+function earlierMove(prior:Awaited<ReturnType<typeof moveReceipt>>,monitors:{id:string}[],own:string[]):Moved[]{
+ if(!prior?.undo_receipt)return []
+ const {revisions=[],earlier=[]}=JSON.parse(prior.undo_state) as {revisions?:Moved[];earlier?:Moved[]},{undoneAt}=JSON.parse(prior.undo_receipt)
+ const known=[...earlier,...revisions.map(entry=>({...entry,undoneAt}))],ids=new Set(known.map(entry=>entry.id)),here=new Set(monitors.map(m=>m.id))
+ return [...known,...own.filter(id=>here.has(id)&&!ids.has(id)).map(id=>({id,revision:1,undoneAt}))]
+}
+/** What an earlier move left here: its checks, by whether they run, how it had set them up, and the contacts, routes and history
+ * a new move meets. */
+async function leftovers(env:Bindings,monitors:{id:string;definition:any}[],before:Moved[],wanted:Set<string>){
+ const entries=new Map(before.map(entry=>[entry.id,entry])),mine=monitors.filter(m=>entries.has(m.id)),paused=new Set(mine.filter(m=>!m.definition.enabled).map(m=>m.id))
+ const asked=before.filter(entry=>wanted.has(entry.id)),versions=(of:(entry:Moved)=>number)=>JSON.stringify(asked.map(entry=>[entry.id,of(entry)]))
+ const [contact,route,covered,saved,bases,pauses,lists]=mine.length?await Promise.all([env.DB.prepare("SELECT id,enabled,deleted_at FROM notification_destinations WHERE id GLOB 'pingdom-contact-*'").all<any>(),
+  env.DB.prepare("SELECT * FROM alert_routes WHERE scope_kind='monitor'").all<any>(),
   env.DB.prepare(`SELECT b.monitor_id id,b.covered,r.source_row_id,r.started_at FROM (SELECT monitor_id,MAX(coverage_to) covered FROM source_history_batches WHERE source='Pingdom' GROUP BY monitor_id) b
    LEFT JOIN source_history_rows r ON r.monitor_id=b.monitor_id AND r.source='Pingdom' AND r.kind='down' AND (r.ended_at IS NULL OR r.ended_at=b.covered) ORDER BY r.started_at`).all<any>(),
-  savedChecks(env,[...paused].filter(id=>wanted.has(id)))]):[]
- return {saved:saved??new Map<string,SavedCheck>(),contacts:new Map<string,{enabled:number;deleted_at:number|null}>(contact?.results.map(row=>[row.id,row])),
-  routes:new Map<string,number>(route?.results.map(row=>[row.id,row.revision])),
+  savedChecks(env,[...paused].filter(id=>wanted.has(id))),
+  env.DB.prepare("SELECT r.monitor_id id,r.definition FROM json_each(?) w JOIN revisions r ON r.monitor_id=json_extract(w.value,'$[0]') AND r.revision=json_extract(w.value,'$[1]')").bind(versions(entry=>entry.base??entry.revision)).all<any>(),
+  // The revision that paused each paused check, and stayed.
+  env.DB.prepare(`SELECT r.monitor_id id,MIN(r.revision) revision,r.created_at FROM json_each(?) w JOIN revisions r ON r.monitor_id=json_extract(w.value,'$[0]')
+   WHERE r.revision>COALESCE((SELECT MAX(o.revision) FROM revisions o WHERE o.monitor_id=r.monitor_id AND json_extract(o.definition,'$.enabled')=1),0) GROUP BY r.monitor_id`).bind(versions(entry=>entry.revision)).all<any>(),
+  // The alert list as it was moved in, where it was changed since.
+  env.DB.prepare(`SELECT c.scope_value id,c.previous_policy policy FROM json_each(?) w JOIN alert_route_changes c ON c.scope_kind='monitor' AND c.scope_value=json_extract(w.value,'$[0]')
+   AND json_extract(c.previous_policy,'$.revision')=json_extract(w.value,'$[1]') ORDER BY c.changed_at`).bind(versions(entry=>entry.routeBase??entry.route??1)).all<any>()]):[]
+ const routes=new Map<string,RoutePolicy>(route?.results.map(row=>[row.scope_value,routePolicy(row)])),pausedBy=new Map(pauses?.results.map(row=>[row.id,row]))
+ const ownerPaused=({id,revision,paused,undoneAt}:Moved)=>{const by=pausedBy.get(id);return by!==undefined&&(by.revision>revision?by.created_at!==undoneAt:paused===true)}
+ return {moved:new Map<string,{definition:any;paused:boolean}>(bases?.results.map(row=>[row.id,{definition:JSON.parse(row.definition),paused:ownerPaused(entries.get(row.id)!)}])),
+  lists:new Map<string,RoutePolicy>([...asked.flatMap(({id,route=1,routeBase=route}):[string,RoutePolicy][]=>routes.get(id)?.revision===routeBase?[[id,routes.get(id)!]]:[]),...(lists?.results??[]).map((row):[string,RoutePolicy]=>[row.id,JSON.parse(row.policy)])]),
+  saved:saved??new Map<string,SavedCheck>(),contacts:new Map<string,{enabled:number;deleted_at:number|null}>(contact?.results.map(row=>[row.id,row])),
+  routes,
   history:new Map<string,{covered:number;outage:{row:string;from:number}|null}>(covered?.results.map(row=>[row.id,{covered:row.covered,outage:row.source_row_id===null?null:{row:row.source_row_id,from:row.started_at}}])),
   paused,running:new Map(mine.filter(m=>m.definition.enabled).map(m=>[m.id,{id:m.id,name:String(m.definition.name)}]))}
 }

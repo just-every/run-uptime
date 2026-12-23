@@ -12,9 +12,9 @@ const day=86400;
 /** What Cloudflare's free plan lets one request ask D1, a batch counting once. */
 const FREE_QUERIES=50;
 /** Saved Pingdom responses for a few public checks that all alert one contact, and weekly silences of the given weeks. The first
- * check is down at `then` and comes back ten minutes later, which a later capture shows. */
+ * check is down at `then` and comes back ten minutes later, which a later capture shows. An alert leaves after `failures` results. */
 const then=seconds()-7200;
-function capture(ids,silences={},at=then){
+function capture(ids,silences={},at=then,failures=1){
  const from=then-10*day,quiet=at-at%day+3*day,back=then+600;
  const responses={'/checks':{checks:[]},'/alerting/teams':{teams:[]},
   '/maintenance':{maintenance:Object.entries(silences).map(([description,weeks],index)=>({id:91+index,description,from:quiet,to:quiet+1800,recurrencetype:'week',repeatevery:1,effectiveto:quiet+1800+weeks*7*day,checks:{uptime:ids,tms:[]}}))},
@@ -23,7 +23,7 @@ function capture(ids,silences={},at=then){
  for(const id of ids){
   const ended=id!==801||at>=back,check={id,name:'Site '+id,hostname:`site-${id}.example.test`,resolution:1,status:ended?'up':'down',tags:[],severity:'high'};
   responses['/checks'].checks.push({...check,type:'http'});
-  responses['/checks/'+id]={check:{...check,type:{http:{url:'/',encryption:true,verify_certificate:true,port:443}},sendnotificationwhendown:1,notifyagainevery:0,notifywhenbackup:true,probe_filters:[],integrationids:[]}};
+  responses['/checks/'+id]={check:{...check,type:{http:{url:'/',encryption:true,verify_certificate:true,port:443}},sendnotificationwhendown:failures,notifyagainevery:0,notifywhenbackup:true,probe_filters:[],integrationids:[]}};
   responses['/summary.outage/'+id]={summary:{states:[{status:'up',timefrom:from,timeto:from+day},{status:'down',timefrom:from+day,timeto:from+day+600},
    ...(id!==801?[{status:'up',timefrom:from+day+600,timeto:at}]:[{status:'up',timefrom:from+day+600,timeto:then-1200},{status:'down',timefrom:then-1200,timeto:Math.min(at,back)},...(at>back?[{status:'up',timefrom:back,timeto:at}]:[])])]}};
   savedSettings[id]={userids:'41',teamids:''};
@@ -86,7 +86,9 @@ await withScheduledInstallation(async f=>{
  assert.deepEqual(f.mail.filter(message=>/Site 80\d/.test(message.subject)).map(message=>[message.to[0],/Site 80\d/.exec(message.subject)[0]]),[['ari@example.com','Site 801']],'one alert, to the imported contact of the opened route');
  f.down.clear();
 
- // Undo stops every check the move brought in, also the one whose route was opened. It keeps that edit and names it.
+ // Undo stops every check the move brought in, also the one that was edited and whose route was opened. It keeps that and says so.
+ const read=async id=>(await f.agent('uptime.monitors.read',{id})).data;
+ assert.equal((await f.agent('uptime.monitors.update',{id:first.ids[801],version:(await read(first.ids[801])).revision,definition:{timeoutMs:5000}})).refused,false);
  const undo=await move('undo',{...first.reviewed,idempotency_key:randomUUID()});
  assert.deepEqual(undo.data.outcomes?.sort((a,b)=>Number(b.edited??0)-Number(a.edited??0)),[{monitorId:first.ids[801],outcome:'paused',edited:true},{monitorId:first.ids[802],outcome:'paused'}],JSON.stringify(undo.data));
  assert.match(undo.data.notice,/one check you changed in Uptime since the move: "Site 801"\. It keeps your changes/);
@@ -95,11 +97,16 @@ await withScheduledInstallation(async f=>{
 
  // The owner keeps one check and moves again from newer files with one check more. The kept check is left alone. The other comes
  // back under its own history, with its alerts held again, and its outage that was still open in the first files is one outage.
- const kept=(await f.agent('uptime.monitors.read',{id:first.ids[802]})).data;
+ // Pingdom now waits for two failures. The check that comes back follows that and keeps what was edited here.
+ const kept=await read(first.ids[802]);
  assert.equal((await f.agent('uptime.monitors.resume',{id:first.ids[802],version:kept.revision})).refused,false);
  const pingdom=async()=>(await f.owner(`/api/v1/monitors/${first.ids[801]}/report?source=Pingdom&from=${(then-10*day)*1000}&to=${(then+3000)*1000}`)).data;
  assert.deepEqual((await pingdom()).sourceHistory.sourceIncidents.map(row=>row.endedAt===null),[false,true]);
- const again=await bring(capture([801,802,803],{},then+3000),'uptime:import uptime:operate uptime:read');
+ const again=await bring(capture([801,802,803],{},then+3000,2),'uptime:import uptime:operate uptime:read'),waits={field:'confirmSlots',from:1,to:2};
+ assert.deepEqual([again.receipt.broughtBack[0].pingdomChanges.filter(change=>change.field!=='maintenanceWindows'),again.receipt.broughtBack[0].keptEdits,again.receipt.alreadyWatched[0].pingdomChanges.filter(change=>change.field!=='maintenanceWindows')],
+  [[{...waits,applied:true}],['timeoutMs'],[{...waits,applied:false}]]);
+ const settings=async id=>(({confirmSlots,timeoutMs,enabled})=>[confirmSlots,timeoutMs,enabled])((await read(id)).definition);
+ assert.deepEqual([await settings(first.ids[801]),(await settings(first.ids[802]))[0]],[[2,5000,true],1]);
  assert.deepEqual([again.receipt.broughtBack.map(row=>row.name),again.receipt.alreadyWatched.map(row=>row.localMonitor.id),again.receipt.counts.activeChecks],[['Site 801'],[first.ids[802]],2]);
  assert.deepEqual([again.ids[801],again.ids[802],again.receipt.people],[first.ids[801],first.ids[802],first.receipt.people]);
  for(let i=0;i<2;i++)assert.deepEqual(await next(),[site(801),site(802),site(803)]);
@@ -120,5 +127,9 @@ await withScheduledInstallation(async f=>{
  await completeSecondFactor(origin,f.cookie,f.fetcher,f.now(),{renew:true});
  const archive=await f.owner('/api/archive');
  assert.deepEqual([archive.status,archive.data.payload?.productTables.uptime_audit.map(row=>row.action).filter(action=>action.startsWith('pingdom_move_'))],[200,['pingdom_move_apply','pingdom_move_undo','pingdom_move_apply','pingdom_move_undo']],JSON.stringify(archive.data).slice(0,300));
+ // Pingdom's settings replace an edit only where the move is told to, and its preview names what goes.
+ const yes=await move('stage',{capture:capture([801,802,803],{},then+3600,2),replace:[801]},'uptime:import uptime:operate uptime:read');assert.equal(yes.status,200,JSON.stringify(yes.data));
+ const shown=await move('preview',{stage_id:yes.data.stageId},'uptime:import uptime:operate uptime:read');
+ assert.deepEqual(shown.data.broughtBack?.map(row=>[row.name,row.keptEdits,row.replacedEdits]),[['Site 801',[],['timeoutMs']],['Site 803',[],undefined]],JSON.stringify(shown.data));
  console.log('PASS checks moved from Pingdom are visited from the next minute, also those an earlier version left standing still, an outage reaches the imported contact, undo stops them all, and a second move picks up where the first ended');
 });

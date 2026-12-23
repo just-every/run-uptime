@@ -29,7 +29,15 @@ node scripts/pingdom-move.mjs undo --origin "$UPTIME_ORIGIN" --stage-id "$STAGE_
 
 Use `stageId` from stage and `digest` from preview. Use the same Business agent, sponsoring person, client and consent for every step. The Business token, current company policy and native import authority apply at each step. Preview names missing or unsupported data. Apply commits configurations and history together. Replay returns the original check and contact mappings, losses and hold status without changing anything. Undo pauses every check the move brought in, also those you edited since, such as by opening an alert route. It keeps their settings, routes and monitoring evidence and the source contact records, marks each edited check with `edited` in its answer and names them in `notice`. If your policy asks for approval first, the request names them too. Resume a check you want to keep. Replaying apply after undo leaves the checks paused. A stage expires after one hour. Apply clears the staged data immediately.
 
-After an undo you can move again, from the same or newer files. Stage them, then preview and apply. One move can be in place at a time. A check the undone move brought in comes back under its own history: `broughtBack` names it, and its settings and alert route are set up as in the new files, with alerts held again. Its earlier settings stay in its revisions. A check you resumed or left running since is yours: it stays as it is and is listed in `alreadyWatched`. A contact that is still here keeps its name, address and on or off state. Pingdom history that is already here stays, and only what comes after it is added, so files that reach further back add nothing earlier.
+After an undo you can move again, from the same or newer files. Stage them, then preview and apply. One move can be in place at a time. No check is made twice: one the undone move brought in comes back under its own history, with alerts held again, and `broughtBack` names it.
+
+- **What you changed in Uptime stays.** `keptEdits` lists those settings, such as `name`, `intervalMs` or `alertList`. A check you paused yourself stays paused (`enabled`).
+- **Everything else follows Pingdom.** `pingdomChanges` lists what changed there since the last move. `applied` is `false` where your own setting stays instead.
+- **To take Pingdom's settings for a check after all**, stage again with its Pingdom ID: `--replace 123`, once for each check (`replace: [123]` in the stage request). The preview then lists what you give up in `replacedEdits`. Your settings stay in the check's revisions.
+- **A check that runs is yours.** One you resumed or left running since stays exactly as it is. `alreadyWatched` lists it, with what changed at Pingdom.
+- **Checks no longer in the files** stay as they are, listed in `goneAtPingdom`. A check you erased here comes in as a new one, listed in `comesInAnew`.
+
+An alert list set to follow its service, group or installation cannot be held. Such a check gets Pingdom's contacts, held, and `losses` says so. A contact that is still here keeps its name, address and on or off state. Pingdom history that is already here stays, and only what comes after it is added, so files that reach further back add nothing earlier.
 
 | Pingdom data | Uptime result |
 | --- | --- |

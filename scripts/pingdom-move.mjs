@@ -14,6 +14,7 @@ async function run() {
  const {values} = parseArgs({args, options: {
   origin: {type: 'string'}, response: {type: 'string', multiple: true}, 'captured-at': {type: 'string'},
   locations: {type: 'string'}, 'stage-id': {type: 'string'}, digest: {type: 'string'},
+  replace: {type: 'string', multiple: true},
  }});
  if (!values.origin) throw Error('Supply the installation with --origin.');
  const url = new URL(values.origin);
@@ -34,12 +35,13 @@ async function run() {
   return value;
  }
  if (step === 'stage') {
-  if (values['stage-id'] || values.digest) throw Error('Stage accepts response files, capture time and optional location mappings.');
+  if (values['stage-id'] || values.digest) throw Error('Stage accepts response files, capture time, optional location mappings and checks to replace.');
+  if (values.replace?.some(id => !/^[1-9]\d*$/.test(id))) throw Error('Supply a Pingdom check ID with each --replace.');
   const capture = await readPingdomApiFiles({responses: values.response, capturedAt: values['captured-at']});
   const locations = values.locations ? parseJson(decodeDefinitionBytes(await readFile(values.locations)), 'locations file') : {};
-  return post('/api/rer/pingdom-move/stage', {capture, locations});
+  return post('/api/rer/pingdom-move/stage', {capture, locations, ...(values.replace ? {replace: values.replace.map(Number)} : {})});
  }
- if (values.response || values['captured-at'] || values.locations) throw Error('Supply response files and locations to stage first.');
+ if (values.response || values['captured-at'] || values.locations || values.replace) throw Error('Supply response files, locations and checks to replace to stage first.');
  const stageId = values['stage-id'];
  if (!stageId || !hex.test(stageId)) throw Error('Supply the stage handle with --stage-id.');
  const toolArgs = {stage_id: stageId};
