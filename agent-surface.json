@@ -1337,6 +1337,16 @@
       ]
     },
     {
+      "id": "read-watcher",
+      "tool": "uptime.watcher.read",
+      "args": {},
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
       "id": "destination-test",
       "tool": "uptime.destinations.test",
       "args": {
