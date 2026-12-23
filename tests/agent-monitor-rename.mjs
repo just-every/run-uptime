@@ -142,7 +142,7 @@ export async function heartbeatRename({c,cookie,origin,bindings,db,stopBusiness}
  const changed=await c.tool(update,{id,version:previous.revision,definition:{name:'New schedule',intervalMs:120000}});
  assert.equal(changed.result.isError,false,errorCode(changed));
  const version=changed.result.structuredContent.revision;
- assert.equal((await ping(4)).status,400,'an operational revision retires the key');
+ assert.equal((await ping(4)).status,200,'an edit keeps the job\'s key');
  assert.equal((await recovery()).state,null);
  assert.equal((await read()).current.state,'Unknown');
  assert.equal((await http.json('/api/monitors/'+id+'/incidents')).length,1);
