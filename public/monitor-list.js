@@ -1,5 +1,5 @@
 import {checkerWarning,checkerRestart,missingCheckers} from './monitor-status.js';
-import {escape,ago,monitorHref,shownState,tip} from './console-format.js';
+import {escape,ago,monitorHref,shownState,tip,warningTold} from './console-format.js';
 import {checkedFrom,locationNamer} from './monitor-rules.js';
 import {dayClock,scheduleWarning} from './monitor-status.js';
 import {checkingLocations} from './locations.js';
@@ -22,6 +22,7 @@ export function listSummary(data,readUnavailable){
  if(shown.length&&shown.every(state=>state===null))return total;
  const places=[...new Set(checkingLocations(data).map(r=>r.networkLabel))];
  const parts=[total,...STATES.map(([state,word])=>[shown.filter(s=>s===state).length,word]).filter(([count])=>count).map(([count,word])=>`${count} ${word}`)];
+ const ending=data.monitors.filter(m=>m.expiry).length;if(ending)parts.push(`${ending} about to expire`);
  if(places.length)parts.push(`from ${joinNames(places)}`);
  const warning=readUnavailable?'':scheduleWarning(data);
  return (warning?`<strong data-schedule="${escape(data.runner.schedule.state)}">${escape(warning)}</strong><br>`:'')+escape(parts.join(' · '))+(places.length<2&&!data.access?.monitoringOnly?' · <a href="/app/locations">Add a location</a>':'');
@@ -40,6 +41,8 @@ function labels(d){
  const all=[d.project,d.environment,d.service,d.group,d.owner,...(d.tags??[])].filter(Boolean);
  return all.length>1?`${escape(all[0])} <span aria-hidden="true">+${all.length-1}</span><span class="ui-visually-hidden">and ${all.length-1} more labels</span>`:escape(all[0]??'');
 }
+// A certificate or domain with an open warning reads Healthy until it ends, so its line says when that is and who knows.
+const ending=({expiresOn,delivery})=>`<span class="monitor-note maintenance">expires ${escape(new Date(expiresOn+'T00:00:00Z').toLocaleDateString([],{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}))}, ${escape(warningTold(delivery))}</span>`;
 // The line's last part: where a failing monitor fails, when maintenance ends, or how long ago the last check ran.
 function latest(m,state,runners){
  const d=m.definition,t=m.availability?.lastCheckAt;
@@ -49,6 +52,7 @@ function latest(m,state,runners){
  }
  if(state==='Maintenance'&&m.maintenanceEndsAt>Date.now())return `<span class="monitor-note maintenance">until ${escape(dayClock(m.maintenanceEndsAt,Date.now()))}</span>`;
  if(state==='Paused')return '';
+ if(state==='Healthy'&&m.expiry?.expiresOn)return ending(m.expiry);
  return `<span class="monitor-checked">${Number.isSafeInteger(t)&&t>=0&&t<=Date.now()?`checked ${escape(ago(t))}`:'no check yet'}</span>`;
 }
 // The address, then the rest of the line. Each part after the address carries its separator, so a part a phone leaves

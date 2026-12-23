@@ -7,7 +7,7 @@ import {lampRefusals,linkedRecords} from '../domain/incident-work/linked-records
 import {sha} from '../domain/runner-crypto.ts'
 import {partResult} from '../domain/state-reason.ts'
 import {authority,type Context} from './authority.server.ts'
-import {explainedStates,monitorRows,unhealthyMonitors,visibleSchedule,type MonitorState} from './monitor-health.server.ts'
+import {expiringMonitors,explainedStates,monitorRows,unhealthyMonitors,visibleSchedule,type MonitorState} from './monitor-health.server.ts'
 import {readSchedule} from '../domain/scheduled-run.server.ts'
 
 type Range={monitorId?:string;from:number;to:number;limit?:number;cursor?:string}
@@ -86,13 +86,15 @@ async function openNow(env:Bindings,ctx:Context,monitorId:string|undefined,limit
  const recovered=cursor===undefined?await recentlyRecovered(env,access,monitorId,limit,now):null
  const affected=[...new Set(page.map(incident=>incident.monitorId as string))]
  const running=await readSchedule(env,now)
- const [schedule,items,rows,others]=await Promise.all([visibleSchedule(env,access,running,now),detailed(env,access,[...page,...recovered?.page??[]]),
+ const [schedule,items,rows,others,expiring]=await Promise.all([visibleSchedule(env,access,running,now),detailed(env,access,[...page,...recovered?.page??[]]),
   monitorRows(env,access,'m.id IN(SELECT value FROM json_each(?))',[JSON.stringify(affected)],affected.length),
-  cursor===undefined?unhealthyMonitors(env,access,monitorId,now,50,running):null])
+  cursor===undefined?unhealthyMonitors(env,access,monitorId,now,50,running):null,
+  cursor===undefined?expiringMonitors(env,access,monitorId,50):null])
  const states=new Map((await explainedStates(env,access,rows,now,running)).map(state=>[state.id,summary(state)]))
  return {asOf:now,schedule,limit,items:items.slice(0,page.length).map(item=>({...item,current:states.get(item.monitorId)??null})),nextCursor,
   ...(recovered?{recovered:items.slice(page.length).map(item=>({...item,durationSeconds:(item.endedAt-item.startedAt)/1000})),moreRecovered:recovered.more}:{}),
-  ...(others?{withoutIncident:others.items.map(state=>({monitorId:state.id,name:state.name,current:summary(state)})),moreWithoutIncident:others.more}:{})}
+  ...(others?{withoutIncident:others.items.map(state=>({monitorId:state.id,name:state.name,current:summary(state)})),moreWithoutIncident:others.more}:{}),
+  ...(expiring?{expiring:expiring.items,moreExpiring:expiring.more}:{})}
 }
 
 /** With no range, what is open now, what recovered in the last 24 hours and what else is not Healthy. */

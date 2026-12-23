@@ -47,6 +47,14 @@ const undecided=`json_extract(m.definition,'$.enabled')=1 AND NOT COALESCE(json_
  AND NOT EXISTS(SELECT 1 FROM slots s WHERE s.monitor_id=m.id AND s.manual=0 AND s.due_at>json_extract(m.state,'$.evaluatedAt') AND s.lease_until<=?)
  AND COALESCE((SELECT kind FROM outbox WHERE monitor_id=m.id AND kind IN ('slow','slow_recovery') AND status<>'imported-inactive' ORDER BY rowid DESC LIMIT 1),'')<>'slow',0)`
 
+/** Running monitors whose certificate or domain is about to end. They read Healthy until it does. */
+export async function expiringMonitors(env:Bindings,access:Access,monitorId:string|undefined,limit:number){
+ const rows=await monitorRows(env,access,`json_extract(m.definition,'$.enabled')=1 AND COALESCE((SELECT kind FROM outbox WHERE monitor_id=m.id AND kind IN ('expiry','renewal') AND status<>'imported-inactive'
+  ORDER BY rowid DESC LIMIT 1),'')='expiry'${monitorId===undefined?'':' AND m.id=?'}`,monitorId===undefined?[]:[monitorId],limit+1)
+ const open=await openExpiryEvents(env,rows.slice(0,limit).map(row=>row.id))
+ return {items:rows.slice(0,limit).map(row=>({monitorId:row.id,name:JSON.parse(row.definition).name as string,...open.get(row.id)!})),more:rows.length>limit}
+}
+
 const noOpenIncident=`NOT EXISTS(SELECT 1 FROM outbox o WHERE o.monitor_id=m.id AND o.kind='trigger' AND o.status<>'imported-inactive'
  AND ${incidentOpen('o')})`
 

@@ -25,6 +25,8 @@ A job that never got its new check-in address is missed on time. Creating anothe
 
 Checks you made by hand before you import are kept. A list from another product used to create a second check of the same address, or to replace the settings of one with the same name. Now the check or job that is already here stays as it is, the plan names it and says what the file would have set. Uptime's own definition files work as before.
 
+A certificate or domain that is about to end is no longer easy to overlook. Its check reads Healthy until the day it fails. The list of monitors now gives the date and says whether the warning was sent, and to how many contacts. An agent that asks uptime.incidents.list what is broken gets the same under expiring.
+
 Moving in. The Better Stack plan names every monitor, keeps timeouts up to 60 seconds and two monitors of one name, checks from the regions this installation has, and makes a TLS monitor of a certificate reminder. The guides for Better Stack and UptimeRobot give the order of the switch and the way back. Several reviewed route changes can be applied one after the other, and the page on which an owner approves one says in plain words who is told.
 
 Plainer words. An incident mail begins with what happened. An agent reads why a job or a certificate check failed. A check-in job's page says that a hosted installation judges it without a private runner. A webhook template can use alert.title to tell a reminder from the first notice; templates you saved stay as they are. Drills that a hosted installation sends to Slack and webhooks carry their confirmation link.
