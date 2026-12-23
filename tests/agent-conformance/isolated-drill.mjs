@@ -41,8 +41,9 @@ export async function checkDrillStep({step,args,result,tool,outputs}){
   assert.deepEqual(staged.jobs,{});
  }
  if(step.id==='inspect-isolated-drill'){
-  const binding=outputs['bind-isolated-drill'];
-  assert.deepEqual(result,{...binding,alert_id:null,opened_at:null,recovered_at:null,jobs:{}});
+  // The door marks answers that can hold outsiders' words.
+  const {_notice,...drill}=result,binding=outputs['bind-isolated-drill'];
+  assert.deepEqual(drill,{...binding,alert_id:null,opened_at:null,recovered_at:null,jobs:{}});
  }
  if(step.id==='bind-isolated-drill'){
   assert.deepEqual(result,{id:args.id,version:args.version,route_id:args.route_id,state:'bound'});

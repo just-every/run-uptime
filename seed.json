@@ -981,6 +981,22 @@
         "environment": "all"
       },
       {
+        "path": "/api/rer/native-approval-read",
+        "match": "exact",
+        "kind": "credentialed",
+        "class": "agents",
+        "authentication": "POST only. Signed Business read of one request that waits for the owner; 404 on an unpaired installation.",
+        "environment": "all"
+      },
+      {
+        "path": "/api/rer/standing-approvals-read",
+        "match": "exact",
+        "kind": "credentialed",
+        "class": "agents",
+        "authentication": "POST only. Signed Business read of the owner\u2019s lasting choices; Uptime keeps none, so it answers 404.",
+        "environment": "all"
+      },
+      {
         "path": "/api/rer/agent-decisions",
         "match": "exact",
         "kind": "credentialed",

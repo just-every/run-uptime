@@ -16,7 +16,7 @@ export async function exportJournal(env:Bindings){const s=await state(env.DB);re
 export async function productFence(env:Bindings,tables:Tables,metadata:any,later?:any){
  if(metadata)validateJournal(metadata);if(later)validateJournal(later);
  if(!metadata){if(later||(await env.DB.prepare('SELECT 1 FROM rer_portability_journal LIMIT 1').first()))throw new PortabilityError('Legacy archive lacks the erasure source journal');return []}
- const manifest={...metadata,tables:[]},checked=await fence(env.DB,manifest,{},later),hashes=new Set(checked.hashes),guards=[];
+ const manifest={...metadata,tables:[]},checked=await fence({db:env.DB},{metadata:{copies:{}}},manifest,later),hashes=new Set(checked.hashes),guards=[];
  for(const [name,rows] of Object.entries(tables)){
   const info=(await env.DB.prepare(`PRAGMA table_info(${name})`).all<any>()).results.filter(r=>r.pk).sort((a,b)=>a.pk-b.pk);
   for(let offset=0;offset<rows.length;offset+=99){const keys=await Promise.all(rows.slice(offset,offset+99).map(row=>tombstone(metadata.sourceIdentity,name,Object.fromEntries(info.map(c=>[c.name,row[c.name]])))));if(keys.some((hash:string)=>hashes.has(hash)))throw new PortabilityError(`Archive contains erased ${name} record`);guards.push(mutationGuard(env,`NOT EXISTS(SELECT 1 FROM rer_portability_journal WHERE source=? AND tombstone IN (${keys.map(()=>'?').join(',')}))`,[metadata.sourceIdentity,...keys]));}
