@@ -9,7 +9,8 @@ export type PolicyHead = Pick<PolicyState, 'document' | 'paused' | 'revision'> &
   seq: number; iat: number; exp: number; revoked?: PolicyState['revoked']; revision_signature: string | null
 }
 // Receiver metadata is never accepted on the wire. Legacy rows have only claims.
-type Stored = PolicyHead & { receipt_sha256?: string }
+// `adopted_at` stands in a policy that Uptime 0.5.98 or earlier saved. It is no claim of the Business, so a renewal lacks it.
+type Stored = PolicyHead & { adopted_at?: number }
 
 async function sha256(text: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -19,7 +20,7 @@ const binding = (h: PolicyHead) => [h.iss, h.aud, h.sub, h.business]
 // A tool can move to its own domain. adoptPolicy() has matched the incoming
 // audience to this tool's address, so order and identity decide here.
 const installation = (h: PolicyHead) => canonical([h.iss, h.sub, h.business])
-const authority = ({ iat, exp, aud, receipt_sha256, ...claims }: Stored) => canonical(claims)
+const authority = ({ iat, exp, aud, adopted_at, ...claims }: Stored) => canonical(claims)
 function follows(previous: Stored, next: PolicyHead) {
   if (next.seq < previous.seq || installation(previous) !== installation(next)) return false
   if (next.seq === previous.seq) return next.iat > previous.iat && authority(previous) === authority(next)
@@ -53,11 +54,13 @@ export async function installHead(rt: Runtime, next: PolicyHead, compact: string
     SELECT 1,? WHERE (SELECT envelope FROM agent_door_state WHERE id=1) IS ?
       AND ? > max(?,unixepoch('subsec')*1000) AND ${ready} ${pairing.sql}
     ON CONFLICT(id) DO UPDATE SET envelope=excluded.envelope`)
-    .bind(JSON.stringify({ ...next, receipt_sha256: digest }), previous, next.exp * 1000, rt.now(), ...pairing.bindings)
+    .bind(JSON.stringify(next), previous, next.exp * 1000, rt.now(), ...pairing.bindings)
   // Each following statement is conditional on the preceding write. The
   // installed triggers handle bound pending, executing and retryable reads.
   const statements = [write, db.prepare(`INSERT INTO agent_door_events(id,uri,event)
-    SELECT ?,?,? WHERE changes()=1`).bind(event.id, event.uri, JSON.stringify(event))]
+    SELECT ?,?,? WHERE changes()=1`).bind(event.id, event.uri, JSON.stringify(event)),
+  db.prepare(`INSERT INTO uptime_policy_receipt(id,seq,iat,policy_sha256) SELECT 1,?,?,? WHERE changes()=1
+    ON CONFLICT(id) DO UPDATE SET seq=excluded.seq,iat=excluded.iat,policy_sha256=excluded.policy_sha256`).bind(next.seq, next.iat, digest)]
   if (next.revoked) statements.push(db.prepare(`UPDATE agent_door_approvals SET state='expired'
     WHERE changes()=1 AND state='pending' AND json_extract(saved,'$.businessAuthority') IS NULL
       AND (json_extract(saved,'$.principal.agent.id') IN (SELECT value FROM json_each(?1,'$.agents'))
@@ -82,12 +85,13 @@ export async function ownerHead(rt: Runtime, request: Request) {
     (request.headers.has('origin') && request.headers.get('origin') !== rt.options.origin)) return error('origin_refused', 403)
   const raw = await read(rt.options.db)
   if (raw === null) return json({ head: null })
-  const { receipt_sha256, ...h }: Stored = JSON.parse(raw)
+  const { adopted_at, ...h }: Stored = JSON.parse(raw)
+  const receipt = await rt.options.db.prepare('SELECT policy_sha256 FROM uptime_policy_receipt WHERE id=1 AND seq=? AND iat=?').bind(h.seq, h.iat).first<string>('policy_sha256')
   const fingerprints = (kind: 'agents' | 'consents') =>
     Promise.all((h.revoked?.[kind] ?? []).map(id => sha256(canonical([...binding(h), kind, id]))))
   return json({ head: {
     v: h.v, seq: h.seq, revision: h.revision, paused: h.paused, catalogue: h.catalogue, iat: h.iat, exp: h.exp,
-    policy_sha256: receipt_sha256 ?? null, claims_sha256: await sha256(canonical(h)),
+    policy_sha256: receipt, claims_sha256: await sha256(canonical(h)),
     binding_sha256: await sha256(canonical(binding(h))),
     document_sha256: h.document && await document_sha256(h.document),
     revision_signature_sha256: h.revision_signature && await sha256(h.revision_signature),

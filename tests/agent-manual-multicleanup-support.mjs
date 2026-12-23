@@ -14,7 +14,7 @@ import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
 import {relaySnapshotGuard,shownClasses} from './agent-relay-state-support.mjs';
 import {allDeliveredMessages} from './mail-provider-fixture.mjs';
 
-const bookkeeping=new Set(['agent_door_state','agent_door_agents','agent_door_audit',
+const bookkeeping=new Set(['agent_door_state','uptime_policy_receipt','agent_door_agents','agent_door_audit',
  'agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events',
  'agent_door_usage','public_rate_limits']);
 const ordered=rows=>rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));

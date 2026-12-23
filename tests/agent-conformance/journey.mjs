@@ -3,7 +3,7 @@ import {beforeDestinationName,afterDestinationName} from './destination-name.mjs
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {phaseState, rememberDiscovery} from './state.mjs';
-import {nativeHttp} from './http.mjs';
+import {freshFactor, nativeHttp} from './http.mjs';
 import {errorCode} from '../../src/base/modules/agent-door/conformance/protocol.mjs';
 
 const snapshots = new Map();
@@ -115,6 +115,8 @@ export default async function nativeJourney(context) {
  const agent = inventory.agents.find(item => item.specialist === 'monitoring-operator' && !item.revoked);
  assert.ok(agent, 'The native person door identifies the current conformance agent.');
  const change = {id: self.id, version: self.revision, role: 'admin', scopes: []};
+ // A long journey outlives the five minutes for which a second factor counts as fresh.
+ await freshFactor(context);
  const proof = await http.json('/agents/native-proof', {agent_id: agent.id, tool: 'uptime.access.update', arguments: change});
  const denied = await tool('uptime.access.update', {...change, idempotency_key: randomUUID()}, {proofReference: proof.reference});
  assert.equal(errorCode(denied), 'another_administrator_required', 'Even a proved owner cannot edit its own native assignment.');

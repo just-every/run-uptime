@@ -44,8 +44,8 @@ export async function provePolicyEntry({c,worker,origin,cookie,providerRequests}
  const adoptions=before.agent_door_events.filter(row=>row.uri===`${origin}/agents/policy/${payload.seq}`);
  assert.equal(adoptions.length,1,'the door records when it first adopted the sequence');
  assert.ok(Number.isFinite(Date.parse(JSON.parse(adoptions[0].event).at)));
- const {receipt_sha256:receipt,...storedEnvelope}=JSON.parse(before.agent_door_state[0].envelope);
- assert.match(receipt,/^[a-f0-9]{64}$/,'the door keeps the digest of the exact signed policy');
+ const storedEnvelope=JSON.parse(before.agent_door_state[0].envelope),[receipt]=before.uptime_policy_receipt;
+ assert.deepEqual([receipt.seq,receipt.iat],[payload.seq,payload.iat]);assert.match(receipt.policy_sha256,/^[a-f0-9]{64}$/,'the door keeps the digest of the exact signed policy');
  assert.deepEqual(storedEnvelope,payload,'the signed null document is the current policy envelope');
  assert.deepEqual(before.agent_door_agents,[]);
  assert.deepEqual(before.agent_door_audit,[]);

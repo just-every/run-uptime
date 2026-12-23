@@ -29,6 +29,7 @@ export function nativeHttp({request, origin, cookie}) {
  return {send, json};
 }
 
+// Always a new proof: one that is still fresh now can end its five minutes before the phase does.
 export async function freshFactor({request, origin, cookie}) {
- return completeSecondFactor(origin, cookie, (url, init) => request(url, {...init, headers: {...edgeHeaders, ...init.headers}}));
+ return completeSecondFactor(origin, cookie, (url, init) => request(url, {...init, headers: {...edgeHeaders, ...init.headers}}), Date.now(), {renew: true});
 }

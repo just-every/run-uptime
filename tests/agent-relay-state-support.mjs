@@ -60,9 +60,10 @@ export function shownClasses(answer,classes,message='the answer names the classe
 
 // A request that was decided keeps who, when, which record and what was done. The arguments, the names in it and the
 // company authority it waited with are gone.
-export function closedSummary({target,arguments:sent,...kept}) {
- const {id,...named}=target;
- return {...kept,target:{id},withheld:[...Object.keys(named).map(name=>'target.'+name),...(sent===undefined?[]:['arguments'])]};
+// So is a line longer than a label: it can hold contents.
+export function closedSummary({target,arguments:sent,items,...kept}) {
+ const {id,...named}=target,short=items?.filter(item=>item.length<=200);
+ return {...kept,...(short?.length?{items:short}:{}),target:{id},withheld:[...Object.keys(named).map(name=>'target.'+name),...(short?.length===items?.length?[]:['items']),...(sent===undefined?[]:['arguments'])]};
 }
 export function closedRequest({args,reads,businessAuthority,...kept}) {return {...kept,summary:closedSummary(kept.summary)}}
 

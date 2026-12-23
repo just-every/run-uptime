@@ -9,7 +9,7 @@ import {autonomousPolicy,heldPolicy,accessToken} from '../src/base/modules/agent
 import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs';
 import {auditRows} from '../src/base/modules/agent-door/conformance/audit.mjs';
 
-const bookkeeping=new Set(['agent_door_state','agent_door_agents','agent_door_audit',
+const bookkeeping=new Set(['agent_door_state','uptime_policy_receipt','agent_door_agents','agent_door_audit',
  'agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events',
  'agent_door_usage','public_rate_limits']);
 const nativeEffects=new Set(['incident_comments','incident_comment_history','incident_timeline','uptime_audit']);

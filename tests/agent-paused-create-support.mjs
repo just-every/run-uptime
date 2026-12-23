@@ -10,7 +10,7 @@ import {errorCode} from '../src/base/modules/agent-door/conformance/protocol.mjs
 // review, event and usage records, plus the HTTP admission rate counter.
 // In particular, no authentication, runner, custody or scheduling table is
 // exempted by a prefix or by being empty in this installation.
-const bookkeeping=new Set(['agent_door_state','agent_door_agents','agent_door_audit',
+const bookkeeping=new Set(['agent_door_state','uptime_policy_receipt','agent_door_agents','agent_door_audit',
  'agent_door_calls','agent_door_approvals','agent_door_reviews','agent_door_events',
  'agent_door_usage','public_rate_limits']);
 const creations={monitors:'id',revisions:'monitor_id',evidence_generation:'monitor_id',uptime_agent_revisions:'monitor_id'};
