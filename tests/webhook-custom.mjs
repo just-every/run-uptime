@@ -1,5 +1,11 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {createHmac,randomBytes} from 'node:crypto';import {webhookFixture} from './webhook-custom-support.mjs';import {fixture} from './resilience/support.mjs';
 const headerSecret=randomBytes(32).toString('hex');
+test('a text message template can tell a reminder from the first notice',async()=>{
+ const {normalizeWebhookTemplate,webhookTemplateVariables}=await import('../src/domain/webhook-template.mjs');
+ assert.ok(normalizeWebhookTemplate({version:1,method:'POST',mode:'json',template:'{"text":"{{alert.title}}"}',headerNames:[]}));
+ const title=(kind,title)=>webhookTemplateVariables({kind,title,monitorName:'Shop',observedAt:1})['alert.title'];
+ assert.deepEqual([title('trigger','Down: Shop'),title('reminder','Reminder 1: Shop'),title('recovery','Recovered: Shop')],['Down: Shop','Reminder 1: Shop','Recovered: Shop']);
+});
 test('reviewed custom webhooks preserve receiver formats, exact signed bytes, local secrets and inactive portable history',async()=>{
  let edge,receiving;try{edge=await webhookFixture();const {f,records,url}=edge;
  const request=async(path,body,method)=>{const r=await f.request(path,{...(body===undefined?{}:{body}),...(method?{method}:{})});assert.ok(r.status>=200&&r.status<300,JSON.stringify(r));return r.data};

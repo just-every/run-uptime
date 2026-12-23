@@ -4,7 +4,7 @@ export const WEBHOOK_UNAVAILABLE='Unavailable';
 const bytes=value=>new TextEncoder().encode(value).byteLength;
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const names=['monitor.id','monitor.name','monitor.url','monitor.type','monitor.tags','monitor.group',
- 'alert.type','alert.code','alert.name','alert.details','alert.timestamp','alert.startedAtUtc','alert.startedAtLocal','alert.timeZone',
+ 'alert.type','alert.code','alert.name','alert.title','alert.details','alert.timestamp','alert.startedAtUtc','alert.startedAtLocal','alert.timeZone',
  'alert.durationSeconds','alert.durationHuman','incident.key','incident.startedAtUtc','incident.endedAtUtc','event.id','console.url',
  'locations.failed','locations.outcomes','http.status','response.timeMs','assertion.failed','ssl.expiryDate','ssl.daysLeft',
  'domain.expiryDate','domain.daysLeft','heartbeat.lastReceiptAtUtc','alert.contacts','monitor.customFields'];
@@ -93,7 +93,7 @@ export function webhookTemplateVariables(event,{timeZone:zone='America/Chicago'}
   'monitor.id':event.monitorId,'monitor.name':event.monitorName,'monitor.url':event.url,'monitor.type':context.monitorType,
   'monitor.tags':context.monitorTags,'monitor.group':context.monitorGroup,'alert.type':type,
   'alert.code':({down:1,up:2,expiry:3})[type],'alert.name':({down:'Down',up:'Up',test:'Test',expiry:'Expiry warning',slow:'Slow',renewal:'Renewal',dependency:'Provider issue',dependency_recovered:'Provider recovered'})[type],
-  'alert.details':incident.originalReason??event.explanation,'alert.timestamp':clock(event.observedAt)?Math.floor(event.observedAt/1000):undefined,
+  'alert.title':event.title,'alert.details':incident.originalReason??event.explanation,'alert.timestamp':clock(event.observedAt)?Math.floor(event.observedAt/1000):undefined,
   'alert.startedAtUtc':iso(started),'alert.startedAtLocal':localTime(started,zone),'alert.timeZone':zone,
   'alert.durationSeconds':incident.downtimeSeconds,'alert.durationHuman':incident.downtimeHuman,
   'incident.key':event.incidentKey,'incident.startedAtUtc':iso(incident.confirmedStartedAt),'incident.endedAtUtc':iso(incident.confirmedRecoveredAt),
