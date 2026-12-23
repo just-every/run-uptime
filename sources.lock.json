@@ -8230,6 +8230,82 @@
       "sha256": "b0075e648c8e2e6e6a3bcb2a53838154f3c5635131e7538f66d5a6a94a4d3c7b",
       "executable": false
     },
+    "switch-key/compare.mjs": {
+      "sha256": "aad030247c0521decbb8fee14bcbfa66c0fa0528bcee6364ebe51c832e1b8615",
+      "executable": false
+    },
+    "switch-key/history.mjs": {
+      "sha256": "f704cbc38862e903976e0a22b1963ea4908de38ead797ca17903fc6949d1f09e",
+      "executable": false
+    },
+    "switch-key/history/broken-outages.csv": {
+      "sha256": "6524bcf56e526e32229e76d69888e9f19e826d298b2c884c617806568d63b79e",
+      "executable": false
+    },
+    "switch-key/history/cloudwatch-api.json": {
+      "sha256": "2df9a293d2a261d7fd020c1f0186939fa764e35ae48c2e847a3045abaf022114",
+      "executable": false
+    },
+    "switch-key/history/events.json": {
+      "sha256": "f2fc10e6e227fb035ed0ac4f1512819c7d0cc87bf92ef7498ea3b207b90a0d33",
+      "executable": false
+    },
+    "switch-key/history/nearly-empty.json": {
+      "sha256": "c4d778e826cf46b0e0ae03533878ccf9f235de509fc84ee320ef7f7f8a3d6b39",
+      "executable": false
+    },
+    "switch-key/history/outages-local-times.csv": {
+      "sha256": "6285f76e1b039520784aca7043f815319603eec19105ceb188a110378a47e92b",
+      "executable": false
+    },
+    "switch-key/history/pingdom-api.json": {
+      "sha256": "111029c99989e28e79fe000fb427fa054e338643204eb8f4e77ffe1fd8bbe9ec",
+      "executable": false
+    },
+    "switch-key/judgement.json": {
+      "sha256": "155cae17a26daa732645432e3456bf8fb0695aca5ff103202b2db99dc35d1c46",
+      "executable": false
+    },
+    "switch-key/live.mjs": {
+      "sha256": "be823928cb9b5a9c3de8ce7a9e6d0ad8f01ba7964a660b0cc70f2362b2942807",
+      "executable": false
+    },
+    "switch-key/other-answers.json": {
+      "sha256": "718f6ce5892a28c8f344eeeefe311adbfef04aaf52336c10a350d8232115b461",
+      "executable": false
+    },
+    "switch-key/REPORT.md": {
+      "sha256": "dd385ebe786a23a326479deb75e832b87f474434449a19bc5c8e806c66728554",
+      "executable": false
+    },
+    "switch-key/run.md": {
+      "sha256": "faaabd86b23381d45cd6584224cf864022019ad1b10ee08865c70c3d18c85487",
+      "executable": false
+    },
+    "switch-key/run.mjs": {
+      "sha256": "a94434fb1dcad5740034532306ff14a28e9fa21cbeada7ea4060330005c901b3",
+      "executable": false
+    },
+    "switch-key/setup.json": {
+      "sha256": "396b587ad423037fe835b61299e6f8446f9afe35ca7d334bbc8a7691d441497a",
+      "executable": false
+    },
+    "switch-key/setup.mjs": {
+      "sha256": "1ec428eca48d4b8ccf3e81507bbb62a0cd43186e818e5fabf5da1f89a013019e",
+      "executable": false
+    },
+    "switch-key/truth.json": {
+      "sha256": "b0e32451b2b587acaa8f47d8ba5b65f0361129dc894094bb982e983d0c1ee453",
+      "executable": false
+    },
+    "switch-key/truth.mjs": {
+      "sha256": "a855bf2bc7cd5fb5fcf404e1a068aff625261548ac77103297f07a7ab3bf8a79",
+      "executable": false
+    },
+    "switch-key/world.mjs": {
+      "sha256": "076681253b188381a5de796224073a96595af1efeed914f967a0cb58f60a1cb6",
+      "executable": false
+    },
     "TARGET.md": {
       "sha256": "8dff0b899ae46654414bf2a03733c2cf2fd4e0701c1572ee2a6a46b6822e00a2",
       "executable": false
