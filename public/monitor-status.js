@@ -86,7 +86,7 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
   case 'Degraded':return withoutExternal(m,seen,where)??'Some checks failed. Waiting to confirm.';
   case 'Recovering':return `Passing again. Confirming recovery (${Math.min(state.recoveryStreak??0,d.recoverSlots)} of ${d.recoverSlots} checks).`;
   case 'Maintenance':return `In maintenance${m.maintenanceEndsAt>now?` until ${dayClock(m.maintenanceEndsAt,now)}`:''}`;
-  case 'Unknown':return checked?'No recent result. Waiting for the next check.':`Waiting for the first check from ${where}.`;
+  case 'Unknown':return d.type==='heartbeat'?'Waiting for the job’s check-in. Uptime calls the job down if none arrives by its deadline.':checked?'No recent result. Waiting for the next check.':`Waiting for the first check from ${where}.`;
   default:return 'Status unavailable.';
  }
 }
