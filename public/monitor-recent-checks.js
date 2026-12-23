@@ -83,7 +83,7 @@ function spanRow(row,monitor,now){
  const paused=row.kind==='paused',until=monitor.maintenanceEndsAt;
  const whole=t=>`<span class="keep-line">${escape(clock(t))}</span>`;
  const when=row.to===null?(row.fromKnown?`since ${whole(row.from)}`:'ongoing'):row.fromKnown?range(row.from,row.to):`until ${whole(row.to)}`;
- const what=paused?['No scheduled checks while paused']:row.to===null?[...(until>now?[`Until ${dayClock(until,now)}`]:[]),'checks continue, alerts are suppressed']:['Checks continued, alerts were suppressed'];
+ const what=paused?['No scheduled checks while paused']:row.to===null?[...(until>now?[`Until ${dayClock(until,now)}`]:[]),'checks continue, new alerts are suppressed']:['Checks continued, new alerts were suppressed'];
  return `<div class="slot-row slot-span" ${rowData(row,` data-key="${row.kind}-${row.from}" data-from="${row.from}" data-to="${row.to??''}"`)}>${timeCell(when,row.to??row.from)}${hiddenDot}${resultCell(row.kind,paused?'Paused':'Maintenance')}${hiddenDot}<span class="slot-meta">${metaLine(what)}</span></div>`;
 }
 export function historyMarkup(timeline,monitor,runners){

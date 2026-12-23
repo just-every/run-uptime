@@ -26,6 +26,14 @@ function crossed(history:Revision[],opening:any,now:number){
  })
 }
 
+// An outage from before the work is not the work's: its later contacts and reminders go on during the window, while checks
+// still see it. They wait when the window pauses the checks, for nothing says it goes on, and when the planned window
+// began before the outage (saved after the work had started), for then the work may have caused it.
+function heldByWork(definition:any,opening:any,now:number){
+ const planned=activeMaintenance({...definition,maintenanceUntil:0},now)
+ return planned?.mode==='pause'||planned?.startsAt<=opening?.observedAt
+}
+
 // Scope the snapshot to live work. Polling passes a relation of eligible monitors
 // into SQL before LIMIT. Claims and grants rebuild it for just the named job.
 export async function incidentProof(env:Bindings,id?:string){
@@ -47,7 +55,6 @@ export async function incidentProof(env:Bindings,id?:string){
  const now=Date.now(),proofs:Proof[]=[]
  for(const row of rows.results){
   const definition=JSON.parse(row.definition),state=JSON.parse(row.state)
-  if(activeMaintenance(definition,now))continue
   // The proof starts on the aligned minute but lasts until its next real edge.
   // A minute-aligned end would refuse a grant issued just before :00.
   const clock=overviewClock(now),ahead=overviewClock(now,true)
@@ -57,8 +64,9 @@ export async function incidentProof(env:Bindings,id?:string){
   const history:Revision[]=JSON.parse(row.history).reverse()
   const latest=history.at(-1)
   if(!latest||latest.revision!==row.revision||latest.definition!==row.definition)continue
-  let opening=state.notificationOpen?state.incidentKey:null
-  if(opening&&crossed(history,JSON.parse(row.opening),now)){
+  const opened=JSON.parse(row.opening)
+  let opening=state.notificationOpen&&!heldByWork(definition,opened,now)?state.incidentKey:null
+  if(opening&&crossed(history,opened,now)){
    const snapshot=await attemptSnapshot(env,row.id,row.revision,definition,now,undefined,true)
    const edges=[clock.attempts(definition,snapshot.slots),ahead.attempts(definition,snapshot.slots)]
    const projected=projectRecentAttempts(definition,snapshot.slots,snapshot.observations,now,snapshot.checkpoint,

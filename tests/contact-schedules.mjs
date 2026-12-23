@@ -58,7 +58,7 @@ test('contact schedules survive restart, stop on recovery/ack, and never replay 
  }finally{await restarted?.dispose();await f.close()}
 });
 
-test('maintenance holds existing contacts before runner reservation and resumes only the original incident',async()=>{
+test('an outage from before maintenance still reaches its later contact and ends during the window; the work itself is silent',{timeout:120000},async()=>{
  const f=await fixture()
  try{
   const api=async(path,body,runner)=>{
@@ -70,47 +70,66 @@ test('maintenance holds existing contacts before runner reservation and resumes 
   const calls=[]
   const dispatch=()=>dispatchNotifications(rpc,{async send(wire,start){
    await start()
-   calls.push(JSON.parse(wire.body).kind)
+   calls.push(new URL(wire.url).pathname.slice(1)+' '+JSON.parse(wire.body).kind)
    return {status:200,headers:{},body:''}
   }})
-  const contact=await api('/api/notifications/destinations',{name:'Duty',kind:'webhook',url:'https://alerts.example.com/incident'})
+  const contact=await api('/api/notifications/destinations',{name:'Duty',kind:'webhook',url:'https://alerts.example.com/duty'})
+  const later=await api('/api/notifications/destinations',{name:'Manager',kind:'webhook',url:'https://alerts.example.com/manager'})
   const monitor=await f.monitor({runners:[f.first],canary:true})
-  const check=async()=>{
+  const route={scope:'monitor',mode:'selected',destinationIds:[contact.id,later.id],expectedRevision:0,
+   contactSettings:{[later.id]:{delayMinutes:1,repeatMinutes:0,maxRepeats:null,recovery:true,stopOnAck:false}}}
+  const plan=await api(`/api/monitors/${monitor.id}/alert-route/preview`,route)
+  await api(`/api/monitors/${monitor.id}/alert-route/apply`,{...route,digest:plan.digest})
+  const check=async target=>{
+   if(target){f.modes.target=target;await new Promise(resolve=>setTimeout(resolve,5100))}
    const task=await f.claim(f.first)
    assert.equal(task.monitorId,monitor.id)
    assert.equal((await f.submit(f.first,task,[await f.evidence(task)])).status,200)
   }
   const monitorIds=[monitor.id]
-  for(const kind of ['trigger','recovery']){
-   await check()
-   const job=async()=>(await api('/api/notifications')).deliveries.find(j=>j.event.kind===kind)
-   const before=await job()
-   const input={monitorIds,window:{id:'work',name:'Upgrade',mode:kind==='trigger'?'pause':'suppress',
-    timeZone:'UTC',startsAt:Date.now()-1000,endsAt:Date.now()+60000}}
+  const work=async mode=>{
+   const input={monitorIds,window:{id:'work',name:'Upgrade',mode,timeZone:'UTC',startsAt:Date.now(),endsAt:Date.now()+600000}}
    const {digest}=await api('/api/maintenance/preview',input)
    await api('/api/maintenance/apply',{...input,digest})
-   await api('/api/notifications/destinations/'+contact.id+'/test',{})
-   await dispatch()
-   assert.equal((await job()).attempts,0)
-   assert.equal(calls.at(-1),'test')
-   await api('/api/maintenance/cancel',{monitorIds,windowId:'work'})
-   if(kind==='trigger'){
-    await dispatch()
-    assert.deepEqual(calls,['test'])
-    await new Promise(resolve=>setTimeout(resolve,5100))
-    await check()
-   }
-   await dispatch()
-   const after=await job()
-   assert.equal(after.id,before.id)
-   assert.equal(after.state,'accepted')
-   assert.equal(after.attempts,1)
-   if(kind==='trigger'){
-    f.modes.target=200
-    await new Promise(resolve=>setTimeout(resolve,5100))
-   }
   }
-  assert.deepEqual(calls,['test','trigger','test','recovery'])
+  const finish=()=>api('/api/maintenance/cancel',{monitorIds,windowId:'work'})
+  const job=async()=>(await api('/api/notifications')).deliveries.find(j=>j.event.kind==='trigger'&&j.destinationId===contact.id)
+
+  // A window that pauses the checks holds the alarm: nothing shows that the outage goes on.
+  await check()
+  const before=await job()
+  await work('pause')
+  await api('/api/notifications/destinations/'+contact.id+'/test',{})
+  await dispatch()
+  assert.equal((await job()).attempts,0)
+  await finish()
+  await dispatch()
+  assert.deepEqual(calls,['duty test'])
+  await check(503)
+  await dispatch()
+  const after=await job()
+  assert.equal(after.id,before.id)
+  assert.equal(after.state,'accepted')
+  assert.equal(after.attempts,1)
+
+  // A window that keeps checking lets this older outage go on: the later contact is told when due.
+  await work('suppress')
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,before.event.observedAt+60000-Date.now())))
+  await check(503)
+  await dispatch()
+  assert.deepEqual(calls,['duty test','duty trigger','manager trigger'])
+  // It ends during the window, and both hear so then.
+  await check(200)
+  await dispatch()
+  assert.deepEqual(calls.slice(3).sort(),['duty recovery','manager recovery'])
+  // The work takes the target down and up again. Nobody hears of that, nor of the recovery once more afterwards.
+  await check(503)
+  await dispatch()
+  await check(200)
+  await finish()
+  await check(200)
+  await dispatch()
+  assert.equal(calls.length,5)
  }finally{await f.close()}
 })
 

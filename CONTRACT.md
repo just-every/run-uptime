@@ -494,7 +494,7 @@ The primary journey: an operator moves their monitors from UptimeRobot or Pingdo
 
 *Tier:* Core
 
-**Requirement.** One-time and recurring windows target monitors/groups with US time zones, daylight-saving handling, preview and audit. Buyers choose notification suppression or execution pause explicitly; reports show maintenance separately and retain denominator and underlying observations. Expiry re-evaluates actual evidence and cannot emit orphan recovery.
+**Requirement.** One-time and recurring windows target monitors/groups with US time zones, daylight-saving handling, preview and audit. Buyers choose notification suppression or execution pause explicitly; reports show maintenance separately and retain denominator and underlying observations. A window holds back only failures that begin during it: an incident from before it recovers during a suppress window to those who accepted it, and an execution pause proves no recovery. Expiry re-evaluates actual evidence and cannot emit orphan recovery.
 
 **Acceptance.**
 1. Schedule a New York recurring maintenance window across a DST transition and a one-time group window; fail a monitor during each, restart, end/cancel the window and inspect preserved results, suppression and reports.
