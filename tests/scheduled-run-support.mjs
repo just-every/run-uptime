@@ -97,7 +97,8 @@ export async function withScheduledInstallation(prove,{bindings:extra={}}={}){
   /** One scheduled run, and the checks it queued. True when the run did not report a failure. */
   const run=async()=>{
    const started=visits.length,answer=await post({scheduled:true});await answer.text();
-   for(let quiet=0,seen=started,i=0;quiet<8&&i<100;i++){await new Promise(done=>setTimeout(done,50));if(visits.length===seen)quiet++;else{quiet=0;seen=visits.length}}
+   // The queue hands a check over a moment later, on a busy computer much later: nothing at all is believed only after two seconds.
+   for(let quiet=0,seen=started,i=0;quiet<(seen===started?40:8)&&i<100;i++){await new Promise(done=>setTimeout(done,50));if(visits.length===seen)quiet++;else{quiet=0;seen=visits.length}}
    return answer.status===200;
   };
   // Start early in a real minute, so one run and what it queued stay inside it.

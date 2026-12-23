@@ -45,7 +45,7 @@ export async function proveLocalArchiveResume(source,installation){
   });
   const process=run(site,direction,path);
   try{
-   await Promise.race([observed,process.done.then(({code,signal,receipt})=>{throw Error(`Local command ended before the interruption probe (\${receipt?.reason??signal??code})`)})]);
+   await Promise.race([observed,process.done.then(({code,signal,receipt})=>{throw Error(`Local command ended before the interruption probe (${receipt?.reason??signal??code})`)})]);
    // This exact group was created by this test; no shared process is targeted.
    globalThis.process.kill(-process.child.pid,'SIGKILL');
    assert.equal((await process.done).signal,'SIGKILL');
