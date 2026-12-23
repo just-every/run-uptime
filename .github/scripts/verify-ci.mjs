@@ -1,4 +1,4 @@
-// Local and CI verification use the same eight groups of public-door journeys.
+// Local and CI verification use the same groups of public-door journeys.
 import {appendFile} from 'node:fs/promises';
 import {planVerification} from '../../scripts/verify-plan.mjs';
 import {reviewedReaders} from './verify-readers.mjs';
