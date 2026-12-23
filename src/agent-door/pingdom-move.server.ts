@@ -95,7 +95,7 @@ export function pingdomMoveTools(env: Bindings): ToolDefinition[] {
    outputSchema: {type: 'object'}, classes, clauses: ['MIGRATE-002'], untrusted: true,
    summary: async () => {
     const edited = name === 'undo' ? await editedSinceMove(env) : []
-    return {target: {name: 'Pingdom company move'}, items: [title, ...(edited.length ? [`Edited in Uptime since the move, and stopped too: ${edited.length} checks`, ...edited.slice(0, 20)] : [])]}
+    return {target: {name: 'Pingdom company move'}, items: [title, ...(edited.length ? [`Edited in Uptime since the move, and stopped too (${edited.length}):`, ...edited.slice(0, 20)] : [])]}
    },
    async classify(input, context, completed) {
     await authority(env, context, 'import', [], undefined, true)
