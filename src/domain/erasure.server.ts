@@ -33,7 +33,6 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  const sponsor=actor.kind==='operator'?actor.ref:verifiedSponsor;
  const actingOwner=sponsor?await env.DB.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(sponsor).first<any>():null;
  if(sponsor&&!actingOwner)throw Error('Owner authorization required');
- const business=kind==='monitor'&&!disposable?await businessErasureScope(env,id,JSON.parse(entity.definition).name):{namespaces:[],uploads:[],archives:[]},businessNamespaces=business.namespaces;
  // Capture counts before discovering dependents: a job or credential arriving
  // while planning must invalidate the transaction, including uncaptured rows.
  // Scoped removal fences the selected monitor and each related set below.
@@ -46,6 +45,7 @@ export async function erase(env:Bindings,kind:'monitor'|'destination'|'operator'
  // replays, captured mail, archive history) needs its whole table to stand still, so a busy installation can still erase one.
  const fenced=kind==='monitor'?allNames.filter(({name})=>/^(?:ik_|uptime_business_|pingdom_move_)/.test(name)||['integration_replays','rer_mail_development_outbox','archive_history'].includes(name)):allNames;
  const initialCounts=fenced.length?await env.DB.batch(fenced.map(({name})=>env.DB.prepare(`SELECT COUNT(*) n FROM "${name}"`))):[];
+ const business=kind==='monitor'&&!disposable?await businessErasureScope(env,id,JSON.parse(entity.definition).name):{namespaces:[],uploads:[],archives:[]},businessNamespaces=business.namespaces;
  const incidentIds=kind==='monitor'?(await env.DB.prepare("SELECT id FROM outbox WHERE monitor_id=? AND kind='trigger'").bind(id).all<{id:string}>()).results.map(row=>row.id):[];
  const plans:Selection[]=[],discoveryGuards:D1PreparedStatement[]=[],jobIds:string[]=[],jobRows:{id:string;event:string}[]=[],destinationCredentials:string[]=[];
  // A staged company capture can contain this entity under a source identity.
