@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.98 — 2026-12-23
+
+Uptime no longer gives up on an on-call tool that is down when an outage starts, and it tells you when a contact did not take an alarm. A job's check-in address now survives a pause and every edit. A company can move in from Pingdom, go back and come in again without losing its edits, and an agent can practise the deployment before there is a Cloudflare account. Update soon if an on-call tool or a signed webhook takes your alarms.
+
+An alarm that is not taken. Uptime tried six times in about five minutes and then dropped the alarm. If the tool came back later, nobody was paged and nobody heard why. Now it offers the same alarm again, about every five minutes in the first hour and every fifteen after that, until the tool takes it or the outage is over. It is one alarm with one ID, so nobody is paged twice, and nothing arrives after the outage. You are told in another way: at once if the alarm is refused for good, otherwise about two minutes after the first try, and once more when it is taken or over. That message goes to another email or Slack contact that confirmed a drill, or else to the owner's sign-in address. It needs working email or such a contact. A retry limit of your own still ends the delivery. An alarm that was already waiting when you update keeps the old limit.
+
+Job checks. Pausing a job check ended the address its job calls. After you resumed it, the job's calls were refused and a false "Down" mail followed. The address and key now stay through pause, resume, a new schedule and every other edit. They end only when you replace them, turn the check into another type or delete it. A job check that was paused or edited on an earlier version may already have lost its address: open it, choose Create or replace check-in URL, and give the job the new one. A new job check that runs every few minutes no longer turns Unknown between two calls. Existing checks keep their setting: raise "Unknown after" where you see this.
+
+Moving in from Pingdom again. A second import kept nothing of what you had changed in Uptime. Now names, intervals, alert lists and pauses set in Uptime stay, and the preview lists what changed at Pingdom. To give up an edit for Pingdom's setting, name the check with --replace. Undo names the checks you edited that stop too, before anybody approves it.
+
+The dry run before you switch. It called some outages alerted that Uptime would not have seen, such as a page that answered with the wrong text. It now tries every minute a check could have run, names who would have been told and who would not, and says so when nobody can tell. It counts an outage listed twice once, counts a check that is switched off as silent, and can be told that the old service reached nobody. Only running both services side by side shows everything.
+
+The practice deployment. rer deploy --dry-run printed its whole plan and then ended as an error when something was still missing. It now succeeds and lists what the real deployment needs. A wrong value is still an error, and the real deployment still refuses until everything is there.
+
+Smaller things. The weekly mail says how many checks are paused, and no longer says "all healthy" when most are. Running a paused check by hand, or creating a disposable check that starts at once, is refused with the reason.
+
+There is no migration, and no dependency or setting changes. The update itself sends no mail.
+
+To undo, return the code to v0.5.97 on the same stores. Alarms still being offered then end after ten minutes, and you are not told; look at open outages first. Job addresses that work go on working, but pausing or editing a job check there ends its address again. Kept edits, contacts and history stay. Never rewind data or replay checks, approvals or deliveries.
+
 ## 0.5.97 — 2026-12-23
 
 You can now move the end of a quiet window in one act, with no gap in which people are paged. A copy of Uptime on your own computer says plainly when nobody is told and when an outage cannot be confirmed, and it no longer fills the disk. The public pages take a newcomer to a watched site.
