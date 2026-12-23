@@ -7,7 +7,7 @@ import {startClaim} from './notification-grant.server.ts'
 import {claimNotification} from './notification-claims.server.ts'
 import {notificationProtocols} from './notification-protocols.ts'
 import {retireObsoleteCredentials} from './notification-credentials.server.ts'
-import {retireDrillTokens} from './alert-drills.server.ts'
+import {retireDrillTokens,withDrillBody} from './alert-drills.server.ts'
 import {IndependentSteps} from './independent-steps.ts'
 import {hostedInstallation} from './hosted-runner.ts'
 import {boundedBody} from './worker-http.server.ts'
@@ -27,6 +27,8 @@ class WorkerNotificationRepository extends NotificationRepository {
  async claim(id:string,now:number,leaseMs:number){
   return this.token=await claimNotification(this.env,id,now,leaseMs,this.reservation,null,this.incident)
  }
+ // As for a private runner: a drill carries its confirmation link only while this claim is being sent.
+ async get(id:string){return withDrillBody(this.env,await super.get(id))}
  async start(id:string){
   this.phase='authorizing'
   const grant=await startClaim(this.env,id,this.token,this.reservation,null,this.incident)

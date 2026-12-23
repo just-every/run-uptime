@@ -65,7 +65,7 @@ try{
  for(const phase of ['dnsMs','connectMs','tlsMs','ttfbMs'])assert.equal(diagnostic.phases[phase],null);
  assert.equal((await call('/api/monitors/'+dnsMonitor.id,{...dnsMonitor.definition,enabled:false},cookie,'PATCH')).status,200);
  const webhook=await json(await call('/api/notifications/destinations',{name:'Receiver',kind:'webhook',url:'https://hooks.example.com/uptime'},cookie));
- await json(await call('/api/notifications/destinations',{name:'Team channel',kind:'slack',url:'https://hooks.slack.com/services/T000/B000/XXXX'},cookie));
+ const teamChannel=await json(await call('/api/notifications/destinations',{name:'Team channel',kind:'slack',url:'https://hooks.slack.com/services/T000/B000/XXXX'},cookie));
  const down=await json(await call('/api/monitors',{name:'Down service',url:'https://down.example.test/health',retries:0,confirmSlots:1,recoverSlots:1},cookie));
  const gone=await json(await call('/api/monitors',{name:'Lapsed domain',url:'https://gone.example.test/',retries:0,confirmSlots:1,recoverSlots:1},cookie));
 
@@ -104,6 +104,16 @@ try{
 
  // Nothing is sent twice: a later run finds no queued work.
  await scheduled();assert.equal(received.length,4);
+
+ // DRILL-001: the Worker sends the confirmation link itself, and a person who opens it confirms the drill.
+ for(const id of [webhook.id,teamChannel.id])await json(await call(`/api/notifications/destinations/${id}/drill`,{},cookie));
+ await scheduled();
+ const drills=received.splice(4);assert.equal(drills.length,2);
+ const signedDrill=drills.find(d=>d.origin==='https://hooks.example.com'),slackDrill=drills.find(d=>d.origin==='https://hooks.slack.com');
+ assert.ok(JSON.parse(signedDrill.body).drill.confirmUrl.startsWith(origin+'/alert-drill?token='));
+ const slackLink=/Confirm you received it: (\S+)/.exec(JSON.parse(slackDrill.body).blocks.map(block=>block.text?.text??'').join('\n'))?.[1];
+ assert.ok(slackLink?.startsWith(origin+'/alert-drill?token='),'a Slack drill from the Worker carries its confirmation link');
+ assert.match(await (await call(new URL(slackLink).pathname+new URL(slackLink).search)).text(),/Confirm I received this drill/);
 
  // Custom query requests use the same hosted claim and attempt boundary, without a private runner.
  const custom=await json(await call('/api/notifications/destinations',{name:'Custom query receiver',kind:'webhook',enabled:false,url:'https://hooks.example.com/custom?tenant=hosted-private',webhookTemplate:{version:1,method:'GET',mode:'query',template:{name:'{{monitor.name}}',kind:'{{alert.name}}'},headerNames:['X-Api-Key']},webhookHeaders:{'X-Api-Key':headerSecret}},cookie));
