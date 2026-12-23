@@ -68,7 +68,7 @@ async function installation(){
    assert.equal(attempts.length,1,'provider observes one durable attempt before responding');
    const attempt=attempts[0];
    assert.equal(attempt.outcome,'sending');assert.equal(attempt.submitted_at,clock);assert.equal(attempt.finished_at,null);
-   const edge={jobId,subject:message.subject,attempt:structuredClone(attempt),accepted:!interrupt};mail.push(edge);
+   const edge={jobId,subject:message.subject,text:message.content.find(part=>part.type==='text/plain').value,attempt:structuredClone(attempt),accepted:!interrupt};mail.push(edge);
    if(interrupt){observed?.();return new Promise(()=>{})}
    return new Response(null,{status:202,headers:{'x-message-id':'synthetic-uptime-174-accepted'}});
   };
@@ -177,6 +177,18 @@ export async function proveHealthyDigestCustody(){
    });
    f.countTraffic(1);
    console.log('PROBE OPS-001 healthy-digest-accepted: signed scheduled Healthy evidence and Fresh contact -> one accepted provider digest with durable window and attempt, no duplicate across repeated schedules and persistent restart; unchanged history, incidents and target traffic');
+  }finally{await f.close()}
+ }
+ // The mail counts paused checks. With most of them paused it does not call all healthy.
+ for(const [paused,subject,count] of [[1,'Uptime: all healthy','1 of 2 checks is paused'],[2,'Uptime: 2 of 3 checks are paused','2 of 3 checks are paused']]){
+  const f=await installation();
+  try{
+   for(let i=0;i<paused;i++)await f.create(false);
+   await f.establish();
+   await f.preserve(async()=>{await f.schedule();await f.schedule()});
+   assert.deepEqual(f.mail.map(edge=>edge.subject),[subject]);
+   assert.ok(f.mail[0].text.startsWith(count+'. Nothing is checked or alerted there until you resume '),f.mail[0].text);
+   console.log(`PROBE OPS-001 healthy-digest-paused-count: one Healthy and ${paused} paused -> one weekly mail "${subject}" that says ${count}`);
   }finally{await f.close()}
  }
  // The independent lease, contact deadline and evidence deadline are saved

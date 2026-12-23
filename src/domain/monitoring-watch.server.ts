@@ -10,7 +10,7 @@ import {unstartedListed} from './check-setup.server.ts'
 import {legacyMonitoringWarning} from './legacy-monitoring.server.ts'
 // @ts-ignore Edition-owned URL boundary.
 import {publicTarget} from './public-target.mjs'
-import {watchableMonitor,watchDuration,type DueWatch} from './due-watch.server.ts'
+import {ordinaryMonitor,watchableMonitor,watchDuration,type DueWatch} from './due-watch.server.ts'
 async function ownerNotice(env:Bindings,id:string,subject:string,text:string,now:number,retryMs:number){
  if(!mailSender(env))return;
  const owner=await ownerAccount(env);if(!owner)return;
@@ -77,6 +77,11 @@ export async function monitoringWatch(env:Bindings,selfCheck:()=>Promise<Respons
  // Array.every on an empty installation is true, but no enabled check is no evidence of health.
  const monitored=await env.DB.prepare(`SELECT 1 FROM monitors m WHERE json_extract(m.definition,'$.enabled')=1 AND ${watchableMonitor} LIMIT 1`).first();
  if(!monitored||!await healthy())return;
+ // Health is judged on the checks that run. The mail says how many do not, and claims no overall health when most do not.
+ // Practice drills and an agent's own disposable checks are not what the company watches.
+ const watching=await env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(json_extract(m.definition,'$.enabled')=0),0) AS paused FROM monitors m
+  WHERE ${ordinaryMonitor} AND NOT EXISTS(SELECT 1 FROM uptime_agent_disposable_monitors own WHERE own.monitor_id=m.id)`).first<{total:number;paused:number}>(),{total,paused}=watching!;
+ const pausedText=paused?`${paused} of ${total} checks ${paused===1?'is':'are'} paused`:'';
  const warningText=await legacy();
- await ownerNotice(env,digestId,warningText?'Uptime: monitoring configuration needs attention':'Uptime: all healthy',`Scheduled monitoring and runner contact are healthy.${env.UPTIME_HEARTBEAT_URL?' The configured external heartbeat is healthy.':''} Keep the mailbox and phone receiving watcher notices independent of the hosting provider. A missing weekly digest is a signal to investigate.${warningText?`\n\n${warningText}`:''}`,now,retryMs)
+ await ownerNotice(env,digestId,warningText?'Uptime: monitoring configuration needs attention':paused*2>total?`Uptime: ${pausedText}`:'Uptime: all healthy',`${pausedText?`${pausedText}. Nothing is checked or alerted there until you resume ${paused===1?'it':'them'}. Every check that runs is healthy.\n\n`:''}Scheduled monitoring and runner contact are healthy.${env.UPTIME_HEARTBEAT_URL?' The configured external heartbeat is healthy.':''} Keep the mailbox and phone receiving watcher notices independent of the hosting provider. A missing weekly digest is a signal to investigate.${warningText?`\n\n${warningText}`:''}`,now,retryMs)
 }
