@@ -1,6 +1,7 @@
 import type {Bindings} from '../control.server.ts'
 import type {RouteSample} from '../alert-route-filters.ts'
 import {alertRouteSampler} from '../alert-routes.server.ts'
+import {mailSimulated} from '../mail.server.ts'
 import {windowBuckets} from '../availability-buckets.server.ts'
 import {summarizeAvailability} from '../availability-rollup.ts'
 import {switchedOnDefinitions} from '../runner-registration.server.ts'
@@ -26,17 +27,23 @@ const KEPT=20
 
 type Native={id:string;monitor_id:string;startedAt:number;endedAt:number|null;alertAt:number|null;
  /** An alert was made for at least one contact. Without one, no contact was on when the incident opened. */
- told:boolean}
-/** The incidents Uptime's own checks raised, with the first time a contact's provider accepted the alert. */
+ told:boolean
+ /** This copy only recorded an email about it and sent none. */
+ onlyRecorded:boolean}
+const SENDS_NONE='this copy runs on one computer and sends no email'
+/** The incidents Uptime's own checks raised, with the first time a contact's provider accepted the alert. An email that a local
+ * copy recorded and never sent told nobody. */
 async function nativeIncidents(env:Bindings,from:number,to:number):Promise<Native[]>{
+ const sent=mailSimulated(env)?"j.code IS NOT 'mail_development'":'1'
  const rows=(await env.DB.prepare(`SELECT * FROM (SELECT o.id,o.monitor_id,json_extract(o.event,'$.observedAt') AS started_at,${endingOf('o')} AS ending,
    (SELECT MIN(COALESCE((SELECT MIN(a.finished_at) FROM integration_attempts a WHERE a.namespace='uptime-notifications' AND a.delivery_id=j.id
-     AND json_extract(a.outcome,'$.kind')='accepted'),CASE WHEN j.state='accepted' THEN j.finished_at END)) FROM notification_jobs j WHERE j.event_id=o.id) AS alert_at,
+     AND json_extract(a.outcome,'$.kind')='accepted'),CASE WHEN j.state='accepted' THEN j.finished_at END)) FROM notification_jobs j WHERE j.event_id=o.id AND ${sent}) AS alert_at,
+   EXISTS(SELECT 1 FROM notification_jobs j WHERE j.event_id=o.id AND NOT (${sent})) AS recorded,
    EXISTS(SELECT 1 FROM notification_jobs j WHERE j.event_id=o.id) AS told
   FROM outbox o WHERE o.kind='trigger' AND json_extract(o.event,'$.observedAt')<?1)
   WHERE ending IS NULL OR json_extract(ending,'$.observedAt')>?2 ORDER BY started_at,id LIMIT ?3`).bind(to,from,NATIVE_LIMIT+1).all<any>()).results
  if(rows.length>NATIVE_LIMIT)throw new ReportInputError(`Uptime raised more than ${NATIVE_LIMIT} incidents in this period. Choose a shorter period.`,'period_too_long')
- return rows.map(row=>({id:row.id,monitor_id:row.monitor_id,startedAt:row.started_at,endedAt:incidentEnd(row.ending).end?.observedAt??null,alertAt:row.alert_at,told:Boolean(row.told)}))
+ return rows.map(row=>({id:row.id,monitor_id:row.monitor_id,startedAt:row.started_at,endedAt:incidentEnd(row.ending).end?.observedAt??null,alertAt:row.alert_at,told:Boolean(row.told),onlyRecorded:row.alert_at===null&&Boolean(row.recorded)}))
 }
 
 const overlaps=(a:{startedAt:number;endedAt:number|null},from:number,to:number,slack=0)=>a.startedAt<=to+slack&&(a.endedAt??Infinity)>=from-slack
@@ -52,8 +59,8 @@ type Sampler=ReturnType<Awaited<ReturnType<typeof alertRouteSampler>>>
  * minute sends it: the check that opens an incident is accepted after the run that asked for it. */
 function firstAlert(sampler:Sampler,definition:any,incident:{startedAt:number;endedAt:number|null},to:number):{at:number|null;why:string}{
  const sample:RouteSample={kind:'trigger',regions:definition.probes,at:incident.startedAt}
- const contacts=sampler(sample).recipients.filter((r:any)=>r.eligible)
- if(!contacts.length)return {at:null,why:'no contact on today\'s alert route is ready to be told'}
+ const {recipients}=sampler(sample),contacts=recipients.filter((r:any)=>r.eligible)
+ if(!contacts.length)return {at:null,why:recipients.some((r:any)=>r.reason==='email_simulated')?`nobody is told, because ${SENDS_NONE}`:'no contact on today\'s alert route is ready to be told'}
  const times=contacts.map((contact:any)=>{
   const due=incident.startedAt+contact.contactSettings.delayMinutes*MINUTE
   return (due===incident.startedAt?contact:sampler({...sample,at:due}).recipients.find((r:any)=>r.id===contact.id)).quietUntil??due
@@ -66,7 +73,7 @@ const silent=(basis:Outcome['basis'],seen:boolean,why:string,better:Outcome['bet
 /** Whether and when contacts heard of an incident Uptime raised. An incident nobody was set up to hear of, as while Uptime
  * runs beside the old service with its contacts off, is answered by today's alert route. */
 async function heard(sampler:()=>Promise<Sampler>,definition:any,incident:Native,to:number):Promise<{at:number|null;why:string;today:boolean}>{
- if(incident.told)return {at:incident.alertAt,why:incident.alertAt===null?'no contact\'s provider accepted it':'',today:false}
+ if(incident.told)return {at:incident.alertAt,why:incident.onlyRecorded?`nobody was told, because ${SENDS_NONE}`:incident.alertAt===null?'no contact\'s provider accepted it':'',today:false}
  return {...firstAlert(await sampler(),definition,incident,to),today:true}
 }
 
