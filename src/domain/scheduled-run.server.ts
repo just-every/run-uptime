@@ -7,6 +7,7 @@ import {mailSender} from './mail.server.ts'
 import {judgeUntaken,untakenEndWording,untakenWording,UNTAKEN,UNTAKEN_PACE,type Untaken,type UntakenEnd} from './untaken-alarms.server.ts'
 import {notificationLocalTime} from './notification-context.ts'
 import {notificationPreferences} from './notification-preferences.server.ts'
+import {selectedRouteSql} from './alert-routes-policy.ts'
 import type {NotificationEvent} from './notification-content.ts'
 // @ts-ignore Shared five-field cron calendar.
 import {nextHeartbeatOccurrence} from './heartbeat-cron.mjs'
@@ -108,7 +109,7 @@ export function recordFailure(db:D1Database,{part,errorClass}:RunFailure,now:num
 }
 
 type Item={name:string;since:number;errorClass:string}
-type Notice={kind:'open'|'over'|'gap';way:string;parts:Item[];dropped?:string[];still?:string[];from?:number;to?:number;lastComplete?:number|null}|
+type Notice={kind:'open'|'over'|'gap';way:string;parts:Item[];dropped?:string[];still?:string[];from?:number;to?:number;lastComplete?:number|null;except?:string[]}|
  {kind:'untaken';way:string;except:string[];alarms:Untaken[]}|{kind:'ended';way:string;except:string[];ends:UntakenEnd[]}
 
 /** Ends a scheduled run: records whether everything worked, and tells the owner once when a failure lasts and once when it is over. */
@@ -148,7 +149,8 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  }
  each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',closed.map(row=>row.id))
  if(told.length){
-  owe(`${NOTICE}${told[0].at}:over`,{kind:'over',way:told[0].outcome.split(':')[1],parts:told.filter(row=>!row.gone).map(item),dropped:told.filter(row=>row.gone).map(row=>item(row).name),still:open.map(row=>item(row).name)})
+  const only=naming([...told,...open])
+  owe(`${NOTICE}${told[0].at}:over`,{kind:'over',way:only&&await ownerWay(env,parts.has('alerts'),only.except)||told[0].outcome.split(':')[1],...only,parts:told.filter(row=>!row.gone).map(item),dropped:told.filter(row=>row.gone).map(row=>item(row).name),still:open.map(row=>item(row).name)})
   each(`INSERT INTO monitoring_watch(id,at,outcome) SELECT '${QUIET}'||value,?,'over' FROM json_each(?) WHERE 1 ON CONFLICT(id) DO UPDATE SET at=excluded.at`,told.map(row=>row.id.slice(FAILING.length)),now)
  }
  if(gap||updated)statements.push(write(HISTORY,update?.seenAt??known?.updatedAt??now,JSON.stringify({version:update?.version??null,gaps:[...known?.gaps??[],...(gap?[gap]:[])].slice(-GAPS_KEPT)})))
@@ -158,9 +160,12 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const heard=new Set(before.results.filter(row=>row.id.startsWith(QUIET)&&row.at>now-QUIET_FOR).map(row=>row.id.slice(QUIET.length)))
  const untold=open.filter(row=>!row.outcome.startsWith('told:')&&!heard.has(row.id.slice(FAILING.length)))
  // One monitor's check is told once its next one has not succeeded either.
- if(way&&untold.some(row=>now-row.at>=TELL_AFTER+(row.interval??0))){
-  owe(`${NOTICE}${untold[0].at}:open`,{kind:'open',way,parts:untold.map(item),lastComplete})
-  each("UPDATE monitoring_watch SET outcome='told:'||?||':'||outcome WHERE outcome NOT GLOB 'told:*' AND id IN(SELECT value FROM json_each(?))",untold.map(row=>row.id),way)
+ if(untold.some(row=>now-row.at>=TELL_AFTER+(row.interval??0))){
+  const only=naming(untold),to=only?await ownerWay(env,parts.has('alerts'),only.except):way
+  if(to){
+   owe(`${NOTICE}${untold[0].at}:open`,{kind:'open',way:to,...only,parts:untold.map(item),lastComplete})
+   each("UPDATE monitoring_watch SET outcome='told:'||?||':'||outcome WHERE outcome NOT GLOB 'told:*' AND id IN(SELECT value FROM json_each(?))",untold.map(row=>row.id),to)
+  }
  }
  if(untaken){
   each('DELETE FROM monitoring_watch WHERE id IN(SELECT value FROM json_each(?))',untaken.done)
@@ -184,13 +189,18 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
 // Only people are told: a webhook's receiver knows outages of monitors, not of Uptime.
 const proven=`SELECT d.id FROM notification_destinations d WHERE d.enabled=1 AND d.deleted_at IS NULL AND d.kind IN('email','slack') AND EXISTS(SELECT 1 FROM alert_drills p
   WHERE p.destination_id=d.id AND p.credential_id=d.credential_id AND p.confirmed_at IS NOT NULL) AND d.id NOT IN(SELECT value FROM json_each(?))`
+// A message with `except`, about alarms or a monitor's own check, names monitors, so it goes only to those who hear of every monitor here.
+// A client named in the routes of its own monitors is not told of another's.
+const naming=(rows:Row[])=>rows.some(row=>row.id.startsWith(FAILING+CHECK))?{except:[] as string[]}:null
+const everyMonitor=`${proven} AND NOT EXISTS(SELECT 1 FROM monitors every WHERE NOT COALESCE((SELECT CASE route.mode WHEN 'all' THEN NULL
+  ELSE d.id IN(SELECT value FROM json_each(route.destination_ids)) END FROM (${selectedRouteSql.replace('m.id=?','m.id=every.id')}) route),d.id NOT GLOB 'pingdom-contact-*'))`
 /** An address or Slack channel whose recipient confirmed a drill, or else the owner's sign-in address. That address also stands in while alerts cannot leave.
- * `except` names the destinations the message is about: they are no way to the owner. */
-async function ownerWay(env:Bindings,alertsFail:boolean,except:string[]=[]){
+ * `except` belongs to a message that names monitors; it lists the destinations the message is about, which are no way to the owner. */
+async function ownerWay(env:Bindings,alertsFail:boolean,except?:string[]){
  let mail=false
  try{mail=Boolean(mailSender(env))}catch{}
  if(mail&&alertsFail)return 'mail'
- return await env.DB.prepare(proven+' LIMIT 1').bind(JSON.stringify(except)).first()?'alerts':mail?'mail':null
+ return await env.DB.prepare((except?everyMonitor:proven)+' LIMIT 1').bind(JSON.stringify(except??[])).first()?'alerts':mail?'mail':null
 }
 
 // A warning stays short however many monitors it is about: an archive takes no more than 4,096 characters.
@@ -235,13 +245,13 @@ async function send(env:Bindings,noticeId:string,notice:Notice,now:number){
   return
  }
  // The form of a stopped checker's warning, also for the message that it is over: releases before this one refuse to export any other.
- const id=`checker-stopped:schedule:${noticeKey(noticeId)}`
+ const id=`checker-stopped:schedule:${noticeKey(noticeId)}`,except='except' in notice?notice.except:null
  const event:NotificationEvent={schemaVersion:2,id,kind:'checker_stopped',eventType:'uptime.location.stopped',incidentKey:null,state:'warning',
   title,monitorId:null,monitorRevision:null,monitorName:'Uptime',url:'',slotId:null,observedAt:now,visibility:'private',evidenceRef:'/health',explanation,probes:[],consoleUrl:env.UPTIME_ORIGIN??''}
  await ensureNotificationCustody(env)
  await env.DB.batch([
   env.DB.prepare(`INSERT OR IGNORE INTO notification_jobs(id,event_id,destination_id,destination_name,kind,credential_id,event,created_at)
-   SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE id IN(${proven})`).bind(id,id,JSON.stringify(event),now,JSON.stringify('except' in notice?notice.except:[])),
+   SELECT ?||':'||id,?,id,name,kind,credential_id,?,? FROM notification_destinations WHERE id IN(${except?everyMonitor:proven})`).bind(id,id,JSON.stringify(event),now,JSON.stringify(except??[])),
   env.DB.prepare('DELETE FROM monitoring_watch WHERE id=?').bind(noticeId),
  ])
 }

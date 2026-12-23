@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {testAuthBindings} from './auth-test-support.mjs';
 import {withScheduledInstallation,refusedCleanup,minute,origin} from './scheduled-run-support.mjs';
 
 // One failing part of the scheduled run takes nothing else with it, and nobody has to find out by themselves: the owner is told
@@ -51,7 +52,9 @@ await withScheduledInstallation(async f=>{
  assert.equal(about(/Shop/).length,1);
 
  // One stored definition is damaged, so its check cannot be planned or cannot finish: the other monitor is checked as before, and
- // the owner hears of the one that is not.
+ // the owner hears of the one that is not. Whoever has the inbox hears only of Docs by now, and is not told of Shop.
+ const nobody={scope:'monitor',mode:'selected',destinationIds:[],expectedRevision:0},{digest}=(await f.owner(`/api/monitors/${shop}/alert-route/preview`,nobody)).data;
+ assert.equal((await f.owner(`/api/monitors/${shop}/alert-route/apply`,{...nobody,digest})).status,200);
  const kept=await f.db.prepare('SELECT definition FROM monitors WHERE id=?').bind(shop).first('definition');
  const damage=(path,value)=>f.db.prepare('UPDATE monitors SET definition=json_set(?,?,json(?)) WHERE id=?').bind(kept,path,value,shop).run();
  f.mail.length=0;await damage('$.probes','"unknown"');await next();assert.deepEqual(f.visits,['docs.example.test']);
@@ -63,6 +66,7 @@ await withScheduledInstallation(async f=>{
  assert.deepEqual(f.mail.map(message=>message.subject),['Part of Uptime has stopped working']);
  await f.db.prepare('UPDATE monitors SET definition=? WHERE id=?').bind(kept,shop).run();
  await next();await next();
+ assert.deepEqual(f.mail.map(message=>[message.subject,message.to[0]===testAuthBindings.OWNER_EMAIL]),[['Part of Uptime has stopped working',true],['Uptime works again',true]]);
  assert.deepEqual([(await states()).Shop,(await f.agent('uptime.monitors.list')).data.schedule.failing],['Healthy',[]]);
 
  // The schedule itself stops. Nothing inside can send a message, but whoever asks is told, and no old pass stays green.

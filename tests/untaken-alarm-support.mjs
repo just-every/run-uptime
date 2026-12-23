@@ -32,7 +32,13 @@ export async function proveUntakenAlarm(){
    `UPDATE notification_claim_custody SET created_at=created_at-${ms},started_at=started_at-${ms}`,`UPDATE monitoring_watch SET at=at-${ms} WHERE id GLOB 'run-untaken:*' OR id='run-quiet:untaken'`].map(sql=>db.prepare(sql)));await run()};
   const site=async(name,host)=>{down.add(host);return api('/api/monitors',{name,url:`https://${host}/`,retries:0,confirmSlots:1,recoverSlots:1})};
   const of=(name,kind='trigger')=>offers.filter(offer=>offer.site===name&&offer.kind===kind),told=()=>mail.filter(message=>/On-call tool/.test(message.text));
-  await api('/api/notifications/destinations',{name:'On-call tool',kind:'webhook',url:'https://oncall.example.com/hook'});
+  const tool=await api('/api/notifications/destinations',{name:'On-call tool',kind:'webhook',url:'https://oncall.example.com/hook'});
+  // A client who hears only of its own site confirmed a drill: the messages about alarms name other clients' sites and are not for it.
+  const client=await api('/api/notifications/destinations',{name:'Harbour client',kind:'email',address:'harbour@client.example.test'});
+  const only={mode:'selected',destinationIds:[tool.id],expectedRevision:0},{digest}=await api('/api/alert-route/preview',only);await api('/api/alert-route/apply',{...only,digest});
+  await api(`/api/notifications/destinations/${client.id}/drill`,{});await run();
+  const token=new URL(/https:\S+alert-drill\?token=\S+/.exec(mail.find(message=>message.to==='harbour@client.example.test').text)[0]).searchParams.get('token');
+  const confirmed=await worker.dispatchFetch('http://127.0.0.1:15504/',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:origin+'/alert-drill',method:'POST',headers:{host:new URL(origin).host,origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token}).toString()})});assert.equal(confirmed.status,200);
 
   // A limit the company saved itself is the end of it, and the owner hears that nothing more is sent.
   await api('/api/notifications/preferences',{retryPolicy:{maxAttempts:2,windowMs:600000}},'PATCH');
@@ -61,6 +67,7 @@ export async function proveUntakenAlarm(){
   assert.deepEqual(of('Shop').filter(offer=>offer.taken).length,1);
   const last=told().slice(2).map(message=>message.text).join('\n');
   assert.match(last,/On-call tool took the alarm for Shop at /);assert.match(last,/Blog recovered at .*; On-call tool never took the alarm/);
+  assert.ok(told().every(message=>message.to===testAuthBindings.OWNER_EMAIL));
   // What is stored stays within what every release exports: the first tries and the latest two.
   const delivery=(await api('/api/notifications')).deliveries.find(d=>d.event.kind==='trigger'&&d.event.monitorName==='Shop');
   assert.equal(delivery.state,'accepted');assert.deepEqual(delivery.attemptHistory.map(attempt=>attempt.number),[1,2,3,4,5,6,7,8]);
