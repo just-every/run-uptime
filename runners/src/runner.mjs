@@ -20,7 +20,7 @@ import {evaluatedAt} from '../../src/domain/protocol/evaluate.mjs';
 export async function runRunner({origin,key,controlAddress,runnerId:configuredId,networkLabel,watch,grantPath=resolve('data/synthetic-grant.json'),localReview=false,transport=new NotificationTransport(),signal,once=false,pollMs=1000}){
  validateConfiguration({UPTIME_CONTROL_ORIGIN:origin,UPTIME_RUNNER_KEY:key,UPTIME_LOCAL_REVIEW:String(localReview)},{scope:'runner'});
  const u=controlOrigin(origin,{localReview});
- if(demoMode()&&!controlAddress&&(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||!u.port))throw Error('Demo control transport requires its exact loopback origin');
+ if(demoMode()&&!controlAddress&&(u.protocol!=='http:'||!['127.0.0.1','localhost'].includes(u.hostname)||!u.port))throw Error('Demo control transport requires its exact loopback origin');
  if(controlAddress&&(!demoMode()||controlAddress!==`http://127.0.0.1:${process.env.PORT??8080}`))throw Error('Invalid demo control address');
  if(!key||key.length<24)throw Error('Scoped control-plane runner key required');
  let runnerId=configuredId,registered=false;

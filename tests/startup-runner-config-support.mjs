@@ -54,7 +54,7 @@ export async function proveRunnerStartupConfiguration(){
  }
  try{
   const targetOrigin=`http://127.0.0.1:${await listen(target)}`;
-  origin=`http://127.0.0.1:${await listen(control)}`;
+  origin=`http://localhost:${await listen(control)}`;
   worker=await emittedRunnerWorker(directory,{...testAuthBindings,UPTIME_ORIGIN:origin,UPTIME_RUNNER_KEY:key});
   DB=await worker.getD1Database('DB');
   for(const file of(await readdir('migrations')).filter(name=>name.endsWith('.sql')).sort())for(const sql of splitSql(await readFile(join('migrations',file),'utf8')))await DB.prepare(sql).run();
@@ -109,6 +109,17 @@ export async function proveRunnerStartupConfiguration(){
    withheld(corrected.output,[key]);
    console.info(`PROBE STARTUP-001 acceptance-2 ${binding} ${kind}: corrected command in the same directory -> authenticated enrollment 200, idle claim 200, clean exit 0, no target work`);
   }
+  // `rer demo` in a checkout set up at localhost, as the passkey guide says, runs there too and waits for its runner.
+  const cwd=await mkdtemp(join(directory,'child-')),seen=requests.length;
+  active=start(cwd,{PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:cwd,RER_DEMO:'1',UPTIME_CONTROL_ORIGIN:origin,
+   UPTIME_RUNNER_KEY:key,UPTIME_LOCAL_REVIEW:'true',UPTIME_RUNNER_BROWSER:'off',UPTIME_FLOW_DIR:join(cwd,'flows'),UPTIME_GRANT_FILE:join(cwd,'data','synthetic-grant.json')});
+  for(let attempt=0;attempt<200&&!requests.slice(seen).some(record=>record.path==='/api/runner/claim'&&record.status===200);attempt++){
+   assert.equal(active.child.exitCode,null,'a demo at localhost keeps its runner');
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  const demo=await active.stop();active=undefined;
+  assert.equal(demo.code,0,'the demo runner at localhost stops cleanly');
+  assert.ok(requests.slice(seen).some(record=>record.path==='/api/runner/claim'&&record.status===200),'the demo runner at localhost claims work');
  }finally{
   await cleanup(()=>active?.stop(),[()=>close(control),()=>close(target)],()=>worker?.dispose(),()=>rm(directory,{recursive:true,force:true}));
  }

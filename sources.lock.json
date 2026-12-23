@@ -2267,7 +2267,7 @@
       "executable": false
     },
     "runners/src/runner.mjs": {
-      "sha256": "b92471e1fb5507e15884e5216cd7b1fbaccc24a64b6b16b1e2fdc7a7a6fb6937",
+      "sha256": "c6177347959505dd44520701b710a7667e249a0cfb38dc3eb9818a7e4e11b774",
       "executable": false
     },
     "runners/src/standalone.mjs": {
@@ -10227,7 +10227,7 @@
       "executable": false
     },
     "tests/startup-runner-config-support.mjs": {
-      "sha256": "ff696f3a3316e665be1b86cc351ee31016f6a73ece1dd47c9a7be59e30df71f3",
+      "sha256": "390fadbf8b6fdb693f4a8141c896a836c2cbb3e96101e0d0aaf0d4540655a0f1",
       "executable": false
     },
     "tests/tls-auth-child.mjs": {
