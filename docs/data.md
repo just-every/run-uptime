@@ -108,7 +108,7 @@ An installation that has run for months outgrows a single archive: the console d
 
 | What | Works on a database of several gigabytes | What it does to checks and alerts |
 | --- | --- | --- |
-| Backup in pages (`scripts/backup.mjs`) | Yes. Reads everything an archive carries, a piece at a time | They go on between two pages. In a local test on a 2.3 GB store the slowest page took about 0.2 seconds, and every check of the minutes in between completed |
+| Backup in pages (`scripts/backup.mjs`) | Yes. Reads everything an archive carries, a piece at a time, and restores into an empty installation. [Its limits](#limits-of-a-backup-in-pages) | They go on between two pages. In a local test on a 2.3 GB store the slowest page took about 0.2 seconds, and every check of the minutes in between completed |
 | [Cloudflare's Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) | Yes. Always on, nothing to run beforehand. Reaches back 30 days on the paid plan, 7 on the free one | None until you restore. A restore overwrites the whole database and cancels the requests under way |
 | [Cloudflare's SQL export](https://developers.cloudflare.com/d1/best-practices/import-export-data/) (`wrangler d1 export`) | Yes, by Cloudflare's documentation; not timed here on a large store | It blocks every other request to the database while it runs, so checks and alerts stop. Run it only when you can accept that |
 | Console download, `rer export` | No, they refuse | Next to none |
@@ -119,7 +119,15 @@ An installation that has run for months outgrows a single archive: the console d
 rer run --script ./node_modules/wrangler/bin/wrangler.js d1 time-travel info uptime-monitor-NAME-db
 ```
 
-**For a copy of your own**, read the pages. Put a live session of a workspace owner or administrator in `UPTIME_ACCESS_COOKIE`, with a [second factor verified](/docs/mfa) in the last five minutes, and run:
+### Save a backup in pages
+
+Put a live session of a workspace owner or administrator in `UPTIME_ACCESS_COOKIE`, with a [second factor verified](/docs/mfa) in the last five minutes. For a local installation, [take the session from the command line](#transfer-from-the-command-line) and leave dev running. For a hosted one, sign in with your browser, verify your factor there, and copy the session cookie from the browser's developer tools as `NAME=VALUE`. Type it into a hidden prompt, so that it stays out of your shell history:
+
+```sh
+read -rs UPTIME_ACCESS_COOKIE && export UPTIME_ACCESS_COOKIE
+```
+
+Then run this from the checkout:
 
 ```sh
 rer run --script scripts/backup.mjs save --origin https://uptime.example.com --output uptime-backup.ndjson
@@ -131,9 +139,54 @@ The five-minute rule holds for each page, so a long backup stops when the proof 
 rer run --script scripts/backup.mjs check --input uptime-backup.ndjson
 ```
 
-The file holds one JSON object on each line: first what the backup consists of, then the settings and incidents (`records`), then the checks (`slots`), their results (`observations`), the audit (`uptime_audit`) and the older passing checks (`packed_checks`), in the shape an archive has. It leaves out what [an archive leaves out](#what-an-archive-leaves-out). Keep it private. A check that changed its place while the backup ran is in the file twice, under one `id`. History written after the backup began belongs to the next one.
+The file holds one JSON object on each line, in this order:
 
-**Uptime cannot restore this file.** It is your record of the history, to read or to move elsewhere. To bring a large installation back, use Time Travel, or a SQL export taken while checks could stand still.
+1. What the backup consists of, and when it began.
+2. The settings, incidents and alerts, with the checks they name (`records`).
+3. The checks with their results (`slots`).
+4. The audit (`uptime_audit`).
+5. The passing checks that Uptime stores in less room (`waiting_checks` and `packed_checks`).
+6. A closing line that says whether anything was erased meanwhile (`end`).
+
+It carries [what an archive includes](#what-an-archive-includes) and leaves out [what an archive leaves out](#what-an-archive-leaves-out). Keep it private. A check that changed its place while the backup ran can be in the file twice, under one `id`; a restore takes it once.
+
+### Restore a backup in pages
+
+The file goes into an empty installation, never over a running one.
+
+1. Set up a new installation of the same version, [locally](/docs/install) or [hosted](/docs/deploy). Leave out `UPTIME_START_URL`, and if you chose owner review, leave **Your website** empty, so that the monitor list stays empty. Its owner can be someone else than the owner of the old one.
+2. Sign in there, enroll a [second factor](/docs/mfa) and verify it. Put that session in `UPTIME_ACCESS_COOKIE`, as for the backup. The session of the old installation does not work here.
+3. Run this from the checkout:
+
+   ```sh
+   rer run --script scripts/backup.mjs restore --origin https://new-uptime.example.com --input uptime-backup.ndjson
+   ```
+
+4. If anything was erased in the old installation after this backup, export its erasure journal and add `--journal uptime-erasure-journal.json`. A backup that still holds something erased is refused. See [Erase a record](#erase-a-record).
+5. When it is done, the command prints what came in and what was left out. Every monitor is paused and every alert destination is off. Enter webhook and Slack addresses and signing keys again, invite your people, set up alert routes, status pages and [runners](/docs/runner), enable each destination, and then resume each monitor.
+
+The command reads the whole file first. If a page is missing or was changed, it says so and sends nothing. The new installation then checks every piece again when it arrives.
+
+**If it stops**, run the same command again: it goes on after the last piece that arrived. That is also what to do when the five minutes of your second factor end, after you have verified it again.
+
+**Until the last step, the new installation is still empty.** Its monitor list shows nothing, it checks nothing, and it refuses to create monitors, alert destinations, imports or discovery sources. The last step adds the settings, incidents and alerts and ends the restore in one transaction, so there is never half a restored installation. Do not deploy another version in the middle.
+
+**To give up**, run this. It removes what arrived, a piece at a time, and leaves the installation empty and ready for another backup:
+
+```sh
+rer run --script scripts/backup.mjs abandon --origin https://new-uptime.example.com
+```
+
+What an installation has learned about erasures stays, also after you give up.
+
+### Limits of a backup in pages
+
+- **Settings, incidents and alerts together: 8 MiB.** They come back in one step, within the memory of a Worker. That is around 700 incidents, each with a down and an up alert to several destinations. An installation with more is refused when the backup begins, not when you need it: use Time Travel or a SQL export for it. The number of checks and audit entries has no such limit.
+- **A restored installation keeps the original of every record that the restore paused or closed**, so the next backup in pages holds nearly twice as much of these. If they took more than about 4 MiB, a restored installation can no longer be saved in pages.
+- **History from after the backup began belongs to the next backup.** The file holds every check that was finished when the backup began. A check that was still running can come back finished, as interrupted, or not at all.
+- **An erasure while the backup runs makes the file useless**, because it may still hold what was erased. That includes a temporary monitor that an agent removes. The command says so: remove the file and save a new one.
+- **The digests show that bytes changed, not who made the file.** Restore only files you trust.
+- **It takes time and database writes.** In a local test, 1.3 million checks made a file of 689 MiB with 1,893 pages. It was saved in 97 seconds, with checks running, and restored in 220 seconds, both without the tenth of a second that the command waits between two pages. The restore wrote up to a million rows. A hosted installation has not been timed; expect it to be slower, and to verify your second factor several times.
 
 **What not to run on a large database:** `SELECT COUNT(*)` over its tables, or any query without a bound. D1 answers one request at a time and a count reads every row, so checks, alerts and clean-up wait or fail meanwhile. An agent asks `uptime.storage.read` instead: it gives the size of the database and the most rows each table can hold, and reads two rows of each table.
 
