@@ -5,11 +5,11 @@ import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
 
 // Keeps the store of an installation that has run for months small without taking anything from its history. An agent's
 // monitor leaves a slot, an assignment, an observation, a handoff and an audit row for each check. Here the finished part of
-// that is stored the short way the Worker's own checks already are, and what only an old version kept twice goes.
+// that is stored the short way the Worker's own checks already are. The audit stays as it was written.
 // Each step reads and writes a bounded number of rows and remembers how far it got, so an old store shrinks over days, in
 // steps of a few milliseconds, after the checks and alerts of their minute. A step that fails is tried again at the next turn.
 const DAY=86_400_000
-export const STORED_ROWS={handoffs:500,evidence:500,checks:300}
+export const STORED_ROWS={handoffs:500,checks:300}
 // A repeated key is answered for 30 days (REPLAY_WINDOW_MS); the handoff that carried it stays a day longer.
 const HANDOFF_DAYS=31
 // A finished check stays a row of its own for two days, and each monitor's newest day always does.
@@ -24,11 +24,10 @@ const moved=(db:D1Database,part:string,to:number,now:number)=>db.prepare(`INSERT
 
 export async function shrinkStoredHistory(db:D1Database,now:number){
  const steps=new IndependentSteps()
- const found=await db.prepare('SELECT id,outcome FROM monitoring_watch WHERE id IN (?,?,?,?)')
-  .bind(...['handoffs','evidence','evidence-end','checks'].map(position)).all<{id:string;outcome:string}>()
+ const found=await db.prepare('SELECT id,outcome FROM monitoring_watch WHERE id IN (?,?)')
+  .bind(...['handoffs','checks'].map(position)).all<{id:string;outcome:string}>()
  const at=(part:string)=>Number(found.results.find(row=>row.id===position(part))?.outcome??0)
  await steps.run('stored_history.handoffs',()=>handoffs(db,now,at('handoffs')))
- await steps.run('stored_history.evidence',()=>evidence(db,now,at('evidence'),at('evidence-end')))
  await steps.run('stored_history.checks',()=>checks(db,now,at('checks')))
  steps.report()
 }
@@ -52,38 +51,6 @@ async function empty(db:D1Database,now:number,from:number){
   db.prepare(`UPDATE uptime_agent_handoffs SET args='{}',principal='{}' WHERE rowid>? AND rowid<=? AND delivered_at<=? AND principal<>'{}'`)
    .bind(from,last.seq,now-DAY),
   moved(db,'handoffs',last.seq,now),
- ])
-}
-
-// An earlier version copied the whole policy, and the day's use of every rule in it, into the audit row of each check. Only the
-// rules of that call's classes can decide it (rulesFor in the agent door), and only a daily limit reads the use, so the row
-// keeps those: the decision it explains is worked out from them exactly as before. The Business reads a row again when it
-// changes, so only rows it never saw are rewritten. Rows written since this version began are short already: the first turn
-// notes the last one before it, and the work ends there.
-async function evidence(db:D1Database,now:number,from:number,end:number){
- if(!end){
-  await db.prepare(`INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) SELECT ?,?,CAST(sequence AS TEXT) FROM agent_door_audit ORDER BY sequence DESC LIMIT 1`)
-   .bind(position('evidence-end'),now).run()
-  return
- }
- if(from>=end)return
- const last=await db.prepare('SELECT MAX(sequence) AS seq FROM (SELECT sequence,at FROM agent_door_audit WHERE sequence>? AND sequence<=? ORDER BY sequence LIMIT ?) WHERE at<=?')
-  .bind(from,end,STORED_ROWS.evidence,new Date(now-DAY).toISOString()).first<{seq:number|null}>()
- if(!last?.seq)return
- await db.batch([
-  db.prepare(`UPDATE agent_door_audit SET evidence=kept.evidence FROM (
-    SELECT a.sequence,json_set(a.evidence,
-     '$.document.rules',json((SELECT json_group_array(json(r.value)) FROM json_each(a.evidence,'$.document.rules') r
-      WHERE json_extract(r.value,'$.class')='*' OR json_extract(r.value,'$.class') IN (SELECT c.value FROM json_each(a.classes) c))),
-     '$.usage',json((SELECT json_group_object(u.key,u.value) FROM json_each(a.evidence,'$.usage') u
-      WHERE EXISTS(SELECT 1 FROM json_each(a.evidence,'$.document.rules') r WHERE json_type(r.value,'$.max_per_day') IS NOT NULL
-       AND substr(u.key,1,length(json_extract(r.value,'$.id'))+1)=json_extract(r.value,'$.id')||':')))) AS evidence
-    FROM agent_door_audit a WHERE a.sequence>?1 AND a.sequence<=?2 AND json_type(a.evidence,'$.document.rules')='array'
-     AND json_extract(a.row,'$.door')='embedded' AND json_type(a.row,'$.continuation_item_id')='text'
-     AND json_extract(a.row,'$.decision')='autonomous' AND json_extract(a.row,'$.outcome')='done'
-     AND NOT EXISTS(SELECT 1 FROM agent_door_relay relay WHERE relay.decision_id=a.id)
-   ) kept WHERE kept.sequence=agent_door_audit.sequence AND length(kept.evidence)<length(agent_door_audit.evidence)`).bind(from,last.seq),
-  moved(db,'evidence',last.seq,now),
  ])
 }
 

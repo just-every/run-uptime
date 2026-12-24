@@ -20,7 +20,7 @@ async function proveRestoredFigures({file,cookie,request,id,before,period,throug
  assert.deepEqual(figures,report);assert.deepEqual(await get(`/api/v1/monitors/${id}/response-times?${period}`),before.responses);
 }
 
-// Days later the finished checks, their handoffs and what an earlier version kept twice in the audit are stored in less room.
+// Days later the finished checks and their handoffs are stored in less room. The audit stays as it was written.
 // Nothing an owner or an agent reads about them changes.
 async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id,from,through,at,directory,restored}){
  const db=await worker.getD1Database('DB'),service=await worker.getWorker();
@@ -41,12 +41,12 @@ async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id
  await db.prepare(`UPDATE agent_door_audit SET evidence=json_set(evidence,'$.document.rules',json(?),'$.usage',json(?)) WHERE sequence=?`).bind(
   JSON.stringify([...JSON.parse((await db.prepare("SELECT json_extract(evidence,'$.document.rules') AS rules FROM agent_door_audit WHERE sequence=?").bind(sequence).first()).rules),...others]),
   JSON.stringify(Object.fromEntries(others.map(rule=>[rule.id+':uptime:operate',7]))),sequence).run();
- const length=()=>count(`SELECT length(evidence) AS n FROM agent_door_audit WHERE sequence=${sequence}`);
+ const evidence=()=>db.prepare('SELECT evidence FROM agent_door_audit WHERE sequence=?').bind(sequence).first('evidence');
  at(turn-2*minute);
  const {policy}=await renewalEnvelope(manager,adopted);
  assert.equal((await post('/api/rer/agent-policy',{policy})).status,200);
  await dispatchCron(service,turn-minute);
- const before=await read(),long=await length(),audits=await count(`SELECT COUNT(*) AS n FROM agent_door_audit WHERE at<='${new Date(through).toISOString()}'`);
+ const before=await read(),written=await evidence(),audits=await count(`SELECT COUNT(*) AS n FROM agent_door_audit WHERE at<='${new Date(through).toISOString()}'`);
  // A backup that began before the checks moved finds each of them after they have.
  await db.prepare(`INSERT OR REPLACE INTO uptime_mfa_proofs(session_id,operator_id,operator_version,verified_at,method) SELECT id,operator_id,operator_version,?,'totp' FROM oa_sessions`).bind(turn+10*minute).run();
  const page=async path=>{const response=await request('/api/archive/pages'+path,{headers:{cookie}});assert.equal(response.status,200,path);return response.json()};
@@ -80,7 +80,7 @@ async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id
  assert.deepEqual(await backup(),kept,'the backup holds the same checks, wherever they stand');
  assert.equal(await count('SELECT COUNT(*) AS n FROM observations o WHERE NOT EXISTS(SELECT 1 FROM slots s WHERE s.id=o.slot_id)'),0);
  assert.equal(await count('SELECT COUNT(*) AS n FROM runner_assignments a WHERE NOT EXISTS(SELECT 1 FROM slots s WHERE s.id=a.slot_id)'),0);
- assert.ok(await length()<long/2,'an old audit row keeps only the rules that can decide its call');
+ assert.equal(await evidence(),written,'an old audit row keeps the whole policy it was written with');
  assert.equal(await count(`SELECT COUNT(*) AS n FROM agent_door_audit WHERE at<='${new Date(through).toISOString()}'`),audits,'no audit row goes');
  const handoffs=await db.prepare('SELECT COUNT(*) AS n,SUM(args=? AND principal=?) AS emptied,COUNT(DISTINCT operation_key) AS keys FROM uptime_agent_handoffs WHERE delivered_at<=?').bind('{}','{}',through).first();
  assert.ok(handoffs.n>=12&&handoffs.emptied===handoffs.n&&handoffs.keys===handoffs.n,'a delivered handoff keeps its keys');
