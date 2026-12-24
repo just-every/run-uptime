@@ -2067,15 +2067,18 @@
         "src/base/modules/agent-door/reviews.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
         "src/base/modules/agent-door/types.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
         "src/base/modules/agent-door/approval-execution.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
-        "src/base/modules/agent-door/policy-head.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
+        "src/base/modules/agent-door/policy-head.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/base/modules/agent-door/README.md": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/base/modules/agent-door/erasure.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/base/modules/agent-door/index.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
       },
       "acknowledged": {
         "src/base/modules/agent-door/pipeline.ts": {
-          "sha256": "a5c18b21cb97b554e744e4ae5a87835e2839082bb3760ce4a851a7d6f925205e",
+          "sha256": "d0b612c84cc0d8ad2becf37028ad2580975589fed4f3ebab501a020091ba6d6e",
           "mode": "100644"
         },
         "src/base/modules/agent-door/audit.ts": {
-          "sha256": "fdfc92af39e805406172445655c458fb4d9fb8aead081858b90959479bfd5aab",
+          "sha256": "2568e907af48a5fa30f6a913a0d5e095db94cd268067da13db1081b6f4780994",
           "mode": "100644"
         },
         "src/base/modules/agent-door/reviews.ts": {
@@ -2092,6 +2095,18 @@
         },
         "src/base/modules/agent-door/policy-head.ts": {
           "sha256": "98a95addf76099129db1d4b9aaf66f81e6d505d1dfc184df17b962d5ed433055",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/README.md": {
+          "sha256": "3992d7ba42d57bec3ee9ddccb1af188a70f2da2d6ce0ab4a3fe487077566d0dc",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/erasure.ts": {
+          "sha256": "d36fb331fa02f27174328c705e6900a1cc671e60405495e33c1cf33c0c92c559",
+          "mode": "100644"
+        },
+        "src/base/modules/agent-door/index.ts": {
+          "sha256": "809cdda6a40cd3cdbb8c1fed589ba020e92abcdf5f3c9e602b945ec63f94d4c0",
           "mode": "100644"
         }
       }
@@ -4395,7 +4410,7 @@
       },
       "acknowledged": {
         "src/base/run-site.ts": {
-          "sha256": "1eddfc17874282fc726b8fd7691ef94aaca45cf25eea801a04e9733c823d85f8",
+          "sha256": "e030fdb97a7a7a65760817d90af632ef7e73c30646af4b52e0edde616c211d36",
           "mode": "100644"
         }
       }
