@@ -24,9 +24,12 @@ const moved=(db:D1Database,part:string,to:number,now:number)=>db.prepare(`INSERT
 
 export async function shrinkStoredHistory(db:D1Database,now:number){
  const steps=new IndependentSteps()
- const found=await db.prepare('SELECT id,outcome FROM monitoring_watch WHERE id IN (?,?)')
-  .bind(...['handoffs','checks'].map(position)).all<{id:string;outcome:string}>()
- const at=(part:string)=>Number(found.results.find(row=>row.id===position(part))?.outcome??0)
+ // The rows above a position are always the newest ones. Without them (their monitor was erased) new rows get lower numbers
+ // again, so the position begins again too: what it passes a second time is already stored, or keeps its rows.
+ const found=await db.prepare(`SELECT id,CAST(outcome AS INTEGER) AS seq,CASE id WHEN ?1 THEN (SELECT MAX(rowid) FROM uptime_agent_handoffs)
+   ELSE (SELECT MAX(rowid) FROM slots) END AS newest FROM monitoring_watch WHERE id IN (?1,?2)`)
+  .bind(...['handoffs','checks'].map(position)).all<{id:string;seq:number;newest:number|null}>()
+ const at=(part:string)=>{const row=found.results.find(row=>row.id===position(part));return row&&row.seq<=(row.newest??0)?row.seq:0}
  await steps.run('stored_history.handoffs',()=>handoffs(db,now,at('handoffs')))
  await steps.run('stored_history.checks',()=>checks(db,now,at('checks')))
  steps.report()
