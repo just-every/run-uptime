@@ -320,7 +320,7 @@ For retained attempts across all dates, omit both time bounds on `uptime.monitor
 
 The answer to `uptime.monitors.create` adds what the saved check itself does not show:
 
-- `watchedFrom` names the locations and the host of the external check. `chosen` is `built_in_default` when nobody chose that page. The owner can choose one in **Settings › General**, or the monitor can have its own `canaryUrl`.
+- `watchedFrom` names the locations and the host of the external check. `chosen` is `built_in_default` when nobody chose that page. The owner can choose one in **Settings › General**, or the monitor can have its own `canaryUrl`. Each entry in `locations` names in `externalCheck` the page that location asks, or null. `uptime.monitors.read` gives the same to an agent that may change the monitor, and `uptime.monitors.update` answers with it. To change the page, send only `{"canaryUrl":"https://status.example.net/ok"}`; to give up the monitor's own page, send `{"canaryUrl":null}`, and a monitor on one network then uses the page in Settings. A location that was given a page of its own, different from the others, keeps it: name it in `assignments` to change it.
 - `alerts.reaches` lists the destinations that would get an outage alert now, and `alerts.notReady` the others with the reason. A caller who may not read alert routes gets `known: false`.
 - `warnings` says when nobody would hear about an outage, when only Lamp would, and when Lamp still needs a component for the monitor. Each one names the next step.
 

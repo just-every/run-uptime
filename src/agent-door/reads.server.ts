@@ -5,6 +5,7 @@ import type {Context} from './authority.server.ts'
 import {authority,evidenceAuthority,visibleIds,unavailable} from './authority.server.ts'
 import {explainedStates,monitorRows,visibleSchedule} from './monitor-health.server.ts'
 import {presentCheck} from './present-check.server.ts'
+import {watchedFrom} from './watched-from.server.ts'
 // @ts-ignore Shared native role vocabulary.
 import {permitted} from '../domain/role-permissions.mjs'
 import {readSchedule} from '../domain/scheduled-run.server.ts'
@@ -54,7 +55,8 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const mayReplace=id!==undefined&&access.kind==='agent'&&permitted(access.role,'check_write')
  // Who may read alert routes also sees the hours in which an outage of a check would tell nobody.
  const unheard=access.kind==='agent'&&!access.scopes.length&&permitted(access.role,'settings_write')?await unheardByMonitor(env,page):null
- const items=page.map((row,i)=>({...states[i],...(unheard?{unheard:unheard.get(row.id)!}:{}),definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition))}:{}),
+ const from=mayReplace&&page.length?await watchedFrom(env,JSON.parse(page[0].definition)):null
+ const items=page.map((row,i)=>({...states[i],...(unheard?{unheard:unheard.get(row.id)!}:{}),definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition)),watchedFrom:from}:{}),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
  return {schedule,items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }

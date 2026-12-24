@@ -116,6 +116,12 @@ await withDrillInstallation(async({c,cookie,directory,native})=>{
   const moved=await ok('monitors.update',{id,version:before.revision,definition:{url:target.definition.url+'?key=hush',assertions:{status:204}}});
   assert.equal(moved.check.assertions.status,204);assert.deepEqual(moved.check.redacted,['address']);
   assert.equal(new URL(moved.check.address).searchParams.get('key'),'[redacted]');assert.ok(!JSON.stringify(moved).includes('hush'));
+  // The agent changes the outside page alone, and gives it up again. The answer and the next read name the page that is asked.
+  const asked=async answer=>{assert.deepEqual((await ok('monitors.read',{id})).watchedFrom,answer.watchedFrom);return [answer.watchedFrom.locations[0].externalCheck,answer.watchedFrom.externalCheck.chosen]};
+  const other=await ok('monitors.update',{id,version:moved.revision,definition:{canaryUrl:'https://status.example.net/ok'}});
+  assert.deepEqual(await asked(other),['status.example.net','this_monitor']);
+  const plain=await ok('monitors.update',{id,version:other.revision,definition:{canaryUrl:null}});
+  assert.deepEqual(await asked(plain),[null,'built_in_default']);
   // Work a person planned takes longer. The agent moves the end in one call, nobody is paged at the old end, and the window stays theirs.
   await native('/api/notifications/destinations',{name:'On call',kind:'webhook',url:'https://notifications.example.com/on-call',enabled:true});
   const {id:busy}=await ok('monitors.create',{definition:{...target.definition,name:'Checkout during a release',intervalMs:5000}});

@@ -1,32 +1,14 @@
 import type {Bindings} from '../domain/control.server.ts'
 import {readAlertRoute} from '../domain/alert-routes.server.ts'
-import {externalCheck,externalCheckOf} from '../domain/external-check.server.ts'
-import {builtInExternal} from '../domain/first-website.server.ts'
 import {mailSimulated} from '../domain/mail.server.ts'
 import {lampDestinations} from '../domain/slow-recipients.server.ts'
 import {authority,type Context} from './authority.server.ts'
 import {slowWarning} from './slow-warning.server.ts'
+import {watchedFrom} from './watched-from.server.ts'
 // @ts-ignore Shared native role vocabulary.
 import {permitted} from '../domain/role-permissions.mjs'
 
 type Warning={code:string;reason:string}
-const host=(url:string)=>new URL(url).host
-
-// Where the saved check runs, and the outside page that tells its outage from a fault of the location's own network. Only
-// the page's host is named: an address the owner chose can carry a private path.
-async function watchedFrom(env:Bindings,definition:any){
- const locations=Object.entries<any>(definition.assignments??{}).map(([id,a])=>({id,name:a.networkLabel,...(a.region?{region:a.region}:{})}))
- const settings=await externalCheck(env),used=externalCheckOf(definition,settings).url
- const networks=new Set(locations.map(row=>row.name)).size
- const own=used!==null&&externalCheckOf(definition,settings).own!==null
- // A paused check has no outside page yet. One on a single network takes the installation's when it starts.
- const url=used??(definition.enabled||networks>1||definition.type==='heartbeat'?null:settings.url)
- if(url===null)return {locations,externalCheck:null}
- const builtIn=!own&&builtInExternal(url)
- return {locations,externalCheck:{host:host(url),chosen:own?'this_monitor':builtIn?'built_in_default':'installation',
-  meaning:`A failure counts as an outage only while ${host(url)} still answers from the same location${networks>1?' or another network sees it too':''}.${
-   builtIn?' Nobody here chose that page: it is the one Uptime comes with. The owner can choose another in Settings › General › External check, or save canaryUrl on this monitor with a public page the company does not run.':''}`}}
-}
 
 // Who would be told about an outage now. Names stay out: a destination's name can hold a person's address.
 async function alerts(env:Bindings,ctx:Context,id:string):Promise<{alerts:object;warnings:Warning[]}>{
@@ -57,7 +39,7 @@ export function quorumWarnings(asked:unknown,definition:any):Warning[]{
  if(asked===undefined||definition.type==='heartbeat'||networks<2||asked===needed)return []
  return [{code:'failure_quorum_not_used',reason:`failureQuorum ${asked} is saved but does not decide when this check fails. ${needed===2
   ?`Two of its ${networks} locations must fail together; a failure in only one shows as Degraded and alerts nobody. To alert on one, save canaryUrl with a public page the company does not run, or make one check for each location.`
-  :'One failing location is enough while the external check still answers from there. To require two, remove canaryUrl.'}`}]
+  :'One failing location is enough while the external check still answers from there. To require two, save canaryUrl as null.'}`}]
 }
 
 /** What the caller cannot see in the saved check itself: where it watches from, and who would hear about an outage. */

@@ -55,7 +55,8 @@ import {monitorUpdateEffects,runningNameEdit} from './monitor-update-effects.ser
 import {bindDrill,drillEffects,inspectDrill,prepareDrill} from './drills.server.ts'
 import {retainedDrill,committedDisposal,createDisposable,disposableSelection,disposalSelection,dispose} from './disposable-monitors.server.ts'
 import {monitorCreateEffects} from './monitor-create-effects.server.ts'
-import {checkedDefinition,nativeReason} from './monitor-definition.server.ts'
+import {checkedDefinition,nativeReason,refusal} from './monitor-definition.server.ts'
+import {changedDefinition,externalCheck} from '../domain/external-check.server.ts'
 import {previewFile} from './definition-plan.server.ts'
 import {dryRun} from '../domain/dry-run/run.server.ts'
 import {EVENT_LIMIT} from '../domain/dry-run/history.server.ts'
@@ -154,7 +155,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  const pageLimit={type:'integer',minimum:1,maximum:100}
  const inventory=schema({limit:{...pageLimit,default:50},cursor:{...string,description:'Pass nextCursor for the next page of visible monitors in ID order.'}},[])
  read('monitors.list','List visible monitors in ID order until nextCursor is null. schedule says whether Uptime itself is running: its last run, its last complete run, and what is failing since when; outsideWatcher is missing while nobody would be told that Uptime itself stopped (uptime.watcher.read). unheard says in which hours of the week an outage of that check would tell nobody, and is null when somebody always hears; it is left out when this connection may not read alert routes. For flows, flowUsage shows active capacity and recorded attempts and duration for this check over the last 24 hours, including across running renames',inventory,['READAPI-001'],(a,c)=>reads.monitorList(env,c,a))
- read('monitors.read','Read one monitor. check gives the address checked now and the rules it must meet, for an agent that may change them. check.redacted names what is left out or shown as [redacted]: never send such a value back',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
+ read('monitors.read','Read one monitor. check gives the address checked now and the rules it must meet, for an agent that may change them. check.redacted names what is left out or shown as [redacted]: never send such a value back. watchedFrom names each location and the outside page it asks before a failure counts as an outage',idSchema,['READAPI-001'],(a,c)=>reads.monitorRead(env,c,a.id))
  const attemptCursor=schema({dueAt:{...integer,maximum:Number.MAX_SAFE_INTEGER},slotId:string,probe:{type:['string','null']},attempt:{type:['integer','null'],minimum:0}})
  read('monitors.history','Page retained attempts newest first, or read scheduled evidence and incidents for a UTC interval',
   {...schema({id:string,
@@ -212,8 +213,12 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   const next=checkedDefinition(input,grants(env),submitted,before)
   return next.type==='flow'&&input.canaryUrl?{...next,canaryUrl:input.canaryUrl}:next
  }
- function updateProposal(before:any,patch:any){
-  return runningNameEdit(before,patch)?{...before,name:validateMonitorName(patch.name)}:proposal({...before,...patch},before,patch)
+ async function updateProposal(before:any,patch:any){
+  return runningNameEdit(before,patch)?{...before,name:validateMonitorName(patch.name)}:proposal(await changed(before,patch),before,patch)
+ }
+ async function changed(before:any,patch:any){
+  if(!Object.hasOwn(patch,'canaryUrl'))return {...before,...patch}
+  try{return changedDefinition(before,patch,await externalCheck(env))}catch(error){throw refusal((error as Error).message)}
  }
  function mutation(name:string,title:string,input:JsonSchemaObject,classes:ClassId[],clauses:string[],run:(a:any,c:ToolContext)=>Promise<any>,classify:ToolDefinition['classify'],revision?:ToolDefinition['revision']){
   if(!name.startsWith('drills.'))input={...input,properties:{...input.properties,proof_reference:{type:'string',maxLength:512}}}
@@ -227,7 +232,7 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    const old=args.id?await current(env,c,args.id):null
    if(old&&old.revision!==args.version)throw new ToolRefusal('revision_conflict')
    const change=name==='monitors.pause'?{enabled:false}:name==='monitors.resume'?{enabled:true}:args.definition
-   const next=name==='monitors.dispose'?old!.definition:updateProposal(old?.definition,change)
+   const next=name==='monitors.dispose'?old!.definition:await updateProposal(old?.definition,change)
    const execution=await monitorProof(env,c,name,args,proof_reference,old?.definition,next)
    return run(args,execution)
   }
@@ -310,9 +315,9 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
   },monitorRevision)
  disposal.committedResult=(a,c)=>committedDisposal(env,c,String(a.id),Number(a.version))
  const monitorSchema=schema({id:string,version:{...integer,description:'Current revision returned by uptime.monitors.read.'},
-  definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved. To rename a running check under company policy, send only {"name":"New name"}. This live edit preserves the check and needs no personal proof. Pause ordinary public flows separately before rewriting them. '+slowHelp}})
+  definition:{type:'object',minProperties:1,description:'Supply changed top-level fields only. Nested objects replace the previous value. Omitted fields, including private settings, are preserved. canaryUrl alone changes the external check of every location that shares one, and null removes it; a location that was given another page keeps it. watchedFrom in the answer names the page each location asks. To rename a running check under company policy, send only {"name":"New name"}. This live edit preserves the check and needs no personal proof. Pause ordinary public flows separately before rewriting them. '+slowHelp}})
  async function reviseMonitor(a:any,c:ToolContext,change:Record<string,unknown>){
-  const old=await current(env,c,a.id),next={...old.definition,...change}
+  const old=await current(env,c,a.id),next=await changed(old.definition,change)
   if(old.revision!==a.version)throw new ToolRefusal('revision_conflict')
   const access=await authority(env,c,'check_write',[a.id],next)
   const db=await monitorDatabase(env,mcp,c,access,old.definition.type==='flow'?old.definition:next)
@@ -333,11 +338,11 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    await authority(env,c,'check_write',[old.id],old.definition)
    if(completed)return [...completed]
    if(old.revision!==a.version)throw new ToolRefusal('revision_conflict')
-   const next=updateProposal(old.definition,a.definition)
+   const next=await updateProposal(old.definition,a.definition)
    await authority(env,c,'check_write',[old.id],next)
    return monitorUpdateEffects(old.definition,next)
   },monitorRevision)
- update.authority=async(a,c)=>{const old=(await current(env,c,String(a.id))).definition,next={...old,...a.definition as object};return {subject:`monitor:${a.id}`,widens:next.network!==old.network||next.privateGrantRef!==old.privateGrantRef||JSON.stringify(next.request)!==JSON.stringify(old.request)||JSON.stringify(next.tlsTrust)!==JSON.stringify(old.tlsTrust)}}
+ update.authority=async(a,c)=>{const old=(await current(env,c,String(a.id))).definition,next=await changed(old,a.definition);return {subject:`monitor:${a.id}`,widens:next.network!==old.network||next.privateGrantRef!==old.privateGrantRef||JSON.stringify(next.request)!==JSON.stringify(old.request)||JSON.stringify(next.tlsTrust)!==JSON.stringify(old.tlsTrust)}}
  for(const [verb,enabled] of [['pause',false],['resume',true]] as const)mutation('monitors.'+verb,
   enabled?'Resume native monitor scheduling':'Pause native monitor scheduling. A check already handed off may still finish. A paused heartbeat keeps its check-in link, but its job\'s calls are refused until it resumes; maintenance goes on taking them',
   schema({id:string,version:integer}),['live'],['MONITOR-001'],(a,c)=>reviseMonitor(a,c,{enabled}),async(a,c)=>{

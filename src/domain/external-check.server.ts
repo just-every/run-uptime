@@ -48,6 +48,20 @@ export function externalCheckOf(definition:any,settings:ExternalCheck){
  const follows=followsSettings(definition,settings.legacyUrl),own=follows?null:canaries(definition).find(Boolean)??null
  return {url:follows?settings.url:own,own}
 }
+/** A change to a saved monitor as the complete definition it makes. `canaryUrl` in the change is the monitor's own external
+ * check: it takes the place of the one its locations share, whether that was its own or the installation's, and null gives it
+ * up. A location that was given another page than the others keeps it: only `assignments` changes that one. */
+export function changedDefinition(before:any,patch:any,settings:ExternalCheck){
+ const next={...before,...patch},rows=Object.entries<any>(before?.assignments??{})
+ if(!before||!Object.hasOwn(patch,'canaryUrl')||Object.hasOwn(patch,'assignments'))return next
+ const url=patch.canaryUrl||undefined,follows=followsSettings(before,settings.legacyUrl),pages=rows.map(([,a])=>follows?undefined:a.canaryUrl as string|undefined)
+ const shared=pages.find(page=>pages.every(other=>other===page))??pages.find((page,index)=>page&&pages.indexOf(page)!==index)
+ if(url&&rows.length&&pages.every(page=>page&&page!==shared))throw Error('Every location of this monitor has a different external check of its own, so canaryUrl would change none of them. Nothing was saved. Name each one in assignments, or send assignments {} with canaryUrl to give all of them the same.')
+ const assignments=Object.fromEntries(rows.map(([probe,{canaryUrl:_,...rest}],index)=>{const page=pages[index]===shared||!pages[index]?url:pages[index];return [probe,{...rest,...(page?{canaryUrl:page}:{})}]}))
+ delete next.externalCheck
+ if(!url)delete next.canaryUrl
+ return {...next,...(before.assignments?{assignments}:{}),...(url||Object.values<any>(assignments).some(a=>a.canaryUrl)?{externalCheck:'own'}:{})}
+}
 // The owner reads this message beside the field, so a refused address says why in plain words, not the policy's own.
 function checkedUrl(value:unknown){
  if(typeof value!=='string'||!value.trim())throw Error('Enter a URL you do not run, such as https://example.com/.')
