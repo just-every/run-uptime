@@ -125,6 +125,7 @@ async function provePagedRestore(file,ordinary){
  // A running installation is never written over.
  await assert.rejects(restoreBackup({origin,input:other},quiet),/requires empty installation/);
  assert.deepEqual(tables(await target.ok('/api/archive')).monitors,now.monitors);
+ await proveSavedAgain(target,lines,now);
  // What was erased since the backup stays erased: a journal of it refuses the file, and nothing of it is brought in.
  const fresh=await installation('later-owner'),place={origin:(await fresh.worker.ready).origin,input:file};
  const {erasureFence}=lines[1].tables.payload,slot=lines.slice(1).find(page=>page.part==='slots').tables.slots[0];
@@ -137,6 +138,67 @@ async function provePagedRestore(file,ordinary){
  const over=await fresh.owner.api('/api/restore/pages/next','POST',{restore:id,number:17,records});
  assert.equal(over.status,400);assert.match(over.data.error,/more than the 8 MiB/);
  await fresh.worker.dispose();await target.worker.dispose();
+}
+// An owner who has recovered from a backup in pages can save the restored installation, and recover from that one too.
+async function proveSavedAgain(restored,first,now){
+ const quiet=site=>({env:{UPTIME_ACCESS_COOKIE:site.owner.cookie},pause:0,say(){}}),originOf=async site=>(await site.worker.ready).origin;
+ const read=async file=>(await readFile(file,'utf8')).trimEnd().split('\n').map(line=>JSON.parse(line));
+ const save=async(site,name)=>{const output=join(directory,name);await saveBackup({origin:await originOf(site),output},quiet(site));return {output,lines:await read(output)}};
+ const bring=async(name,input,journal)=>{const site=await installation(name);await restoreBackup({origin:await originOf(site),input,journal},quiet(site));return {site,holds:tables(await site.ok('/api/archive'))}};
+ const recordsOf=lines=>lines.find(page=>page.part==='records').tables.payload,size=lines=>Buffer.byteLength(JSON.stringify(recordsOf(lines)));
+ const key=row=>row.id??JSON.stringify(row),sorted=rows=>rows.toSorted((a,b)=>key(a)<key(b)?-1:1);
+ const equal=(actual,expected,message)=>{for(const [name,rows] of Object.entries(expected))if(!['uptime_audit','migrations'].includes(name))assert.deepEqual(sorted(actual[name]),sorted(rows),`${name} ${message}`)};
+ const again=await save(restored,'again.ndjson');
+ assert.ok(now.archive_history.length>10,'a restore keeps originals');
+ assert.ok(size(again.lines)<size(first)+500,`a restored installation takes the room of its backup: ${size(first)} bytes, then ${size(again.lines)}`);
+ assert.deepEqual(recordsOf(again.lines).productTables.archive_history,recordsOf(first).productTables.archive_history,'an untouched record travels once');
+ const second=await bring('second-owner',again.output);
+ equal(second.holds,now,'is the same after a second recovery');
+ assert.ok(second.holds.monitors.every(monitor=>JSON.parse(monitor.definition).enabled===false)&&second.holds.notification_destinations.every(row=>!row.enabled)&&second.holds.outbox.every(row=>row.status==='imported-inactive'));
+ assert.equal((await second.site.owner.api('/api/runner/claim','POST',{}, {'x-runner-key':second.site.bindings.UPTIME_RUNNER_KEY})).data.task,null,'restored monitors cannot run');
+ // A file from before this format holds the originals beside their inactive copies. It still brings the same installation.
+ const {pauses,...payload}=recordsOf(again.lines),older=structuredClone(again.lines),checks=new Map(now.slots.map(row=>[row.id,row]));assert.ok(pauses.untouched.length);
+ older[0].version=2;
+ for(const page of older.slice(1)){
+  if(page.part==='records')page.tables={payload:{...payload,tables:Object.fromEntries(Object.keys(payload.tables).map(name=>[name,now[name]])),productTables:Object.fromEntries(Object.keys(payload.productTables).map(name=>[name,name==='uptime_audit'?[]:now[name]]))}};
+  if(page.part==='slots')page.tables.slots=page.tables.slots.map(row=>checks.get(row.id));
+  page.sha256=digest(page.tables);
+ }
+ const olderFile=join(directory,'older.ndjson');await writeFile(olderFile,older.map(line=>JSON.stringify(line)+'\n').join(''));
+ const from=await bring('older-owner',olderFile);equal(from.holds,now,'comes back from a file of the older format');await from.site.worker.dispose();
+ // The originals that a restore makes again are held against a later erasure journal, and what the records say about earlier
+ // restores is checked like everything else in them.
+ const refusing=await installation('refusing-owner'),place={origin:await originOf(refusing)},{sourceIdentity,epoch}=payload.erasureFence,journal=join(directory,'original-journal.json');
+ const kept=now.archive_history.find(row=>row.table_name==='outbox');
+ await writeFile(journal,JSON.stringify({sourceIdentity,epoch:epoch+1,journal:[createHash('sha256').update(JSON.stringify([sourceIdentity,'archive_history',{id:kept.id}])).digest('hex')]}));
+ await assert.rejects(restoreBackup({...place,input:again.output,journal},quiet(refusing)),/erased archive_history record/);
+ await abandonRestore(place,quiet(refusing));
+ for(const wrong of [{untouched:[[1,0,payload.tables.monitors.length]],changed:[]},{untouched:[[1,0,0],[1,0,0]],changed:[]},{untouched:[],changed:[[0,999,1,1,'{}']]},{untouched:[]}]){
+  const bad=structuredClone(again.lines),page=bad.find(page=>page.part==='records');page.tables.payload.pauses=wrong;page.sha256=digest(page.tables);
+  const input=join(directory,'wrong-pauses.ndjson');await writeFile(input,bad.map(line=>JSON.stringify(line)+'\n').join(''));
+  await assert.rejects(restoreBackup({...place,input},quiet(refusing)),/Invalid pauses/);await abandonRestore(place,quiet(refusing));
+ }
+ assert.equal((await refusing.ok('/api/overview')).monitors.length,0);await refusing.worker.dispose();
+ // The owner goes on with it: one monitor resumed, the email destination on again, another monitor erased.
+ const {site}=second,plain=second.holds.monitors.filter(row=>['http',undefined].includes(JSON.parse(row.definition).type));let resumed;
+ for(const row of plain){const {assignments,...definition}=JSON.parse(row.definition);if((await site.owner.api('/api/monitors/'+row.id,'PATCH',{...definition,enabled:true})).status===200){resumed=row;break}}
+ assert.ok(resumed,'a restored monitor can be resumed');
+ const mail=second.holds.notification_destinations.find(row=>row.kind==='email'&&row.deleted_at===null);
+ await site.ok('/api/notifications/destinations/'+mail.id,'PATCH',{name:mail.name,enabled:true});
+ const erased=second.holds.monitors.find(row=>row.id!==resumed.id&&second.holds.outbox.some(event=>event.monitor_id===row.id))??second.holds.monitors.find(row=>row.id!==resumed.id);
+ await site.ok(`/api/monitors/${erased.id}/erase`,'POST',{name:JSON.parse(erased.definition).name});
+ const later=tables(await site.ok('/api/archive')),changed=await save(site,'changed-later.ndjson');
+ assert.ok(!JSON.stringify(changed.lines).includes(erased.id),'an erased monitor is in no later backup');
+ const third=await bring('third-paged-owner',changed.output),is=JSON.parse(third.holds.monitors.find(row=>row.id===resumed.id).definition);
+ assert.equal(is.enabled,false);assert.ok(third.holds.notification_destinations.every(row=>!row.enabled));
+ for(const name of ['revisions','archive_history']){const held=new Set(third.holds[name].map(row=>JSON.stringify(row)));for(const row of later[name])assert.ok(held.has(JSON.stringify(row)),`${name} of every recovery so far stay`)}
+ // One more revision and one more original for the monitor that ran in between, and an original of the destination's own setting.
+ const own=(rows,name,id)=>rows.filter(row=>row.table_name===name&&JSON.parse(row.record).id===id).length;
+ assert.equal(own(third.holds.archive_history,'monitors',resumed.id),own(later.archive_history,'monitors',resumed.id)+1);
+ assert.equal(third.holds.revisions.filter(row=>row.monitor_id===resumed.id).length,later.revisions.filter(row=>row.monitor_id===resumed.id).length+1);
+ for(const name of ['observations','outbox','notification_jobs','integration_deliveries','integration_attempts','slots'])assert.deepEqual(sorted(third.holds[name]),sorted(later[name]),name+' stay as they were');
+ const last=await save(third.site,'third.ndjson');assert.ok(size(last.lines)<size(changed.lines)+500,'and it can be saved in the same room again');
+ await site.worker.dispose();await third.site.worker.dispose();
 }
 try{
  await proveArchiveSelection(installation);
