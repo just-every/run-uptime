@@ -57,6 +57,10 @@ async function provePagedBackup(source,whole){
  // The export keeps its door: an owner's own session, and a page that exists.
  assert.equal((await fetch(origin+'/api/archive/pages')).status,401);
  for(const path of ['monitors?after=0&through=9','slots?after=-1&through=9','slots'])assert.equal((await source.owner.api('/api/archive/pages/'+path)).status,400,path);
+ // Records that a restore could not hold are refused at the first page, not when the owner needs them back.
+ await source.DB.prepare(`INSERT INTO archive_history(id,table_name,record) WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<5) SELECT 'oversized-'||x,'outbox',hex(zeroblob(900000)) FROM n`).run();
+ await assert.rejects(saveBackup({origin,output:join(directory,'oversized.ndjson')},{env,pause:0,say(){}}),/more than the 8 MiB/);
+ await source.DB.prepare("DELETE FROM archive_history WHERE id LIKE 'oversized-%'").run();
  await source.DB.prepare("DELETE FROM uptime_audit WHERE id LIKE 'a11d0000-%'").run();
  return file;
 }
@@ -127,6 +131,11 @@ async function provePagedRestore(file,ordinary){
  const journal=join(directory,'journal.json');await writeFile(journal,JSON.stringify({sourceIdentity:erasureFence.sourceIdentity,epoch:erasureFence.epoch+1,journal:[createHash('sha256').update(JSON.stringify([erasureFence.sourceIdentity,'slots',{id:slot.id}])).digest('hex')]}));
  await assert.rejects(restoreBackup({...place,journal},{...quiet,env:{UPTIME_ACCESS_COOKIE:fresh.owner.cookie}}),/erased/);
  assert.equal((await fresh.ok('/api/overview')).monitors.length,0);
+ // Whatever sends them, the server holds no more records than it can check and add.
+ const {id,pieces}=(await fresh.ok('/api/restore/pages')).restore,records=' '.repeat(500_000);assert.equal(pieces,0);
+ for(let number=1;number<=16;number++)await fresh.ok('/api/restore/pages/next','POST',{restore:id,number,records});
+ const over=await fresh.owner.api('/api/restore/pages/next','POST',{restore:id,number:17,records});
+ assert.equal(over.status,400);assert.match(over.data.error,/more than the 8 MiB/);
  await fresh.worker.dispose();await target.worker.dispose();
 }
 try{

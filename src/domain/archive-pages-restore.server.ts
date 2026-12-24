@@ -3,7 +3,7 @@ import {notErased,productFence,rememberErasures,validateJournal} from './archive
 import {archiveInserts,jsonChunks} from './archive-inserts.server.ts'
 import {assertArchiveInventory} from './archive-inventory.ts'
 import {validateChecks} from './archive-monitor-validation.ts'
-import {PAGES_FORMAT,PAGES_VERSION,PAGE_PARTS,type PagePart,type PagesHeader} from './archive-pages.server.ts'
+import {PAGES_FORMAT,PAGES_VERSION,PAGE_PARTS,RECORDS_BYTES,type PagesHeader} from './archive-pages.server.ts'
 import {projectRestore} from './archive-restore-projection.ts'
 import {clock,columns,digest,object,shape,unique,type Tables} from './archive-schema.ts'
 import {validateArchive,validateAudit} from './archive-validation.ts'
@@ -129,6 +129,8 @@ async function recordsPiece(env:Bindings,state:State,input:any){
  const {marker,last}=state,text=input.records
  if(typeof text!=='string'||!text||text.length>CHUNK_CHARACTERS||!['begin','records'].includes(last.part)||last.part==='records'&&last.next===null)refuse('Invalid records',400)
  const done=input.sha256!==undefined,chain=await link(last.chain,`records:${await digest(text)}`)
+ const held=await env.DB.prepare('SELECT COALESCE(SUM(length(CAST(body AS BLOB))),0) AS bytes FROM uptime_restore_records').first<number>('bytes')
+ if(held!+text.length>RECORDS_BYTES)refuse(`The records take more than the ${RECORDS_BYTES/1024/1024} MiB that a restore takes`,400)
  const statements=[env.DB.prepare('INSERT INTO uptime_restore_records(position,body) VALUES(?,?)').bind(input.number,text)]
  if(done)statements.push(...await recordStatements(env,marker,await recordsText(env)+text,input.sha256))
  await arrive(env,state,{number:input.number,part:'records',next:done?null:1,chain},statements)

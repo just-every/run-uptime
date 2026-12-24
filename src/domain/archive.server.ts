@@ -20,7 +20,8 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
  if(selection)await requireSelectionMonitors(env,selection);
  await assertArchiveInventory(env.DB);
  if(await env.DB.prepare('SELECT 1 FROM uptime_restores').first())throw Error('A restore is under way: finish or abandon it before an export');
- if(!options.recordsOnly)await assertHistoryFits(env.DB,selection,rowLimit,options.transfer?TRANSFER_BYTES:ARCHIVE_BYTES);
+ if(options.recordsOnly)await assertRecordsFit(env.DB,options.recordsOnly);
+ else await assertHistoryFits(env.DB,selection,rowLimit,options.transfer?TRANSFER_BYTES:ARCHIVE_BYTES);
  const queries=TABLES.map(name=>{
   if(options.recordsOnly&&Object.hasOwn(namedHistory,name))return env.DB.prepare(namedHistory[name]);
   const filter=selection?selectionFilter(name,selection):{sql:'1',params:[]};
@@ -69,7 +70,7 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
  for(const row of t.integration_replays){const envelope=JSON.parse(row.envelope);if(!t.notification_destinations.some(d=>d.id===envelope.destinationId)){const credential=await env.DB.prepare('SELECT destination_id FROM notification_credentials WHERE id=?').bind(envelope.destinationId).first<{destination_id:string}>();if(!credential)throw Error('Archive notification replay destination unavailable');envelope.destinationId=credential.destination_id;row.envelope=JSON.stringify(envelope)}}
  if(selection)projectSelectionReplays(t,selection);
  const result=await portableArchive(t,Date.now(),await exportJournal(env),selection);
- if(options.recordsOnly){try{assertBytes(result,0,options.recordsOnly)}catch{throw Error(`The settings, incidents and alerts take more than the ${options.recordsOnly/1024/1024} MiB that a backup in pages can bring back. Use Time Travel or a SQL export: see docs/data.md`)}}
+ if(options.recordsOnly){try{assertBytes(result,0,options.recordsOnly)}catch{throw recordsTooLarge(options.recordsOnly)}}
  assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);
  await validateArchive(result,options);
  return result;
@@ -85,6 +86,13 @@ const namedHistory:Record<string,string>={
  uptime_audit:`SELECT ${columns.uptime_audit.join(',')} FROM uptime_audit WHERE 0`,
 };
 const namedHosted=`SELECT s.id,s.hosted FROM ${named} CROSS JOIN slots s ON s.id=n.slot_id WHERE json_type(s.hosted,'$.attempts')='array'`;
+const recordsTooLarge=(limit:number)=>Error(`The settings, incidents and alerts take more than the ${limit/1024/1024} MiB that a backup in pages can bring back. Use Time Travel or a SQL export: see docs/data.md`);
+// The texts that grow with every incident, each at least once in the records. Far more of them than fit are not read into memory first.
+async function assertRecordsFit(db:D1Database,limit:number){
+ const texts=['SELECT event AS body FROM outbox','SELECT event FROM notification_jobs',"SELECT record FROM archive_history WHERE table_name<>'integration_deliveries'"];
+ const sums=await db.batch<{n:number|null}>(texts.map(sql=>db.prepare(`WITH t(body) AS (${sql} LIMIT 20000) SELECT SUM(length(body)) AS n FROM t`)));
+ if(sums.reduce((sum,{results})=>sum+(results[0].n??0),0)>limit)throw recordsTooLarge(limit);
+}
 // A store far over the bound says so after reading at most the rows the bound allows. Without this the export would open every packed
 // check of every month first, and hold the database that checks and alerts wait for.
 const SLOT_BYTES=200 // A slot carries its check's definition, so none takes less.

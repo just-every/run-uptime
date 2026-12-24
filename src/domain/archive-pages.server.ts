@@ -11,8 +11,8 @@ export const PAGES_FORMAT='uptime-archive-pages',PAGES_VERSION=2
 export const PAGE_PARTS=['records','slots','uptime_audit','waiting_checks','packed_checks','end'] as const
 export type PagePart=typeof PAGE_PARTS[number]
 export type PagesHeader={format:string;version:number;createdAt:number;parts:{part:PagePart;through:number}[];origin?:string}
-/** The records are checked, sealed and added in one request, so their size is bounded when they are saved. */
-export const RECORDS_BYTES=16*1024*1024
+/** The records are checked, sealed and added in one request each, within the memory of a Worker, so their size is bounded when they are saved. */
+export const RECORDS_BYTES=8*1024*1024
 const PAGE_ROWS={slots:500,uptime_audit:2000},PAGE_BYTES=1024*1024,PAGE_BUCKETS=2,PAGE_MONITORS=20
 export class ArchivePageError extends Error{status=400}
 
