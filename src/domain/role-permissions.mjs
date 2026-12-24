@@ -40,7 +40,7 @@ export function requestPermission(request,input){
  if(path.startsWith('/api/rum/'))return {action:'owner',workspace:true};
  if(path==='/setup'||path==='/api/editor/config'||path==='/api/business-import-settings'||path.startsWith('/api/definitions/batches')||path.startsWith('/api/operators/')||path.startsWith('/api/metrics/keys'))return {action:'owner',workspace:true};
  if(path==='/api/archive'||path==='/api/archive/pages'||path.startsWith('/api/archive/pages/')||path==='/api/definitions/export'||path==='/api/erasure-journal')return {action:'export',workspace:true};
- if(path==='/api/restore')return {action:'archive_restore',workspace:true};
+ if(path==='/api/restore'||path.startsWith('/api/restore/'))return {action:'archive_restore',workspace:true};
  if(path.startsWith('/_serverFn/'))return {action:'owner',workspace:true};
  // A dry run names every monitor and how alerts are routed, as the alert route read does.
  if(path.startsWith('/app/dry-runs/'))return {action:'settings_write',workspace:true};

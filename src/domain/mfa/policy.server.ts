@@ -24,7 +24,7 @@ export async function checkSecondFactor(env:AuthBindings,session:MfaSession,fres
 export async function requireFreshSecondFactor(env:AuthBindings,request:Request){const session=await authenticatedSession(env,request);if(!session)throw new MfaError(401,'session_required');await checkSecondFactor(env,session,true);return session}
 export function requestNeedsStepUp(request:Request,input?:any){
  const path=new URL(request.url).pathname,write=!['GET','HEAD'].includes(request.method)
- if(path==='/api/archive'||path==='/api/archive/pages'||path.startsWith('/api/archive/pages/')||path==='/api/restore')return true
+ if(path==='/api/archive'||path==='/api/archive/pages'||path.startsWith('/api/archive/pages/')||path==='/api/restore'||path.startsWith('/api/restore/'))return true
  if((path.startsWith('/api/operator/import/')||path.startsWith('/api/definitions/pingdom-move/'))&&write)return true
  if(!write)return false
  if(path==='/api/routing/named-routes'||path.startsWith('/api/catalog/routes/'))return true

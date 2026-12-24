@@ -15,13 +15,14 @@ import {doorBatchArchive} from './business-import/archive.server.ts'
 import {dayMs} from './availability-backfill.server.ts'
 import {quietSlots} from './quiet-checks.ts'
 /** Explicit projections prevent future credential columns silently becoming portable. */
-export async function archive(env:Bindings,selection?:ArchiveSelection,options:{transfer?:boolean;without?:string[]}={}){
- const rowLimit=options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS,left=options.without??[];
+export async function archive(env:Bindings,selection?:ArchiveSelection,options:{transfer?:boolean;recordsOnly?:number}={}){
+ const rowLimit=options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS;
  if(selection)await requireSelectionMonitors(env,selection);
  await assertArchiveInventory(env.DB);
- if(!left.length)await assertHistoryFits(env.DB,selection,rowLimit,options.transfer?TRANSFER_BYTES:ARCHIVE_BYTES);
+ if(await env.DB.prepare('SELECT 1 FROM uptime_restores').first())throw Error('A restore is under way: finish or abandon it before an export');
+ if(!options.recordsOnly)await assertHistoryFits(env.DB,selection,rowLimit,options.transfer?TRANSFER_BYTES:ARCHIVE_BYTES);
  const queries=TABLES.map(name=>{
-  if(left.includes(name))return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM ${name} WHERE 0`);
+  if(options.recordsOnly&&Object.hasOwn(namedHistory,name))return env.DB.prepare(namedHistory[name]);
   const filter=selection?selectionFilter(name,selection):{sql:'1',params:[]};
   const where=[filter.sql,...(name.startsWith('integration_')?["namespace='uptime-notifications'"]:[])].join(' AND ');
   if(name==='failure_snapshots')return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM failure_snapshots WHERE expires_at>? AND (${where}) ORDER BY rowid LIMIT ${rowLimit+1}`).bind(Date.now(),...filter.params);
@@ -30,12 +31,12 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
   return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM ${name} WHERE ${where} ORDER BY rowid LIMIT ${rowLimit+1}`).bind(...filter.params);
  });
  const selected=selection?JSON.stringify(selection.monitorIds):null;
- if(!left.length)queries.push(env.DB.prepare(`SELECT * FROM (${quietSlots(column=>selected===null?'?1 IS NULL':`${column} IN (SELECT value FROM json_each(?1))`,'1')}) ORDER BY monitor_id,due_at LIMIT ${rowLimit+1}`).bind(selected));
+ queries.push(options.recordsOnly?env.DB.prepare(namedHosted):env.DB.prepare(`SELECT * FROM (${quietSlots(column=>selected===null?'?1 IS NULL':`${column} IN (SELECT value FROM json_each(?1))`,'1')}) ORDER BY monitor_id,due_at LIMIT ${rowLimit+1}`).bind(selected));
  const results=await env.DB.batch(queries),t:Tables={};
  for(let i=0;i<TABLES.length;i++){const name=TABLES[i],rows=results[i].results;if(rows.length>rowLimit)throw Error(`Archive row bound exceeded: ${name} (at least ${rows.length} rows, limit ${rowLimit})`);t[name]=rows}
  // A quiet check has no slot row (quiet-checks.ts). The archive carries it as the slot and observations it stands for.
- for(const slot of (results[TABLES.length]?.results??[]) as any[]){
-  t.slots.push(Object.fromEntries(columns.slots.map(column=>[column,slot[column]])));
+ for(const slot of results[TABLES.length].results as any[]){
+  if(!options.recordsOnly)t.slots.push(Object.fromEntries(columns.slots.map(column=>[column,slot[column]])));
   for(const o of JSON.parse(slot.hosted).attempts)t.observations.push({id:o.id,slot_id:slot.id,probe:o.probe,attempt:o.attempt,evidence:JSON.stringify(o)});
  }
  for(const name of ['slots','observations'])if(t[name].length>rowLimit)throw Error(`Archive row bound exceeded: ${name} (at least ${t[name].length} rows, limit ${rowLimit})`);
@@ -67,11 +68,23 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
  t.archive_history=[...history.values()];
  for(const row of t.integration_replays){const envelope=JSON.parse(row.envelope);if(!t.notification_destinations.some(d=>d.id===envelope.destinationId)){const credential=await env.DB.prepare('SELECT destination_id FROM notification_credentials WHERE id=?').bind(envelope.destinationId).first<{destination_id:string}>();if(!credential)throw Error('Archive notification replay destination unavailable');envelope.destinationId=credential.destination_id;row.envelope=JSON.stringify(envelope)}}
  if(selection)projectSelectionReplays(t,selection);
- const result=await portableArchive(t,Date.now(),await exportJournal(env),selection);assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);
- // Without its history the archive names checks it does not hold: the pages that follow bring them.
- if(!left.length)await validateArchive(result,options);
+ const result=await portableArchive(t,Date.now(),await exportJournal(env),selection);
+ if(options.recordsOnly){try{assertBytes(result,0,options.recordsOnly)}catch{throw Error(`The settings, incidents and alerts take more than the ${options.recordsOnly/1024/1024} MiB that a backup in pages can bring back. Use Time Travel or a SQL export: see docs/data.md`)}}
+ assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);
+ await validateArchive(result,options);
  return result;
 }
+// A store too large for one archive is read in pages (archive-pages.server.ts). Its first page is an archive that is whole in
+// itself: every record that does not grow with each check, and the checks that an alert, a failure page, a clean-up or an
+// original names. The other checks and the audit follow in pages of their own.
+const named=`(SELECT slot_id FROM outbox UNION SELECT slot_id FROM failure_snapshots UNION SELECT slot_id FROM cleanup_debt
+ UNION SELECT json_extract(record,'$.id') FROM archive_history WHERE table_name='slots') n`;
+const namedHistory:Record<string,string>={
+ slots:`SELECT ${columns.slots.map(column=>'s.'+column).join(',')} FROM ${named} CROSS JOIN slots s ON s.id=n.slot_id ORDER BY s.rowid`,
+ observations:`SELECT ${columns.observations.map(column=>'o.'+column).join(',')} FROM ${named} CROSS JOIN observations o ON o.slot_id=n.slot_id ORDER BY o.rowid`,
+ uptime_audit:`SELECT ${columns.uptime_audit.join(',')} FROM uptime_audit WHERE 0`,
+};
+const namedHosted=`SELECT s.id,s.hosted FROM ${named} CROSS JOIN slots s ON s.id=n.slot_id WHERE json_type(s.hosted,'$.attempts')='array'`;
 // A store far over the bound says so after reading at most the rows the bound allows. Without this the export would open every packed
 // check of every month first, and hold the database that checks and alerts wait for.
 const SLOT_BYTES=200 // A slot carries its check's definition, so none takes less.
@@ -88,18 +101,21 @@ async function assertHistoryFits(db:D1Database,selection:ArchiveSelection|undefi
  if(least>byteLimit)throw Error(`Archive exceeds ${byteLimit===ARCHIVE_BYTES?'2 MiB':'transfer byte bound'}; at least ${least} bytes projected, limit ${byteLimit}${instead}`);
 }
 
-export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:string},options:{laterJournal?:any;actor?:AuditActor;manifest?:any;transfer?:boolean}={}){
+export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:string},options:{laterJournal?:any;actor?:AuditActor;manifest?:any;transfer?:boolean;pages?:PagedRestore}={}){
  const inputTables=await validateArchive(input,options),now=Date.now();
  const fenceStatements=await productFence(env,inputTables,input.payload.erasureFence??options.manifest,options.laterJournal);
  await assertArchiveInventory(env.DB);
- if(!await archiveRestoreAvailable(env))throw Error('Restore requires empty installation');
+ const pages=options.pages;
+ if(!pages&&!await archiveRestoreAvailable(env))throw Error('Restore requires empty installation');
  const migrations=await env.DB.prepare('SELECT version,applied_at FROM migrations ORDER BY rowid').all();
  const t=await projectRestore(inputTables,migrations.results,now,options),statements:D1PreparedStatement[]=[],groups=new Map<string,any[]>();
  const collect=(name:string,row:any)=>{if(!groups.has(name))groups.set(name,[]);groups.get(name)!.push(row)};
- const actor=options.actor??{kind:'feature',ref:'archive-transfer'},auditReceipt=crypto.randomUUID();
+ const actor=options.actor??{kind:'feature',ref:'archive-transfer'},auditReceipt=pages?.id??crypto.randomUUID();
  t.uptime_audit.push({id:auditReceipt,actor_kind:actor.kind,actor_ref:actor.ref,occurred_at:now,action:'archive_restore',subject_kind:'archive',subject_ref:auditReceipt});
  if(t.uptime_audit.length>(options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS))throw Error('Archive audit row bound exceeded');
  assertBytes(await portableArchive(t,Number.MAX_SAFE_INTEGER,input.payload.erasureFence??options.manifest),1,options.transfer?TRANSFER_BYTES:undefined);
+ // The checks of a backup in pages are in place already, each with the original of a check that was still running.
+ if(pages){const earlier=new Set(inputTables.archive_history.map(row=>row.id));t.slots=[];t.observations=[];t.archive_history=t.archive_history.filter(row=>row.table_name!=='slots'||earlier.has(row.id))}
  for(const name of TABLES)for(const original of t[name]){
   if(name==='uptime_audit'&&original.id===auditReceipt)continue;
   const row={...original};
@@ -143,7 +159,8 @@ export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:
  statements.push(auditStatement(env,actor,'archive_restore','archive',auditReceipt,'1',[],now));
  // Guard inside the transaction as well: a concurrent product insertion must
  // make the entire restore fail rather than combine two installations.
- const guard=checks.map(n=>`(${occupied(n)})`).join('+');
+ const guard=(pages?checks.filter(name=>!pages.brought.includes(name)):checks).map(n=>`(${occupied(n)})`).join('+');
+ if(pages)statements.unshift(...pages.end);
  statements.unshift(env.DB.prepare(`INSERT INTO archive_history(id,table_name,record) SELECT 'restore-guard','restore-guard',NULL WHERE (${guard})>0`));
  statements.push(env.DB.prepare('INSERT OR IGNORE INTO evidence_generation(monitor_id) SELECT id FROM monitors'));
  statements.unshift(...fenceStatements);
@@ -158,9 +175,14 @@ export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:
  // a hosted owner must sign in by email before restoring.
  // Every product/history table, including orphan observations and retired
  // credentials, must be empty; restore leaves local runner authority intact.
- const checks=[...empty,'notification_credentials','notification_claim_custody','heartbeat_authority','heartbeat_claims'];
- const occupied=(n:string)=>`SELECT COUNT(*) n FROM ${n}${n==='auxiliary_attempts'?" WHERE scope<>'auth-mail'":''}`;
+ const checks=[...empty,'notification_credentials','notification_claim_custody','heartbeat_authority','heartbeat_claims','uptime_restores'];
+ // One row is enough to know: a running installation can hold millions.
+ const occupied=(n:string)=>`SELECT EXISTS(SELECT 1 FROM ${n}${n==='auxiliary_attempts'?" WHERE scope<>'auth-mail'":''}) AS n`;
 export async function archiveRestoreAvailable(env:Bindings){
  const counts=await env.DB.batch(checks.map(n=>env.DB.prepare(occupied(n))));
  return !counts.some(r=>Number((r.results[0] as any).n)>0);
 }
+/** Aborts the batch it stands in unless every table a restore fills is empty. */
+export const restoreAvailableGuard=(env:Bindings)=>mutationGuard(env,`${checks.map(n=>`(${occupied(n)})`).join('+')}=0`);
+/** The last step of a restore in pages: the tables its earlier steps filled, and what ends it in the same transaction. */
+export type PagedRestore={id:string;brought:string[];end:D1PreparedStatement[]};

@@ -8,6 +8,7 @@ export const installationLocalTables:Record<string,string>={
  agent_door_installer_grants:'Installation-local installer authority and replay custody.',
  uptime_installer_issue_target:'Transaction-local deployment selection for signed grants.',
  dry_runs:'Installation answers to what Uptime would have done over an old service\'s history; run again from the same events, never evidence.',
+ ...Object.fromEntries(['uptime_restores','uptime_restore_pages','uptime_restore_records'].map(name=>[name,'Installation-local state of a restore from a backup in pages; empty before it begins and after it ends.'])),
  pingdom_move_receipts:"Local idempotency receipt for the company move.",
  pingdom_move_stage:"Expiring encrypted Pingdom upload; never travels in an archive.",
  ...Object.fromEntries(['alert_drill_consents','alert_drill_schedules','alert_drill_runs','alert_drill_reminders'].map(name=>[name,'Installation-local scheduled drill consent, reminders and proposed corrections; never restored sending authority.'])),

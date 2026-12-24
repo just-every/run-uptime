@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict';
 import {randomUUID,webcrypto} from 'node:crypto';
 import {accessToken,autonomousPolicy,policyEnvelope,renewalEnvelope,seconds,signJws} from '../src/base/modules/agent-door/conformance/crypto.mjs';
-import {sessionCookie,testAuthBindings} from './auth-test-support.mjs';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {restoreBackup,saveBackup} from '../scripts/backup.mjs';
+import {sessionCookie,signInOwner,testAuthBindings} from './auth-test-support.mjs';
 import {seedTool} from './business-monitor-mcp.mjs';
 import {cadenceTarget,dispatchCron,migrate,migrationPlan,minute,origin,runtime} from './cron-d1-history-fixture.mjs';
 import {cleanupDirectory,runtimeDirectory} from './notify-acceptance-runtime.mjs';
 
+// The same backup in an empty installation gives the same history and the same figures, each check once.
+async function proveRestoredFigures({file,cookie,request,id,before,period,through}){
+ await restoreBackup({origin,input:file},{env:{UPTIME_ACCESS_COOKIE:cookie},pause:0,say(){},fetcher:request});
+ const get=async path=>{const response=await request(path,{headers:{cookie}});assert.equal(response.status,200,path);return response.json()};
+ const history=(await get(`/api/monitors/${id}/history`)).filter(slot=>slot.due_at<=through);
+ const evidence=slots=>slots.map(({id,due_at,status,revision,missed_count,observations})=>({id,due_at,status,revision,missed_count,observations}));
+ assert.deepEqual(evidence(history),evidence(before.history));
+ const {monitor:_,...report}=before.report,{monitor:paused,...figures}=await get(`/api/v1/monitors/${id}/report?${period}`);
+ assert.deepEqual(figures,report);assert.deepEqual(await get(`/api/v1/monitors/${id}/response-times?${period}`),before.responses);
+}
+
 // Days later the finished checks, their handoffs and what an earlier version kept twice in the audit are stored in less room.
 // Nothing an owner or an agent reads about them changes.
-async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id,from,through,at}){
+async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id,from,through,at,directory,restored}){
  const db=await worker.getD1Database('DB'),service=await worker.getWorker();
  const turn=Math.ceil((through+4*24*60*minute)/(5*minute))*5*minute+4*minute;
  const count=async sql=>(await db.prepare(sql).first()).n;
@@ -36,11 +50,15 @@ async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id
  // A backup that began before the checks moved finds each of them after they have.
  await db.prepare(`INSERT OR REPLACE INTO uptime_mfa_proofs(session_id,operator_id,operator_version,verified_at,method) SELECT id,operator_id,operator_version,?,'totp' FROM oa_sessions`).bind(turn+10*minute).run();
  const page=async path=>{const response=await request('/api/archive/pages'+path,{headers:{cookie}});assert.equal(response.status,200,path);return response.json()};
+ const definitions=new Map((await db.prepare('SELECT * FROM revisions').all()).results.map(row=>[row.monitor_id+':'+row.revision,row.definition]));
+ // A packed check leaves its definition to its revision. As rows, it is what it was before it was packed.
+ const rows=tables=>tables.packed_checks?{slots:tables.packed_checks.map(({attempts,missed_count,...check})=>({...check,status:'complete',definition:definitions.get(check.monitor_id+':'+check.revision),lease_owner:'restored-inactive',lease_until:0,missed_count,manual:0})),
+  observations:tables.packed_checks.flatMap(({id:slot_id,attempts})=>attempts.map(o=>({id:o.id,slot_id,probe:o.probe,attempt:o.attempt,evidence:JSON.stringify(o)})))}:tables;
  const {parts}=await page(''),backup=async()=>{
   const found={slots:new Map(),observations:new Map()};
-  for(const part of parts.filter(({part})=>['slots','observations','packed_checks'].includes(part)))for(let after=0;after!==null;){
-   const {tables,next}=await page(`/${part.part}?after=${after}&through=${part.through}`);after=next;
-   for(const name of ['slots','observations'])for(const row of tables[name]??[])if((row.slot_id??row.id).startsWith(id+':')&&Number((row.slot_id??row.id).split(':').at(-1))<=through)found[name].set(row.id,row);
+  for(const part of parts.filter(({part})=>['slots','waiting_checks','packed_checks'].includes(part)))for(let after=0;after!==null;){
+   const {tables:sent,next}=await page(`/${part.part}?after=${after}&through=${part.through}`),tables=rows(sent);after=next;
+   for(const name of ['slots','observations'])for(const row of tables[name])if((row.slot_id??row.id).startsWith(id+':')&&Number((row.slot_id??row.id).split(':').at(-1))<=through)found[name].set(row.id,row);
   }
   return Object.fromEntries(Object.entries(found).map(([name,rows])=>[name,[...rows.values()].sort((a,b)=>a.id<b.id?-1:1)]));
  };
@@ -49,8 +67,14 @@ async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id
  assert.equal(await count(`SELECT COUNT(*) AS n ${old}`),before.history.length);
  assert.ok(before.audit.length>=12&&before.differs===0,'the audit explains every decision');
  assert.ok(before.history.length>=4&&before.report.availability,'the checks and their report are there to compare');
- await dispatchCron(service,turn);
- await dispatchCron(service,turn+5*minute);
+ // The checks move while a backup is read: after their rows, before their buckets. The file holds them in both places.
+ const file=join(directory,'moved.ndjson');let packing=true;
+ const saved=await saveBackup({origin,output:file},{env:{UPTIME_ACCESS_COOKIE:cookie},pause:0,say(){},fetcher:async(url,init)=>{
+  if(packing&&url.includes('/waiting_checks?')){packing=false;await dispatchCron(service,turn);await dispatchCron(service,turn+5*minute)}
+  return request(url,init);
+ }});
+ assert.ok(!packing&&saved.rows.packed_checks>=before.history.length);
+ await proveRestoredFigures({file,cookie:await restored.signIn(turn+10*minute),request:restored.request,id,before,period:`period=custom&from=${from}&to=${through}`,through});
  assert.deepEqual(await read(),before,'history, report, response times and audit read exactly as before');
  assert.equal(await count(`SELECT COUNT(*) AS n ${old}`),0,'finished checks have no rows of their own any more');
  assert.deepEqual(await backup(),kept,'the backup holds the same checks, wherever they stand');
@@ -78,7 +102,7 @@ export async function proveAgentCadence(){
  const signed=(type,fields)=>signJws(privateKey,signer.kid,type,{
   v:1,iss:signer.issuer,aud:origin,email,jti:randomUUID(),iat:seconds(now),exp:seconds(now)+300,...fields,
  });
- let worker;
+ let worker,empty;
  try{
   const bindings={MAIL_PROVIDER:'none',UPTIME_START_URL:cadenceTarget,BUSINESS_NAME:'Alder Instruments',
     RER_OWNER_CLAIM_ISSUER:signer.issuer,RER_OWNER_CLAIM_INSTALLATION_ID:signer.installationId,
@@ -168,7 +192,16 @@ export async function proveAgentCadence(){
   assert.equal(probes,ids.length,'duplicate ticks send one real target probe per monitor including the setup monitor');
   await worker.dispose();
   worker=await runtime('dist',directory,{bindings});
-  await proveStoredHistory({worker,request,post,cookie,manager,adopted,id:ids[1],from:first-minute,through:boundary+minute,at:value=>{now=value}});
+  const receiving=join(directory,'receiving');await mkdir(receiving);
+  empty=await runtime('dist',receiving);
+  const emptyDB=await empty.getD1Database('DB');await migrate(emptyDB,[...initial,...buckets,...compact]);
+  const restored={request:(url,{headers,...init}={})=>empty.dispatchFetch(new URL(url,origin).href,{redirect:'manual',...init,headers:{origin,'content-type':'application/json','cf-connecting-ip':'192.0.2.10','x-d1-meter-time':String(now),...headers}}),
+   async signIn(verifiedAt){
+    const cookie=await signInOwner(origin,{fetcher:(url,init)=>empty.dispatchFetch(url,init)});
+    await emptyDB.batch([emptyDB.prepare('UPDATE uptime_mfa_proofs SET verified_at=?').bind(verifiedAt),emptyDB.prepare('UPDATE oa_sessions SET expires_at=?').bind(verifiedAt+60*minute)]);
+    return cookie;
+   }};
+  await proveStoredHistory({worker,request,post,cookie,manager,adopted,id:ids[1],from:first-minute,through:boundary+minute,at:value=>{now=value},directory,restored});
   console.log('AGENT-CADENCE passed: setup and three manager-created monitors complete concurrent minute checks; days later their finished checks take less room and read the same.');
- }finally{await worker?.dispose();await cleanupDirectory(directory)}
+ }finally{await worker?.dispose();await empty?.dispose();await cleanupDirectory(directory)}
 }

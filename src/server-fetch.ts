@@ -84,6 +84,7 @@ import {definitionImportHistory,undoDefinitionImport} from './domain/business-im
 import {archiveSelection} from './domain/archive-selection.server.ts';
 import {archiveRestoreAvailable} from './domain/archive.server.ts';
 import {ArchivePageError,archivePage,archivePages,pagesNoted} from './domain/archive-pages.server.ts';
+import {RESTORE_HELD,abandonRestore,beginRestore,finishRestore,heldByRestore,restorePiece,restoreState} from './domain/archive-pages-restore.server.ts';
 import {exportJournal} from './domain/archive-fence.server.ts'
 import {operatorSession,authenticatedSession} from './domain/operator-auth.server.ts'
 import {accessDeniedDocument} from './domain/access-document.server.ts'
@@ -124,6 +125,8 @@ const api=new Hono<{Bindings:Bindings;Variables:{requestText:string;input:any;ru
 api.get('/health',c=>health(c.env))
 api.all('/api/archive-transfer/*',async c=>archiveTransfer(c.env,c.req.raw))
 const apiBodyLimit=2*1024*1024
+// A page of a backup holds up to about 2 MB of evidence, and more as JSON.
+const bodyLimit=(path:string)=>path.startsWith('/api/restore/pages')?4*apiBodyLimit:apiBodyLimit
 
 // workerd can reset the upload socket if it still holds unread bytes when a
 // handler exits. Discard modest overages without parsing or retaining them.
@@ -142,11 +145,11 @@ async function discardRejectedUpload(request:Request){
 }
 
 api.use('/api/*',async(c,next)=>{c.set('systemBindings',c.env);c.header('cache-control','no-store');const origin=c.req.header('origin');if(c.env.UPTIME_LOCAL_REVIEW!=='true'&&['POST','PATCH','DELETE'].includes(c.req.method)&&!c.req.path.startsWith('/api/runner/')&&!c.req.path.startsWith('/api/heartbeats/')&&origin!==c.env.UPTIME_ORIGIN)return c.json({error:'Same origin required'},403);if(c.req.header('sec-fetch-site')==='cross-site'||(origin&&origin!==new URL(c.req.url).origin))return c.json({error:'Same origin required'},403);
- if(Number(c.req.header('content-length')??0)>apiBodyLimit){
+ if(Number(c.req.header('content-length')??0)>bodyLimit(c.req.path)){
   await discardRejectedUpload(c.req.raw)
   return c.json({error:'Payload too large'},413)
  }
- if(['POST','PATCH'].includes(c.req.method)&&!c.req.path.startsWith('/api/heartbeats/')&&c.req.header('content-type')!=='application/json'&&!(c.req.path==='/api/definitions/recognise'&&c.req.header('content-type')==='text/csv'))return c.json({error:'JSON required'},415);if(['POST','PATCH'].includes(c.req.method)){const reader=c.req.raw.body?.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,text='';if(reader){try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>(c.req.path.startsWith('/api/heartbeats/')?10240:apiBodyLimit)){return c.json({error:'Payload too large'},413)}text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}catch(error){if(error instanceof TypeError)return c.json({error:'Invalid UTF-8 request body'},400);throw error}finally{reader.releaseLock()}}c.set('requestText',text)}await next()})
+ if(['POST','PATCH'].includes(c.req.method)&&!c.req.path.startsWith('/api/heartbeats/')&&c.req.header('content-type')!=='application/json'&&!(c.req.path==='/api/definitions/recognise'&&c.req.header('content-type')==='text/csv'))return c.json({error:'JSON required'},415);if(['POST','PATCH'].includes(c.req.method)){const reader=c.req.raw.body?.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let size=0,text='';if(reader){try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>(c.req.path.startsWith('/api/heartbeats/')?10240:bodyLimit(c.req.path))){return c.json({error:'Payload too large'},413)}text+=decoder.decode(value,{stream:true})}text+=decoder.decode()}catch(error){if(error instanceof TypeError)return c.json({error:'Invalid UTF-8 request body'},400);throw error}finally{reader.releaseLock()}}c.set('requestText',text)}await next()})
 // Every route's path, query and body schema, once the caller's authority is known and before any service (request-boundary.ts).
 // Heartbeats carry their own token, so their input is checked before their handler.
 const boundary=async(c:any,next:()=>Promise<void>)=>{const headers=c.req.raw.headers,hasBody=Number(headers.get('content-length')??0)>0||headers.has('transfer-encoding');let checked;try{checked=checkInput(c.req.method==='HEAD'?'GET':c.req.method,new URL(c.req.url),c.get('requestText')??'',hasBody)}catch(error){if(error instanceof InputError)return c.json({error:error.message},400);throw error}if(!checked)return c.json({error:'Not found'},404);c.set('input',checked.body);await next()}
@@ -405,7 +408,13 @@ api.get('/api/archive/pages/:part',async c=>{
  try{return c.json(await archivePage(c.env,c.req.param('part'),Number(c.req.query('after')),Number(c.req.query('through'))))}
  catch(error){if(error instanceof ArchivePageError)return c.json({error:error.message},400);throw error}
 })
-api.get('/api/archive/restore-status',async c=>c.json({available:await archiveRestoreAvailable(c.env)}))
+api.get('/api/archive/restore-status',async c=>c.json({available:await archiveRestoreAvailable(c.env),restoring:(await restoreState(c.env)).restore!==null}))
+// A backup in pages comes back over many requests; scripts/backup.mjs sends them.
+api.get('/api/restore/pages',async c=>c.json(await restoreState(c.env)))
+api.post('/api/restore/pages',async c=>c.json(await beginRestore(c.env,c.get('input'))))
+api.post('/api/restore/pages/next',async c=>c.json(await restorePiece(c.env,c.get('input'))))
+api.post('/api/restore/pages/finish',async c=>c.json(await finishRestore(c.env,c.get('input'),{kind:'operator',ref:c.get('access').session.operator.id})))
+api.delete('/api/restore/pages',async c=>c.json(await abandonRestore(c.env)))
 api.get('/api/archive',async c=>c.json(await archive(c.env,archiveSelection(new URL(c.req.url).searchParams))))
 api.post('/api/restore',async c=>{const input=c.get('input');return c.json(await restore(c.env,input.archive??input,undefined,{laterJournal:input.laterJournal,actor:{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id}}))})
 // Definition files import through the owner's import door (/api/operator/import/*): recognising a file names its source,
@@ -445,6 +454,7 @@ api.post('/api/runner/notifications',async c=>c.json(await notificationRpc(c.env
 api.onError((error,c)=>{
  const denied=accessResponse(error);if(denied)return denied;
  if(error instanceof ReportInputError)return c.json({error:error.message,code:error.code},400)
+ if(heldByRestore(error))return c.json({error:RESTORE_HELD,code:'restore_under_way'},409)
  const status=(error as Error&{status?:number}).status,limited=status===429,fault=classifyStorage(error)
  if(limited)c.header('retry-after','60')
  if(fault){

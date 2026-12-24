@@ -140,6 +140,11 @@ export const apiRoutes:readonly Route[]=[
  {method:'GET',path:'/api/archive/pages',body:'none'},
  {method:'GET',path:'/api/archive/pages/:part',params:{part:value=>/^[a-z_]{1,40}$/.test(value)},query:{after:whole,through:whole},body:'none'},
  {method:'POST',path:'/api/restore',body:'object'},
+ {method:'GET',path:'/api/restore/pages',body:'none'},
+ {method:'POST',path:'/api/restore/pages',body:'object'},
+ {method:'POST',path:'/api/restore/pages/next',body:'object'},
+ {method:'POST',path:'/api/restore/pages/finish',body:'object'},
+ {method:'DELETE',path:'/api/restore/pages',body:'none'},
  // A definitions file is JSON, NDJSON or CSV text; its importer reads it, refusing anything it cannot read.
  {method:'POST',path:'/api/definitions/history/preview',body:'object'},
  {method:'POST',path:'/api/definitions/history/apply',body:'object'},
