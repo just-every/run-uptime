@@ -21,7 +21,7 @@ export function historicalDefinition(text:any){
 export function validateMonitorTables(t:Tables,now:number){
  const definitions=new Map<string,any>();
  const definitionOf=(text:any)=>{if(typeof text!=='string')throw Error('Invalid archive definition');if(!definitions.has(text))definitions.set(text,historicalDefinition(text));return definitions.get(text)};
- const monitors=unique(t.monitors,r=>r.id,'monitor'),revisions=unique(t.revisions,r=>`${r.monitor_id}:${r.revision}`,'revision'),slots=unique(t.slots,r=>r.id,'slot');
+ const monitors=unique(t.monitors,r=>r.id,'monitor'),revisions=unique(t.revisions,r=>`${r.monitor_id}:${r.revision}`,'revision');
  for(const r of t.migrations){if(![1,2,3].includes(r.version))throw Error('Unsupported migration');clock(r.applied_at,'migration')}
  unique(t.migrations,r=>String(r.version),'migration');
  for(const r of t.revisions){identity(r.monitor_id,'revision monitor');if(!monitors.has(r.monitor_id)||!Number.isSafeInteger(r.revision)||r.revision<1||r.revision>=Number.MAX_SAFE_INTEGER)throw Error('Invalid revision reference');definitionOf(r.definition);clock(r.created_at,'revision')}
@@ -32,6 +32,14 @@ export function validateMonitorTables(t:Tables,now:number){
   const revision=revisions.get(`${r.id}:${r.revision}`);
   if(!Number.isSafeInteger(r.revision)||r.revision<1||!revision||JSON.stringify(JSON.parse(r.definition))!==JSON.stringify(JSON.parse(revision.definition)))throw Error('Current definition mismatch');
  }
+ const slots=validateChecks(t,revisions,now,definitionOf);
+ unique(t.outbox,r=>r.id,'outbox');
+ for(const r of t.outbox){const slot=slots.get(r.slot_id),event=JSON.parse(r.event);validateIncidentContext(event);validateWebhookContext(event);if(!slot||slot.monitor_id!==r.monitor_id||slot.manual||event.id!==r.id||event.slotId!==r.slot_id||event.monitorId!==r.monitor_id||event.kind!==r.kind||event.visibility!=='private'||!['trigger','recovery','expiry','renewal','reminder','slow','slow_recovery','slow_reminder','dependency','dependency_recovery'].includes(r.kind))throw Error('Outbox reference mismatch');validateDependencyEvent(event);if(!['pending','sending','sent','accepted','delivered','failed','imported-inactive'].includes(r.status))throw Error('Invalid outbox status');clock(r.lease_until,'outbox lease');if(r.receipt!==null&&typeof r.receipt!=='string')throw Error('Invalid outbox receipt')}
+ return {monitors,revisions,slots};
+}
+/** Checks with all their attempts, against the revisions they ran. A page of a backup holds each of its checks whole. */
+export function validateChecks(t:Tables,revisions:Map<string,any>,now:number,definitionOf:(text:any)=>any=historicalDefinition){
+ const slots=unique(t.slots,r=>r.id,'slot');
  for(const r of t.slots){
   const revision=revisions.get(`${r.monitor_id}:${r.revision}`);definitionOf(r.definition);
   if(!Number.isSafeInteger(r.revision)||r.revision<1||!revision||JSON.stringify(JSON.parse(r.definition))!==JSON.stringify(JSON.parse(revision.definition))||![0,1].includes(r.manual))throw Error('Slot revision mismatch');
@@ -41,7 +49,5 @@ export function validateMonitorTables(t:Tables,now:number){
  const observations=new Map<string,any[]>();
  for(const r of t.observations){const slot=slots.get(r.slot_id),o=JSON.parse(r.evidence);if(!slot||o.id!==r.id||o.probe!==r.probe||o.attempt!==r.attempt)throw Error('Invalid observation reference');if(o.credentialBinding&&o.credentialBinding.monitorId!==slot.monitor_id)throw Error('Credential diagnostic monitor mismatch');validateEvidence(o,JSON.parse(slot.definition),slot.due_at,now,'historical-restore');const list=observations.get(r.slot_id)??[];list.push(o);observations.set(r.slot_id,list)}
  for(const slot of t.slots){const definition=JSON.parse(slot.definition),all=observations.get(slot.id)??[];for(const probe of definition.probes){const chain=all.filter(o=>o.probe===probe).sort((a,b)=>a.attempt-b.attempt);if((slot.status==='complete'&&(!chain.length||(definition.assignments&&chain.at(-1).outcome==='target_failure'&&chain.at(-1).attempt!==definition.retries)))||chain.some((o,i)=>(!definition.assignments&&o.attempt!==i)||(i>0&&chain[i-1].outcome!=='target_failure')))throw Error('Invalid restored attempt chain')}}
- unique(t.outbox,r=>r.id,'outbox');
- for(const r of t.outbox){const slot=slots.get(r.slot_id),event=JSON.parse(r.event);validateIncidentContext(event);validateWebhookContext(event);if(!slot||slot.monitor_id!==r.monitor_id||slot.manual||event.id!==r.id||event.slotId!==r.slot_id||event.monitorId!==r.monitor_id||event.kind!==r.kind||event.visibility!=='private'||!['trigger','recovery','expiry','renewal','reminder','slow','slow_recovery','slow_reminder','dependency','dependency_recovery'].includes(r.kind))throw Error('Outbox reference mismatch');validateDependencyEvent(event);if(!['pending','sending','sent','accepted','delivered','failed','imported-inactive'].includes(r.status))throw Error('Invalid outbox status');clock(r.lease_until,'outbox lease');if(r.receipt!==null&&typeof r.receipt!=='string')throw Error('Invalid outbox receipt')}
- return {monitors,revisions,slots};
+ return slots;
 }

@@ -76,5 +76,6 @@ export function validateNotificationTables(t:Tables){
  unique(t.integration_replays,r=>r.id,'notification replay');
  for(const r of t.integration_replays){const e=JSON.parse(r.envelope);shape(e,['id','tenant','destinationId','event','protocol','body'],'notification replay envelope');const destination=destinations.get(e.destinationId);if(r.namespace!==notificationNamespace||e.tenant!==notificationNamespace||e.id!==r.id||!destination||!integrationProtocols.has(destination.kind)||e.protocol!==integrationProtocols.get(destination.kind)||typeof e.body!=='string'||typeof e.event!=='string')throw Error('Invalid notification replay');clock(r.received_at,'notification replay')}
  unique(t.integration_attempts,r=>`${r.delivery_id}:${r.number}`,'delivery attempt');
- for(const d of deliveries.values())if(t.integration_attempts.filter(a=>a.delivery_id===d.id).length!==d.attempts)throw Error('Missing notification attempt history');
+ const made=new Map<string,number>();for(const a of t.integration_attempts)made.set(a.delivery_id,(made.get(a.delivery_id)??0)+1);
+ for(const d of deliveries.values())if((made.get(d.id)??0)!==d.attempts)throw Error('Missing notification attempt history');
 }

@@ -6,6 +6,7 @@ import {fence,journal,mergeJournal,tombstone} from '@runeditrun/rer/modules/port
 // @ts-expect-error Maintained Base state initialization is portable JavaScript.
 import {state} from '@runeditrun/rer/modules/portability/storage'
 import {mutationGuard} from './audit.server.ts'
+import {jsonChunks} from './archive-inserts.server.ts'
 import type {Bindings} from './control.server.ts'
 import type {Tables} from './archive-schema.ts'
 export function validateJournal(value:any){
@@ -13,13 +14,20 @@ export function validateJournal(value:any){
  return value;
 }
 export async function exportJournal(env:Bindings){const s=await state(env.DB);return {sourceIdentity:s.source_identity,epoch:s.epoch,journal:await journal(env.DB,s.source_identity)}}
+/** Refuses the batch when the journal of `source` names one of these tombstones by the time it runs. */
+export const notErased=(env:Bindings,source:string,keys:string[])=>jsonChunks(keys).map(chunk=>mutationGuard(env,
+ 'NOT EXISTS(SELECT 1 FROM rer_portability_journal WHERE source=? AND tombstone IN (SELECT value FROM json_each(?)))',[source,chunk]))
+/** The journal's own rows, without a statement for each. */
+export const rememberErasures=(env:Bindings,source:string,hashes:string[])=>jsonChunks(hashes).map(chunk=>env.DB.prepare(
+ 'INSERT OR IGNORE INTO rer_portability_journal SELECT ?,value FROM json_each(?)').bind(source,chunk))
 export async function productFence(env:Bindings,tables:Tables,metadata:any,later?:any){
  if(metadata)validateJournal(metadata);if(later)validateJournal(later);
  if(!metadata){if(later||(await env.DB.prepare('SELECT 1 FROM rer_portability_journal LIMIT 1').first()))throw new PortabilityError('Legacy archive lacks the erasure source journal');return []}
  const manifest={...metadata,tables:[]},checked=await fence({db:env.DB},{metadata:{copies:{}}},manifest,later),hashes=new Set(checked.hashes),guards=[];
  for(const [name,rows] of Object.entries(tables)){
   const info=(await env.DB.prepare(`PRAGMA table_info(${name})`).all<any>()).results.filter(r=>r.pk).sort((a,b)=>a.pk-b.pk);
-  for(let offset=0;offset<rows.length;offset+=99){const keys=await Promise.all(rows.slice(offset,offset+99).map(row=>tombstone(metadata.sourceIdentity,name,Object.fromEntries(info.map(c=>[c.name,row[c.name]])))));if(keys.some((hash:string)=>hashes.has(hash)))throw new PortabilityError(`Archive contains erased ${name} record`);guards.push(mutationGuard(env,`NOT EXISTS(SELECT 1 FROM rer_portability_journal WHERE source=? AND tombstone IN (${keys.map(()=>'?').join(',')}))`,[metadata.sourceIdentity,...keys]));}
+  const keys=await Promise.all(rows.map(row=>tombstone(metadata.sourceIdentity,name,Object.fromEntries(info.map(c=>[c.name,row[c.name]])))));
+  if(keys.some((hash:string)=>hashes.has(hash)))throw new PortabilityError(`Archive contains erased ${name} record`);guards.push(...notErased(env,metadata.sourceIdentity,keys));
  }
  // Operator authority stays installation-local, but old portable audit rows
  // must not restore an actor identifier after its account was erased.
@@ -33,6 +41,7 @@ export async function productFence(env:Bindings,tables:Tables,metadata:any,later
  ...(tables.scheduled_reports??[]).map(row=>row.actor_id),
  ...(tables.incident_work??[]).flatMap(row=>[row.owner_id,row.root_editor_id]),
  ].filter((id):id is string=>typeof id==='string'))];
- for(let offset=0;offset<actors.length;offset+=99){const keys=await Promise.all(actors.slice(offset,offset+99).map(id=>tombstone(metadata.sourceIdentity,'oa_operators',{id})));if(keys.some((hash:string)=>hashes.has(hash)))throw new PortabilityError('Archive references erased operator');guards.push(mutationGuard(env,`NOT EXISTS(SELECT 1 FROM rer_portability_journal WHERE source=? AND tombstone IN (${keys.map(()=>'?').join(',')}))`,[metadata.sourceIdentity,...keys]));}
- return [mutationGuard(env,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',[metadata.sourceIdentity,checked.epoch,metadata.sourceIdentity,checked.epoch]),...guards,...mergeJournal(env.DB,manifest,checked)];
+ const keys=await Promise.all(actors.map(id=>tombstone(metadata.sourceIdentity,'oa_operators',{id})));
+ if(keys.some((hash:string)=>hashes.has(hash)))throw new PortabilityError('Archive references erased operator');guards.push(...notErased(env,metadata.sourceIdentity,keys));
+ return [mutationGuard(env,'NOT EXISTS(SELECT 1 FROM rer_portability_epochs WHERE source=? AND epoch>?) AND NOT EXISTS(SELECT 1 FROM rer_portability_state WHERE source_identity=? AND epoch>?)',[metadata.sourceIdentity,checked.epoch,metadata.sourceIdentity,checked.epoch]),...guards,...rememberErasures(env,metadata.sourceIdentity,checked.hashes),...mergeJournal(env.DB,manifest,{...checked,hashes:[]})];
 }
