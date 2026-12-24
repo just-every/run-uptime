@@ -11,6 +11,7 @@ import {readCredential,sealCredential} from './notification-credentials.server.t
 import {ARCHIVE_BYTES,ARCHIVE_ROWS,TABLES,columns,assertBytes,digest,portableArchive,type Tables,type ArchiveSelection} from './archive-schema.ts'
 import {validateArchive} from './archive-validation.ts'
 import {projectRestore} from './archive-restore-projection.ts'
+import {ORIGINALS_READ,checkOriginals,leaveOutCopies,namedOriginals,wholeOriginals,type Pauses} from './archive-originals.ts'
 import {doorBatchArchive} from './business-import/archive.server.ts'
 import {dayMs} from './availability-backfill.server.ts'
 import {quietSlots} from './quiet-checks.ts'
@@ -22,8 +23,10 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
  if(await env.DB.prepare('SELECT 1 FROM uptime_restores').first())throw Error('A restore is under way: finish or abandon it before an export');
  if(options.recordsOnly)await assertRecordsFit(env.DB,options.recordsOnly);
  else await assertHistoryFits(env.DB,selection,rowLimit,options.transfer?TRANSFER_BYTES:ARCHIVE_BYTES);
+ const checks=options.recordsOnly?await namedOriginals(env.DB):null;
  const queries=TABLES.map(name=>{
-  if(options.recordsOnly&&Object.hasOwn(namedHistory,name))return env.DB.prepare(namedHistory[name]);
+  if(checks&&Object.hasOwn(namedHistory,name))return env.DB.prepare(namedHistory[name]).bind(checks.slots);
+  if(checks&&name==='archive_history')return env.DB.prepare(`${ORIGINALS_READ} LIMIT ${rowLimit+1}`).bind(checks.history);
   const filter=selection?selectionFilter(name,selection):{sql:'1',params:[]};
   const where=[filter.sql,...(name.startsWith('integration_')?["namespace='uptime-notifications'"]:[])].join(' AND ');
   if(name==='failure_snapshots')return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM failure_snapshots WHERE expires_at>? AND (${where}) ORDER BY rowid LIMIT ${rowLimit+1}`).bind(Date.now(),...filter.params);
@@ -32,7 +35,7 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
   return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM ${name} WHERE ${where} ORDER BY rowid LIMIT ${rowLimit+1}`).bind(...filter.params);
  });
  const selected=selection?JSON.stringify(selection.monitorIds):null;
- queries.push(options.recordsOnly?env.DB.prepare(namedHosted):env.DB.prepare(`SELECT * FROM (${quietSlots(column=>selected===null?'?1 IS NULL':`${column} IN (SELECT value FROM json_each(?1))`,'1')}) ORDER BY monitor_id,due_at LIMIT ${rowLimit+1}`).bind(selected));
+ queries.push(checks?env.DB.prepare(namedHosted).bind(checks.slots):env.DB.prepare(`SELECT * FROM (${quietSlots(column=>selected===null?'?1 IS NULL':`${column} IN (SELECT value FROM json_each(?1))`,'1')}) ORDER BY monitor_id,due_at LIMIT ${rowLimit+1}`).bind(selected));
  const results=await env.DB.batch(queries),t:Tables={};
  for(let i=0;i<TABLES.length;i++){const name=TABLES[i],rows=results[i].results;if(rows.length>rowLimit)throw Error(`Archive row bound exceeded: ${name} (at least ${rows.length} rows, limit ${rowLimit})`);t[name]=rows}
  // A quiet check has no slot row (quiet-checks.ts). The archive carries it as the slot and observations it stands for.
@@ -55,6 +58,11 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
   const value={...Object.fromEntries(columns.notification_destinations.filter(k=>k!=='address').map(k=>[k,row[k]])),address};Object.keys(row).forEach(k=>delete row[k]);Object.assign(row,value);
  }
  for(const row of t.slots){row.lease_owner='restored-inactive';row.lease_until=0}
+ if(checks){
+  const originals=await checkOriginals(env.DB,t.slots);
+  t.slots=t.slots.map(row=>originals.get(row.id)?.original??row);
+  t.archive_history=await wholeOriginals(env.DB,t,t.archive_history);
+ }
  // Import-door batches travel as definition-batch history beside the batches Uptime wrote itself.
  const door=await doorBatchArchive(env);t.definition_batches.push(...door.batches);t.definition_batch_entries.push(...door.entries.filter(row=>!selection||selection.monitorIds.includes(row.monitor_id)));
  for(const name of ['definition_batches','definition_batch_entries'])if(t[name].length>rowLimit)throw Error(`Archive row bound exceeded: ${name} (${t[name].length} rows, limit ${rowLimit})`);
@@ -69,27 +77,37 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
  t.archive_history=[...history.values()];
  for(const row of t.integration_replays){const envelope=JSON.parse(row.envelope);if(!t.notification_destinations.some(d=>d.id===envelope.destinationId)){const credential=await env.DB.prepare('SELECT destination_id FROM notification_credentials WHERE id=?').bind(envelope.destinationId).first<{destination_id:string}>();if(!credential)throw Error('Archive notification replay destination unavailable');envelope.destinationId=credential.destination_id;row.envelope=JSON.stringify(envelope)}}
  if(selection)projectSelectionReplays(t,selection);
+ const left=options.recordsOnly?leaveOutCopies(t):null;
  const result=await portableArchive(t,Date.now(),await exportJournal(env),selection);
- if(options.recordsOnly){try{assertBytes(result,0,options.recordsOnly)}catch{throw recordsTooLarge(options.recordsOnly)}}
- assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);
+ if(!left){assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);await validateArchive(result,options);return result}
+ const {tables,...rest}=result.payload,revisions=t.revisions.filter(row=>!left.made.has(row)),limit=options.recordsOnly!;
+ const records={payload:{...rest,tables:{...tables,revisions},pauses:left.pauses}};
+ try{assertBytes(records,0,limit+(restoredBefore(t,left.pauses)?RESTORE_NOTES_BYTES:0))}catch{throw recordsTooLarge(limit)}
  await validateArchive(result,options);
- return result;
+ return records;
 }
+/** What the restores of an installation note in it themselves (which revision paused a monitor, when a batch came back) takes this
+ * much beyond the bound of the records. An installation at the bound can therefore be saved again after it was restored. */
+export const RESTORE_NOTES_BYTES=64*1024;
+const restoredBefore=(t:Tables,{untouched,changed}:Pauses)=>untouched.length+changed.length>0||t.definition_batches.some(row=>row.restored_at!==null)||t.source_history_batches.some(row=>row.restored_at!==null);
 // A store too large for one archive is read in pages (archive-pages.server.ts). Its first page is an archive that is whole in
 // itself: every record that does not grow with each check, and the checks that an alert, a failure page, a clean-up or an
-// original names. The other checks and the audit follow in pages of their own.
+// original among the records names. The other checks and the audit follow in pages of their own.
 const named=`(SELECT slot_id FROM outbox UNION SELECT slot_id FROM failure_snapshots UNION SELECT slot_id FROM cleanup_debt
- UNION SELECT json_extract(record,'$.id') FROM archive_history WHERE table_name='slots') n`;
+ UNION SELECT value FROM json_each(?1)) n`;
 const namedHistory:Record<string,string>={
  slots:`SELECT ${columns.slots.map(column=>'s.'+column).join(',')} FROM ${named} CROSS JOIN slots s ON s.id=n.slot_id ORDER BY s.rowid`,
  observations:`SELECT ${columns.observations.map(column=>'o.'+column).join(',')} FROM ${named} CROSS JOIN observations o ON o.slot_id=n.slot_id ORDER BY o.rowid`,
- uptime_audit:`SELECT ${columns.uptime_audit.join(',')} FROM uptime_audit WHERE 0`,
+ uptime_audit:`SELECT ${columns.uptime_audit.join(',')} FROM uptime_audit WHERE 0 AND ?1 IS NULL`,
 };
 const namedHosted=`SELECT s.id,s.hosted FROM ${named} CROSS JOIN slots s ON s.id=n.slot_id WHERE json_type(s.hosted,'$.attempts')='array'`;
 const recordsTooLarge=(limit:number)=>Error(`The settings, incidents and alerts take more than the ${limit/1024/1024} MiB that a backup in pages can bring back. Use Time Travel or a SQL export: see docs/data.md`);
 // The texts that grow with every incident, each at least once in the records. Far more of them than fit are not read into memory first.
+// The original of an alert that is still here stands in its place, and that of a check comes with the checks.
 async function assertRecordsFit(db:D1Database,limit:number){
- const texts=['SELECT event AS body FROM outbox','SELECT event FROM notification_jobs',"SELECT record FROM archive_history WHERE table_name<>'integration_deliveries'"];
+ const here=(table:string)=>`EXISTS(SELECT 1 FROM ${table} WHERE id=CASE WHEN json_valid(h.record) THEN json_extract(h.record,'$.id') END)`;
+ const texts=['SELECT event AS body FROM outbox','SELECT event FROM notification_jobs',
+  `SELECT record FROM archive_history h WHERE CASE table_name WHEN 'integration_deliveries' THEN 0 WHEN 'slots' THEN 0 WHEN 'outbox' THEN NOT ${here('outbox')} WHEN 'notification_jobs' THEN NOT ${here('notification_jobs')} ELSE 1 END`];
  const sums=await db.batch<{n:number|null}>(texts.map(sql=>db.prepare(`WITH t(body) AS (${sql} LIMIT 20000) SELECT SUM(length(body)) AS n FROM t`)));
  if(sums.reduce((sum,{results})=>sum+(results[0].n??0),0)>limit)throw recordsTooLarge(limit);
 }
@@ -111,12 +129,14 @@ async function assertHistoryFits(db:D1Database,selection:ArchiveSelection|undefi
 
 export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:string},options:{laterJournal?:any;actor?:AuditActor;manifest?:any;transfer?:boolean;pages?:PagedRestore}={}){
  const inputTables=await validateArchive(input,options),now=Date.now();
- const fenceStatements=await productFence(env,inputTables,input.payload.erasureFence??options.manifest,options.laterJournal);
+ const pages=options.pages,fence=(tables:Tables)=>productFence(env,tables,input.payload.erasureFence??options.manifest,options.laterJournal);
+ let fenceStatements=pages?[]:await fence(inputTables);
  await assertArchiveInventory(env.DB);
- const pages=options.pages;
  if(!pages&&!await archiveRestoreAvailable(env))throw Error('Restore requires empty installation');
  const migrations=await env.DB.prepare('SELECT version,applied_at FROM migrations ORDER BY rowid').all();
- const t=await projectRestore(inputTables,migrations.results,now,options),statements:D1PreparedStatement[]=[],groups=new Map<string,any[]>();
+ const t=await projectRestore(inputTables,migrations.results,now,{transfer:options.transfer,paused:pages?.paused}),statements:D1PreparedStatement[]=[],groups=new Map<string,any[]>();
+ // The originals that this restore makes again are read against the erasure journal like those that came with it.
+ if(pages)fenceStatements=await fence({...inputTables,archive_history:t.archive_history});
  const collect=(name:string,row:any)=>{if(!groups.has(name))groups.set(name,[]);groups.get(name)!.push(row)};
  const actor=options.actor??{kind:'feature',ref:'archive-transfer'},auditReceipt=pages?.id??crypto.randomUUID();
  t.uptime_audit.push({id:auditReceipt,actor_kind:actor.kind,actor_ref:actor.ref,occurred_at:now,action:'archive_restore',subject_kind:'archive',subject_ref:auditReceipt});
@@ -192,5 +212,6 @@ export async function archiveRestoreAvailable(env:Bindings){
 }
 /** Aborts the batch it stands in unless every table a restore fills is empty. */
 export const restoreAvailableGuard=(env:Bindings)=>mutationGuard(env,`${checks.map(n=>`(${occupied(n)})`).join('+')}=0`);
-/** The last step of a restore in pages: the tables its earlier steps filled, and what ends it in the same transaction. */
-export type PagedRestore={id:string;brought:string[];end:D1PreparedStatement[]};
+/** The last step of a restore in pages: the revisions that earlier restores paused monitors with, the tables its own earlier
+ * steps filled, and what ends it in the same transaction. */
+export type PagedRestore={id:string;paused:Map<string,number>;brought:string[];end:D1PreparedStatement[]};

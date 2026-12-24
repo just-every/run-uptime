@@ -1,5 +1,6 @@
 import {archive} from './archive.server.ts'
 import {assertArchiveInventory} from './archive-inventory.ts'
+import {checkOriginals} from './archive-originals.ts'
 import {columns,digest,type Tables} from './archive-schema.ts'
 import type {Bindings} from './control.server.ts'
 
@@ -7,7 +8,9 @@ import type {Bindings} from './control.server.ts'
 // with each check. The checks and the audit follow by row number, a bounded piece for each request, so checks and alerts go on
 // between two pages. Nothing is kept on the server: whoever reads the pages keeps the positions, and may stop and go on at any
 // time. archive-pages-restore.server.ts takes the same pages back into an empty installation.
-export const PAGES_FORMAT='uptime-archive-pages',PAGES_VERSION=2
+// Version 3 carries an untouched record that a restore made inactive once, as its original (archive-originals.ts). Version 2 holds
+// both, and is read as before.
+export const PAGES_FORMAT='uptime-archive-pages',PAGES_VERSION=3,READ_VERSIONS=[2,3]
 export const PAGE_PARTS=['records','slots','uptime_audit','waiting_checks','packed_checks','end'] as const
 export type PagePart=typeof PAGE_PARTS[number]
 export type PagesHeader={format:string;version:number;createdAt:number;parts:{part:PagePart;through:number}[];origin?:string}
@@ -71,6 +74,8 @@ async function slots(db:D1Database,after:number,through:number){
   for(const attempt of slot.hosted?JSON.parse(slot.hosted).attempts??[]:[])
    tables.observations.push({id:attempt.id,slot_id:slot.id,probe:attempt.probe,attempt:attempt.attempt,evidence:JSON.stringify(attempt)})
  }
+ const originals=await checkOriginals(db,tables.slots)
+ tables.slots=tables.slots.map(row=>originals.get(row.id)?.original??row)
  return {tables,next:position(found.results,through)}
 }
 

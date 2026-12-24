@@ -1,9 +1,10 @@
-import {archiveRestoreAvailable,restore,restoreAvailableGuard} from './archive.server.ts'
+import {RESTORE_NOTES_BYTES,archiveRestoreAvailable,restore,restoreAvailableGuard} from './archive.server.ts'
 import {notErased,productFence,rememberErasures,validateJournal} from './archive-fence.server.ts'
 import {archiveInserts,jsonChunks} from './archive-inserts.server.ts'
 import {assertArchiveInventory} from './archive-inventory.ts'
 import {validateChecks} from './archive-monitor-validation.ts'
-import {PAGES_FORMAT,PAGES_VERSION,PAGE_PARTS,RECORDS_BYTES,type PagesHeader} from './archive-pages.server.ts'
+import {originalRecord,putBackPauses} from './archive-originals.ts'
+import {PAGES_FORMAT,PAGE_PARTS,READ_VERSIONS,RECORDS_BYTES,type PagesHeader} from './archive-pages.server.ts'
 import {projectRestore} from './archive-restore-projection.ts'
 import {clock,columns,digest,object,shape,unique,type Tables} from './archive-schema.ts'
 import {validateArchive,validateAudit} from './archive-validation.ts'
@@ -46,7 +47,7 @@ const restoreId=(chain:string)=>[chain.slice(0,8),chain.slice(8,12),chain.slice(
 const finished=async(env:Bindings,id:string)=>!!await env.DB.prepare("SELECT 1 FROM uptime_audit WHERE id=? AND action='archive_restore'").bind(id).first()
 
 function validateHeader(value:any):PagesHeader{
- if(object(value)&&value.format===PAGES_FORMAT&&value.version!==PAGES_VERSION)refuse('This backup was saved by another version of Uptime. Save it again',400)
+ if(object(value)&&value.format===PAGES_FORMAT&&!READ_VERSIONS.includes(value.version))refuse('This backup was saved by another version of Uptime. Save it again',400)
  if(!object(value)||value.format!==PAGES_FORMAT||Object.keys(value).some(key=>!['format','version','createdAt','parts','origin'].includes(key))||
   !Array.isArray(value.parts)||value.parts.map((item:any)=>item?.part).join(',')!==PAGE_PARTS.join(',')||
   value.parts.some((item:any)=>Object.keys(item).sort().join(',')!=='part,through'||!Number.isSafeInteger(item.through)||item.through<0)||
@@ -130,7 +131,7 @@ async function recordsPiece(env:Bindings,state:State,input:any){
  if(typeof text!=='string'||!text||text.length>CHUNK_CHARACTERS||!['begin','records'].includes(last.part)||last.part==='records'&&last.next===null)refuse('Invalid records',400)
  const done=input.sha256!==undefined,chain=await link(last.chain,`records:${await digest(text)}`)
  const held=await env.DB.prepare('SELECT COALESCE(SUM(length(CAST(body AS BLOB))),0) AS bytes FROM uptime_restore_records').first<number>('bytes')
- if(held!+text.length>RECORDS_BYTES)refuse(`The records take more than the ${RECORDS_BYTES/1024/1024} MiB that a restore takes`,400)
+ if(held!+text.length>RECORDS_BYTES+RESTORE_NOTES_BYTES)refuse(`The records take more than the ${RECORDS_BYTES/1024/1024} MiB that a restore takes`,400)
  const statements=[env.DB.prepare('INSERT INTO uptime_restore_records(position,body) VALUES(?,?)').bind(input.number,text)]
  if(done)statements.push(...await recordStatements(env,marker,await recordsText(env)+text,input.sha256))
  await arrive(env,state,{number:input.number,part:'records',next:done?null:1,chain},statements)
@@ -138,16 +139,20 @@ async function recordsPiece(env:Bindings,state:State,input:any){
 }
 const recordsText=async(env:Bindings)=>(await env.DB.prepare('SELECT body FROM uptime_restore_records ORDER BY position').all<{body:string}>()).results.map(row=>row.body).join('')
 async function readRecords(text:string){
- let payload;try{payload=JSON.parse(text)}catch{refuse('The records are not complete',400)}
- return {payload,sha256:await digest(text)}
+ let payload:any;try{payload=JSON.parse(text)}catch{refuse('The records are not complete',400)}
+ if(!object(payload)||!Object.hasOwn(payload,'pauses'))return {input:{payload,sha256:await digest(text)},paused:new Map<string,number>()}
+ const {pauses,...rest}=payload,history=rest.productTables?.archive_history
+ if(!object(rest.tables)||![rest.tables.monitors,rest.tables.revisions,history].every(Array.isArray))refuse('The records are not complete',400)
+ const paused=await putBackPauses(rest.tables,pauses,history)
+ return {input:{payload:rest,sha256:await digest(JSON.stringify(rest))},paused}
 }
 const laterOf=({later}:Marker)=>later===null?undefined:{...JSON.parse(later),journal:[]}
 async function recordStatements(env:Bindings,marker:Marker,text:string,sha256:unknown){
  if(await digest(`{"payload":${text}}`)!==sha256)refuse('The records were changed after they were saved',400)
- const input=await readRecords(text),tables=await validateArchive(input,{transfer:true}),fence=input.payload.erasureFence
+ const {input,paused}=await readRecords(text),tables=await validateArchive(input,{transfer:true}),fence=input.payload.erasureFence
  if(!fence||input.payload.selection||tables.uptime_audit.length)refuse('These are not the records of a backup in pages',400)
- await productFence(env,tables,fence,laterOf(marker))
- await projectRestore(tables,[],Date.now(),{transfer:true})
+ const {archive_history}=await projectRestore(tables,[],Date.now(),{transfer:true,paused})
+ await productFence(env,{...tables,archive_history},fence,laterOf(marker))
  const known={...marker,source_identity:fence.sourceIdentity as string,epoch:fence.epoch as number}
  return [...rememberErasures(env,fence.sourceIdentity,fence.journal),
   env.DB.prepare('UPDATE uptime_restores SET source_identity=?,epoch=?').bind(fence.sourceIdentity,fence.epoch),
@@ -174,7 +179,7 @@ async function fenced(env:Bindings,marker:Marker,message:string,keys:[string,Rec
 }
 const checkKeys=(slots:any[],observations:any[]):[string,Record<string,unknown>][]=>[...slots.map(row=>['slots',{id:row.id}] as [string,Record<string,unknown>]),...observations.map(row=>['observations',{id:row.id}] as [string,Record<string,unknown>])]
 const pick=(table:string,row:any)=>Object.fromEntries(columns[table].map(column=>[column,row[column]]))
-const original=async(slot:any)=>{const record=JSON.stringify(slot);return {id:await digest(`slots\n${record}`),table_name:'slots',record}}
+const original=(slot:any)=>originalRecord('slots',slot)
 
 // The same check can come twice: the records hold the ones they name, and a check can finish, or move to its bucket, between two
 // pages. A finished check stays as it first came. One that was still running then gives way to its later copy.
@@ -283,7 +288,8 @@ export async function finishRestore(env:Bindings,input:any,actor:AuditActor){
  if(typeof input.restore==='string'&&!await current(env)&&await finished(env,input.restore))return inactive
  const {marker,last}=await underWay(env,input)
  if(last.part!=='end')refuse('The backup has not arrived completely')
- return restore(env,await readRecords(await recordsText(env)),undefined,{actor,transfer:true,laterJournal:laterOf(marker),pages:{id:marker.id,
+ const {input:records,paused}=await readRecords(await recordsText(env))
+ return restore(env,records,undefined,{actor,transfer:true,laterJournal:laterOf(marker),pages:{id:marker.id,paused,
   brought:['revisions','slots','observations','archive_history','uptime_restores'],
   end:[mutationGuard(env,"(SELECT part FROM uptime_restore_pages ORDER BY number DESC LIMIT 1)='end' AND EXISTS(SELECT 1 FROM uptime_restores WHERE id=?)",[marker.id]),
    ...['uptime_restores','uptime_restore_pages','uptime_restore_records','revisions'].map(table=>env.DB.prepare('DELETE FROM '+table))]}})

@@ -15,7 +15,7 @@ import {resolve} from 'node:path';
 
 class BackupError extends Error {}
 const digestText=text=>createHash('sha256').update(text).digest('hex'),digest=value=>digestText(JSON.stringify(value));
-const FORMAT='uptime-archive-pages',VERSION=2;
+const FORMAT='uptime-archive-pages',VERSIONS=[2,3];
 
 /** Reads the file line by line and never holds more than one page. `done` holds the next position of each part; `size` is where
  * the last whole page ends. `each` sees every page after its checks. */
@@ -29,7 +29,7 @@ export async function readBackup(file,{strict=true,each=async()=>{}}={}){
   try{value=JSON.parse(line)}catch{if(strict)throw new BackupError(`Page ${pages} is incomplete: run save again to go on`);break}
   if(!header){
    if(value?.format!==FORMAT||!Array.isArray(value.parts))throw new BackupError('This is not an Uptime backup in pages');
-   if(value.version!==VERSION)throw new BackupError('This backup was saved by another version of Uptime: save it again');
+   if(!VERSIONS.includes(value.version))throw new BackupError('This backup was saved by another version of Uptime: save it again');
    header=value;
   }else{
    const index=header.parts.findIndex(item=>item.part===value.part),part=header.parts[index],from=done.has(value.part)?done.get(value.part):0;
