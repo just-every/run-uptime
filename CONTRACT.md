@@ -1268,6 +1268,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `uptime.routes.preview` | Preview a native alert route | ROUTING-001 | standard | declared; unjudged |
 | `uptime.routes.read` | Read monitor alert routing | ROUTING-001 | standard | declared; unjudged |
 | `uptime.routes.update` | Change who is told when a check fails | ROUTING-001 | live, external, access | declared; unjudged |
+| `uptime.storage.read` | Read how large the database is and how many rows each table holds at most, without counting | RETENTION-001 | standard | declared; unjudged |
 | `uptime.visits.read` | Read sampled real-user figures as the workspace owner | PERF-001 | standard | declared; unjudged |
 | `uptime.watcher.propose` | Propose the outside service that notices when Uptime itself stops, which the owner confirms | OPS-001 | standard | declared; unjudged |
 | `uptime.watcher.read` | Read whether a service outside Uptime notices when Uptime itself stops | OPS-001 | standard | declared; unjudged |

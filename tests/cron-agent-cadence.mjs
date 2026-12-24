@@ -124,6 +124,11 @@ export async function proveAgentCadence(){
    assert.deepEqual(row,{state:'done',task:'null',outcome:'done',decision:'object',audited:1});
    assert.ok(digest&&kept>=30*24*60*minute,'its key answers for the whole replay window');
   }
+  // How large the store is, without counting it: nothing has been deleted from these tables, so the figures are exact.
+  const size=(await seedTool(request,access,'uptime.storage.read',{})).result.structuredContent;
+  assert.ok(size.databaseBytes>1_000_000&&size.limitBytes===10_000_000_000);
+  for(const table of ['slots','observations','uptime_agent_handoffs'])
+   assert.equal(size.tables.find(row=>row.table===table)?.rowsAtMost,(await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n,table);
   // Upgrade this populated installation to the declared queue topology.
   // Deliver the minute twice and count real target requests and accepted slots.
   for(let index=ids.length;index<25;index++){

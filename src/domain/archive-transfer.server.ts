@@ -10,6 +10,7 @@ import {archiveRestoreAvailable} from './archive.server.ts'
 import {permission} from './access.server.ts'
 import {authorizedDatabase,auditAccess} from './access-database.server.ts'
 import {validateJournal} from './archive-fence.server.ts'
+import {boundedCounts} from './storage-size.server.ts'
 import type {Bindings} from './control.server.ts'
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store'}});
@@ -41,8 +42,9 @@ export async function archiveTransfer(env:Bindings,request:Request){
   try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;insist(size<=limit,'body_too_large',413);text+=decoder.decode(value,{stream:true})}text+=decoder.decode();const value=JSON.parse(text);insist(value&&typeof value==='object'&&!Array.isArray(value),'invalid_json');return value}finally{await reader.cancel();reader.releaseLock()}
  };
  if(collection==='exports'&&request.method==='GET'&&!id){
-  const counts=await env.DB.batch(TABLES.map(name=>env.DB.prepare(`SELECT COUNT(*) n FROM ${name}`)));
-  return json({bounds:{monitors:TRANSFER_ROWS,selectedMonitors:MONITOR_SELECTION_LIMIT,workingSetBytes:TRANSFER_BYTES,rowsPerTable:TRANSFER_ROWS,chunkBytes:CHUNK_BYTES,manifestBytes:CHUNK_BYTES},counts:Object.fromEntries(TABLES.map((name,i)=>[name,(counts[i].results[0] as any).n]))});
+  // On a store of months a full count holds the database that checks wait for: a large table answers with its most.
+  const {counts,atMost}=await boundedCounts(env.DB,TABLES);
+  return json({bounds:{monitors:TRANSFER_ROWS,selectedMonitors:MONITOR_SELECTION_LIMIT,workingSetBytes:TRANSFER_BYTES,rowsPerTable:TRANSFER_ROWS,chunkBytes:CHUNK_BYTES,manifestBytes:CHUNK_BYTES},counts,...(atMost.length?{atMost}:{})});
  }
  const db=authorizedDatabase(env,access),policy=archiveTransferPolicy({...env,DB:db},()=>jobId,()=>({manifest,laterJournal,actor:{kind:'operator',ref:actor}}),authorize,()=>selection);
  if(collection==='exports')policy.partBytes=128*1024;

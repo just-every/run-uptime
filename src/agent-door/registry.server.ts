@@ -67,6 +67,7 @@ import {slowWarning} from './slow-warning.server.ts'
 import {createdMonitor,quorumWarnings} from './created-monitor.server.ts'
 import {confirmedDestination,proposeAddress,proposeInput,proposeSummary} from './propose-address.server.ts'
 import {visitsRead} from './visits.server.ts'
+import {storageSize} from '../domain/storage-size.server.ts'
 import {proposeWatcherInput,watcherAuthority,watcherPropose,watcherProposeSummary,watcherRead} from './outside-watcher.server.ts'
 import {connectLamp,connectLampClasses,connectLampInput,connectLampSummary} from './lamp-join.server.ts'
 import {connectOwner,connectOwnerClasses,connectOwnerInput,connectOwnerSummary} from './owner-inbox.server.ts'
@@ -182,6 +183,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    to:{...integer,description:'Exclusive UTC epoch milliseconds. Leave out to read up to now.'},
    limit:{type:'integer',minimum:1,maximum:100},cursor:{type:'string',minLength:1,maxLength:1024,description:'Pass nextCursor with the same monitorId, and the from and to in that answer.'}},[]),
   ['READAPI-003'],(a,c)=>listIncidents(env,c,a))
+ read('storage.read','Read how large the database is and how many rows each table holds at most, without counting',schema({},[]),['RETENTION-001'],async(_,c)=>{await authority(env,c,'owner',[],undefined,true);return storageSize(env.DB)})
+  .description='Read how large the database is, in bytes, beside the 10 GB at which a hosted database ends, and how many rows each table holds at most. It reads two rows for each table, so ask it instead of running COUNT(*), which reads every row and can hold up checks and alerts. rowsAtMost comes from row numbers: a table that lost rows in between holds fewer.'
  const incidentSchema=schema({id:{...string,description:'The id from uptime.incidents.list. Its key and recoveryId work too.'}})
  read('visits.read','Read sampled real-user page views, failed loads, errors and page speed. Leave site out for the total of each measured site, or name one for its hours, routes, devices and countries',
   schema({site:{...string,description:'Site ID or origin, such as https://example.com.'},hours:{type:'integer',minimum:1,maximum:RUM_LIMITS.reportHours,description:'Hours back from now. Default 24.'}},[]),
