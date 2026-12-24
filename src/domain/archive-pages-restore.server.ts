@@ -154,11 +154,13 @@ async function recordStatements(env:Bindings,marker:Marker,text:string,sha256:un
  const {archive_history}=await projectRestore(tables,[],Date.now(),{transfer:true,paused})
  await productFence(env,{...tables,archive_history},fence,laterOf(marker))
  const known={...marker,source_identity:fence.sourceIdentity as string,epoch:fence.epoch as number}
- return [...rememberErasures(env,fence.sourceIdentity,fence.journal),
-  env.DB.prepare('UPDATE uptime_restores SET source_identity=?,epoch=?').bind(fence.sourceIdentity,fence.epoch),
+ return [env.DB.prepare('UPDATE uptime_restores SET source_identity=?,epoch=?').bind(fence.sourceIdentity,fence.epoch),
   // The revisions stand here from now on: every check that follows is read against the one it ran.
   ...archiveInserts(env,new Map([['revisions',tables.revisions]])),
-  ...await checkStatements(env,known,tables,new Map(tables.revisions.map(row=>[`${row.monitor_id}:${row.revision}`,row])))]
+  ...await checkStatements(env,known,tables,new Map(tables.revisions.map(row=>[`${row.monitor_id}:${row.revision}`,row]))),
+  // The records were read against what the source had erased above. It is remembered last: the checks are guarded against a journal
+  // that changed since they were read, and this one would look like that.
+  ...rememberErasures(env,fence.sourceIdentity,fence.journal)]
 }
 
 async function revisionsOf(env:Bindings,rows:{monitor_id:string;revision:number}[]){
