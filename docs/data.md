@@ -285,7 +285,7 @@ A monitor that an agent made takes the most room, because the agent's authority 
 
 - A passing check older than two days no longer has rows of its own. It is stored with its uptime record, and history, uptime, response times and archives read as before. The newest day of each monitor, and every check that failed, needed a second attempt or belongs to an alert, keeps its rows.
 - The hand-over of a check to its runner gives up its copy of the instructions after a day, and goes after 31 days. A repeated request is still recognised for 30 days.
-- Audit entries that an earlier version wrote for each check held the whole policy. They keep the rules that could decide that call. No audit entry is removed.
+- The audit entry of a new check keeps the policy rules that could decide it, not a copy of the whole policy. No audit entry is removed, and those that an earlier version wrote stay as they are.
 
 After an update an old installation shrinks this way over days. The database file itself does not get smaller: the room is used again for new history.
 
