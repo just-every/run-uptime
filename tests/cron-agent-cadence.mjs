@@ -33,6 +33,18 @@ async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id
  assert.equal((await post('/api/rer/agent-policy',{policy})).status,200);
  await dispatchCron(service,turn-minute);
  const before=await read(),long=await length(),audits=await count(`SELECT COUNT(*) AS n FROM agent_door_audit WHERE at<='${new Date(through).toISOString()}'`);
+ // A backup that began before the checks moved finds each of them after they have.
+ await db.prepare(`INSERT OR REPLACE INTO uptime_mfa_proofs(session_id,operator_id,operator_version,verified_at,method) SELECT id,operator_id,operator_version,?,'totp' FROM oa_sessions`).bind(turn+10*minute).run();
+ const page=async path=>{const response=await request('/api/archive/pages'+path,{headers:{cookie}});assert.equal(response.status,200,path);return response.json()};
+ const {parts}=await page(''),backup=async()=>{
+  const found={slots:new Map(),observations:new Map()};
+  for(const part of parts.filter(({part})=>['slots','observations','packed_checks'].includes(part)))for(let after=0;after!==null;){
+   const {tables,next}=await page(`/${part.part}?after=${after}&through=${part.through}`);after=next;
+   for(const name of ['slots','observations'])for(const row of tables[name]??[])if((row.slot_id??row.id).startsWith(id+':')&&Number((row.slot_id??row.id).split(':').at(-1))<=through)found[name].set(row.id,row);
+  }
+  return Object.fromEntries(Object.entries(found).map(([name,rows])=>[name,[...rows.values()].sort((a,b)=>a.id<b.id?-1:1)]));
+ };
+ const kept=await backup();assert.equal(kept.slots.length,before.history.length);assert.ok(kept.observations.length>=kept.slots.length);
  const old=`FROM slots WHERE monitor_id='${id}' AND due_at<=${through}`;
  assert.equal(await count(`SELECT COUNT(*) AS n ${old}`),before.history.length);
  assert.ok(before.audit.length>=12&&before.differs===0,'the audit explains every decision');
@@ -41,6 +53,7 @@ async function proveStoredHistory({worker,request,post,cookie,manager,adopted,id
  await dispatchCron(service,turn+5*minute);
  assert.deepEqual(await read(),before,'history, report, response times and audit read exactly as before');
  assert.equal(await count(`SELECT COUNT(*) AS n ${old}`),0,'finished checks have no rows of their own any more');
+ assert.deepEqual(await backup(),kept,'the backup holds the same checks, wherever they stand');
  assert.equal(await count('SELECT COUNT(*) AS n FROM observations o WHERE NOT EXISTS(SELECT 1 FROM slots s WHERE s.id=o.slot_id)'),0);
  assert.equal(await count('SELECT COUNT(*) AS n FROM runner_assignments a WHERE NOT EXISTS(SELECT 1 FROM slots s WHERE s.id=a.slot_id)'),0);
  assert.ok(await length()<long/2,'an old audit row keeps only the rules that can decide its call');

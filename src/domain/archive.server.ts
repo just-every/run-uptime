@@ -8,18 +8,20 @@ import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
 import {assertArchiveInventory} from './archive-inventory.ts'
 import type {Bindings} from './control.server.ts'
 import {readCredential,sealCredential} from './notification-credentials.server.ts'
-import {ARCHIVE_ROWS,TABLES,columns,assertBytes,digest,portableArchive,type Tables,type ArchiveSelection} from './archive-schema.ts'
+import {ARCHIVE_BYTES,ARCHIVE_ROWS,TABLES,columns,assertBytes,digest,portableArchive,type Tables,type ArchiveSelection} from './archive-schema.ts'
 import {validateArchive} from './archive-validation.ts'
 import {projectRestore} from './archive-restore-projection.ts'
 import {doorBatchArchive} from './business-import/archive.server.ts'
 import {dayMs} from './availability-backfill.server.ts'
 import {quietSlots} from './quiet-checks.ts'
 /** Explicit projections prevent future credential columns silently becoming portable. */
-export async function archive(env:Bindings,selection?:ArchiveSelection,options:{transfer?:boolean}={}){
- const rowLimit=options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS;
+export async function archive(env:Bindings,selection?:ArchiveSelection,options:{transfer?:boolean;without?:string[]}={}){
+ const rowLimit=options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS,left=options.without??[];
  if(selection)await requireSelectionMonitors(env,selection);
  await assertArchiveInventory(env.DB);
+ if(!left.length)await assertHistoryFits(env.DB,selection,rowLimit,options.transfer?TRANSFER_BYTES:ARCHIVE_BYTES);
  const queries=TABLES.map(name=>{
+  if(left.includes(name))return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM ${name} WHERE 0`);
   const filter=selection?selectionFilter(name,selection):{sql:'1',params:[]};
   const where=[filter.sql,...(name.startsWith('integration_')?["namespace='uptime-notifications'"]:[])].join(' AND ');
   if(name==='failure_snapshots')return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM failure_snapshots WHERE expires_at>? AND (${where}) ORDER BY rowid LIMIT ${rowLimit+1}`).bind(Date.now(),...filter.params);
@@ -28,11 +30,11 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
   return env.DB.prepare(`SELECT ${columns[name].join(',')} FROM ${name} WHERE ${where} ORDER BY rowid LIMIT ${rowLimit+1}`).bind(...filter.params);
  });
  const selected=selection?JSON.stringify(selection.monitorIds):null;
- queries.push(env.DB.prepare(`SELECT * FROM (${quietSlots(column=>selected===null?'?1 IS NULL':`${column} IN (SELECT value FROM json_each(?1))`,'1')}) ORDER BY monitor_id,due_at LIMIT ${rowLimit+1}`).bind(selected));
+ if(!left.length)queries.push(env.DB.prepare(`SELECT * FROM (${quietSlots(column=>selected===null?'?1 IS NULL':`${column} IN (SELECT value FROM json_each(?1))`,'1')}) ORDER BY monitor_id,due_at LIMIT ${rowLimit+1}`).bind(selected));
  const results=await env.DB.batch(queries),t:Tables={};
  for(let i=0;i<TABLES.length;i++){const name=TABLES[i],rows=results[i].results;if(rows.length>rowLimit)throw Error(`Archive row bound exceeded: ${name} (at least ${rows.length} rows, limit ${rowLimit})`);t[name]=rows}
  // A quiet check has no slot row (quiet-checks.ts). The archive carries it as the slot and observations it stands for.
- for(const slot of results[TABLES.length].results as any[]){
+ for(const slot of (results[TABLES.length]?.results??[]) as any[]){
   t.slots.push(Object.fromEntries(columns.slots.map(column=>[column,slot[column]])));
   for(const o of JSON.parse(slot.hosted).attempts)t.observations.push({id:o.id,slot_id:slot.id,probe:o.probe,attempt:o.attempt,evidence:JSON.stringify(o)});
  }
@@ -65,7 +67,25 @@ export async function archive(env:Bindings,selection?:ArchiveSelection,options:{
  t.archive_history=[...history.values()];
  for(const row of t.integration_replays){const envelope=JSON.parse(row.envelope);if(!t.notification_destinations.some(d=>d.id===envelope.destinationId)){const credential=await env.DB.prepare('SELECT destination_id FROM notification_credentials WHERE id=?').bind(envelope.destinationId).first<{destination_id:string}>();if(!credential)throw Error('Archive notification replay destination unavailable');envelope.destinationId=credential.destination_id;row.envelope=JSON.stringify(envelope)}}
  if(selection)projectSelectionReplays(t,selection);
- const result=await portableArchive(t,Date.now(),await exportJournal(env),selection);assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);await validateArchive(result,options);return result;
+ const result=await portableArchive(t,Date.now(),await exportJournal(env),selection);assertBytes(result,1,options.transfer?TRANSFER_BYTES:undefined);
+ // Without its history the archive names checks it does not hold: the pages that follow bring them.
+ if(!left.length)await validateArchive(result,options);
+ return result;
+}
+// A store far over the bound says so after reading at most the rows the bound allows. Without this the export would open every packed
+// check of every month first, and hold the database that checks and alerts wait for.
+const SLOT_BYTES=200 // A slot carries its check's definition, so none takes less.
+async function assertHistoryFits(db:D1Database,selection:ArchiveSelection|undefined,rowLimit:number,byteLimit:number){
+ const most=Math.min(rowLimit,Math.ceil(byteLimit/SLOT_BYTES)),where=selection?'monitor_id IN (SELECT value FROM json_each(?2))':'?2 IS NULL',chosen=selection?JSON.stringify(selection.monitorIds):null;
+ const [slots,packed]=await db.batch<{n:number|null}>([
+  db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM slots WHERE ${where} LIMIT ?1)`).bind(most+1,chosen),
+  db.prepare(`SELECT SUM(length(checks)) AS n FROM (SELECT checks FROM availability_buckets WHERE checks IS NOT NULL AND ${where} LIMIT ?1)`).bind(10_000,chosen),
+ ]);
+ const rows=slots.results[0].n??0,bytes=packed.results[0].n??0,instead='. Back up a history of this size in pages: see docs/data.md';
+ if(rows>rowLimit)throw Error(`Archive row bound exceeded: slots (at least ${rows} rows, limit ${rowLimit})${instead}`);
+ // An archive repeats a check's definition, so it is always larger than what the store holds of it.
+ const least=Math.max(bytes,rows>most?rows*SLOT_BYTES:0);
+ if(least>byteLimit)throw Error(`Archive exceeds ${byteLimit===ARCHIVE_BYTES?'2 MiB':'transfer byte bound'}; at least ${least} bytes projected, limit ${byteLimit}${instead}`);
 }
 
 export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:string},options:{laterJournal?:any;actor?:AuditActor;manifest?:any;transfer?:boolean}={}){

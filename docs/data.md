@@ -102,6 +102,41 @@ If the proof expires, start dev again and verify before retrying. Restore keeps 
 
 Exports refuse to run, and name the reason, when an installation exceeds the archive limits, rather than silently cutting data off.
 
+## Back up a large installation
+
+An installation that has run for months outgrows a single archive: the console download ends at 2 MiB and `rer export` at 64 MiB. Both refuse such a history after a short look at its size. Use these instead.
+
+| What | Works on a database of several gigabytes | What it does to checks and alerts |
+| --- | --- | --- |
+| Backup in pages (`scripts/backup.mjs`) | Yes. Reads everything an archive carries, a piece at a time | They go on between two pages. In a local test on a 2.3 GB store the slowest page took about 0.2 seconds, and every check of the minutes in between completed |
+| [Cloudflare's Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) | Yes. Always on, nothing to run beforehand. Reaches back 30 days on the paid plan, 7 on the free one | None until you restore. A restore overwrites the whole database and cancels the requests under way |
+| [Cloudflare's SQL export](https://developers.cloudflare.com/d1/best-practices/import-export-data/) (`wrangler d1 export`) | Yes, by Cloudflare's documentation; not timed here on a large store | It blocks every other request to the database while it runs, so checks and alerts stop. Run it only when you can accept that |
+| Console download, `rer export` | No, they refuse | Next to none |
+
+**Before a risky change**, note a Time Travel bookmark from the checkout that deployed the installation. Restoring to it undoes everything after it, including erasures, so repeat any erasure made since.
+
+```sh
+rer run --script ./node_modules/wrangler/bin/wrangler.js d1 time-travel info uptime-monitor-NAME-db
+```
+
+**For a copy of your own**, read the pages. Put a live session of a workspace owner or administrator in `UPTIME_ACCESS_COOKIE`, with a [second factor verified](/docs/mfa) in the last five minutes, and run:
+
+```sh
+rer run --script scripts/backup.mjs save --origin https://uptime.example.com --output uptime-backup.ndjson
+```
+
+The five-minute rule holds for each page, so a long backup stops when the proof ends. Verify the factor again and run the same command: it goes on after the last complete page. A lost connection is treated the same way. When it is done, it checks the digest of every page and prints how many rows of each kind the file holds. To check a file again later:
+
+```sh
+rer run --script scripts/backup.mjs check --input uptime-backup.ndjson
+```
+
+The file holds one JSON object on each line: first what the backup consists of, then the settings and incidents (`records`), then the checks (`slots`), their results (`observations`), the audit (`uptime_audit`) and the older passing checks (`packed_checks`), in the shape an archive has. It leaves out what [an archive leaves out](#what-an-archive-leaves-out). Keep it private. A check that changed its place while the backup ran is in the file twice, under one `id`. History written after the backup began belongs to the next one.
+
+**Uptime cannot restore this file.** It is your record of the history, to read or to move elsewhere. To bring a large installation back, use Time Travel, or a SQL export taken while checks could stand still.
+
+**What not to run on a large database:** `SELECT COUNT(*)` over its tables, or any query without a bound. D1 answers one request at a time and a count reads every row, so checks, alerts and clean-up wait or fail meanwhile. An agent asks `uptime.storage.read` instead: it gives the size of the database and the most rows each table can hold, and reads two rows of each table.
+
 ## Export selected monitors
 
 The authenticated archive endpoint accepts repeated `monitor` parameters, for example `GET /api/archive?monitor=MONITOR_ID&monitor=OTHER_MONITOR_ID`. Use an existing workspace owner or administrator session with a second factor verified within the last five minutes. Scoped accounts cannot export workspace archives. Omitting every query parameter keeps the ordinary whole-installation export. Empty, duplicate, unavailable or more than 500 selected IDs are refused; unsupported query parameters, including a time range, are refused too.
@@ -189,7 +224,15 @@ Notification credentials are encrypted with a key derived from the installation'
 
 ## Storage growth
 
-Observation metadata and legacy development sign-in records are not deleted by age or count. Erasing an operator removes captures tied to that operator; `rer reset --yes` clears local captures with the installation. Operator erasure is explicit and separate from retention. Limits on views and archives are not a retention policy. Plan to watch storage over time.
+Observation metadata and legacy development sign-in records are not deleted by age or count. Erasing an operator removes captures tied to that operator; `rer reset --yes` clears local captures with the installation. Operator erasure is explicit and separate from retention. Limits on views and archives are not a retention policy. Plan to watch storage over time: a hosted D1 database ends at 10 GB, or 500 MB on Cloudflare's free plan.
+
+A monitor that an agent made takes the most room, because the agent's authority is checked and recorded for every check. Uptime stores what is finished in less room, a few hundred rows every five minutes, after the checks and alerts of that minute:
+
+- A passing check older than two days no longer has rows of its own. It is stored with its uptime record, and history, uptime, response times and archives read as before. The newest day of each monitor, and every check that failed, needed a second attempt or belongs to an alert, keeps its rows.
+- The hand-over of a check to its runner gives up its copy of the instructions after a day, and goes after 31 days. A repeated request is still recognised for 30 days.
+- Audit entries that an earlier version wrote for each check held the whole policy. They keep the rules that could decide that call. No audit entry is removed.
+
+After an update an old installation shrinks this way over days. The database file itself does not get smaller: the room is used again for new history.
 
 ## Resumable chunk transfers
 

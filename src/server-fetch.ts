@@ -83,6 +83,7 @@ import {rerCutoverStatus} from './domain/rer-cutover-status.server.ts'
 import {definitionImportHistory,undoDefinitionImport} from './domain/business-import/history.server.ts'
 import {archiveSelection} from './domain/archive-selection.server.ts';
 import {archiveRestoreAvailable} from './domain/archive.server.ts';
+import {ArchivePageError,archivePage,archivePages,pagesNoted} from './domain/archive-pages.server.ts';
 import {exportJournal} from './domain/archive-fence.server.ts'
 import {operatorSession,authenticatedSession} from './domain/operator-auth.server.ts'
 import {accessDeniedDocument} from './domain/access-document.server.ts'
@@ -177,6 +178,8 @@ api.use('/api/*',boundary)
 api.use('/api/*',async(c,next)=>{
  const access=c.get('access')
  if(access&&c.req.path==='/api/archive'&&new URL(c.req.url).search){await next();if(c.res.ok)await auditAccess(c.env,access);return}
+ // A backup in pages is one export in thousands of requests: its receipt is not repeated for each.
+ if(access&&c.req.path.startsWith('/api/archive/pages/')&&await pagesNoted(c.env.DB,access.session.operator.id)){await next();return}
  if(access&&(access.action==='export'||access.action==='read'&&(['csv','pdf'].includes(c.req.query('format')??'')||/text\/csv|application\/pdf/.test(c.req.header('accept')??''))))await auditAccess(c.env,access)
  await next()
 })
@@ -397,6 +400,11 @@ api.post('/api/discovery-sources/:id/runs',async c=>c.json(await startSourceRun(
 api.post('/api/discovery-sources/:id/decisions',async c=>c.json(await decideProposal(c.env,c.req.param('id'),c.get('requestText'),await operator(c))))
 api.post('/api/runner/discoveries/claim',async c=>c.json(await claimDiscovery(c.env,c.get('requestText'),c.get('runner'))))
 api.post('/api/runner/discoveries/:id/result',async c=>{const text=c.get('requestText');if(!await signedRunnerBody(c.env,c.get('runner'),text,c.req.header('x-sent-at')??'',c.req.header('x-runner-signature')??'',DISCOVERY_RESULT_BYTES))return c.json({error:'Invalid signed result'},403);return c.json(await completeDiscovery(c.env,c.req.param('id'),discoveryAnswer(text),c.get('runner')))})
+api.get('/api/archive/pages',async c=>c.json(await archivePages(c.env)))
+api.get('/api/archive/pages/:part',async c=>{
+ try{return c.json(await archivePage(c.env,c.req.param('part'),Number(c.req.query('after')),Number(c.req.query('through'))))}
+ catch(error){if(error instanceof ArchivePageError)return c.json({error:error.message},400);throw error}
+})
 api.get('/api/archive/restore-status',async c=>c.json({available:await archiveRestoreAvailable(c.env)}))
 api.get('/api/archive',async c=>c.json(await archive(c.env,archiveSelection(new URL(c.req.url).searchParams))))
 api.post('/api/restore',async c=>{const input=c.get('input');return c.json(await restore(c.env,input.archive??input,undefined,{laterJournal:input.laterJournal,actor:{kind:'operator',ref:(await authenticatedSession(c.env,c.req.raw))!.operator.id}}))})

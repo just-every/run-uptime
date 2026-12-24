@@ -2,7 +2,9 @@ import {proveArchiveTransfer} from './archive-transfer-support.mjs';
 // One installation-to-installation move through the same archive doors the console uses.
 import assert from 'node:assert/strict';
 import {proveArchiveSelection} from './archive-selection-support.mjs';
+import {appendFile,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {checkBackup,saveBackup} from '../scripts/backup.mjs';
 import {migratedWorker,runtimeDirectory,cleanupDirectory,ownerAPI} from './notify-acceptance-runtime.mjs';
 import {testAuthBindings} from './auth-test-support.mjs';
 import {populateArchiveFixture,populateProtocolArchiveFixture} from './archive-fixture.mjs';
@@ -17,6 +19,41 @@ async function installation(name){
  const site={worker,DB,bindings,owner,ok,persist:join(directory,name),async restart(){await worker.dispose();({worker,DB}=await migratedWorker({port:Number(new URL(origin).port),persist:join(directory,name),bindings}));workers.push(worker);origin=(await worker.ready).origin;owner=ownerAPI(origin);await owner.signIn(bindings);Object.assign(site,{worker,DB,owner})}};
  return site;
 }
+// A store too large for one archive is backed up in pages. Together they hold what the archive holds.
+async function provePagedBackup(source,whole){
+ const {origin}=await source.worker.ready,file=join(directory,'pages.ndjson'),env={UPTIME_ACCESS_COOKIE:source.owner.cookie};
+ // One audit receipt more than a page holds, so that the audit takes two pages.
+ await source.DB.prepare(`INSERT INTO uptime_audit(id,actor_kind,actor_ref,occurred_at,action,subject_kind,subject_ref)
+  WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<2001) SELECT 'older-'||x,'feature','fixture',x,'access_respond','operator','older-'||x FROM n`).run();
+ const receipts=async()=>(await source.DB.prepare("SELECT COUNT(*) AS n FROM uptime_audit WHERE action='access_export'").first()).n,noted=await receipts();
+ let left=4;
+ const stopping=(...args)=>{if(!left--)throw Error('connection lost');return fetch(...args)};
+ await assert.rejects(saveBackup({origin,output:file},{env,fetcher:stopping,pause:0,say(){}}),/connection lost/);
+ await assert.rejects(checkBackup({input:file}),/not complete/);
+ // The stop may also cut a page in half: the next run reads it again.
+ await appendFile(file,'{"part":"observ');
+ const asked=[],result=await saveBackup({origin,output:file},{env,pause:0,say(){},fetcher:(url,init)=>{asked.push(new URL(url).pathname);return fetch(url,init)}});
+ assert.ok(!asked.includes('/api/archive/pages')&&!asked.includes('/api/archive/pages/records'),'a backup goes on where it stopped');
+ assert.equal(asked.filter(path=>path.endsWith('/uptime_audit')).length,2);
+ const lines=(await readFile(file,'utf8')).trimEnd().split('\n').map(line=>JSON.parse(line)),pages=lines.slice(1);
+ assert.equal(pages.length,result.pages);
+ const saved=tables(pages.find(page=>page.part==='records').tables),grown={slots:[],observations:[],uptime_audit:[]};
+ for(const page of pages)if(page.part!=='records')for(const [name,rows] of Object.entries(page.tables))grown[name].push(...rows);
+ const byId=rows=>rows.toSorted((a,b)=>a.id<b.id?-1:1);
+ for(const [name,rows] of Object.entries(whole)){
+  if(name==='uptime_audit'){const held=new Map(grown[name].map(row=>[row.id,row]));for(const row of rows)assert.deepEqual(held.get(row.id),row)}
+  else assert.deepEqual(byId(grown[name]??saved[name]),byId(rows),name+' is in the pages as it is in the archive');
+ }
+ assert.equal(await receipts(),noted+1,'a backup leaves one audit receipt, not one for each page');
+ for(const secret of [source.bindings.SESSION_SECRET,source.bindings.SETUP_TOKEN,source.bindings.UPTIME_RUNNER_KEY,'private-lease','private-destination','fixture-signing-secret'])assert.ok(!JSON.stringify(lines).includes(secret));
+ const page=pages.findIndex(({tables})=>tables.observations?.length)+1;lines[page].tables.observations[0].evidence='{}';
+ await writeFile(file,lines.map(line=>JSON.stringify(line)+'\n').join(''));
+ await assert.rejects(checkBackup({input:file}),/changed after it was saved/);
+ // The export keeps its door: an owner's own session, and a page that exists.
+ assert.equal((await fetch(origin+'/api/archive/pages')).status,401);
+ for(const path of ['monitors?after=0&through=9','slots?after=-1&through=9','slots'])assert.equal((await source.owner.api('/api/archive/pages/'+path)).status,400,path);
+ await source.DB.prepare("DELETE FROM uptime_audit WHERE id LIKE 'older-%'").run();
+}
 try{
  await proveArchiveSelection(installation);
  await proveArchiveTransfer(installation);
@@ -26,6 +63,7 @@ try{
  await populateProtocolArchiveFixture({...source.bindings,DB:source.DB});
  const archive=await source.ok('/api/archive'),before=tables(archive);
  assert.ok(before.observations.length&&before.integration_attempts.length,'move a populated history, including an interrupted delivery');
+ await provePagedBackup(source,before);
  const text=JSON.stringify(archive);
  for(const secret of [source.bindings.SESSION_SECRET,source.bindings.SETUP_TOKEN,source.bindings.UPTIME_RUNNER_KEY,'private-lease','private-destination','fixture-signing-secret'])assert.ok(!text.includes(secret),'archives carry history without installation authority');
  const receiving=await installation('receiving-owner');
