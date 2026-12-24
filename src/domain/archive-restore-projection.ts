@@ -2,7 +2,7 @@ import {TRANSFER_BYTES,TRANSFER_ROWS} from './archive-transfer-limits.ts'
 import {restoreMentions} from './incident-work/mention-archive.ts'
 import {restoreAuxiliary} from './auxiliary-archive.ts'
 import {restoreDiscoverySources} from './discovery-sources-archive.ts'
-import {ARCHIVE_ROWS,TABLES,assertBytes,portableArchive,type Tables} from './archive-schema.ts'
+import {ARCHIVE_ROWS,RESTORED_BYTES,TABLES,assertBytes,portableArchive,type Tables} from './archive-schema.ts'
 import {inactiveRecord,originalRecord} from './archive-originals.ts'
 import {validateArchive} from './archive-validation.ts'
 import {deliveryBody} from './archive-notification-validation.ts'
@@ -43,7 +43,7 @@ export async function projectRestore(input:Tables,migrations:any[],now=Date.now(
  for(const name of TABLES)if(t[name].length>(options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS))throw Error(`Archive row bound exceeded: ${name} (${ARCHIVE_ROWS})`);
  // Reserve the largest allowed export timestamp and the CLI's final newline.
  // Bounds include extension metadata, every new revision, and all history.
- const projected=await portableArchive(t,Number.MAX_SAFE_INTEGER);assertBytes(projected,1,options.transfer?TRANSFER_BYTES:undefined);
- await validateArchive(projected,options);
+ const projected=await portableArchive(t,Number.MAX_SAFE_INTEGER),bytes=options.transfer?TRANSFER_BYTES:RESTORED_BYTES;assertBytes(projected,1,bytes);
+ await validateArchive(projected,{...options,bytes});
  return t;
 }

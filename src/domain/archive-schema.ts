@@ -5,6 +5,9 @@ import {discoveryArchiveColumns} from './discovery-sources-archive.ts'
 /** Portable product records. Credential versions, claim tokens and deployment authority are never columns here. */
 export const ARCHIVE_VERSION=2;
 export const ARCHIVE_BYTES=2*1024*1024;
+/** A restore keeps the original of each record it pauses or closes, so an archive at its bound becomes larger in the installation
+ * that takes it. What the restore makes of it has this bound, well inside the memory of a Worker (archive-pages.server.ts). */
+export const RESTORED_BYTES=4*ARCHIVE_BYTES;
 export const ARCHIVE_ROWS=10000;
 export const LEGACY_TABLES=['migrations','monitors','revisions','slots','observations','outbox'];
 export const columns:Record<string,string[]>={

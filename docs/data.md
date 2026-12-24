@@ -2,7 +2,7 @@ Your monitoring history is yours to take with you. Uptime can export an archive 
 
 ## Export and restore
 
-In the console, open **Settings › Backup and files** to download or restore a backup. Set up the receiving installation without `UPTIME_START_URL` so the monitor list stays empty. If you chose owner review, leave **Your website** empty and choose **Continue** before restoring.
+In the console, open **Settings › Backup and files** to download or restore a backup. A download holds up to 2 MiB, about a day of one monitor checked every minute, and is refused beyond that. Whatever it saves, it also restores. Because a restore keeps the original of each record that it pauses, a restored installation near that size can be too large for the next download: then [back it up in pages](#back-up-a-large-installation). Set up the receiving installation without `UPTIME_START_URL` so the monitor list stays empty. If you chose owner review, leave **Your website** empty and choose **Continue** before restoring.
 
 ### Check your backup
 
@@ -184,7 +184,7 @@ What an installation has learned about erasures stays, also after you give up.
 - **Settings, incidents and alerts together: 8 MiB.** They come back in one step, within the memory of a Worker. In a local test, 484 incidents of 60 monitors came to just under it, each incident with a down and an up alert to three destinations. An installation with more is refused when the backup begins, not when you need it: use Time Travel or a SQL export for it. The number of checks and audit entries has no such limit.
 - **A restored installation takes the same room again.** A restore pauses or closes records, and keeps the original of each beside it. The backup holds such a record once for as long as nobody changes it, and the next restore pauses it and keeps the same original again. So you can back up a restored installation and restore that backup, as often as you need, also when the first one was at the limit. Only this backup does so: the console download and `rer export` hold both, and can grow to nearly twice the size after a restore.
 - **What you do after a restore takes more room.** Each monitor that you resume adds about 1 KiB to the next backup for each recovery, because its earlier settings, its pause and its state from before all stay. An alert destination that you enable again adds its original too, and new incidents count as always. An installation that was restored may use 64 KiB more than the 8 MiB for this. If it was at the limit and you go beyond that, its next backup is refused when it begins. Nothing is lost, but then only Time Travel or a SQL export can save it.
-- **Backups that an earlier version saved in pages can still be restored.** They can hold such records twice. An earlier version refuses a file that this one saved.
+- **Uptime 0.5.99 and earlier cannot read this file.** If you go back to one of them, keep the file and restore it with 0.5.100 or later. Time Travel and a SQL export do not depend on the version.
 - **History from after the backup began belongs to the next backup.** The file holds every check that was finished when the backup began. A check that was still running can come back finished, as interrupted, or not at all.
 - **An erasure while the backup runs makes the file useless**, because it may still hold what was erased. That includes a temporary monitor that an agent removes. The command says so: remove the file and save a new one.
 - **The digests show that bytes changed, not who made the file.** Restore only files you trust.

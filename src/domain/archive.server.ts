@@ -8,7 +8,7 @@ import {auditStatement,mutationGuard,type AuditActor} from './audit.server.ts'
 import {assertArchiveInventory} from './archive-inventory.ts'
 import type {Bindings} from './control.server.ts'
 import {readCredential,sealCredential} from './notification-credentials.server.ts'
-import {ARCHIVE_BYTES,ARCHIVE_ROWS,TABLES,columns,assertBytes,digest,portableArchive,type Tables,type ArchiveSelection} from './archive-schema.ts'
+import {ARCHIVE_BYTES,ARCHIVE_ROWS,RESTORED_BYTES,TABLES,columns,assertBytes,digest,portableArchive,type Tables,type ArchiveSelection} from './archive-schema.ts'
 import {validateArchive} from './archive-validation.ts'
 import {projectRestore} from './archive-restore-projection.ts'
 import {ORIGINALS_READ,checkOriginals,leaveOutCopies,namedOriginals,wholeOriginals,type Pauses} from './archive-originals.ts'
@@ -141,7 +141,7 @@ export async function restore(env:Bindings,input:any,receipt?:{id:string;sha256:
  const actor=options.actor??{kind:'feature',ref:'archive-transfer'},auditReceipt=pages?.id??crypto.randomUUID();
  t.uptime_audit.push({id:auditReceipt,actor_kind:actor.kind,actor_ref:actor.ref,occurred_at:now,action:'archive_restore',subject_kind:'archive',subject_ref:auditReceipt});
  if(t.uptime_audit.length>(options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS))throw Error('Archive audit row bound exceeded');
- assertBytes(await portableArchive(t,Number.MAX_SAFE_INTEGER,input.payload.erasureFence??options.manifest),1,options.transfer?TRANSFER_BYTES:undefined);
+ assertBytes(await portableArchive(t,Number.MAX_SAFE_INTEGER,input.payload.erasureFence??options.manifest),1,options.transfer?TRANSFER_BYTES:RESTORED_BYTES);
  // The checks of a backup in pages are in place already, each with the original of a check that was still running.
  if(pages){const earlier=new Set(inputTables.archive_history.map(row=>row.id));t.slots=[];t.observations=[];t.archive_history=t.archive_history.filter(row=>row.table_name!=='slots'||earlier.has(row.id))}
  for(const name of TABLES)for(const original of t[name]){

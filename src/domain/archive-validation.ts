@@ -28,9 +28,9 @@ const RUM_AUDIT_ACTIONS=['rum_site_register','rum_site_change','rum_site_disable
 const FEATURE_ACTORS=['notification-dispatch','operator-auth-mail','cron-maintenance','archive-transfer','credential-maintenance','business-import','incident-mention'];
 const monitorRef=(v:any)=>{try{identity(v,'audit monitor');return true}catch{return false}};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-export async function validateArchive(input:any,options:{transfer?:boolean}={}){
+export async function validateArchive(input:any,options:{transfer?:boolean;bytes?:number}={}){
  const rowLimit=options.transfer?TRANSFER_ROWS:ARCHIVE_ROWS;
- try{assertBytes(input,0,options.transfer?TRANSFER_BYTES:undefined)}catch(error){if(error instanceof Error)throw Error(`Invalid archive integrity/version: ${error.message}`);throw error}
+ try{assertBytes(input,0,options.bytes??(options.transfer?TRANSFER_BYTES:undefined))}catch(error){if(error instanceof Error)throw Error(`Invalid archive integrity/version: ${error.message}`);throw error}
  if(!object(input)||Object.keys(input).sort().join(',')!=='payload,sha256'||!object(input.payload)||![1,ARCHIVE_VERSION].includes(input.payload.schemaVersion)||input.payload.target!=='uptime-worker-d1'||typeof input.sha256!=='string'||input.sha256!==await digest(JSON.stringify(input.payload)))throw Error('Invalid archive integrity/version');
  const p=input.payload,extended=p.extensionVersion!==undefined;
  shape(p,extended?['schemaVersion','target','createdAt','tables','extensionVersion','productTables',...(p.erasureFence!==undefined?['erasureFence']:[]),...(p.selection!==undefined?['selection']:[])]:['schemaVersion','target','createdAt','tables'],'payload');clock(p.createdAt,'creation');

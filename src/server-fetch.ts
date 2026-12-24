@@ -125,8 +125,9 @@ const api=new Hono<{Bindings:Bindings;Variables:{requestText:string;input:any;ru
 api.get('/health',c=>health(c.env))
 api.all('/api/archive-transfer/*',async c=>archiveTransfer(c.env,c.req.raw))
 const apiBodyLimit=2*1024*1024
-// A page of a backup holds up to about 2 MB of evidence, and more as JSON.
-const bodyLimit=(path:string)=>path.startsWith('/api/restore/pages')?4*apiBodyLimit:apiBodyLimit
+// A backup of 2 MiB comes with its wrapper and perhaps an erasure journal, and a page of a larger one holds up to about 2 MB of
+// evidence, and more as JSON.
+const bodyLimit=(path:string)=>path==='/api/restore'||path.startsWith('/api/restore/pages')?4*apiBodyLimit:apiBodyLimit
 
 // workerd can reset the upload socket if it still holds unread bytes when a
 // handler exits. Discard modest overages without parsing or retaining them.
