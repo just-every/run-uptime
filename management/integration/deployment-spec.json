@@ -790,6 +790,18 @@
       "name": "0126_policy_receipt.sql",
       "sha256": "c3a2ec8e06f5d765976cb76ed87b1de9fa792fa5f0026f72d71a7fce898efdee",
       "sql": "-- The digest of the signed policy this installation holds, beside the policy and never inside it: an earlier version\n-- compares the saved policy with each renewal and must find nothing it does not know. seq and iat name the policy meant.\nCREATE TABLE IF NOT EXISTS uptime_policy_receipt (\n id INTEGER PRIMARY KEY CHECK(id=1),\n seq INTEGER NOT NULL,\n iat INTEGER NOT NULL,\n policy_sha256 TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_waiting_handoffs.sql",
+      "sha256": "1b99cc8a0f46fb30c2a96c68dd7eb18dfce6faf9240893ac7d0b6a60acccbb7b",
+      "sql": "-- A handoff waits for a moment and is then kept, one for every check of an agent's monitor. The scheduled run looks for the\n-- waiting one of a monitor several times a minute: this index holds only those, so it never reads the delivered ones.\nCREATE INDEX IF NOT EXISTS uptime_agent_handoffs_waiting ON uptime_agent_handoffs(runner_id,monitor_id) WHERE delivered_at IS NULL;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0128_restore_pages.sql",
+      "sha256": "6c924b05d5041bcd166ea25bbf7ee3134c1d1b80f7496b0d936d40e8142ab61a",
+      "sql": "-- A restore from a backup in pages (archive-pages-restore.server.ts) takes many requests. While one is under way, the single\n-- row of uptime_restores says so: nothing that a restore needs empty can be created, and no monitor exists to show, check or\n-- alert on what has arrived. The last request adds the monitors and removes these rows in one transaction.\nCREATE TABLE uptime_restores (\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n id TEXT NOT NULL,\n started_at INTEGER NOT NULL,\n header TEXT NOT NULL,\n later TEXT,\n source_identity TEXT,\n epoch INTEGER\n);\n-- One row for each piece received, so an interrupted restore goes on after the last one. The audit rows a piece added are the\n-- ones after audit_after up to audit_through: an abandoned restore removes those and no other.\nCREATE TABLE uptime_restore_pages (\n number INTEGER PRIMARY KEY,\n part TEXT NOT NULL,\n next INTEGER,\n chain TEXT NOT NULL,\n audit_after INTEGER,\n audit_through INTEGER\n);\n-- The settings, incidents and alerts wait here as text until the last request.\nCREATE TABLE uptime_restore_records (\n position INTEGER PRIMARY KEY,\n body TEXT NOT NULL\n);\nCREATE TRIGGER uptime_restore_holds_monitors BEFORE INSERT ON monitors WHEN EXISTS(SELECT 1 FROM uptime_restores)\nBEGIN SELECT RAISE(ABORT,'restore_under_way'); END;\nCREATE TRIGGER uptime_restore_holds_destinations BEFORE INSERT ON notification_destinations WHEN EXISTS(SELECT 1 FROM uptime_restores)\nBEGIN SELECT RAISE(ABORT,'restore_under_way'); END;\nCREATE TRIGGER uptime_restore_holds_definitions BEFORE INSERT ON definition_batches WHEN EXISTS(SELECT 1 FROM uptime_restores)\nBEGIN SELECT RAISE(ABORT,'restore_under_way'); END;\nCREATE TRIGGER uptime_restore_holds_discovery BEFORE INSERT ON discovery_sources WHEN EXISTS(SELECT 1 FROM uptime_restores)\nBEGIN SELECT RAISE(ABORT,'restore_under_way'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

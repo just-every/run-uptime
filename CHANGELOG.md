@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.100 — 2026-12-24
+
+An installation that has run for months stays small enough to work, and its owner can save all of it and bring it back in an empty installation. Please update soon if your history is longer than a few weeks, above all if an agent made some of your checks.
+
+A long history. Checks that an agent made left several records each time, and every minute Uptime read through all of them. Now a finished check that passed is stored in less room after two days, and the record that handed it over is emptied after a day and deleted after 31. In a local test on a database of 2.3 GB, Uptime read 1,700 rows a minute where it had read 340,000, and a day of five agent checks a minute added about half as much as before. Your history, uptime figures, reports and response times read the same, no entry of the agent audit goes, and a request that an agent repeats within 30 days still gets its first answer.
+
+An old database is worked off in small steps, one every five minutes, after the checks and alerts of that minute. With 200,000 finished checks that takes two to three days. The database does not become smaller; the room that comes free is used again. An agent can now ask how large the database is, without counting its rows.
+
+Save and restore a large installation. The console download ends at 2 MiB and rer export at 64 MiB. scripts/backup.mjs saves an installation of any age in pages while checks go on, goes on where it stopped, and restores the file into an empty installation. There is no half restored installation: until the last step the new one shows nothing, checks nothing and refuses new monitors. Restored monitors are paused and alert destinations are off. You can save a restored installation again. docs/data.md has the commands, and says what not to run on a large database.
+
+Limits of that backup.
+- Settings, incidents and alerts together may be 8 MiB, about 480 incidents with six alerts each. An installation with more is refused when the backup begins. Use Cloudflare's Time Travel or its SQL export then.
+- Your second factor counts for five minutes. A long backup or restore stops then: verify it again and run the same command.
+- If something is erased while a backup runs, the file is refused. Save a new one.
+- It was tested on local databases, not on a hosted one of that size.
+
+The console restores every backup that it saves. A download of almost 2 MiB was written larger than the console accepted, and was then refused. Files that an earlier version saved are accepted too.
+
+The external check page of one monitor. When an agent changed canaryUrl on a monitor that already had its own page, or removed it, the old page stayed in use. Now the change counts at every location that shared the page, a location with a page of its own keeps it, and the answer names the page that each location asks.
+
+The site says only what Uptime does: several sentences on its pages promised more.
+
+Two migrations, 0127 and 0128, are applied with the update. They add an index and three empty tables and change no record. On a large database the first can take some seconds; if it does not finish, nothing has changed and you can apply it again.
+
+To undo, return the code to v0.5.99 on the same database and keep both migrations. Checks, alerts and agents go on, and v0.5.99 reads the checks that are stored in less room. Three things to know first. Never go back while a restore is under way: finish it, or run abandon. v0.5.99 cannot read a backup in pages, so keep the file for v0.5.100 or note a Time Travel bookmark. And while v0.5.99 runs on this database it refuses to export: come back to v0.5.100 for that. Erasing works in both. Never rewind data or replay checks, approvals or alerts.
+
 ## 0.5.99 — 2026-12-23
 
 A company can now move here from UptimeRobot, StatusCake or Better Stack without losing an alarm, and go back again. When a new company's agent asks its first question, the question reaches the owner's Business at once. An owner can also let his own agent in with a key, without a Business. And Uptime no longer gives up on the email that says a site is down. Please update soon.
