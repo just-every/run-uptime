@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.108 — 2026-12-27
+
+On a narrow screen, open a monitor and look under **Up or down**. When the table stacks, long location names now wrap so you can read the end of each name beside or above its result, even with enlarged text. Under **Responds within**, a reading of **0 ms** is still distinct from a dash (no reading).
+
+This is a screen layout change only. Measurements, rules, alerts, printing and stored results are unchanged. There is no migration. You can return to v0.5.107 on the same database. On that version, widen the view to check the ends of similar names before deciding which location was slow.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.107 — 2026-12-27
 
 In **Settings → Backup and files**, Preview now returns focus before it shows a new field report. You can tab to Field report, press Enter to open it, then tab to Download field report JSON and press Enter. A slow overview refresh no longer leaves you tabbing past a disabled download.
