@@ -160,6 +160,10 @@
 .monitor-page .rule-grid[data-fit="stacked"] :is(.col-pick, .col-where) { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .monitor-page .rule-grid[data-fit="stacked"] .col-age::before { content: "· " / ""; }
 .monitor-page .rule-grid[data-fit="stacked"] .cell-where { display: inline; color: var(--muted); font-weight: 500; }
+@media screen {
+  /* Let the flex item shrink below its longest word so the table's break-word can wrap the name. */
+  .monitor-page .rule-grid[data-fit="stacked"] .cell-where { min-width: 0; }
+}
 /* A location's head: its name (a button over its check age that opens the location picker), and for a check whose results
    are not per rule, what it found. An age stays whole. */
 .monitor-page .rule-grid :is(.col-pick, .col-where) { display: inline-flex; flex-direction: column; align-items: flex-start; }
