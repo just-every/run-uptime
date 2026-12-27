@@ -18,15 +18,25 @@ function slowLine(m,slow,runners){
 }
 // A hosted console's first checks wait for Cloudflare to start its background runs.
 const startingUp=(m,data)=>Object.values(m.definition.assignments??{}).some(a=>(data.runner.runners??[]).some(r=>r.runnerId===a.runnerId&&r.hosted))&&!data.runner.demo&&!data.runner.cronStarted&&!m.availability?.lastCheckAt&&m.state.targetState==='Unknown';
-// "99.93% passing · last 24 hours"; a monitor younger than the window says since when.
+// The share counts observed time across revisions. The overview includes time before creation in Unknown,
+// so wait for the history read before naming a gap. Its newest 100 revisions may not reach creation.
 function passing(m,data,seen){
  if(missingCheckers(m).length)return '';
  const day=m.availability?.last24h;
- if(!day||!Number.isFinite(day.observedMs)||day.observedMs<=0||!Number.isFinite(day.windowMs))return '';
- const young=Number.isFinite(seen.start)&&Number.isFinite(data.now)&&seen.start>data.now-day.windowMs;
- // The share counts observed time only, so it says how much of the day had no result: "100% passing" is no comfort when nobody looked.
- const blind=!young&&day.unknownMs>=300000?` · Unknown for ${escape(humaneDuration(day.unknownMs))}`:'';
- return `<p class="status-share" id="status-share"><strong>${escape(share(day.upMs,day.observedMs,Math.floor,{fixed:false}))}</strong> passing · ${young?`since ${escape(clock(seen.start))}`:'last 24 hours'}${blind}</p>`;
+ if(!day||![day.upMs,day.observedMs,day.windowMs].every(Number.isFinite))return '';
+ if(day.observedMs<=0||day.observedMs>day.windowMs||day.upMs<0||day.upMs>day.observedMs)return '';
+ let period='last 24 hours',unknown;
+ if(Number.isSafeInteger(seen.start)&&Number.isSafeInteger(data.now)){
+  const age=data.now-seen.start;
+  if(age>=day.windowMs)unknown=day.unknownMs;
+  else if(age>=day.observedMs&&(!seen.revisions||seen.revisions.some(r=>r.revision===1))){
+   period=`since ${clock(seen.start)}`;
+   unknown=Math.max(0,day.unknownMs-(day.windowMs-age));
+  }
+ }
+ const blind=Number.isFinite(unknown)&&unknown>=300000?`\u00a0· <span class="keep-line">Unknown for ${escape(humaneDuration(unknown))}</span>`:'';
+ return `<p class="status-share" id="status-share"><strong>${escape(share(day.upMs,day.observedMs,Math.floor,{fixed:false}))}</strong> passing · ${escape(period)}`
+  +`<br> Based on ${escape(humaneDuration(day.observedMs))} observed${blind}</p>`;
 }
 // A long word in the sentence (a JSON path) may break after its dots and brackets, so the sentence wraps inside the card.
 const breakable=text=>escape(text).replace(/[^\s<>&]{24,}/g,word=>word.replace(/([.[\]/])(?=.)/g,'$1<wbr>'));
@@ -48,7 +58,7 @@ export function statusCard(m,{readUnavailable,data,seen}){
  if(startingUp(m,data))held.push(['startup','<span>Checks run while you use this console; Cloudflare can take up to two hours to start background checks.</span>']);
  for(const [name,what] of Object.entries(READS))if(seen.failed?.has(name))held.push([`read-${name}`,`<span>Couldn’t load ${what}.</span> <button type="button" class="ui-link" data-action="retry-read" data-read="${name}">Retry</button>`]);
  const told=seen.route&&!seen.route.readyCount?`<p class="status-told" id="status-told">${icon('bell')}<span>Nobody is told.${seen.route.onlySimulatedEmail?' This copy sends no email.':''}</span> <a class="ui-link" href="/app/settings/alerts">Add a notification →</a></p>`:'';
- return `<section class="ui-card status-card ${tone}" id="status-card"><div class="status-row"><p class="state-line"><span class="state-text"><span class="status-explanation" id="monitor-status" tabindex="-1" data-state="${escape(shown.toLowerCase())}">${breakable(text)}</span>${action?' '+action:''}</span></p>${passing(m,data,seen)}</div>`
+ return `<section class="ui-card status-card ${tone}" id="status-card"><div class="status-row"><p class="state-line"><span class="state-text"><span class="status-explanation" id="monitor-status" tabindex="-1" data-state="${escape(shown.toLowerCase())}">${breakable(text)}</span>${action?' '+action:''}</span></p>${readUnavailable?'':passing(m,data,seen)}</div>`
   +held.map(([key,html])=>`<p class="status-held" data-key="held-${key}">${html}</p>`).join('')+told+'</section>';
 }
 // Where focus goes once a card action is done and its button has gone: the "Acknowledged" that replaced Acknowledge, else

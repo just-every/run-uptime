@@ -1319,7 +1319,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "42671966cd4221d315c5b9263bf05aad1481b501d593e05929d81eb175a05be6",
+      "sha256": "67d4501091f71b8f9017cacc37623a8398f55d9fc19c0fb6353e98c51f61ca15",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -1735,7 +1735,7 @@
       "executable": false
     },
     "public/monitor-status-line.js": {
-      "sha256": "b76eda587da15f238d643ecea6090a175add20baea0b1997ee327266eeeda4ce",
+      "sha256": "e430a861894dbc24afde43307c5600b5b27b79e5dc2ca057152d019dcaab405b",
       "executable": false
     },
     "public/monitor-status.js": {
@@ -10256,6 +10256,10 @@
     },
     "tests/migration-support.mjs": {
       "sha256": "87adef8425bf0297c29a8a4d19b58920adacab1e91cfd2b658909decd7e529ee",
+      "executable": false
+    },
+    "tests/monitor-status.mjs": {
+      "sha256": "1ccd491a4e24c2c01f7cfc3cbdccc9d20ec45294e5ca3903c732021c749f40b5",
       "executable": false
     },
     "tests/monitor-stepup-support.mjs": {
