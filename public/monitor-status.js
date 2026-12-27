@@ -5,6 +5,8 @@ import {workerJudges} from './heartbeat-rules.js';
 // What a monitor's page says about itself in one plain sentence, and what a finished check says. The engine's own
 // explanation stays in Full check details; a failure is said in the page's own words for each kind of rule.
 export const joinNames=names=>names.length<3?names.join(' and '):`${names.slice(0,-1).join(', ')} and ${names.at(-1)}`;
+// History can include a result newer than the overview. Keep its clock without calling it zero seconds old.
+export const checkAge=(at,now)=>at>now?'After overview':ago(at,now);
 export const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 // When a running maintenance ends, or when an open incident or Slow notice began: its time, with the weekday and date too
 // when that is a day or more from now ("Mon, Oct 26, 11:17 AM"). now is the overview's server time.

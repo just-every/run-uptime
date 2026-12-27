@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "d834247129ac4091287fd376306fb55021d39e9c55db0a9f7bd93bd728c1fe26",
+      "sha256": "c232c391d99a9ab4b15a96311ceaa9f0c36e0ed570924eb61a509a59f88ea1be",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -1715,7 +1715,7 @@
       "executable": false
     },
     "public/monitor-recent-checks.js": {
-      "sha256": "59b8f9da4b01b492282605f2e5590daee579ae98e97edc711a137c808b1d77f8",
+      "sha256": "e4eb3e5bc483c717af813f19b48576a6598aecf022c38bb273a97ef0a01c7e7d",
       "executable": false
     },
     "public/monitor-report.js": {
@@ -1727,7 +1727,7 @@
       "executable": false
     },
     "public/monitor-rules-table.js": {
-      "sha256": "a0a196856410146c15baef7ee5ff6e5debb6ff0d7062f9cc4c67a787041954fb",
+      "sha256": "c5ed7ab08352072a7e12794df0c1ce824248a64e73d153a891967b2a9c9448ce",
       "executable": false
     },
     "public/monitor-rules.js": {
@@ -1739,7 +1739,7 @@
       "executable": false
     },
     "public/monitor-status.js": {
-      "sha256": "74f428fdfcfd2c216d5e95e847351742b14f1b96fe619c51103bd2b97bb03854",
+      "sha256": "20d96a3ff82b3c8d404eca2ee674c822ad13f767bc73b4093a684b9e9d7c232f",
       "executable": false
     },
     "public/monitor-table-fit.js": {

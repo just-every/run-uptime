@@ -1,6 +1,6 @@
-import {escape,ago,duration,humaneDuration} from './console-format.js';
+import {escape,duration,humaneDuration} from './console-format.js';
 import {locationNamer,checkLabel,checkReason} from './monitor-rules.js';
-import {latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
+import {checkAge,latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
 import {checkResultSummary} from './monitor-timeline.js';
 import {traceMarkup} from './flow-panel.js';
 import {protocolFact} from './protocol-panel.js';
@@ -33,9 +33,7 @@ function metaLine(parts){
   return name?`<span class="${name}">${body}</span>`:body;
  }).join(' ');
 }
-// History can include a result newer than the overview. Keep its clock without calling it zero seconds old.
-const age=(at,now)=>at>now?'After overview':ago(at,now);
-const timeCell=(when,at,now)=>`<span class="slot-time"><span class="slot-clock">${when}</span>${hiddenDot}<span class="slot-age">${escape(age(at,now))}</span></span>`;
+const timeCell=(when,at,now)=>`<span class="slot-time"><span class="slot-clock">${when}</span>${hiddenDot}<span class="slot-age">${escape(checkAge(at,now))}</span></span>`;
 const resultCell=(state,label)=>`<span class="check-result ui-result ${escape(state)}"><span class="result-label">${label}</span></span>`;
 const rowData=(row,extra='')=>`data-kind="${escape(row.kind)}" data-time="${row.effectiveTime}" data-oldest="${row.oldestTime}"${extra}`;
 
@@ -44,7 +42,7 @@ const attemptResults={pass:['passed','Passed'],target_failure:['failed','Target 
 function attemptMarkup(o,name,definition,now){
  const [tone,result]=attemptResults[o.outcome]??['unknown','Unknown result'];
  const status=o.protocol?.steps?'Mail protocol':o.apiTransaction?'API transaction':o.flow?`${escape(o.flow.pages)} page${o.flow.pages===1?'':'s'}`:o.protocol!==undefined?escape(protocolFact(o)):o.status?`HTTP <span class="ui-mono">${escape(o.status)}</span>`:'No HTTP status';
- return `<div class="attempt-group"><p class="attempt-line"><span class="attempt-name">${escape(name(o.probe))}${o.placement?.colo?` · Cloudflare ${escape(o.placement.colo)}`:''} attempt ${o.attempt+1}</span><span class="ui-visually-hidden">: </span><span class="ui-result ${tone}">${escape(result)}</span>${slash}<span>${status}</span>${slash}<span>${escape(duration(o.durationMs))}</span>${slash}<span class="attempt-age">${age(o.completedAt,now)}</span></p><ul class="attempt-checks">${o.checks.map(c=>`<li><span class="attempt-mark ui-result ui-result--small ${c.pass?'passed':'failed'}">${c.pass?'PASS':'FAIL'}</span> ${escape(checkLabel(c,definition))}: ${escape(checkReason(c,o,definition))}</li>`).join('')}</ul>${o.credentialBinding?`<details class="credential-binding"><summary>Known monitors referencing this credential</summary>${o.credentialBinding.monitorIds.length>1?'<p>This file can serve only one monitor. For the other monitors, create separate owner-only credential files and references, review the intended account, then bind each explicitly.</p>':''}<ul>${o.credentialBinding.monitorIds.map(id=>`<li>${escape(id)}</li>`).join('')}</ul></details>`:''}${o.canary?`<p class="canary-result">External check: ${escape(o.canary.outcome==='pass'?'Passed':o.canary.outcome==='target_failure'?'Failed':'Could not run')}${o.canary.status?` · HTTP ${escape(o.canary.status)}`:''}. ${escape(o.canary.checks.map(check=>check.reason).join('; '))}</p>`:''}${tlsTrustMarkup(o)}${traceMarkup(o)}${transactionTrace(o)}${mailTrace(o)}</div>`;
+ return `<div class="attempt-group"><p class="attempt-line"><span class="attempt-name">${escape(name(o.probe))}${o.placement?.colo?` · Cloudflare ${escape(o.placement.colo)}`:''} attempt ${o.attempt+1}</span><span class="ui-visually-hidden">: </span><span class="ui-result ${tone}">${escape(result)}</span>${slash}<span>${status}</span>${slash}<span>${escape(duration(o.durationMs))}</span>${slash}<span class="attempt-age">${checkAge(o.completedAt,now)}</span></p><ul class="attempt-checks">${o.checks.map(c=>`<li><span class="attempt-mark ui-result ui-result--small ${c.pass?'passed':'failed'}">${c.pass?'PASS':'FAIL'}</span> ${escape(checkLabel(c,definition))}: ${escape(checkReason(c,o,definition))}</li>`).join('')}</ul>${o.credentialBinding?`<details class="credential-binding"><summary>Known monitors referencing this credential</summary>${o.credentialBinding.monitorIds.length>1?'<p>This file can serve only one monitor. For the other monitors, create separate owner-only credential files and references, review the intended account, then bind each explicitly.</p>':''}<ul>${o.credentialBinding.monitorIds.map(id=>`<li>${escape(id)}</li>`).join('')}</ul></details>`:''}${o.canary?`<p class="canary-result">External check: ${escape(o.canary.outcome==='pass'?'Passed':o.canary.outcome==='target_failure'?'Failed':'Could not run')}${o.canary.status?` · HTTP ${escape(o.canary.status)}`:''}. ${escape(o.canary.checks.map(check=>check.reason).join('; '))}</p>`:''}${tlsTrustMarkup(o)}${traceMarkup(o)}${transactionTrace(o)}${mailTrace(o)}</div>`;
 }
 // What a slot row says it is: its result word, and in the meta how it ended, when it was due if it ran late, its
 // attempts, and the revision it came from when the monitor was edited, paused or resumed since (its result is real but
