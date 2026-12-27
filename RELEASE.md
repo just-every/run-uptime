@@ -1,4 +1,16 @@
-# Release Uptime 0.5.106
+# Release Uptime 0.5.107
+
+In **Settings → Backup and files**, Preview now returns focus before it shows a new field report. You can tab to Field report, press Enter to open it, then tab to Download field report JSON and press Enter. A slow overview refresh no longer leaves you tabbing past a disabled download.
+
+The monitor list, the location columns in **Up or down** and individual attempts in **Recent checks → All checks** now use the same time as the monitor card. An 11:58 check in a noon overview reads “2m ago” even on a slow or fast device. Local clock times still use your device’s time zone. Later results are marked as after the overview. If refresh fails, ages refer to the last overview and current health is unknown.
+
+In **Maintenance preview**, count visits under Starts. Seven dates with one skipped start and six 75-minute visits add up to 450 minutes, even for several monitors. Use the browser’s Print command to include the reviewed monitors and dates outside the visible list. A printed preview is a proposal. It doesn’t apply maintenance.
+
+There is no migration. Monitoring, alerts, saved checks, import rules and period reports are unchanged. You can return to v0.5.106 on the same database. Wait for Preview to finish before opening a field report on that version. Its list and history can show device-dependent ages, and its maintenance printout can omit dates.
+
+Keep the v0.5.105 coverage and PDF limits and the v0.5.104 file preview guidance in the release guide. Check older CSV readers for the extra report rows introduced in v0.5.103. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Monitor card ages, since v0.5.106
 
 A monitor can have a recorded check and still show Unknown. The monitor card now tells you how long ago the last check ran and explains that there is too little recent evidence to say whether the monitor is up or down. The passing rate covers only observed time.
 
@@ -123,13 +135,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrades to v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrades to v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.105, the source is `c83380a2d472630dc4c3c8f976548c843c237cd0`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.106, the source is `9738f56f1e2bd8223795547f1c6a4210269d54ae`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
