@@ -26,9 +26,21 @@ test('IMPORT-001 offline file review keeps overlapping names, groups and edits d
   assert.equal(first.entries[0].group,'East');
   assert.equal(first.entries[1].target.group,'West');
   assert.equal(first.entries[1].target.enabled,false);
+  assert.equal(first.entries[2].group,draft[2].group);
   assert.equal((await review(draft)).reviewDigest,first.reviewDigest,'a second read of the same input is stable');
-  const correction=await review([row,next,{...row,group:'South'}]);
+  const revised=[row,next,{...row,group:'South'}],correction=await review(revised);
   assert.notEqual(correction.reviewDigest,first.reviewDigest,'even a changed refused row requires a new file review');
+  const refused=view=>view.entries.filter(e=>e.action==='refused').map(e=>[e.index,e.group]);
+  assert.deepEqual(refused(correction),[[2,revised[2].group]]);
+  assert.deepEqual(refused(await review(revised.toReversed())),[[2,row.group]]);
+  const fan={friendlyName:'Fan',type:'HEARTBEAT',interval:3600};
+  const pages=[{data:[fan,{...fan,friendlyName:'Fan spare'}],nextLink:null},{data:[{...fan}],nextLink:null}];
+  const savedList=await previewDefinitions(env,JSON.stringify(pages)),originals=pages.flatMap(page=>page.data);
+  assert.equal(savedList.entries.length,originals.length);
+  savedList.entries.forEach(({sourcePath},i)=>{
+   const source=sourcePath.split('/').slice(1).reduce((value,key)=>value[key],pages);
+   assert.equal(source,originals[i],'identical entries on different pages have distinct source positions');
+  });
   assert.deepEqual(await exportDefinitions(env),saved,'review leaves the catalog as it was');
   assert.equal(await DB.prepare('SELECT count(*) n FROM revisions').first('n'),1,'previews add no revisions');
   await save(env,{...original.definition,service:'Independent'},original.id);

@@ -96,7 +96,11 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
    normalized={...normalized,name:distinct}
   }
   const name=normalized.name
-  if(seen.has(name)){entries.push({index,label,name,action:'refused',reason:`${label}: duplicate name; ${seen.get(name)!.label} already uses “${name}”.`,differences});continue}
+  if(seen.has(name)){
+   // A duplicate has no proposed write. Keep its own validated group for the file review.
+   entries.push({index,label,name,...(!keepExisting&&normalized.group?{group:normalized.group}:{}),action:'refused',reason:`${label}: duplicate name; ${seen.get(name)!.label} already uses “${name}”.`,differences})
+   continue
+  }
   seen.set(name,{label,url:normalized.url})
   const matches=own?[own]:byName.get(name)??[]
   if(own&&(byName.get(name)??[]).some(m=>m.id!==own.id)){entries.push({index,label,name,action:'refused',reason:`${label}: a monitor with this name already exists. Review it in Settings › Backup and files before importing a separate source.`,differences});continue}

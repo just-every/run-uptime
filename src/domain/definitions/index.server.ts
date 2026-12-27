@@ -37,15 +37,32 @@ const outcomeCounts=(entries:{action:string;differences:string[]}[])=>({
  unsupported:entries.filter(e=>e.action==='unsupported').length,
  refused:entries.filter(e=>e.action==='refused').length,
 })
+// List pages keep their source order, even when names or IDs repeat. Only
+// the original data rows have positions. Generated checks consume no row.
+function listPositions(documents:unknown[],entries:PlanEntry[]){
+ const array=documents.length===1&&Array.isArray(documents[0])?documents[0]:null
+ const pages=array??documents
+ if(!pages.every(page=>Array.isArray(page?.data)))return []
+ const rows=pages.flatMap((page,p)=>{
+  const root=array?`/${p}`:pages.length>1?`/documents/${p}`:''
+  return Array.from({length:page.data.length},(_,i)=>({
+   sourcePath:`${root}/data/${i}`,sourcePosition:pages.length>1?`Page ${p+1}, row ${i+1}`:`Row ${i+1}`,
+  }))
+ })
+ if(rows.length!==entries.filter(entry=>!entry.companionOf).length)return []
+ let row=0
+ return entries.map(entry=>entry.companionOf?undefined:rows[row++])
+}
 /** The preview the move-in screen and the local command show: counts, then each entry. */
 export async function definitionView(importer:Importer,entries:PlanEntry[],monitorCount:number,digest?:string,documents:unknown[]=[]){
  const report=importer.source==='pingdom'||documents.some((doc:any)=>doc?.format==='uptime.incumbent-capture.v1')?fieldReport(documents,entries):undefined
  const reported=entries.map(entry=>{const fields=report?.fields.filter(f=>f.sourceId===entry.sourceId&&['unsupported','withheld','lossy','refused'].includes(f.disposition))??[];return {...entry,differences:[...entry.differences,...(fields.length?[`Field dispositions: ${fields.map(f=>`${f.path} (${f.disposition})`).join('; ')}. See the field report for reasons and targets.`]:[])]}})
  const native=importer.source===DEFINITION_FORMAT
+ const positions=native||report?[]:listPositions(documents,entries)
  const reviewDigest=await planDigest(importer.source,monitorCount,entries,native?documents:undefined)
  return {kind:'definitions' as const,source:importer.source,sourceLabel:importer.label,digest:digest??reviewDigest,
   fieldReport:report,reviewDigest,counts:planCounts(entries),outcomes:outcomeCounts(entries),
-  entries:await Promise.all(reported.map(async({definition,expectedRevision,...entry})=>({...entry,...(definition?{target:{
+  entries:await Promise.all(reported.map(async({definition,expectedRevision,...entry},i)=>({...entry,...positions[i],...(definition?{target:{
    ...(native?reviewedSettings(definition):{}),
    type:definition.type,network:definition.network,privateGrantRef:definition.privateGrantRef??null,assertions:definition.assertions,url:definition.url||null,service:definition.service??null,intervalMs:definition.intervalMs,probes:definition.probes,credentialRef:definition.request?.credentialRef??null,tlsTrust:definition.tlsTrust??null,...(definition.heartbeat?{heartbeat:definition.heartbeat}:{}),...(definition.flow?{flow:{digest:await flowDigest(definition.flow),intent:definition.flow.intent,browser:definition.flow.browser,device:definition.flow.device,steps:definition.flow.steps.length,outcomes:definition.flow.outcomes.length}}:{})}}:{})})))}
 }

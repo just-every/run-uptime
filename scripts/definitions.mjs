@@ -135,7 +135,8 @@ function printPreview(result) {
  console.log(`Source entries: ${result.outcomes.importable} importable, ${result.outcomes.withDifferences} importable with listed differences, ${result.outcomes.unsupported} unsupported, ${result.outcomes.refused} refused.`);
  for (const e of result.entries) {
   const group = e.target?.group ?? e.group;
-  const location = result.source === 'uptime.monitors' ? `Row ${e.index+1}${group ? ' [' + group + ']' : ''} · ` : '';
+  const position = result.source === 'uptime.monitors' ? `Row ${e.index+1}${group ? ' [' + group + ']' : ''}` : e.sourcePosition;
+  const location = position ? `${position} · ` : '';
   console.log(`- ${e.action.padEnd(11)} ${location}${e.reason ?? (e.name ? `“${e.name}”` : e.label)}`);
   if (result.source === 'uptime.monitors' && e.target) console.log(`    ${e.target.enabled ? 'Stays enabled' : 'Paused'} · ${e.target.method ?? e.target.type} ${e.target.url ?? ''} · every ${e.target.intervalMs} ms${e.target.timeoutMs ? ' · timeout ' + e.target.timeoutMs + ' ms' : ''}`);
   for (const change of e.changes ?? []) console.log(`    ${change.field}: ${JSON.stringify(change.from)} -> ${JSON.stringify(change.to)}`);

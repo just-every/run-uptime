@@ -101,7 +101,8 @@ function rowMarkup(e,native){
   ...(e.differences.length?[`<ul>${e.differences.filter(d=>!d.startsWith('Field dispositions:')).map(d=>`<li>${escape(d)}</li>`).join('')}</ul>`]:[]),
  ];
  const target=e.target?(e.target.url?`<span class="url">${escape(e.target.url)}</span>`:`<span class="url url-prose">${e.target.type==='heartbeat'?'Incoming heartbeat':escape(e.target.type)+' check'}</span>`):'';
- return `<tr><td data-label="Action">${native?`<small>Row ${e.index+1}</small> `:''}<span class="ui-pill ${pill}">${label}</span></td><td data-label="Monitor"><span class="monitor-name">${escape(e.name??e.label)}</span>${target}${e.revision?` <small>· Revision ${e.revision}</small>`:''}</td><td data-label="Details" class="definition-details">${details.join('')||'<p>No differences.</p>'}</td></tr>`;
+ const position=native?`Row ${e.index+1}`:e.sourcePosition;
+ return `<tr><td data-label="Action">${position?`<small>${escape(position)}</small> `:''}<span class="ui-pill ${pill}">${label}</span></td><td data-label="Monitor"><span class="monitor-name">${escape(e.name??e.label)}</span>${target}${e.revision?` <small>· Revision ${e.revision}</small>`:''}</td><td data-label="Details" class="definition-details">${details.join('')||'<p>No differences.</p>'}</td></tr>`;
 }
 function fieldReportMarkup(report){
  if(!report?.fields.length)return '';
