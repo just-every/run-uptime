@@ -1,28 +1,26 @@
-# Release Uptime 0.5.100
+# Release Uptime 0.5.101
 
-An installation that has run for months stays small enough to work, and its owner can save all of it and bring it back in an empty installation. Please update soon if your history is longer than a few weeks, above all if an agent made some of your checks.
+SLA figures from imported UptimeRobot history are now right when your saved files overlap, whichever one you import first. An SLA result that lands exactly on its target now reads Met.
 
-A long history. Checks that an agent made left several records each time, and every minute Uptime read through all of them. Now a finished check that passed is stored in less room after two days, and the record that handed it over is emptied after a day and deleted after 31. In a local test on a database of 2.3 GB, Uptime read 1,700 rows a minute where it had read 340,000, and a day of five agent checks a minute added about half as much as before. Your history, uptime figures, reports and response times read the same, no entry of the agent audit goes, and a request that an agent repeats within 30 days still gets its first answer.
+Files that overlap. Two exports often show the same outage. Uptime now counts it once, and only for the time your files show. In an invented example of 85,000 seconds with 85 seconds down, monitor, bulk and service reports give the same answer in either import order. Two faults are gone.
+- An outage that was still open when a file was saved counted as down until the end of your report, also over time that a later file shows as healthy. Now it counts to the end of the last file that shows it open. Its recovery time stays unknown.
+- A longer file whose events Uptime already knew added nothing, and its longer observed time was lost. Now that time counts. The preview says so, and importing exactly the same file again still adds nothing.
 
-An old database is worked off in small steps, one every five minutes, after the checks and alerts of that minute. With 200,000 finished checks that takes two to three days. The database does not become smaller; the room that comes free is used again. An agent can now ask how large the database is, without counting its rows.
+Exactly on the target. 85 seconds lost in 85,000 seconds is exactly 99.9%. Rounding made that read Not met. Uptime now calculates the budget exactly for every monitor and service report, also for its own checks. One millisecond more is still Not met. Time that nobody observed is never counted as up or down.
 
-Save and restore a large installation. The console download ends at 2 MiB and rer export at 64 MiB. scripts/backup.mjs saves an installation of any age in pages while checks go on, goes on where it stopped, and restores the file into an empty installation. There is no half restored installation: until the last step the new one shows nothing, checks nothing and refuses new monitors. Restored monitors are paused and alert destinations are off. You can save a restored installation again. docs/data.md has the commands, and says what not to run on a large database.
+After the update
+- Compare your earlier reports. Figures for a period with an imported outage that was still open can change.
+- If you imported a longer file and its observed time is missing, import the original file again. Read the preview first, then apply it. Uptime cannot find that time without the file.
+- If a file shows the recovery of an outage that Uptime holds as open, it is still refused whole. Remove the import that holds the open outage, then import the newer file.
 
-Limits of that backup.
-- Settings, incidents and alerts together may be 8 MiB, about 480 incidents with six alerts each. An installation with more is refused when the backup begins. Use Cloudflare's Time Travel or its SQL export then.
-- Your second factor counts for five minutes. A long backup or restore stops then: verify it again and run the same command.
-- If something is erased while a backup runs, the file is refused. Save a new one.
-- It was tested on local databases, not on a hosted one of that size.
+There is no migration, and no setting, alert or permission changes. This was tested locally with invented files, not with a real UptimeRobot export or on a hosted database.
 
-The console restores every backup that it saves. A download of almost 2 MiB was written larger than the console accepted, and was then refused. Files that an earlier version saved are accepted too.
+Going back. Do not put v0.5.100 or an earlier version back on this database, and do not restore a v0.5.101 archive into one. They can count one outage twice and count healthy time after it as down. The stored rows stay intact, but the reports are wrong. Stay on v0.5.101. The only safe way back is a matching build of v0.5.100 that can read this history. It is not public yet: ask the publisher for it, and stay on v0.5.101 until you have it. It runs on the same database. Never rewind the database or delete history to go back.
 
-The external check page of one monitor. When an agent changed canaryUrl on a monitor that already had its own page, or removed it, the old page stayed in use. Now the change counts at every location that shared the page, a location with a page of its own keeps it, and the answer names the page that each location asks.
-
-The site says only what Uptime does: several sentences on its pages promised more.
-
-Two migrations, 0127 and 0128, are applied with the update. They add an index and three empty tables and change no record. On a large database the first can take some seconds; if it does not finish, nothing has changed and you can apply it again.
-
-To undo, return the code to v0.5.99 on the same database and keep both migrations. Checks, alerts and agents go on, and v0.5.99 reads the checks that are stored in less room. Three things to know first. Never go back while a restore is under way: finish it, or run abandon. v0.5.99 cannot read a backup in pages, so keep the file for v0.5.100 or note a Time Travel bookmark. And while v0.5.99 runs on this database it refuses to export: come back to v0.5.100 for that. Erasing works in both. Never rewind data or replay checks, approvals or alerts.
+Three things to know while that matching build runs.
+- It rounds as v0.5.100 did. A result exactly on the target can read Not met, with a budget a tiny fraction below zero. Downtime, unknown time and the number of incidents stay the same.
+- It refuses a file that mentions an open outage it already holds, and a longer file with only known events adds no observed time. Keep every original file.
+- After you return to v0.5.101, preview each kept file again, read what it would add, and only then apply it.
 
 Never return to v0.5.88 or earlier after an agent has renamed a running monitor.
 
@@ -34,13 +32,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrade to v0.5.100 adds migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrade to v0.5.101 adds no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.99, the source is `67070638635bc6e62ae2dc79be0714263952ddc7`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.100, the source is `c7c722a1a07a6bd7cbc163e59510cb6fe7e42204`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

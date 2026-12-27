@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.101 — 2026-12-27
+
+SLA figures from imported UptimeRobot history are now right when your saved files overlap, whichever one you import first. An SLA result that lands exactly on its target now reads Met.
+
+Files that overlap. Two exports often show the same outage. Uptime now counts it once, and only for the time your files show. In an invented example of 85,000 seconds with 85 seconds down, monitor, bulk and service reports give the same answer in either import order. Two faults are gone.
+- An outage that was still open when a file was saved counted as down until the end of your report, also over time that a later file shows as healthy. Now it counts to the end of the last file that shows it open. Its recovery time stays unknown.
+- A longer file whose events Uptime already knew added nothing, and its longer observed time was lost. Now that time counts. The preview says so, and importing exactly the same file again still adds nothing.
+
+Exactly on the target. 85 seconds lost in 85,000 seconds is exactly 99.9%. Rounding made that read Not met. Uptime now calculates the budget exactly for every monitor and service report, also for its own checks. One millisecond more is still Not met. Time that nobody observed is never counted as up or down.
+
+After the update
+- Compare your earlier reports. Figures for a period with an imported outage that was still open can change.
+- If you imported a longer file and its observed time is missing, import the original file again. Read the preview first, then apply it. Uptime cannot find that time without the file.
+- If a file shows the recovery of an outage that Uptime holds as open, it is still refused whole. Remove the import that holds the open outage, then import the newer file.
+
+There is no migration, and no setting, alert or permission changes. This was tested locally with invented files, not with a real UptimeRobot export or on a hosted database.
+
+Going back. Do not put v0.5.100 or an earlier version back on this database, and do not restore a v0.5.101 archive into one. They can count one outage twice and count healthy time after it as down. The stored rows stay intact, but the reports are wrong. Stay on v0.5.101. The only safe way back is a matching build of v0.5.100 that can read this history. It is not public yet: ask the publisher for it, and stay on v0.5.101 until you have it. It runs on the same database. Never rewind the database or delete history to go back.
+
+Three things to know while that matching build runs.
+- It rounds as v0.5.100 did. A result exactly on the target can read Not met, with a budget a tiny fraction below zero. Downtime, unknown time and the number of incidents stay the same.
+- It refuses a file that mentions an open outage it already holds, and a longer file with only known events adds no observed time. Keep every original file.
+- After you return to v0.5.101, preview each kept file again, read what it would add, and only then apply it.
+
 ## 0.5.100 — 2026-12-24
 
 An installation that has run for months stays small enough to work, and its owner can save all of it and bring it back in an empty installation. Please update soon if your history is longer than a few weeks, above all if an agent made some of your checks.
