@@ -1739,7 +1739,7 @@
       "executable": false
     },
     "public/monitor-status.js": {
-      "sha256": "9c389af3ca651dfb079833814094e35d0f09489f195de5652a0951c3ddb36943",
+      "sha256": "18a59dd5df084d7b7bdc68f26addeb3c5e98356c37581ec37fd560d13d27f0cd",
       "executable": false
     },
     "public/monitor-table-fit.js": {
