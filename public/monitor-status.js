@@ -74,19 +74,19 @@ function withoutExternal(m,seen,where){
 // (a weekly one's running occurrence) and its quick window, from the definition (src/domain/planned-maintenance.mjs).
 export function statusLine(m,{readUnavailable,data,seen={}}){
  const d=m.definition,state=m.state,runners=data.runner.runners??[],where=joinNames(checkedFrom(d,runners))||'your locations',now=Number.isSafeInteger(data.now)?data.now:Date.now();
- const last=m.availability?.lastCheckAt,checked=Number.isSafeInteger(last)&&last<=Date.now()?last:null;
+ const last=m.availability?.lastCheckAt,checked=Number.isSafeInteger(last)&&last<=now?last:null;
  if(readUnavailable)return 'Couldn’t refresh. Showing the last result.';
  if(d.enabled&&d.type==='heartbeat'&&data.runner.hosted&&!data.runner.privateRunnerReady&&!workerJudges(d))return 'No private runner is in contact, so receipts are not read yet. Start the command in the Heartbeat section.';
  if(m.setup)return m.setup;
  if(!d.enabled)return 'Paused. Nothing is checked until you resume.';
  const stopped=checkerWarning(m);if(stopped)return stopped;
  switch(state.state){
-  case 'Healthy':return checked?`Up · checked from ${where} ${ago(checked)}`:`Up · waiting for the next check from ${where}`;
+  case 'Healthy':return checked?`Up · checked from ${where} ${ago(checked,now)}`:`Up · waiting for the next check from ${where}`;
   case 'Failing':return `Down${seen.since?` since ${dayClock(seen.since,now)}`:''}: ${seen.failure?.length?failureText(seen.failure):'the latest checks did not pass'}`;
   case 'Degraded':return withoutExternal(m,seen,where)??'Some checks failed. Waiting to confirm.';
   case 'Recovering':return `Passing again. Confirming recovery (${Math.min(state.recoveryStreak??0,d.recoverSlots)} of ${d.recoverSlots} checks).`;
   case 'Maintenance':return `In maintenance${m.maintenanceEndsAt>now?` until ${dayClock(m.maintenanceEndsAt,now)}`:''}`;
-  case 'Unknown':return d.type==='heartbeat'?'Waiting for the job’s check-in. Uptime calls the job down if none arrives by its deadline.':checked?'No recent result. Waiting for the next check.':`Waiting for the first check from ${where}.`;
+  case 'Unknown':return d.type==='heartbeat'?'Waiting for the job’s check-in. Uptime calls the job down if none arrives by its deadline.':checked?`Last checked ${ago(checked,now)} · not enough recent results to tell if it’s up or down · passing rates use only observed time.`:`Waiting for the first check from ${where}.`;
   default:return 'Status unavailable.';
  }
 }

@@ -1515,7 +1515,7 @@
       "executable": false
     },
     "public/console-format.js": {
-      "sha256": "b547a17bc923e317b06dca2060ca2fda8488691004228a63e6add3f4a9b1e2e3",
+      "sha256": "a39465f98a4340dffac773d97cea39c256d3863be7d876471fa948f9f1d4ac22",
       "executable": false
     },
     "public/definition-changes.js": {
@@ -1739,7 +1739,7 @@
       "executable": false
     },
     "public/monitor-status.js": {
-      "sha256": "9c389af3ca651dfb079833814094e35d0f09489f195de5652a0951c3ddb36943",
+      "sha256": "74f428fdfcfd2c216d5e95e847351742b14f1b96fe619c51103bd2b97bb03854",
       "executable": false
     },
     "public/monitor-table-fit.js": {
@@ -10259,7 +10259,7 @@
       "executable": false
     },
     "tests/monitor-status.mjs": {
-      "sha256": "1ccd491a4e24c2c01f7cfc3cbdccc9d20ec45294e5ca3903c732021c749f40b5",
+      "sha256": "4cda929b53e7316c53126bc83c96635d37e8df351a7957d017b46173fc62c268",
       "executable": false
     },
     "tests/monitor-stepup-support.mjs": {

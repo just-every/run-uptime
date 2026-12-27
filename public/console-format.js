@@ -6,7 +6,7 @@ export const icon=name=>`<span class="ui-icon" data-icon="${name}" aria-hidden="
 // An icon-only control's tooltip (public/assets/tooltip.js) as attributes for markup: its two-to-four-word accessible name, the
 // layer's marker and, with describedBy (the id of the element showing the row it acts on), the row as its description.
 export const tip=(label,options)=>Object.entries(tooltip(label,options)).map(([name,value])=>value===''?name:`${name}="${escape(value)}"`).join(' ');
-export const ago=t=>{if(!t)return 'No check recorded';const s=Math.max(0,Math.floor((Date.now()-t)/1000));return s<90?`${s}s ago`:s<5400?`${Math.floor(s/60)}m ago`:s<172800?`${Math.floor(s/3600)}h ago`:`${Math.floor(s/86400)}d ago`};
+export const ago=(t,now=Date.now())=>{if(!t)return 'No check recorded';const s=Math.max(0,Math.floor((now-t)/1000));return s<90?`${s}s ago`:s<5400?`${Math.floor(s/60)}m ago`:s<172800?`${Math.floor(s/3600)}h ago`:`${Math.floor(s/86400)}d ago`};
 // Whether somebody heard of an open certificate or domain warning.
 export const warningTold=({contacts,accepted,waiting})=>accepted?accepted===contacts?'warning sent':`warning sent to ${accepted} of ${contacts} contacts`:waiting?'warning not sent yet':contacts?'warning reached nobody':'nobody was told';
 export const duration=value=>Number.isSafeInteger(value)&&value>=0?(value<1000?`${value} ms`:`${(value/1000).toFixed(2)} s`):'Unknown';
