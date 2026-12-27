@@ -23,7 +23,7 @@ try{
  const db=await worker.getD1Database('DB'),origin=(await worker.ready).origin;
  const cookie=await signInOwner(origin,{bindings:testAuthBindings});
  const id=`report-checkout-${end}`,capId=`report-volume-${end}`;
- const definition={name:'Checkout API',type:'http',network:'synthetic',url:'http://127.0.0.1:15516/health',
+ const definition={name:'Checkout API',service:'Checkout',type:'http',network:'synthetic',url:'http://127.0.0.1:15516/health',
   intervalMs:minute,freshnessMs:2*minute,timeoutMs:2000,retries:1,failureQuorum:2,confirmSlots:2,recoverSlots:2,
   probes:['local-a','local-b'],assertions:{status:200},enabled:true,maintenanceUntil:0};
  const maintenance={...definition,maintenanceUntil:from+75*minute},paused={...definition,enabled:false};
@@ -85,6 +85,25 @@ try{
  assert.equal(report.period.timeZone,'America/Chicago');
  assert.equal(report.sla.denominatorMs,report.availability.observedMs);
  assert.equal(report.sla.met,false);
+ assert.equal(report.sla.allowedNotPassingMs,8339.9);
+ assert.equal(report.sla.remainingBudgetMs,-231660.1);
+ // The first failure starts when the second probe finishes. Slide a fully
+ // observed 330 s window across it. At 99.9% exactly 330 ms may fail.
+ const firstFailure=from+20*minute+200;
+ for(const [loss,sla,allowed,remaining] of [
+  [331,'99.9',330,-1],[330,'99.9',330,0],[329,'99.9',330,1],
+  // Both targets exceed the displayed 99.90%, on opposite sides of 329 ms lost.
+  [329,'99.9003030303',329.00000001,1e-8],[329,'99.9003030304',328.99999968,-3.2e-7],
+ ]){
+  const to=firstFailure+loss,query=new URLSearchParams({from:String(to-330000),to:String(to),timeZone:'UTC',sla});
+  const snapshot=await (await get('report',query)).json();
+  assert.equal(snapshot.availability.notPassingMs,loss);
+  assert.deepEqual(snapshot.sla,{targetPercent:Number(sla),actualPercent:loss>330?99.89:99.9,
+   met:remaining>=0,denominatorMs:330000,allowedNotPassingMs:allowed,remainingBudgetMs:remaining});
+  query.set('service',definition.service);
+  const service=await (await fetch(origin+'/api/v1/services/report?'+query,{headers:{cookie}})).json();
+  assert.deepEqual(service.sla,snapshot.sla);
+ }
  assert.deepEqual(report.latency.statistics,{count:278,minMs:50,meanMs:41650/278,p50Ms:100,p95Ms:200,p99Ms:200,maxMs:200});
  assert.deepEqual(report.incidents.map(incident=>[incident.key,incident.durationMs,incident.durationInPeriodMs]),[
   ['overlap',90000,30000],['outage',3*minute,3*minute],
@@ -115,9 +134,9 @@ try{
  const exported=await get('report',csvParams,id,{accept:'text/csv'});
  assert.equal(exported.status,200);assert.match(exported.headers.get('content-type'),/text\/csv/);
  const csv=await exported.text();
- for(const [metric,value] of Object.entries(report.availability)){
-  const row=csv.split('\r\n').find(line=>line.startsWith('availability,')&&line.split(',')[6]===metric);
-  assert.ok(row,`CSV includes ${metric}`);assert.equal(row.split(',')[7],String(value));
+ for(const section of ['availability','sla'])for(const [metric,value] of Object.entries(report[section])){
+  const row=csv.split('\r\n').find(line=>line.startsWith(section+',')&&line.split(',')[6]===metric);
+  assert.ok(row,`CSV includes ${section} ${metric}`);assert.equal(row.split(',')[7],String(value));
  }
  const pdfParams=new URLSearchParams(params);pdfParams.set('format','pdf');
  assert.equal((await fetch(origin+path('report',pdfParams))).status,401,'PDF exports require the native owner session');

@@ -1,4 +1,4 @@
-import {monitorReport,type MonitorReport} from './index.server.ts'
+import {monitorReport,reportSla,type MonitorReport} from './index.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
 import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
 import {windowMetrics} from '../availability.server.ts'
@@ -14,9 +14,9 @@ export async function serviceReport(env:CredentialEnvironment,service:string,par
  const selected=new URLSearchParams(params);selected.delete('zone');selected.set('timeZone',period.timeZone)
  for(const row of rows){const report=await monitorReport(env,row.id,selected,now);if(report)members.push(report)}
  const sum=(key:'upMs'|'notPassingMs'|'windowMs'|'pausedMs'|'maintenanceMs')=>members.reduce((sum,m)=>sum+m.availability[key],0)
- const availability=windowMetrics(sum('upMs'),sum('notPassingMs'),sum('windowMs'),sum('pausedMs'),sum('maintenanceMs')),target=period.slaTargetPercent
+ const availability=windowMetrics(sum('upMs'),sum('notPassingMs'),sum('windowMs'),sum('pausedMs'),sum('maintenanceMs'))
  return {schemaVersion:1,generatedAt:now,service:{name:service,monitors:members.map(m=>m.monitor)},period,denominatorPolicy:'Sum of member-monitor time, with each member calculated by the same immutable period engine. Unknown, paused and maintenance time remain separate; no average of percentages or percentiles.',availability,
- sla:target===null?null:{targetPercent:target,actualPercent:availability.uptimePercent,met:availability.observedMs?availability.upMs*100>=target*availability.observedMs:null,denominatorMs:availability.observedMs,allowedNotPassingMs:availability.observedMs*(100-target)/100,remainingBudgetMs:availability.observedMs*(100-target)/100-availability.notPassingMs},
+ sla:reportSla(availability,period.slaTargetPercent),
  incidentSummary:{count:members.reduce((n,m)=>n+m.incidentSummary.count,0),durationInPeriodMs:members.reduce((n,m)=>n+m.incidentSummary.durationInPeriodMs,0)},members}
 }
 export function serviceReportCsv(report:NonNullable<Awaited<ReturnType<typeof serviceReport>>>){

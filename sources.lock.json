@@ -7755,7 +7755,7 @@
       "executable": false
     },
     "src/domain/reports/index.server.ts": {
-      "sha256": "cc9e5135ec175bcc6f018a596f9903686eac219f53e5a7315e9dbec1d56dda35",
+      "sha256": "546d1efa3174ee07361bbea775b4032a311f8cdefb62b678b1d0c85b85121ade",
       "executable": false
     },
     "src/domain/reports/latency-series.ts": {
@@ -7791,7 +7791,7 @@
       "executable": false
     },
     "src/domain/reports/service.server.ts": {
-      "sha256": "52baba4272afb21bbc39b0a6cf994685210a8a1a8b449e101f4c5f5a68326baa",
+      "sha256": "208abc616a3f2613a27227591608581b8ef4baf7357a3b745404f8cbae5df764",
       "executable": false
     },
     "src/domain/reports/slow.server.ts": {
@@ -10547,7 +10547,7 @@
       "executable": false
     },
     "tests/reporting.mjs": {
-      "sha256": "219afa02b938debec4a5476c193177a0d3f68019c165cfe17e73abd0e8f73e08",
+      "sha256": "7531add9f0839e375c1ebc3c7325bb6c82a3661f1d9b9690a7c0368f38b576fc",
       "executable": false
     },
     "tests/resilience/port-collision.mjs": {

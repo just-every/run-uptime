@@ -1,6 +1,7 @@
 import {readSource,selectAvailability,selectIncidentSummary} from '../source-history/read-selection.ts'
 import {sourceSegments} from '../source-history/segments.server.ts'
 import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
+import type { WindowMetrics } from '../availability.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
 import {heartbeatRuns} from '../heartbeat-jobs.server.ts'
 import { periodEvidence } from './evidence.server.ts'
@@ -13,6 +14,29 @@ import type {ReportPeriod} from './period.ts'
 export { reportPeriod, ReportInputError, type ReportPeriod } from './period.ts'
 export { monitorLatency, latencyOptions, REPORT_POINT_LIMIT, type LatencyBucket } from './latency.server.ts'
 export { reportCsv, reportJson } from './export.ts'
+
+export function reportSla(availability: WindowMetrics, targetPercent: number | null) {
+  if (targetPercent === null) return null
+  const { observedMs, notPassingMs, uptimePercent } = availability
+  // Use the normalized target's decimal digits, including any exponent.
+  // Two extra decimal places convert the percentage to a share of observed time.
+  const [mantissa, exponent = '0'] = String(targetPercent).split('e')
+  const [whole, fraction = ''] = mantissa.split('.')
+  const places = fraction.length + 2 - Number(exponent)
+  const scale = 10n ** BigInt(places)
+  const allowed = BigInt(observedMs) * (scale - BigInt(whole + fraction))
+  const remaining = allowed - BigInt(notPassingMs) * scale
+
+  // Round only the final millisecond values, after subtraction and comparison.
+  const milliseconds = (value: bigint) => Number(`${value}e-${places}`)
+  return {
+    targetPercent, actualPercent: uptimePercent,
+    met: observedMs ? remaining >= 0n : null,
+    denominatorMs: observedMs,
+    allowedNotPassingMs: milliseconds(allowed),
+    remainingBudgetMs: milliseconds(remaining),
+  }
+}
 
 export async function monitorReport(env: CredentialEnvironment, id: string, params: URLSearchParams | ReportPeriod, now = Date.now()) {
   const period = await configuredPeriod(env, params, now)
@@ -36,20 +60,13 @@ export async function monitorReport(env: CredentialEnvironment, id: string, para
   const selection=params instanceof URLSearchParams?readSource(params):null
   const selected=selectAvailability(nativeAvailability,sourceHistory,selection,period),availability=selected.availability
   const nativeIncidentSummary={count:incidents.length,durationInPeriodMs:incidents.reduce((total,incident)=>total+incident.durationInPeriodMs,0)}
-  const targetPercent = period.slaTargetPercent
   return {
     schemaVersion: 1, generatedAt: now,
     monitor: { id: monitor.id, name: String(JSON.parse(monitor.definition).name), revision: monitor.revision },
     period,
     denominatorPolicy: selected.selection?`${selected.selection.label}: ${sourceHistory!.policy}`:'Healthy time as a share of observed scheduled time (healthy + not passing). Unknown, paused and maintenance time are excluded from the uptime and SLA denominator and shown separately.',
     availability,
-    sla: targetPercent === null ? null : {
-      targetPercent, actualPercent: availability.uptimePercent,
-      met: availability.observedMs ? availability.upMs * 100 >= targetPercent * availability.observedMs : null,
-      denominatorMs: availability.observedMs,
-      allowedNotPassingMs: availability.observedMs * (100 - targetPercent) / 100,
-      remainingBudgetMs: availability.observedMs * (100 - targetPercent) / 100 - availability.notPassingMs,
-    },
+    sla: reportSla(availability, period.slaTargetPercent),
     latency, slow, incidents, rootCauseFilter, rootCauseGroups,
     ...(sourceHistory?{sourceHistory}:{}),
     ...(selected.selection?{sourceSelection:selected.selection,nativeAvailability,nativeIncidentSummary}:{}),
