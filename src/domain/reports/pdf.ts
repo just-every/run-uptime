@@ -11,10 +11,10 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
  const at=(value:number|null)=>value===null?'Not reported':(value%1000?precise:seconds).format(value)
  const number=(value:unknown)=>value===null?'Unknown':String(value)
  const duration=(value:number|null)=>value===null?'Not reported':`${value/1000} seconds (${value} ms)`
- pdf.text(report.monitor.name,20,10)
- pdf.text(`Monitor ${report.monitor.id} / revision ${report.monitor.revision}`)
- pdf.text(`Generated ${at(report.generatedAt)} / ${zone}`)
- pdf.text(`Period: ${at(report.period.from)} inclusive to ${at(report.period.to)} exclusive`)
+ pdf.title(report.monitor.name,
+  `Monitor ${report.monitor.id} / revision ${report.monitor.revision}`,
+  `Generated ${at(report.generatedAt)} / ${zone}`,
+  `Period: ${at(report.period.from)} inclusive to ${at(report.period.to)} exclusive`)
  if(report.flowProfiles?.length){
   pdf.heading('Browser and device revisions')
   pdf.text('Each profile has separate retained evidence. The whole-period figures combine revisions; they do not prove another browser or device passed.')

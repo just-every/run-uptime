@@ -3,6 +3,7 @@ import {proveRecurringReports} from './report-recurrences-support.mjs';
 import assert from 'node:assert/strict';
 import {proveScheduledReports} from './report-schedules-support.mjs';
 import {PDFDocument} from 'pdf-lib';
+import {assertReportSheets} from './report-pdf-support.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -143,6 +144,7 @@ try{
  const pdfResponse=await get('report',pdfParams);
  assert.equal(pdfResponse.status,200,await pdfResponse.clone().text());assert.match(pdfResponse.headers.get('content-type'),/application\/pdf/);
  const pdf=await PDFDocument.load(await pdfResponse.arrayBuffer());assert.ok(pdf.getPageCount()>1,'response-time history continues onto subsequent pages');assert.ok(pdf.getTitle().includes(report.monitor.name),'PDF metadata identifies the monitored service');
+ assertReportSheets(pdf,report);
  const negotiated=await get('report',params,id,{accept:'application/pdf'});assert.equal(negotiated.status,200);assert.match(negotiated.headers.get('content-disposition'),/attachment/);
  const overviewResponse=await fetch(origin+'/api/overview',{headers:{cookie}});assert.equal(overviewResponse.status,200,await overviewResponse.clone().text());const overview=await overviewResponse.json();
  const sameWindow=new URLSearchParams({from:String(overview.now-day),to:String(overview.now)});

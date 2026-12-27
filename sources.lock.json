@@ -7771,11 +7771,11 @@
       "executable": false
     },
     "src/domain/reports/pdf-layout.ts": {
-      "sha256": "3f6a939d2ecd9c835764f6879db56891099ce4d14e8bc293b6082154866e6119",
+      "sha256": "951371188838453016df64b5268aa82ce55b323d0cb2c1757da5d12e18ba91f2",
       "executable": false
     },
     "src/domain/reports/pdf.ts": {
-      "sha256": "815987f3b31a0abfeea5643259630ca82bbc96fba8b8e9c7a1aae2a60f0cc55e",
+      "sha256": "61955bca01a6f3d5d99dd075eb1f57a338260916a70402f67edd9a3a8b59c410",
       "executable": false
     },
     "src/domain/reports/period.ts": {
@@ -10550,6 +10550,10 @@
       "sha256": "7d2b778bac0647b91dd7ff5530f8680e794e2c0ccc3dc7dff6ba11e48fdab162",
       "executable": false
     },
+    "tests/report-pdf-support.mjs": {
+      "sha256": "9bdd915b758da66c24daff1b03cb29a75c580206a66bc089b94671a30b8c66dd",
+      "executable": false
+    },
     "tests/report-recurrences-support.mjs": {
       "sha256": "b3e722a4d33728c398f8e709c58e38f0a7a00266af811a87a21c98e744c19da5",
       "executable": false
@@ -10559,7 +10563,7 @@
       "executable": false
     },
     "tests/reporting.mjs": {
-      "sha256": "7531add9f0839e375c1ebc3c7325bb6c82a3661f1d9b9690a7c0368f38b576fc",
+      "sha256": "7892a432adb09b0473785cdf3e8a323d3936cb785c25abbec11a7d65c0cd20a1",
       "executable": false
     },
     "tests/resilience/port-collision.mjs": {
