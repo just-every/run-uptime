@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.105 — 2026-12-27
+
+A monitor can show 100% passing after just three minutes of checks. The monitor card now tells you how much time Uptime actually observed. Every page of a period report also tells you which monitor and report it belongs to.
+
+### Reading the monitor card
+
+For a monitor created 12 hours ago, three minutes of passing checks and no other results now show “3 min observed” and “Unknown for 11 h 57 min”. A fully observed 12 hours shows “12 h observed”. Both can still show 100% passing. Only observed time counts toward that percentage.
+
+- The card covers the last 24 hours, or the time since creation for a newer monitor. It does not follow your shift schedule. Observed time can span several revisions.
+- Unknown means there was no result for that time. It excludes time before creation, pauses and maintenance. The card shows the total unknown time when it reaches five minutes. It does not tell you when each gap occurred.
+- While history loads, or if the latest 100 revisions do not reach far enough back, the card can show observed time without a start time or gap. A missing gap label alone does not mean the entire day was measured. If the overview cannot refresh, the card hides the passing figure.
+
+### Matching loose pages
+
+Each PDF page includes the monitor name, ID and revision, when the report was generated, the time zone and the period. Match the ID and generation time before comparing rows on sheets with similar titles. A new download reads the range again and may include late results.
+
+Long names and IDs wrap and can add pages. A report that exceeds 200 pages needs a shorter period or a coarser response-time resolution. Monitoring, calculations, saved data and the CSV and JSON formats are unchanged.
+
+### Updating and going back
+
+There is no migration. You can return to v0.5.104 on the same database. Its card can show the same passing figure for very different amounts of observed time. Keep its printed reports together because later pages can lose the monitor and generation time.
+
+The v0.5.104 import guidance still applies. Check the original file and row when correcting a refused entry. An edited monitor can show its saved group. A UptimeRobot list with extra DNS checks can omit row locations. The release guide covers the preview JSON changes and returning to v0.5.103.
+
+If you import the report CSV and update from v0.5.102 or earlier, check your importer first. Since v0.5.103 the CSV includes extra rows. Readers that rely on row positions, a fixed row count or a closed list of sections need updating.
+
+Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.104 — 2026-12-27
 
 When you preview a file of monitors, a refused row now says which row it is.

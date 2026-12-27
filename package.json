@@ -1,6 +1,6 @@
 {
   "name": "@uptime/uptime-console",
-  "version": "0.5.104",
+  "version": "0.5.105",
   "private": true,
   "type": "module",
   "engines": {
