@@ -13,10 +13,16 @@ import type {Mapping,SourceEntry} from './importers/index.ts'
 
 export type Action='create'|'unchanged'|'change'|'refused'|'unsupported'
 export type SourceReport={sourceKind:string;sourceId:string;sourceProtocol?:string;sourcePath?:string;companionOf?:string;schemaNotes?:string[]}
-export type PlanEntry=Partial<SourceReport>&{index:number;label:string;action:Action;name?:string;reason?:string;monitorId?:string;revision?:number;
+export type PlanEntry=Partial<SourceReport>&{index:number;label:string;action:Action;name?:string;group?:string;reason?:string;monitorId?:string;revision?:number;
  /** The import door's expected target revision for a change: the import's own revision, or the native one. */
  expectedRevision?:string;changes?:{field:string;from:unknown;to:unknown}[];differences:string[];definition?:any}
-type Marker={kit_revision:string;native_revision:number;retired:number}
+type Marker={kit_revision:string;native_revision:number;retired:number;heldBy?:string}
+// A reviewed replacement can supersede only a completed import. The same
+// rule applies when a different batch starts undoing after review.
+export const importMarkers=`SELECT t.monitor_id,t.kit_revision,t.native_revision,t.retired,j.state heldBy
+ FROM uptime_business_import_targets t LEFT JOIN ik_provenance p ON p.target_kind='monitor' AND p.target_id=t.monitor_id AND p.reversed=0
+ LEFT JOIN ik_jobs j ON j.id=p.job_id`
+export const HELD_BY_IMPORT='An unfinished import holds this monitor. Check Past imports before changing it.'
 /** Everything the planner reads, read once. Planning itself is synchronous and writes nothing. */
 export type PlanState={local:number[];monitors:{id:string;revision:number;definition:any}[];runners:Runner[];first:string|null;
  tokens:Set<string>;external:ExternalCheck;markers:Map<string,Marker>;demo:boolean;origin?:string;
@@ -42,13 +48,13 @@ export async function planState(env:Bindings):Promise<PlanState>{
   env.DB.prepare('SELECT id,revision,definition FROM monitors ORDER BY rowid').all<any>(),
   env.DB.prepare('SELECT * FROM runners ORDER BY registered_at,runner_id').all<Runner>(),
   liveHeartbeatTokens(env),externalCheck(env),
-  env.DB.prepare('SELECT monitor_id,kit_revision,native_revision,retired FROM uptime_business_import_targets').all<any>(),
+  env.DB.prepare(importMarkers).all<any>(),
   env.DB.prepare('SELECT monitor_id,entry_id,scope,component_key FROM followed_services').all<any>(),
  ])
  const runners=registered.results
  return {local:grants(env),monitors:stored.results.map(r=>({id:r.id as string,revision:r.revision as number,definition:JSON.parse(r.definition)})),
   runners,first:(runners.find(r=>r.legacy_key)??runners[0])?.runner_id??null,tokens,external,
-  markers:new Map(markers.results.map(m=>[m.monitor_id,{kit_revision:m.kit_revision,native_revision:m.native_revision,retired:m.retired}])),
+  markers:new Map(markers.results.map(m=>[m.monitor_id,{kit_revision:m.kit_revision,native_revision:m.native_revision,retired:m.retired,heldBy:m.heldBy}])),
   demo:env.RER_DEMO==='1',origin:env.UPTIME_ORIGIN,hosted:hostedRegions(env),staleMs:staleMs(env),
   followed:{parts:new Set(followed.results.map(row=>followedPart(row))),monitors:new Set(followed.results.map(row=>row.monitor_id as string))}}
 }
@@ -138,7 +144,13 @@ export function planEntries(state:PlanState,items:PlanItem[],{idFor,requireRunne
   if(input.maintenanceUntil!==undefined&&input.maintenanceUntil!==(current.definition.maintenanceUntil??0))differences.push('The file sets a different maintenance end; the monitor keeps its current maintenance.')
   // A monitor this source record imported stays its target even when unchanged, so a catch-up keeps the same target set.
   const imported=Boolean(own&&marker&&!marker.retired),unchanged=same(before,after)
-  if(unchanged&&!imported){entries.push({index,label,name,action:'unchanged',monitorId:current.id,revision:current.revision,differences});continue}
+  if(unchanged&&!imported){entries.push({index,label,name,group:current.definition.group,action:'unchanged',monitorId:current.id,revision:current.revision,differences});continue}
+  // A successor can only replace the exact revision held by a completed
+  // import. Report this row now rather than stopping its entire batch later.
+  if(!keepExisting&&marker?.heldBy&&(marker.heldBy!=='completed'||marker.native_revision!==current.revision)){
+   const reason=marker.native_revision!==current.revision?'Edited since import. This file cannot replace the local revision. Keep the edit or review the monitor separately.':HELD_BY_IMPORT
+   entries.push({index,label,name,group:current.definition.group,action:'refused',monitorId:current.id,revision:current.revision,reason:`${label}: ${reason}`,differences});continue
+  }
   if(!first){entries.push({index,label,name,action:'refused',reason:`${label}: ${NO_RUNNER}`,differences});continue}
   if(marker?.retired){entries.push({index,label,name,action:'refused',reason:`${label}: ${RELEASED}`,differences});continue}
   // A file never carries the installation-local external check: the monitor keeps following Settings, or keeps its own URL.
@@ -164,9 +176,10 @@ export function planCounts(entries:{action:Action}[]){
  for(const e of entries)counts[e.action]++
  return counts
 }
-/** The digest a reviewed preview names: its source, the installation's monitor count and each entry's outcome. */
-export async function planDigest(source:string,monitorCount:number,entries:PlanEntry[]){
- return sha256(JSON.stringify(canonical({plan:'uptime.definitions',version:2,source,monitors:monitorCount,
+/** A native review also binds the file. Two inputs can normalize to identical
+ * writes while the review says different things, even for an unchanged row. */
+export async function planDigest(source:string,monitorCount:number,entries:PlanEntry[],file?:unknown[]){
+ return sha256(JSON.stringify(canonical({plan:'uptime.definitions',version:file?3:2,source,file,monitors:monitorCount,
   entries:entries.map(e=>({index:e.index,sourceId:e.sourceId??null,action:e.action,monitorId:e.action==='create'?null:e.monitorId??null,revision:e.revision??null,definition:e.definition?compared(e.definition):null,enabled:e.definition?.enabled??null,reason:e.reason??null}))})))
 }
 // Monitors whose heartbeat token is live: issued for the monitor's current revision.

@@ -5,6 +5,7 @@ import {isHistoryFile,localHistoryCommand,remoteHistoryCommand,printHistory} fro
 //   node scripts/definitions.mjs preview  --input FILE [--source auto|uptime.monitors|uptimerobot|pingdom|betterstack-heartbeats|site24x7|uptimerobot-log]
 //   node scripts/definitions.mjs apply    --input FILE --digest PLAN_DIGEST [--source SOURCE]   (plans through the door; applies only that reviewed plan)
 //   node scripts/definitions.mjs export   --output uptime.monitors.json   (read-only; a new file only)
+//   node scripts/definitions.mjs apply    --batch BATCH_ID --digest SAVED_FINGERPRINT
 //   node scripts/definitions.mjs batches
 //   node scripts/definitions.mjs undo     --batch BATCH_ID
 // Add --json for machine output. Stop rer dev or preview first: like export and import, this holds the local operation.
@@ -18,7 +19,7 @@ import { startLocalWorker } from './local-worker.mjs';
 import { localOperation } from '@runeditrun/rer/local/operation';
 import { privateFile, promote } from '@runeditrun/rer/modules/portability/cli-options';
 import { createHash, randomUUID } from 'node:crypto';
-import { parseJson, decodeDefinitionBytes, DEFINITION_BYTES } from '../src/domain/definitions/format.ts';
+import { parseJson, decodeDefinitionBytes, DEFINITION_BYTES, DEFINITION_MONITORS } from '../src/domain/definitions/format.ts';
 import { recogniseFile, exportDefinitions, undoBatch } from '../src/domain/definitions/index.server.ts';
 import { operatorImport } from '../src/domain/business-import/door.server.ts';
 import { ensureFirstRunner } from '../src/domain/runner-registration.server.ts';
@@ -31,7 +32,7 @@ import {permission,accessFence} from '../src/domain/access.server.ts';
 import {authorizedDatabase,auditAccess} from '../src/domain/access-database.server.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const commands = { 'history-batches': [], 'history-remove': ['--batch'], 'history-cutover': ['--monitor','--at'], 'import-playwright': ['--input', '--fixtures', '--lock', '--output', '--base'], validate: ['--input', '--source','--source-monitor','--extracted-at','--from','--to'], test: ['--input','--source','--source-monitor','--extracted-at','--from','--to'], preview: ['--input', '--source','--source-monitor','--extracted-at','--from','--to'], apply: ['--input', '--source', '--digest','--source-monitor','--extracted-at','--from','--to'], export: ['--output'], batches: [], undo: ['--batch'] };
+const commands = { 'history-batches': [], 'history-remove': ['--batch'], 'history-cutover': ['--monitor','--at'], 'import-playwright': ['--input', '--fixtures', '--lock', '--output', '--base'], validate: ['--input', '--source','--source-monitor','--extracted-at','--from','--to'], test: ['--input','--source','--source-monitor','--extracted-at','--from','--to'], preview: ['--input', '--source','--source-monitor','--extracted-at','--from','--to'], apply: ['--input', '--source', '--batch', '--digest','--source-monitor','--extracted-at','--from','--to'], export: ['--output'], batches: [], undo: ['--batch'] };
 
 function parse(argv) {
  const [command, ...rest] = argv, options = {};
@@ -43,6 +44,10 @@ function parse(argv) {
   const value = rest[++i];
   if (value === undefined || value.startsWith('--')) throw usage(`A value is required for ${flag}.`);
   options[flag.slice(2)] = value;
+ }
+ if (command === 'apply' && options.batch !== undefined) {
+  if (!options.batch.startsWith('business:') || !options.digest || Object.keys(options).some(k => !['batch', 'digest', 'json'].includes(k))) throw usage('To continue a local file use apply --batch BATCH_ID --digest SAVED_FINGERPRINT from batches, without --input or --origin.');
+  return { command, options };
  }
  for (const required of { validate: ['input'], test:['input'], preview: ['input'], apply: ['input', 'digest'], export: ['output'], undo: ['batch'], 'history-remove':['batch'], 'history-cutover':['monitor','at'] }[command] ?? []) if (options[required] === undefined) throw usage(`${command} needs --${required}.`);
  return { command, options };
@@ -83,9 +88,25 @@ async function door(env, namespace, step, body) {
  if (!response.ok) throw Object.assign(Error(`The import door refused ${step}: ${result.error}.`), { exitCode: 1 });
  return result;
 }
-async function until(env, namespace, step, body, done) {
- for (let call = 0; call < 100; call++) { const { job } = await door(env, namespace, step, body); if (job?.state === done) return job; if (!['queued', 'applying', 'undoing'].includes(job?.state)) throw Error(`The import stopped (${job?.error ?? job?.state}).`); }
- throw Error('The import did not finish; run the command again to continue.');
+async function until(env, namespace, step, body) {
+ const applying = step === 'apply', done = applying ? ['completed'] : ['undone', 'rolled_back'];
+ const working = applying ? ['queued', 'applying'] : ['undoing', 'rolling_back'];
+ for (let call = 0; call < 100; call++) {
+  const { job } = await door(env, namespace, step, body);
+  if (done.includes(job?.state)) return job;
+  if (!working.includes(job?.state)) throw Error(`The import stopped (${job?.error ?? job?.state}).`);
+ }
+ throw Error('The import did not finish. Check batches to continue this review.');
+}
+async function applyPlan(env, namespace, planId, reviewedFingerprint) {
+ try {
+  const job = await until(env, namespace, 'apply', { planId, reviewedFingerprint });
+  const report = await door(env, namespace, 'reconcile', { planId });
+  if (!report.ok) throw Error('The import finished, but the current monitors differ from the review.');
+  return job;
+ } catch (error) {
+  throw Error(`${error.message} Check business:${planId} with node scripts/definitions.mjs batches before retrying.`, { cause: error });
+ }
 }
 async function applyThroughDoor(env, file, source = 'auto', digest) {
  // An import never creates a runner; the local command establishes the first one, as opening the console does.
@@ -103,9 +124,7 @@ async function applyThroughDoor(env, file, source = 'auto', digest) {
  // Apply exactly what was reviewed: the door's plan must read as the preview whose digest was given.
  if (preview.reviewDigest !== digest) await refuse('The installation or the file changed since this preview. Nothing was applied; preview again.');
  if (!preview.counts.create && !preview.counts.change) { if (!preview.applied) await door(env, namespace, 'undo', {planId: planned.planId}); return {unchanged: true, preview}; }
- const job = await until(env, namespace, 'apply', { planId: planned.planId, reviewedFingerprint: planned.fingerprint }, 'completed');
- const report = await door(env, namespace, 'reconcile', { planId: planned.planId });
- if (!report.ok) throw Error('The import finished, but Uptime does not hold what was reviewed. Undo this batch.');
+ const job = await applyPlan(env, namespace, planned.planId, planned.fingerprint);
  return { batchId: `business:${planned.planId}`, job, preview };
 }
 
@@ -115,11 +134,56 @@ function printPreview(result) {
  console.log(`${result.sourceLabel}: ${c.create} create, ${c.unchanged} unchanged, ${c.change} change, ${c.refused} refused, ${c.unsupported} unsupported.`);
  console.log(`Source entries: ${result.outcomes.importable} importable, ${result.outcomes.withDifferences} importable with listed differences, ${result.outcomes.unsupported} unsupported, ${result.outcomes.refused} refused.`);
  for (const e of result.entries) {
-  console.log(`- ${e.action.padEnd(11)} ${e.reason ?? (e.name ? `“${e.name}”` : e.label)}`);
+  const group = e.target?.group ?? e.group;
+  const location = result.source === 'uptime.monitors' ? `Row ${e.index+1}${group ? ' [' + group + ']' : ''} · ` : '';
+  console.log(`- ${e.action.padEnd(11)} ${location}${e.reason ?? (e.name ? `“${e.name}”` : e.label)}`);
+  if (result.source === 'uptime.monitors' && e.target) console.log(`    ${e.target.enabled ? 'Stays enabled' : 'Paused'} · ${e.target.method ?? e.target.type} ${e.target.url ?? ''} · every ${e.target.intervalMs} ms${e.target.timeoutMs ? ' · timeout ' + e.target.timeoutMs + ' ms' : ''}`);
   for (const change of e.changes ?? []) console.log(`    ${change.field}: ${JSON.stringify(change.from)} -> ${JSON.stringify(change.to)}`);
   for (const difference of e.differences) console.log(`    note: ${difference}`);
  }
  console.log(`Plan digest: ${result.reviewDigest}`);
+}
+
+// The saved checkpoint counts rows, including refusals and matches. The list
+// of writes is independent and is the only set an undo can affect.
+export function formatBatch(batch) {
+ const { id, state, entries, progress } = batch;
+ const fingerprint = batch.businessApproval?.fingerprint ?? batch.digest;
+ const status = batch.withdrawn ? 'withdrawn' : batch.restoredAt ? 'from archive' :
+  batch.undone || batch.undoneAt ? state === 'rolled_back' ? 'partial apply undone' : 'undone' :
+  ['undoing','rolling_back'].includes(state) ? 'undo in progress' : batch.failed || state === 'failed' ? 'apply failed' :
+  ['queued','applying'].includes(state) ? 'apply incomplete' : 'applied';
+ const lines = [`${id} ${new Date(batch.createdAt).toISOString()} ${batch.source} ${entries.length} entries (${status})`];
+ if (fingerprint) lines.push(`  Plan fingerprint: ${fingerprint}`);
+ if (batch.failed) lines.push(`  Apply stopped: ${batch.failed}`);
+ if (entries.length && (progress || batch.source === 'catalog.edit')) lines.push(`  Currently paused: ${entries.filter(e => e.currentEnabled === false).length} of ${entries.length} saved monitors.`);
+ const row = e => `${e.row ? 'Row ' + e.row + ' ' : ''}${e.name ?? e.monitorId}${e.group ? ' [' + e.group + ']' : ''}`;
+ if (progress) {
+  const { reviewed: c, checkpoint, total, remaining, skipped } = progress;
+  lines.push(`  Reviewed: ${c.create} create, ${c.change} change, ${c.unchanged} unchanged, ${c.refused} refused.`);
+  const waiting = !batch.failed && ['queued','applying'].includes(state);
+  lines.push(`  Processed ${checkpoint}/${total} rows. Saved ${batch.counts.create} creates, ${batch.counts.change} changes. ${remaining.length} ${remaining.length === 1 ? 'write' : 'writes'} ${waiting ? 'pending' : 'not applied'}.`);
+  for (const e of [...remaining, ...skipped.filter(e => e.action === 'refused')]) {
+   lines.push(`  ${row(e)}: ${e.action}${e.reason ? ' — ' + e.reason : ''}`);
+   if (e.proposed) lines.push(`    Reviewed settings: ${JSON.stringify(e.proposed)}`);
+  }
+  if (progress.canResume && !batch.failed) lines.push(`  Continue: node scripts/definitions.mjs apply --batch ${id} --digest ${fingerprint}`);
+  else if (waiting) lines.push('  Cannot continue this review. Check the pending rows before undoing saved work or preparing a new file.');
+ }
+ if (batch.undone || batch.undoneAt || ['undoing','rolling_back'].includes(state)) {
+  const done = entries.filter(e => e.undoOutcome), paused = done.filter(e => e.undoOutcome === 'paused').length, restored = done.filter(e => e.undoOutcome === 'restored').length;
+  lines.push(`  Undo: ${paused} paused, ${restored} restored, ${done.length - paused - restored} left alone, ${entries.length - done.length} awaiting undo.`);
+ }
+ for (const e of entries) {
+  const outcome = e.undoOutcome ?? (e.superseded ? 'held by a later import' : e.editedSince ? 'edited since, will be kept' : null);
+  if (outcome || progress || batch.source === 'catalog.edit') {
+   const revision = e.revision == null ? ' (write revision unavailable)' : ` at revision ${e.revision}`;
+   const now = e.currentRevision != null && e.revision !== e.currentRevision ? `, now revision ${e.currentRevision}` : '';
+   lines.push(`  ${row(e)}: ${e.action === 'create' ? 'created' : 'changed'}${revision}${now}${e.currentName ? ' as “' + e.currentName + '”' : ''}${outcome ? ' — ' + outcome : ''}`);
+   for (const { field, from, to } of e.changes ?? []) lines.push(`    ${field}: ${JSON.stringify(from)} -> ${JSON.stringify(to)}`);
+  }
+ }
+ return lines.join('\n');
 }
 
 export async function run(argv = process.argv.slice(2)) {
@@ -158,25 +222,39 @@ export async function run(argv = process.argv.slice(2)) {
    if (options.json) console.log(JSON.stringify(result)); else printPreview(result);
    return ['validate','test'].includes(command) && result.kind === 'definitions' && (result.counts.refused || result.counts.unsupported) ? 1 : 0;
   }
-  if (command === 'apply') {
+  if (command === 'apply' && !options.batch) {
    const result = await applyThroughDoor(env, text, options.source, options.digest);
    if (options.json) console.log(JSON.stringify(result)); else console.log(result.unchanged ? 'The reviewed definitions are unchanged.' : `Applied batch ${result.batchId}: ${result.preview.counts.create} created (paused), ${result.preview.counts.change} changed. Undo with: node scripts/definitions.mjs undo --batch ${result.batchId}`);
    return 0;
   }
   if (command === 'export') {
    await auditAccess(localEnv,access);
+   const definitions = await exportDefinitions(env), contents = JSON.stringify(definitions, null, 2) + '\n';
    const temporary = resolve(options.output) + '.partial', file = await privateFile(temporary, false);
-   try { await file.writeFile(JSON.stringify(await exportDefinitions(env), null, 2) + '\n'); await file.sync(); } finally { await file.close(); }
+   try { await file.writeFile(contents); await file.sync(); } finally { await file.close(); }
    await promote(temporary, resolve(options.output));
-   if (!options.json) console.log(`Wrote ${options.output}.`); else console.log(JSON.stringify({ output: options.output }));
+   const count = definitions.monitors.length, paused = definitions.monitors.filter(m => m.enabled === false).length;
+   const split = count > DEFINITION_MONITORS || Buffer.byteLength(contents) > DEFINITION_BYTES;
+   if (!options.json) {
+    console.log(`Wrote ${options.output}. ${paused} of ${count} paused.`);
+    if (split) console.log('Split this inventory into files of at most 500 monitors and 2 MiB each before previewing.');
+   } else console.log(JSON.stringify({ output: options.output, count, paused, split }));
    return 0;
   }
-  if (command === 'batches') { const result = await importHistory(env, await ownerAuthority(env)()); console.log(options.json ? JSON.stringify(result) : result.map(b => `${b.id} ${new Date(b.createdAt).toISOString()} ${b.source} ${b.entries.length} entries${b.undone || b.undoneAt ? ' (undone)' : b.restoredAt ? ' (from archive)' : ''}`).join('\n') || 'No batches.'); return 0; }
+  if (command === 'batches') { const result = await importHistory(env, await ownerAuthority(env)()); console.log(options.json ? JSON.stringify(result) : result.map(formatBatch).join('\n') || 'No batches.'); return 0; }
   if (options.batch.startsWith('business:')) {
    const planId = options.batch.slice('business:'.length), batch = (await importHistory(env, await ownerAuthority(env)())).find(b => b.id === options.batch);
    if (!batch) throw usage('No such batch.');
-   const job = await until(env, batch.namespace, 'undo', { planId }, 'undone');
-   if (options.json) console.log(JSON.stringify({ batchId: options.batch, job })); else console.log(`Undid batch ${options.batch}.`);
+   if (command === 'apply') {
+    if (!batch.progress?.canResume || batch.failed || batch.undone || batch.restoredAt || batch.withdrawn) throw usage('This batch cannot continue. Check batches for the saved rows and any decisions still needed.');
+    if (options.digest !== batch.businessApproval.fingerprint) throw usage('The fingerprint does not match this saved review. Nothing more was applied.');
+    const job = await applyPlan(env, batch.namespace, planId, options.digest);
+    if (options.json) console.log(JSON.stringify({ batchId: options.batch, job })); else console.log(`Finished reviewed batch ${options.batch}.`);
+    return 0;
+   }
+   if (batch.entries.some(e => e.superseded)) throw usage('A later import changed a monitor in this batch. Review the newer batch before undoing this one.');
+   const job = await until(env, batch.namespace, 'undo', { planId });
+   if (options.json) console.log(JSON.stringify({ batchId: options.batch, job })); else console.log(`Undid batch ${options.batch}. Check batches for monitors left alone.`);
    return 0;
   }
   const result = await undoBatch(env, options.batch, actor);

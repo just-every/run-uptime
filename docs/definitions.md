@@ -1,5 +1,7 @@
 A definition file lists your monitors as reviewed text, so you can keep them in version control, review a change before it happens, and move monitors between installations. Uptime always shows you what a file would do before it changes anything, and it applies exactly what you saw.
 
+For an `uptime.monitors.json` file, start at **Monitors › New monitor › Import a file** or **Settings › Backup and files › Monitor files**. If another shift has already started applying it, go straight to **Past imports** in **Backup and files**. [Check what was saved](#hand-off-a-paused-catalog) before starting another review.
+
 ## The file
 
 The default name is `uptime.monitors.json`. New exports use version 8; versions 1–7 remain readable (a flow needs version 2 or later, TCP, DNS, TLS and domain need version 3, UDP needs version 4, private network scope and local grant references need version 5, ICMP ping needs version 6, a followed service's catalog part, `catalog`, needs version 7, and a page-speed monitor, `pagespeed`, needs version 8). The monitor editor offers {{monitorKindCount}} kinds: {{monitorKinds}}. Keyword checks use the Website or API (HTTP) form. UDP requires a private runner and uses `udp: {"host":"service.example.com","port":9000,"payloadHex":"50494e47","expectedHex":"504f4e47","match":"exact"}`; bytes are hexadecimal (`PING` and `PONG` here), never credentials. Its minimum interval is 30 seconds.
@@ -78,6 +80,29 @@ A new revision's first check is due no sooner than the shorter of its old and ne
 
 For a file-created heartbeat, continue with [Incoming heartbeat](/docs/monitors#incoming-heartbeat): choose **Resume**, create a check-in URL or issue a header key for its active revision, then configure your job to send receipts. **Edit** opens the same monitor editor with **Scheduled job (heartbeat)** selected; **Heartbeat › Job schedule and runs** offers additional schedule settings. Jobs using cron or a legacy period shorter than 30 seconds show **Edit job schedule** instead, with a reason on the monitor page; that opens their full schedule settings without converting them to an expected period.
 
+## Hand off a paused catalog
+
+Give each check a stable, distinct name. Put the group on every row so you can find the same set in **Monitors**. An Uptime file matches the saved **name**. Reordering it preserves those matches. A different name at the same address can create a second monitor. In one file, a second occurrence of the same name is refused. Compare the row numbers, groups and proposed changes before choosing **Apply**. A refused row is skipped even if the rest can be applied.
+
+Keep the two files in review order. For each apply, note the **Batch ID and review** in **Settings › Backup and files › Past imports**. Match the fingerprint there to the console preview. Uptime does not keep a local filename as a batch label. If the fingerprint is missing from your handoff, compare the approval time, first and last names, counts, row numbers and groups with each file. If both still fit, confirm the intended batch before continuing or undoing it. A preview by itself saves no monitors. If no apply was recorded, preview the original file again.
+
+Read the saved review before deciding what to do next.
+
+- **Partly applied** or **apply pending** means the review has unfinished work. Expand **pending writes** to check the proposed labels, timing and paused state against the source file. **Continue apply** uses that saved review without another upload. If the page closes again, reopen the same batch. A row can change after you read this list, so each write is checked again.
+- **Apply failed** or a pending row marked as changed needs a decision. Earlier transactions can still be saved. A failed transaction saves nothing. Keep independent edits. To keep the saved part, leave the original batch in place and preview only outstanding corrections. A failed review stays visible and cannot continue. There is no separate close-and-keep action. Record its ID alongside any replacement batch so nobody retries the original work. To abandon the partial import, use **Undo saved work**. With no saved writes, use **Cancel apply**.
+- **Applied** means processing finished. Read any **refused** rows separately. **Currently paused** counts only monitors this batch wrote. Expand them for the original row, group, revision, recorded label or timing changes and any later edit. A newer import can hold a change made by an earlier one. If you need to undo both, start with the newer one.
+- **Undo in progress** can be continued with **Continue undo**. A finished undo shows how many were paused, restored or left alone. **Writes never applied** did not land in this batch.
+
+Count input rows and writes separately. For example, a 70-row review with 24 creations, 30 changes and 16 matches has 54 writes. If the first 20 rows include seven matches, 13 writes are saved and 41 remain. Compare the catalog total with the starting count plus creations. Neither changes nor matches increase it. **Export monitors** lets the next shift check the names, labels and `enabled: false` values offline. A paused addition still counts after undo.
+
+### Correct one group
+
+For a wrong label in one group, keep the rest of the import. In **Monitors**, open **Filter**, choose **Group** and check the count. Clear any other filters you do not want. **Select only these … paused monitors** replaces earlier selections, including ones outside the results. It appears when the results are all paused and the selection differs. The ordinary select-all checkbox keeps earlier selections outside the results.
+
+Open **Edit labels**. Check the names, groups and revisions. Choose only the field to replace, enter its value and **Preview**. A selected empty field clears that label. Review the count and changes before **Apply selected accepted rows**. Follow **Review or undo this batch** to the correction’s own **Labels edited on the monitor list** entry. Undo that batch to restore its previous labels. A monitor edited again since the correction is left alone.
+
+Restoring a label creates another revision. An earlier file import will count that monitor as edited and leave it alone on undo, even when the label looks the same again. Check the earlier batch’s edited rows before deciding whether to undo it too.
+
 ## Undo
 
 Each apply is recorded as a batch, "Approved by" the owner with its time and fingerprint, in the same list as Business imports. **Undo** releases the monitors it created, which stay paused with their history, and restores the monitors it changed to their earlier settings, as a new revision. A restored heartbeat keeps its token. A monitor edited or enabled after the import is left alone, and the batch says so ("Edited since; left as is" or "Enabled since; left running"); undo never overrides an edit. The batch reads as undone, with its time. Batches applied before the import door keep their earlier undo, which works the same way. Undo never removes checks, results or incidents. To remove a monitor completely, erase it from its page.
@@ -86,7 +111,7 @@ Batches travel in a private archive as history, the import door's included: each
 
 ## Export
 
-**Export monitors** downloads your monitors as this file. Previewing that file against the same installation shows every entry as unchanged.
+**Export monitors** downloads the complete catalog and reports how many monitors are paused. Check that count against the total. Two valid inputs can add up to more than one file can hold. If the export exceeds 500 monitors or 2 MiB, keep the original inventory and divide its `monitors` array into smaller files for review. Keep the same `format` and `version` in each file. For example, 524 ordinary rows can be reviewed as 500 and 24 if each file fits the byte limit. Previewing the parts against the same unchanged catalog should show only matches.
 
 ## From the command line
 
@@ -99,8 +124,12 @@ node scripts/definitions.mjs preview --input uptime.monitors.json
 node scripts/definitions.mjs apply --input uptime.monitors.json --digest PLAN_DIGEST
 node scripts/definitions.mjs export --output uptime.monitors.json
 node scripts/definitions.mjs batches
+node scripts/definitions.mjs batches --json
+node scripts/definitions.mjs apply --batch BATCH_ID --digest SAVED_FINGERPRINT
 node scripts/definitions.mjs undo --batch BATCH_ID
 ```
+
+Use `apply --input` for a new review. Its digest covers the evaluated file and the reviewed installation state. Preview again if the command rejects an older digest. To finish an interrupted **local** Uptime file, copy the **Continue** command printed by `batches`. It uses the batch ID and the saved plan fingerprint. Leave out `--input`. The JSON listing includes `entries` for saved writes and `progress` for the original counts, processed rows, skipped rows, outstanding writes and whether the review can continue.
 
 `validate` is `preview` that exits with status 1 when any entry is refused or unsupported, which suits a review check; both write nothing. `preview` plans the file as the import door does, a catch-up of an earlier import of the same source included, with request secrets withheld. `apply` uploads the file with those secrets withheld, plans it through the import door as the installation's owner, refuses (and cancels that plan) unless it reads exactly as the preview whose digest you give, then applies and reconciles it. Add `--json` for machine output. Command-line imports appear in the same history, approved by the owner; `undo` takes any batch ID that `batches` lists.
 

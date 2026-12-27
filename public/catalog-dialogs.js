@@ -50,19 +50,21 @@ function trafficMarkup(plan) {
 }
 const display = value => Array.isArray(value) ? value.map(display).join(', ') : value === null ? 'None' : typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key}: ${display(item)}`).join('; ') : String(value);
 const every = ms => ms % 60000 === 0 ? `${ms / 60000} min` : `${ms / 1000} s`;
-function entryMarkup(entry, selectable, runners) {
+function entryMarkup(entry, selectable, runners, edit) {
     const accepted = ['create', 'change'].includes(entry.action), d = entry.target;
-    return `<tr><td data-label="Row">${escape(entry.label)}</td><td data-label="Monitor">${escape(entry.name ?? entry.url ?? 'Unavailable monitor')}${d?.url ? `<small>${escape(d.url)}</small>` : ''}</td><td data-label="Result">${accepted && selectable ? `<label><input type="checkbox" data-plan-index="${entry.index}"${entry.selected === false ? '' : ' checked'}>Select ${escape(entry.label)} to ${escape(entry.action)}</label>` : escape(entry.action)}${entry.reason ? `<p>${escape(entry.reason)}</p>` : ''}</td><td data-label="Review">${d ? `<p>${entry.selected === false ? (d.enabled ? 'Enabled if selected' : 'Paused if selected') : (d.enabled ? 'Enabled after apply' : 'Paused after apply')} · every ${escape(every(d.intervalMs))} · ${escape(d.probes.map(locationNamer(d, runners)).join(', '))}</p><p>Type: ${escape(d.type)}${d.assertions?.bodyIncludes ? ` · Required text: ${escape(d.assertions.bodyIncludes)}` : ''}</p>${!entry.changes ? metadata.filter(name => d[name]?.length).map(name => `<p>${escape(labels[name])}: ${escape(display(d[name]))}</p>`).join('') : ''}` : ''}${(entry.changes ?? []).map(changeMarkup).join('')}${(entry.differences ?? []).map(text => `<p>${escape(text)}</p>`).join('')}</td></tr>`;
+    const reviewed = edit && entry.revision ? `<small>Revision ${entry.revision}${d?.group ? ' · Group: ' + escape(d.group) : ''}</small>` : '';
+    return `<tr><td data-label="Row">${escape(entry.label)}</td><td data-label="Monitor">${escape(entry.name ?? entry.url ?? 'Unavailable monitor')}${d?.url ? `<small>${escape(d.url)}</small>` : ''}${reviewed}</td><td data-label="Result">${accepted && selectable ? `<label><input type="checkbox" data-plan-index="${entry.index}"${entry.selected === false ? '' : ' checked'}>Select ${escape(entry.label)} to ${escape(entry.action)}</label>` : escape(entry.action)}${entry.reason ? `<p>${escape(entry.reason)}</p>` : ''}</td><td data-label="Review">${d ? `<p>${entry.selected === false ? (d.enabled ? 'Enabled if selected' : 'Paused if selected') : (d.enabled ? 'Enabled after apply' : 'Paused after apply')} · every ${escape(every(d.intervalMs))} · ${escape(d.probes.map(locationNamer(d, runners)).join(', '))}</p><p>Type: ${escape(d.type)}${d.assertions?.bodyIncludes ? ` · Required text: ${escape(d.assertions.bodyIncludes)}` : ''}</p>${!entry.changes ? metadata.filter(name => d[name]?.length).map(name => `<p>${escape(labels[name])}: ${escape(display(d[name]))}</p>`).join('') : ''}` : ''}${(entry.changes ?? []).map(changeMarkup).join('')}${(entry.differences ?? []).map(text => `<p>${escape(text)}</p>`).join('')}</td></tr>`;
 }
 function previewMarkup(plan, runners) {
-    return `<h3 tabindex="-1">Review the plan</h3><p>${Object.entries(plan.counts).map(([key, n]) => `${escape(n)} ${escape(key)}`).join(' · ')}</p>${trafficMarkup(plan)}${(plan.unsupported ?? []).map(text => `<p class="ui-callout">${escape(text)}</p>`).join('')}<div class="catalog-plan-table"><table class="ui-table ui-table--stack-md"><thead><tr><th scope="col">Row</th><th scope="col">Monitor</th><th scope="col">Result</th><th scope="col">Review</th></tr></thead><tbody>${plan.entries.map(entry => entryMarkup(entry, plan.source.startsWith('catalog.add.'), runners)).join('')}</tbody></table></div>`;
+    return `<h3 tabindex="-1">Review the plan</h3><p>${Object.entries(plan.counts).map(([key, n]) => `${escape(n)} ${escape(key)}`).join(' · ')}</p>${trafficMarkup(plan)}${(plan.unsupported ?? []).map(text => `<p class="ui-callout">${escape(text)}</p>`).join('')}<div class="catalog-plan-table"><table class="ui-table ui-table--stack-md"><thead><tr><th scope="col">Row</th><th scope="col">Monitor</th><th scope="col">Result</th><th scope="col">Review</th></tr></thead><tbody>${plan.entries.map(entry => entryMarkup(entry, plan.source.startsWith('catalog.add.'), runners, plan.source === 'catalog.edit')).join('')}</tbody></table></div>`;
 }
 // The preview-then-apply flow every catalog form shares: Bulk add's panel (mountBulkAdd) and the dialog's edit, pause,
 // resume and clone. The server plans and the form shows exactly that plan; apply sends the plan's digest. `input` builds the
 // request body, `show` reports a refused request on the form itself, and `applied` draws what happens after the batch lands.
 function planFlow({ api, form, resultHost, status, apply, action, runners, input, base, show, applied }) {
-    let plan = null, payload = null, selectedIndexes, working = false;
+    let plan = null, payload = null, selectedIndexes, working = false, generation = 0;
     const invalidate = () => {
+        generation++;
         plan = null;
         apply.disabled = true;
         status.textContent = 'Settings or row selection changed. Preview again before applying.';
@@ -100,18 +102,21 @@ function planFlow({ api, form, resultHost, status, apply, action, runners, input
         if (working || !form.reportValidity())
             return;
         invalidate();
-        const body = input();
+        const body = input(), started = generation;
         if (selectedIndexes !== undefined)
             body.selectedIndexes = selectedIndexes;
         const response = await run(() => api(`${base}preview`, 'POST', body), { pending: 'Previewing catalog changes…', success: 'Preview ready. Review the rows and estimates before applying.' });
-        if (!response.ok)
+        if (!response.ok || started !== generation)
             return;
         plan = response.result;
         payload = body;
         resultHost.innerHTML = previewMarkup(plan, runners);
         status.textContent = 'This is the server plan. Apply changes only the selected accepted rows shown here.';
         apply.disabled = !(plan.counts.create + plan.counts.change);
-        resultHost.querySelector('h3').focus({ preventScroll: true });
+        const heading = resultHost.querySelector('h3');
+        heading.focus({ preventScroll: true });
+        if (plan.source === 'catalog.edit')
+            heading.scrollIntoView({ block: 'start' });
     };
     apply.onclick = async () => {
         if (working || !plan || !payload)
@@ -128,9 +133,9 @@ function planFlow({ api, form, resultHost, status, apply, action, runners, input
     };
     return { reset() { selectedIndexes = undefined; invalidate(); } };
 }
-const undoLink = (status, text, onClick) => {
+const undoLink = (status, text, onClick, path = '/app/settings/backup') => {
     const link = document.createElement('a');
-    link.href = '/app/settings/backup';
+    link.href = path;
     link.textContent = text;
     if (onClick)
         link.addEventListener('click', onClick);
@@ -141,7 +146,11 @@ export function openCatalogDialog({ api, action, kind, monitors = [], others = [
     const dialog = document.createElement('dialog');
     dialog.className = 'catalog-dialog';
     dialog.setAttribute('aria-labelledby', 'catalog-dialog-heading');
-    dialog.innerHTML = `<form><h2 id="catalog-dialog-heading">${escape(title)}</h2><p>${monitors.length} selected monitor${monitors.length === 1 ? '' : 's'}:</p><ul class="catalog-selection">${monitors.map(m => `<li>${escape(m.definition.name)}</li>`).join('')}</ul>${edit || clone ? metadataMarkup(edit, others) : ''}${clone ? '<label><input name="enableAfterCreate" type="checkbox">Enable after create — start scheduled checks when this batch is applied</label>' : ''}<p class="catalog-dialog-error ui-callout error" role="alert" hidden></p><div class="catalog-preview" aria-live="polite"></div><p class="catalog-plan-status" role="status">Nothing has changed. Preview first.</p><div class="catalog-dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Preview</button><button type="button" data-apply disabled>Apply selected accepted rows</button></div></form>`;
+    const selected = monitors.map(m => {
+        const group = m.definition.group ? 'Group: ' + escape(m.definition.group) : 'No group';
+        return `<li>${escape(m.definition.name)}${edit ? `<small>${group} · Revision ${m.revision}</small>` : ''}</li>`;
+    }).join('');
+    dialog.innerHTML = `<form><h2 id="catalog-dialog-heading">${escape(title)}</h2><p>${monitors.length} selected monitor${monitors.length === 1 ? '' : 's'}:</p><ul class="catalog-selection">${selected}</ul>${edit || clone ? metadataMarkup(edit, others) : ''}${clone ? '<label><input name="enableAfterCreate" type="checkbox">Enable after create — start scheduled checks when this batch is applied</label>' : ''}<p class="catalog-dialog-error ui-callout error" role="alert" hidden></p><div class="catalog-preview" aria-live="polite"></div><p class="catalog-plan-status" role="status">Nothing has changed. Preview first.</p><div class="catalog-dialog-actions"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Preview</button><button type="button" data-apply disabled>Apply selected accepted rows</button></div></form>`;
     document.body.append(dialog);
     const form = dialog.querySelector('form'), resultHost = dialog.querySelector('.catalog-preview'), status = dialog.querySelector('.catalog-plan-status'), errorHost = dialog.querySelector('[role=alert]'), apply = dialog.querySelector('[data-apply]'), previewButton = form.querySelector('[type=submit]');
     function close() {
@@ -167,9 +176,10 @@ export function openCatalogDialog({ api, action, kind, monitors = [], others = [
             previewButton.disabled = true;
             form.querySelectorAll('input,select,textarea').forEach(control => control.disabled = true);
             status.replaceChildren(document.createTextNode('Batch applied. '));
-            undoLink(status, 'Review or undo this batch in Settings › Backup and files', close);
+            const path = edit && result.batchId ? '/app/settings/backup#definition-batch-' + encodeURIComponent(result.batchId) : '/app/settings/backup';
+            undoLink(status, 'Review or undo this batch in Settings › Backup and files', close, path);
             dialog.querySelector('[data-close]').textContent = 'Done';
-            onApplied?.(result);
+            onApplied?.(result, path);
         } });
     dialog.showModal();
     (dialog.querySelector('input,button'))?.focus();

@@ -221,6 +221,7 @@ try{
  const edited=structuredClone(exported.body);edited.monitors.find(m=>m.name==='Archive health').url='https://example.test/moved';edited.monitors.find(m=>m.name==='Archive health').enabled=true;
  const changePreview=await preview(JSON.stringify(edited));assert.deepEqual(changePreview.body.counts,{create:0,unchanged:11,change:1,refused:0,unsupported:0});
  const change=changePreview.body.entries.find(e=>e.action==='change');assert.deepEqual(change.changes.map(c=>c.field),['url']);assert.match(change.differences[0],/stays paused/);
+ assert.equal(change.target.enabled,false,'the review shows that the existing paused monitor will stay paused');
  const changed=await apply(changePreview.body);assert.equal(changed.status,200,JSON.stringify(changed.body));
  const moved=JSON.parse((await DB.prepare("SELECT definition FROM monitors WHERE id='monitor'").first()).definition);assert.equal(moved.url,'https://example.test/moved');assert.equal(moved.enabled,false);
  const undone=await undo(changed.body);
@@ -247,6 +248,11 @@ try{
  assert.equal(JSON.parse((await DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(editedId).first()).definition).timeoutMs,3000,'the edit is kept');
  assert.equal(JSON.parse((await DB.prepare('SELECT definition FROM monitors WHERE id=?').bind(keywordId).first()).definition).url,'https://keyword.example.test/status?api_key=up','the ?api_key= edit is kept');
  const batches=(await json(await send('/api/definitions/batches',undefined,{method:'GET'}))).body;
+ const reviewed=batches.find(b=>b.id===changed.body.batchId);
+ assert.deepEqual([reviewed.state,reviewed.progress.checkpoint,reviewed.progress.total,reviewed.progress.canResume],['undone',12,12,false]);
+ assert.equal(reviewed.progress.skipped.filter(e=>e.action==='unchanged').length,11,'matches belong to the saved review without becoming writes');
+ assert.equal(reviewed.progress.remaining.length,0);
+ assert.deepEqual(reviewed.entries.map(e=>[e.row,e.revision,e.currentRevision]),[[change.index+1,change.revision+1,change.revision+2]],'the receipt keeps the original row and write revision after undo');
  assert.deepEqual(batches.find(b=>b.id===pairBatch.batchId).entries.map(e=>[e.name,e.undoOutcome]),[['Undo kept','paused'],['Undo edited','edited-since'],['Undo keyword edited','edited-since']]);
  assert.deepEqual([pairBatch.batchId,changed.body.batchId,applied.body.batchId].map(id=>batches.find(b=>b.id===id).undoneAt!==null),[true,true,false],'each undone batch keeps its undo time');
  const migrationUndo=await undo(applied.body);
@@ -274,6 +280,7 @@ try{
   DB.prepare("INSERT INTO definition_batch_entries(batch_id,monitor_id,action,revision,previous_revision) VALUES('legacy-batch','legacy-import','create',1,NULL)")]);
  const listed=(await json(await send('/api/definitions/batches',undefined,{method:'GET'}))).body;
  assert.ok(listed.some(b=>b.id==='legacy-batch')&&listed.some(b=>b.businessApproval?.via==='owner'),'one history lists the earlier batch and door imports');
+ assert.equal(listed.find(b=>b.id==='legacy-batch').digest,'0'.repeat(64),'earlier batches keep their own recorded review');
  for(const plan of [imported.body,pairView]){
   const entry=listed.find(batch=>batch.id==='business:'+plan.planId);
   assert.equal(entry?.businessApproval?.owner,ownerEmail,'the saved approval names the owner who approved the file');
@@ -381,6 +388,33 @@ try{
    {...robotMonitor,id:13,friendlyName:'Invoices say Total',url:'https://invoices.example.test/',type:'KEYWORD',keywordType:'ALERT_NOT_EXISTS',keywordValue:'Total'}]}))).body;
   assert.deepEqual(entries.map(e=>[e.action,mine.indexOf(e.monitorId)]),[['unchanged',0],['unchanged',1],['create',-1]]);
   assert.match(entries[0].differences[0],/“Our invoices page” already checks this address.*stays as it is, running.*another name, interval/);assert.match(entries[1].differences[0],/job “Payroll” is already here.*period or grace/);
+ }
+ // Reopen the review after one public apply call. The first 20 inputs
+ // include a refusal, so the next shift must not count 20 saved monitors.
+ {
+  const rows=Array.from({length:21},(_,i)=>({name:`Depot ${i+1}`,url:`https://depot.example.invalid/${i+1}`,group:'Receiving',enabled:false}));
+  const input=[...rows.slice(0,4),null,...rows.slice(4),rows[0]];
+  const view=(await preview(file(input))).body;
+  assert.deepEqual(view.counts,{create:21,change:0,unchanged:0,refused:2,unsupported:0});
+  assert.deepEqual(view.entries.filter(e=>e.action==='refused').map(e=>e.sourcePath),['/monitors/4','/monitors/22']);
+  const step=await doorCall(view,'apply',{planId:view.planId,reviewedFingerprint:view.digest});
+  assert.equal(step.status,200);
+  assert.equal((await step.json()).job.checkpoint,20);
+  const reopen=async()=> (await json(await send('/api/definitions/batches',undefined,{method:'GET'}))).body.find(b=>b.id==='business:'+view.planId);
+  const partial=await reopen();
+  assert.deepEqual([partial.progress.checkpoint,partial.progress.total,partial.entries.length,partial.progress.canResume],[20,23,19,true]);
+  assert.deepEqual(partial.progress.remaining.map(e=>[e.row,e.name,e.group]),[[21,'Depot 20','Receiving'],[22,'Depot 21','Receiving']]);
+  assert.ok(partial.progress.remaining.every(e=>e.proposed.enabled===false&&e.proposed.timeoutMs>0),'the next shift can inspect pending settings before continuing');
+  assert.deepEqual(partial.progress.skipped.map(e=>e.row),[5,23]);
+  const finish=await doorCall(partial,'apply',{planId:partial.id.slice('business:'.length),reviewedFingerprint:partial.businessApproval.fingerprint});
+  assert.equal(finish.status,200);
+  assert.equal((await finish.json()).job.state,'completed');
+  const done=await reopen();
+  assert.deepEqual([done.state,done.entries.length,done.progress.remaining.length,done.progress.canResume],['completed',21,0,false]);
+  assert.deepEqual(done.entries.map(e=>e.name),rows.map(e=>e.name));
+  assert.ok(done.entries.every(e=>e.currentEnabled===false),'every saved row is still paused after continuing');
+  const again=(await preview(file(rows.toReversed()))).body;
+  assert.equal(again.counts.unchanged,21,'the same rows in reverse order are already present');
  }
  // MIGRATE-004 saved monitor settings: the same Definitions door, in a fresh installation namespace.
  await worker.dispose();({worker}=await migratedWorker({port,persist:join(directory,'site24x7'),bindings:{UPTIME_ORIGIN:origin}}));

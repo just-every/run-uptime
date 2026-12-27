@@ -54,9 +54,31 @@ export async function undoBatch(env:Bindings,batchId:string,actor:AuditActor){
  return {batchId,undoneAt:now,outcomes}
 }
 
+// Compare only the catalog labels and timing fields recorded at apply. A
+// later edit or rename must never become either side of the recorded change.
+const settings=['group','project','environment','service','tags','intervalMs','timeoutMs','retries','method']
+export const reviewedSettings=(value:Record<string,unknown>)=>Object.fromEntries([...settings,'type','enabled'].map(field=>[field,value[field]]))
+export const batchSettings=(alias:'prior'|'r')=>`json_extract(${alias}.definition,${settings.map(field=>`'$.${field}'`).join(',')})`
+export function batchChanges(before:string|null,after:string|null){
+ if(!before||!after)return undefined
+ const from=JSON.parse(before),to=JSON.parse(after)
+ return settings.flatMap((field,i)=>JSON.stringify(from[i])===JSON.stringify(to[i])?[]:[{field,from:from[i],to:to[i]}])
+}
+
 export async function listBatches(env:Bindings){
  const batches=(await env.DB.prepare('SELECT * FROM definition_batches ORDER BY created_at DESC,rowid DESC LIMIT 50').all<any>()).results
- const entries=batches.length?(await env.DB.prepare(`SELECT e.*,json_extract(m.definition,'$.name') AS name,m.revision AS current_revision FROM definition_batch_entries e LEFT JOIN monitors m ON m.id=e.monitor_id WHERE e.batch_id IN (${batches.map(()=>'?').join(',')}) ORDER BY e.rowid`).bind(...batches.map(b=>b.id)).all<any>()).results:[]
- return batches.map(b=>({id:b.id,createdAt:b.created_at,source:b.source,counts:JSON.parse(b.counts),undoneAt:b.undone_at,restoredAt:b.restored_at,
-  entries:entries.filter(e=>e.batch_id===b.id).map(e=>({monitorId:e.monitor_id,name:e.name,action:e.action,revision:e.revision,currentRevision:e.current_revision,undoOutcome:e.undo_outcome}))}))
+ // A later rename must not rewrite the list the operator reviewed. Very old
+ // records without a retained revision can still display their current name.
+ const entries=batches.length?(await env.DB.prepare(`SELECT e.*,json_extract(COALESCE(r.definition,m.definition),'$.name') AS name,
+  json_extract(r.definition,'$.group') AS reviewed_group,m.revision AS current_revision,json_extract(m.definition,'$.name') AS current_name,json_extract(m.definition,'$.enabled') AS current_enabled,
+  ${batchSettings('prior')} AS before_settings,${batchSettings('r')} AS after_settings
+  FROM definition_batch_entries e LEFT JOIN monitors m ON m.id=e.monitor_id
+  LEFT JOIN revisions r ON r.monitor_id=e.monitor_id AND r.revision=e.revision
+  LEFT JOIN revisions prior ON prior.monitor_id=e.monitor_id AND prior.revision=e.previous_revision
+  WHERE e.batch_id IN (${batches.map(()=>'?').join(',')}) ORDER BY e.rowid`).bind(...batches.map(b=>b.id)).all<any>()).results:[]
+ return batches.map(b=>({id:b.id,createdAt:b.created_at,source:b.source,digest:b.plan_digest,counts:JSON.parse(b.counts),undoneAt:b.undone_at,restoredAt:b.restored_at,
+  entries:entries.filter(e=>e.batch_id===b.id).map(e=>({monitorId:e.monitor_id,name:e.name,group:e.reviewed_group,action:e.action,revision:e.revision,currentRevision:e.current_revision,
+   currentName:e.current_name!==e.name?e.current_name:undefined,changes:b.source==='catalog.edit'?batchChanges(e.before_settings,e.after_settings):undefined,
+   currentEnabled:e.current_enabled==null?null:Boolean(e.current_enabled),
+   editedSince:!b.restored_at&&!b.undone_at&&e.current_revision!=null&&e.current_revision!==e.revision,undoOutcome:e.undo_outcome}))}))
 }

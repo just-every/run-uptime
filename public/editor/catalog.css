@@ -76,7 +76,7 @@
 .way-host .definition-counts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
 .way-host .definition-counts dt { color: var(--muted); font-size: 13px; font-weight: 500; }
 .way-host .definition-counts dd { margin: 0; color: var(--ink); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.way-host .definition-source { max-width: 72ch; overflow-wrap: anywhere; }
+.way-host .definition-source, .way-host .definition-digest { max-width: 72ch; overflow-wrap: anywhere; }
 .way-host .definition-details p, .way-host .definition-details li { max-width: 64ch; overflow-wrap: anywhere; }
 .way-host .definition-details ul { margin: 4px 0 0; padding-left: 18px; }
 /* The preview's own wrapper is its table-wrap container (app-theme.css .ui-table--stack-md), as .catalog-plan-table is Paste's:

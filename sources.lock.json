@@ -643,7 +643,7 @@
       "executable": false
     },
     "docs/definitions.md": {
-      "sha256": "90fb0567e4bca54af00cb8a01806ab42bb91df4e0f1f8179295e3391b7cf926c",
+      "sha256": "c36ba43641060c12a3316d80142088c20557f0e259f2efcc7280b60e5f5847fd",
       "executable": false
     },
     "docs/deploy.md": {
@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "02c63b4686da4f2e5adb4b64df0e9a97c88d774d5f063d9b5511fd979872edba",
+      "sha256": "3d057750f266a3274bf2fff33fd194a80595c3af385680ec8181ddcc69204614",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -1495,15 +1495,15 @@
       "executable": false
     },
     "public/catalog-dialogs.js": {
-      "sha256": "df7c0d459a3b33a1e817317c8d1102acdb35f976909c33747188275a410b7467",
+      "sha256": "dec5c9216274c1eaba35c64feb5da30b9322e07ba56ff32c2b84ada611ac34fa",
       "executable": false
     },
     "public/catalog.css": {
-      "sha256": "2de15b78c0db8207643eeb77234708dbb7d120b6922fb823da509aba76e268e4",
+      "sha256": "6d7400e8afe7dbc2f7a901ad8170d8138cbd2ce8d10d8148eb7551cfbd6b3006",
       "executable": false
     },
     "public/catalog.js": {
-      "sha256": "dbc63287b079b6bdd6d7a497cca246a06221162b1eb9d10111d54f2dbb200680",
+      "sha256": "238852729c9af3b3eb7df5979626a3fc0da9802991a27cab759aab0f44b3a52a",
       "executable": false
     },
     "public/cleanup-debt.css": {
@@ -1523,7 +1523,7 @@
       "executable": false
     },
     "public/definitions.js": {
-      "sha256": "d6d5cdde0471864d419008f909ccfdd17d30aeb4f62b4c97378da7dc5b1b48f9",
+      "sha256": "d21dbdd33e22adde0a30de5283cddee043b5cea9ee4a09ab66d9325411decf01",
       "executable": false
     },
     "public/delivery-chain.js": {
@@ -1579,7 +1579,7 @@
       "executable": false
     },
     "public/editor/catalog.css": {
-      "sha256": "9bf52b746b4810e4b3f7a53911dc222d5b058ab997a36fe558ee9de88882912e",
+      "sha256": "dfe988fa03acd3ab3c16ce3a761fd9399f88c47e3495d1b07221a3b3dd355605",
       "executable": false
     },
     "public/editor/discovery.css": {
@@ -2391,7 +2391,7 @@
       "executable": false
     },
     "scripts/definitions.mjs": {
-      "sha256": "5cbad6bba45b49b5f54ef4105bef09eb62c27b53cb8aad6f77cc18f4f31c73dd",
+      "sha256": "5b7e54abfbf9619d3f1460ef2a254467d86afc9923148e777a4101c2bb371c75",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -6538,6 +6538,10 @@
       "sha256": "54285d5e0eb782a086cdd1c9b9d631b3537a1aa9ee15e418bbcdeabbd19a2555",
       "executable": false
     },
+    "src/domain/business-import/definition-progress.server.ts": {
+      "sha256": "41d99c214ce8408f33b8ec10637d5cba83c32032c50348e93a62dff7ee2e633b",
+      "executable": false
+    },
     "src/domain/business-import/door-key.ts": {
       "sha256": "cc88c06033f5d0effff06e584b79caff037beaf41e4ef4d17b70d32c3c749b46",
       "executable": false
@@ -6551,7 +6555,7 @@
       "executable": false
     },
     "src/domain/business-import/history.server.ts": {
-      "sha256": "0c7a184028caeb54b6bac23aa8b9bb0fc9553ec866c04fbdb2ff628e1262c671",
+      "sha256": "8a2aa038dc674e71433c971fc08bd45a5b79e8325d3f4594bc3ae53b2b1c7f77",
       "executable": false
     },
     "src/domain/business-import/identity-erasure.server.ts": {
@@ -6563,7 +6567,7 @@
       "executable": false
     },
     "src/domain/business-import/mapping.server.ts": {
-      "sha256": "fafe74fde3ad57e2b8a45520996c732f33c328f4418e4f1b069ca58cd97b8a16",
+      "sha256": "b1546f38c01c2194e06a09f68f31f7a1f0969ac6859c852d34d32823b51ff64d",
       "executable": false
     },
     "src/domain/business-import/plan-view.server.ts": {
@@ -6703,7 +6707,7 @@
       "executable": false
     },
     "src/domain/definitions/apply.server.ts": {
-      "sha256": "363d48f2b344af1689190b48bf3ff7ee220386f7ba2b9dd0d70bfa309765e8e6",
+      "sha256": "8160cac05d06d26879e279afd956cc33cf580f298e8374532c286de0fbf1f19e",
       "executable": false
     },
     "src/domain/definitions/export.server.ts": {
@@ -6779,11 +6783,11 @@
       "executable": false
     },
     "src/domain/definitions/index.server.ts": {
-      "sha256": "65cadbe2af8e7b821db9970041b5aaa3b93f64bc3c997406ba1bed139fcbe039",
+      "sha256": "a9834d90ab468887d5b15950eb46085f1a9c6bd60a33f7545efc0dd9d752cf45",
       "executable": false
     },
     "src/domain/definitions/plan.server.ts": {
-      "sha256": "a56d7be7bf532db5bda5e70f1b145cd727ff63ca119744bff1d696d369de7e90",
+      "sha256": "031b6655b2d5a357b6b6c7fa22d15346e1151b0b071407df6e8cbd349830e19b",
       "executable": false
     },
     "src/domain/definitions/types.ts": {
@@ -9035,7 +9039,7 @@
       "executable": false
     },
     "tests/catalog.mjs": {
-      "sha256": "a2234fe644da2c2e6548be0ad64b541d482109d7fcd76205428c7de51de6755e",
+      "sha256": "4f65ad5065daf690b178803177cb730ed15fdb1b775994663acf1534c9352531",
       "executable": false
     },
     "tests/combined-alarm.mjs": {
@@ -9111,11 +9115,11 @@
       "executable": false
     },
     "tests/definitions-import.mjs": {
-      "sha256": "e063b6d359fe19163d5af85fee1d215f98871fce895f616800cf6a79fcd8adad",
+      "sha256": "1471359cf8b834caeae9483466a70b54271d840cc0b30b3a9b7b0dd74a91caf5",
       "executable": false
     },
     "tests/definitions-journey.mjs": {
-      "sha256": "9686dadacb5c06328f61489c9aacd867bbaec936496d16836c2dc60cf83108ab",
+      "sha256": "5c36d6e5b3e8739191556a5e91d26992267f94a368ae4f16e7cbc2f14a2172fb",
       "executable": false
     },
     "tests/definitions-typescript-support.mjs": {

@@ -46,11 +46,28 @@ export async function definitionsJourney(page, origin) {
   await page.waitForFunction(()=>{const control=document.getElementById('definition-apply');return control&&!control.disabled});
   const counts = await page.locator('.definition-counts > div').evaluateAll(rows => Object.fromEntries(rows.map(row => [row.querySelector('dt').textContent, row.querySelector('dd').textContent])));
   assert.deepEqual(counts, step.counts, 'the preview shows its counts before its rows');
+  const reviewCode=page.locator('#definition-result .definition-digest code');
+  if(step.file.name==='uptime.monitors.json'){
+   assert.equal(await reviewCode.count(),1,'the native file has a fingerprint to carry into the next shift');
+   assert.match(await page.locator('#definition-result tbody').innerText(),/Paused after apply/);
+   await page.getByRole('button',{name:'Paste it instead',exact:true}).click();
+   assert.equal(await apply.count(),0,'switching inputs removes the previous apply action');
+   await page.getByRole('button',{name:'Choose a file instead',exact:true}).click();
+   await page.getByRole('button',{name:'Preview',exact:true}).click();
+   await apply.waitFor();
+  }
+  const fingerprint=await reviewCode.allTextContents();
   await audit(page, 'definitions-preview', evidence, step.width);
   await apply.click();
   await page.locator('#action-notice').filter({ hasText: /^Applied:/ }).waitFor();
   const batch = page.locator('.definition-batches > li').first();
   for (const name of step.created) await batch.getByText(`${name} — created`, { exact: true }).waitFor();
+  if(fingerprint.length){
+   assert.ok((await batch.locator('.definition-digest code').allTextContents()).includes(fingerprint[0]),'the same review is identifiable after apply');
+   assert.match(await batch.innerText(),/Wrote revision 1/);
+   const savedLink=await page.getByRole('link',{name:'See saved rows in Past imports'}).getAttribute('href');
+   assert.equal(decodeURIComponent(new URL(savedLink,origin).hash),'#'+await batch.getAttribute('id'),'the handoff link points to this batch');
+  }
   await audit(page, 'definitions-applied', evidence, step.width);
   // The monitor list shows every imported monitor paused.
   await page.getByRole('link', { name: 'Monitors', exact: true }).click();

@@ -46,6 +46,8 @@
 .catalog-dialog-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; }
 .catalog-locations { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 16px !important; }
 .catalog-selection { max-height: 160px; overflow: auto; padding-left: 24px; }
+.catalog-dialog .catalog-dependencies { max-height: 160px; overflow: auto; }
+.catalog-dialog label:has([name="set-dependencies"]:not(:checked)) + .catalog-dependencies { display: none; }
 .catalog-selection small, .catalog-plan-table small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .catalog-plan-table { margin-top: 18px; overflow-x: auto; }
 .catalog-plan-table td { max-width: 310px; overflow-wrap: anywhere; }

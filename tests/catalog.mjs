@@ -8,6 +8,39 @@ import {join} from 'node:path';
 import {migratedWorker,runtimeDirectory,cleanupDirectory,availablePorts} from './notify-acceptance-runtime.mjs';
 import {testAuthBindings,authRequest,sessionCookie,finishSetup} from './auth-test-support.mjs';
 
+test('IMPORT-001 offline file review keeps overlapping names, groups and edits distinct',async()=>{
+ const {previewDefinitions}=await import('../src/domain/business-import/plan-view.server.ts');
+ const {save}=await import('../src/domain/control.server.ts');
+ const {exportDefinitions}=await import('../src/domain/definitions/index.server.ts');
+ const directory=await runtimeDirectory(),[port]=await availablePorts(1),origin=`http://127.0.0.1:${port}`;
+ let worker,outbound=0;
+ try{
+  let DB;({worker,DB}=await migratedWorker({port,cf:false,persist:join(directory,'catalog'),bindings:{UPTIME_ORIGIN:origin},
+   outboundService:async()=>{outbound++;throw Error('An offline preview cannot make a request')}}));
+  const env={DB,UPTIME_ORIGIN:origin},row={name:'Intake',group:'East',url:'https://intake.example.invalid/',enabled:false};
+  const original=await save(env,row),saved=await exportDefinitions(env);
+  const next={...row,name:'Dispatch',group:'West',url:'https://dispatch.example.invalid/'};
+  const review=monitors=>previewDefinitions(env,JSON.stringify({format:'uptime.monitors',version:8,monitors}));
+  const draft=[row,next,{...next,name:'Intake'}],first=await review(draft);
+  assert.deepEqual(first.entries.map(e=>e.action),['unchanged','create','refused']);
+  assert.equal(first.entries[0].group,'East');
+  assert.equal(first.entries[1].target.group,'West');
+  assert.equal(first.entries[1].target.enabled,false);
+  assert.equal((await review(draft)).reviewDigest,first.reviewDigest,'a second read of the same input is stable');
+  const correction=await review([row,next,{...row,group:'South'}]);
+  assert.notEqual(correction.reviewDigest,first.reviewDigest,'even a changed refused row requires a new file review');
+  assert.deepEqual(await exportDefinitions(env),saved,'review leaves the catalog as it was');
+  assert.equal(await DB.prepare('SELECT count(*) n FROM revisions').first('n'),1,'previews add no revisions');
+  await save(env,{...original.definition,service:'Independent'},original.id);
+  const later=await review(draft);
+  assert.notEqual(later.reviewDigest,first.reviewDigest);
+  assert.equal(later.entries[0].action,'change');
+  assert.equal(later.entries[0].revision,original.revision+1);
+  assert.equal((await exportDefinitions(env)).monitors[0].service,'Independent','repeating the review preserves the edit');
+  assert.equal(outbound,0);
+ }finally{await worker?.dispose();await cleanupDirectory(directory)}
+});
+
 test('MONITOR-001 catalog adds, metadata, lifecycle and undo keep reviewed revisions and history',async()=>{
  const directory=await runtimeDirectory(),[port]=await availablePorts(1),origin=`http://127.0.0.1:${port}`;let worker,edge;const originalRequest=http.request;
  try{

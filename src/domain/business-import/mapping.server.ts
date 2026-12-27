@@ -87,6 +87,12 @@ export function lineEntries(source:Source,value:Json,line:number):(PlanItem&{sou
   if(!items.length)items.push({index:0,label:'Empty capture',sourceId:scope+':empty',value:capture.document,mapping:{unsupported:'Empty source collections: no resource records or monitor effects to import.'},report:{sourceKind:'capture-metadata',sourceId:scope+':empty',sourcePath:'/records'}})
   return items
  }
+ // Native rows already have an exact position. Searching the document by name
+ // loses the second occurrence of a duplicate and fails for non-object rows.
+ if(importer===nativeImporter)return importer.entries(text).map(entry=>{
+  const id=sourceId(entry.value,line,entry.index,true)
+  return {...entry,mapping:importer.map(entry),sourceId:id,report:{sourceKind:'legacy',sourcePath:`/monitors/${entry.index}`,sourceId:id}}
+ })
  const docs=jsonValues(text,'file')
  const location=(entry:any)=>{
   const wanted=entry.value.certificateSource?String(entry.value.id).replace(/:tls$/,''):entry.value.id

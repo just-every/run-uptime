@@ -1,8 +1,9 @@
-import {DefinitionFileError,boundDefinitionText,jsonValues,captureOf} from './format.ts'
+import {DEFINITION_FORMAT,DefinitionFileError,boundDefinitionText,jsonValues,captureOf} from './format.ts'
 import {recogniseHistory} from './history.ts'
 import {withholdText} from './withhold.ts'
 import {HISTORY_SOURCE,selectImporter,type Importer} from './importers/index.ts'
 import {planCounts,planDigest,fieldReport,type PlanEntry} from './plan.server.ts'
+import {reviewedSettings} from './apply.server.ts'
 // @ts-ignore Shared immutable runner definition digest.
 import {flowDigest} from '../flow.mjs'
 export {undoBatch,listBatches} from './apply.server.ts'
@@ -40,7 +41,11 @@ const outcomeCounts=(entries:{action:string;differences:string[]}[])=>({
 export async function definitionView(importer:Importer,entries:PlanEntry[],monitorCount:number,digest?:string,documents:unknown[]=[]){
  const report=importer.source==='pingdom'||documents.some((doc:any)=>doc?.format==='uptime.incumbent-capture.v1')?fieldReport(documents,entries):undefined
  const reported=entries.map(entry=>{const fields=report?.fields.filter(f=>f.sourceId===entry.sourceId&&['unsupported','withheld','lossy','refused'].includes(f.disposition))??[];return {...entry,differences:[...entry.differences,...(fields.length?[`Field dispositions: ${fields.map(f=>`${f.path} (${f.disposition})`).join('; ')}. See the field report for reasons and targets.`]:[])]}})
- return {kind:'definitions' as const,source:importer.source,sourceLabel:importer.label,digest:digest??await planDigest(importer.source,monitorCount,entries),
-  fieldReport:report,reviewDigest:await planDigest(importer.source,monitorCount,entries),counts:planCounts(entries),outcomes:outcomeCounts(entries),
-  entries:await Promise.all(reported.map(async({definition,expectedRevision,...entry})=>({...entry,...(definition?{target:{type:definition.type,network:definition.network,privateGrantRef:definition.privateGrantRef??null,assertions:definition.assertions,url:definition.url||null,service:definition.service??null,intervalMs:definition.intervalMs,probes:definition.probes,credentialRef:definition.request?.credentialRef??null,tlsTrust:definition.tlsTrust??null,...(definition.heartbeat?{heartbeat:definition.heartbeat}:{}),...(definition.flow?{flow:{digest:await flowDigest(definition.flow),intent:definition.flow.intent,browser:definition.flow.browser,device:definition.flow.device,steps:definition.flow.steps.length,outcomes:definition.flow.outcomes.length}}:{})}}:{})})))}
+ const native=importer.source===DEFINITION_FORMAT
+ const reviewDigest=await planDigest(importer.source,monitorCount,entries,native?documents:undefined)
+ return {kind:'definitions' as const,source:importer.source,sourceLabel:importer.label,digest:digest??reviewDigest,
+  fieldReport:report,reviewDigest,counts:planCounts(entries),outcomes:outcomeCounts(entries),
+  entries:await Promise.all(reported.map(async({definition,expectedRevision,...entry})=>({...entry,...(definition?{target:{
+   ...(native?reviewedSettings(definition):{}),
+   type:definition.type,network:definition.network,privateGrantRef:definition.privateGrantRef??null,assertions:definition.assertions,url:definition.url||null,service:definition.service??null,intervalMs:definition.intervalMs,probes:definition.probes,credentialRef:definition.request?.credentialRef??null,tlsTrust:definition.tlsTrust??null,...(definition.heartbeat?{heartbeat:definition.heartbeat}:{}),...(definition.flow?{flow:{digest:await flowDigest(definition.flow),intent:definition.flow.intent,browser:definition.flow.browser,device:definition.flow.device,steps:definition.flow.steps.length,outcomes:definition.flow.outcomes.length}}:{})}}:{})})))}
 }

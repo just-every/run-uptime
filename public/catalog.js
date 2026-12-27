@@ -16,7 +16,7 @@ function text(element, value) {
 // chips are patched, so only what changed changes, and an open panel, focus and the scroll position stay.
 export function createCatalog({ api, action }) {
     const values = {}, selected = new Set();
-    let current = null, host = null, visible = [], lastBatch = null, filtersOpen = false;
+    let current = null, host = null, visible = [], lastBatchPath = null, filtersOpen = false;
     // The list's search, filters and selection live in its URL (catalog-*), so a copied, bookmarked or revisited list
     // opens as it was left. Reading them rebuilds the toolbar, with the filter panel closed, on the next render.
     function read() {
@@ -44,8 +44,8 @@ export function createCatalog({ api, action }) {
         return (current?.data.monitors ?? []).filter(m => selected.has(m.id));
     }
     function open(kind) {
-        openCatalogDialog({ api, action, kind, monitors: chosen(), others: (current?.data.monitors ?? []).filter(m => !selected.has(m.id)), runners: current?.data.runner?.runners ?? [], onApplied: result => {
-                lastBatch = result.batchId;
+        openCatalogDialog({ api, action, kind, monitors: chosen(), others: (current?.data.monitors ?? []).filter(m => !selected.has(m.id)), runners: current?.data.runner?.runners ?? [], onApplied: (result, path) => {
+                lastBatchPath = result.batchId ? path : null;
                 showBatch();
             } });
     }
@@ -53,8 +53,8 @@ export function createCatalog({ api, action }) {
         const note = host?.querySelector('.catalog-batch');
         if (!note)
             return;
-        note.hidden = !lastBatch;
-        patch(note, lastBatch ? '<p>Catalog batch applied. <a href="/app/settings/backup">Review or undo it in Settings › Backup and files</a></p>' : '');
+        note.hidden = !lastBatchPath;
+        patch(note, lastBatchPath ? `<p>Catalog batch applied. <a href="${escape(lastBatchPath)}">Review or undo it in Settings › Backup and files</a></p>` : '');
     }
     function showFilters(open) {
         filtersOpen = open;
@@ -70,6 +70,13 @@ export function createCatalog({ api, action }) {
         for (const part of host.querySelectorAll('#catalog-select-visible,.catalog-bulk-actions,#catalog-clear-selection'))
             part.hidden = !ticked;
         if (!box) return;
+        // The usual checkbox adds to the saved selection, including selections
+        // outside this filter. A paused group correction needs an exact set.
+        const only = host.querySelector('#catalog-only-results');
+        if (only) {
+            only.hidden = !visible.length || !visible.every(m => m.definition.enabled === false) || (visibleSelected === visible.length && count === visible.length);
+            text(only, `Select only these ${visible.length} paused ${visible.length === 1 ? 'monitor' : 'monitors'}`);
+        }
         box.checked = visible.length > 0 && visibleSelected === visible.length;
         box.indeterminate = visibleSelected > 0 && visibleSelected < visible.length;
         text(host.querySelector('.catalog-selected'), ticked ? `${count} selected${count > visibleSelected ? ` (${count - visibleSelected} outside these results)` : ''}` : '');
@@ -105,7 +112,7 @@ export function createCatalog({ api, action }) {
         patch(row, (narrowed ? applied.map(key => {
             const label = `${names[key]}: ${values[key]}`;
             return `<span class="catalog-chip" data-key="chip-${key}"><span class="catalog-chip-label" id="catalog-chip-label-${key}">${escape(label)}</span><button type="button" class="catalog-chip-remove" data-remove-filter="${key}" ${tip('Remove filter', { describedBy: `catalog-chip-label-${key}` })}>${icon('x')}</button></span>`;
-        }).join('') + '<button type="button" class="ui-link" id="catalog-clear-filters">Clear all</button>' : '')
+        }).join('') + '<button type="button" class="ui-link" id="catalog-clear-filters">Clear all</button><button type="button" class="ui-link" id="catalog-only-results" hidden></button>' : '')
             + `<p class="catalog-result-count" id="catalog-result-count" role="status">${narrowed ? `${visible.length} of ${current.data.monitors.length}<span class="ui-visually-hidden"> monitors shown</span>` : ''}</p>`);
         badge.hidden = !applied.length;
         patch(badge, applied.length ? `<span class="ui-visually-hidden"> (</span>${applied.length}<span class="ui-visually-hidden"> applied)</span>` : '');
@@ -149,6 +156,15 @@ export function createCatalog({ api, action }) {
             };
         // A removed chip hands focus to the chip that takes its place, or to the toolbar row once none is left.
         host.querySelector('.catalog-chips').onclick = event => {
+            if (selectAll && event.target.closest('#catalog-only-results')) {
+                selected.clear();
+                for (const m of visible)
+                    selected.add(m.id);
+                remember();
+                selection();
+                host.querySelector('[data-bulk="edit"]').focus();
+                return;
+            }
             const remove = event.target.closest('[data-remove-filter]');
             if (!remove && !event.target.closest('#catalog-clear-filters'))
                 return;
