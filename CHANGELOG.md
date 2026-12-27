@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.106 — 2026-12-27
+
+A monitor can have a recorded check and still show Unknown. The monitor card now tells you how long ago the last check ran and explains that there is too little recent evidence to say whether the monitor is up or down. The passing rate covers only observed time.
+
+The card measures check age at the time of the overview. If the last check was at 11:58 and the overview was taken at noon, the card shows “2m ago” even on a device whose clock is a few minutes slow or fast. This applies to the last check shown for both Up and Unknown.
+
+- A check dated after the overview is still treated as unavailable. A monitor without a recorded check still waits for its first check. Jobs waiting for a check-in keep their own message.
+- The age describes that snapshot. If the overview cannot refresh, the card warns you and hides the passing rate. Other views, including the monitor list, are unchanged.
+
+There is no migration. This changes only the display. Monitoring, health decisions, stored checks, reports and alerts are unchanged. You can return to v0.5.105 on the same database. Its card can describe an existing check as missing on a slow device, and it does not explain the last check’s age when health is Unknown.
+
+The release guide retains the v0.5.105 coverage and PDF limits, the v0.5.104 file preview guidance and the extra report CSV rows introduced in v0.5.103. Check older CSV importers before updating. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.105 — 2026-12-27
 
 A monitor can show 100% passing after just three minutes of checks. The monitor card now tells you how much time Uptime actually observed. Every page of a period report also tells you which monitor and report it belongs to.
