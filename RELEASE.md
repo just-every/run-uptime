@@ -1,12 +1,29 @@
-# Release Uptime 0.5.102
+# Release Uptime 0.5.103
 
-If an import of an Uptime monitor file is cut off, you can now open it again, see what was really saved, and finish or undo it. Later edits by a colleague are kept.
+A monitor report now shows the time each response-time row really covers, also on days when the clocks change and for shifts that start part way through an hour. The totals are the same as before.
 
-Open Settings › Backup and files › Past imports. For each Uptime file the review shows the rows it processed, the changes it saved, the changes still pending, and any row that needs a decision. In an invented file of 70 rows with 54 changes, a lost connection after 20 rows left 13 saved and 41 pending. The screen showed exactly that after a restart, and the records agreed.
-- Continue apply finishes the saved review. You do not upload the file again, and nothing is written twice. New monitors arrive paused.
-- If someone edited, removed or took the name of a pending monitor, the review does not continue. Each group of up to 20 rows is saved whole or not at all, so groups before the conflict stay saved.
-- Undo pauses what the import added and restores what it changed. It leaves later edits alone and says how many. An undo that was cut off can be continued too.
-- To correct one group of paused monitors, filter by it and choose Select only these paused monitors. Hidden earlier selections are then left out.
+Uptime groups response times by fixed UTC hours or days. Until now the report printed the start of that UTC group, even when it was earlier than the period you asked for. For March 8, 2026 in Chicago, the 1 day report seemed to begin at 00:00 UTC. It now begins at 06:00 UTC, which is local midnight. A report from 09:17 to 10:45 at 1 hour now reads 09:17 to 10:00 and 10:00 to 10:45.
+- The chart, the table and the PDF show the covered part of each group, and name the UTC group beside it. A row can still contain gaps. A group without samples has no row.
+- Custom range is now in the monitor’s own report control. If a range is refused, or you change the dates while a report loads, your entries and the previous report stay on screen.
+- The new guide “Compare the same week on two monitors” explains dates, repeated and skipped hours, and what to check before you share a report.
+
+If you import the report CSV, check your importer before you update. The CSV has extra rows. The header, every earlier row with its values and order, the grouping keys and the JSON format are unchanged.
+- An importer that reads fixed row numbers, expects a fixed number of rows, or refuses section names it does not know needs a change. The new rows are in between the old ones. Look rows up by section, metric, location and time instead.
+- A real downloaded report with two hourly rows grew from 46 to 55 lines. A shorter test report without an incident summary grew from 30 to 37. Every report gets 6 or 7 extra rows, plus one for each hour or day group.
+- The new sections are latency_window and incident_summary. There are new policy rows (generatedAt, monitorRevision, seriesTime and, except when you pick an imported source, availabilityPercentages) and a new slow row (episodeCount).
+- The at value of a latency_series row is still the start of the UTC group. It is not the start of the covered time. To get that, find the latency_window row for the same monitor and location whose value equals that at. Its at and ended_at are the covered start and the end, which is not included.
+- A file saved from the report screen now also has the monitor ID and the resolution in its name. Check any script that looks for the old name.
+- With Raw samples there is no latency_window row. Each row is one completed check, and two locations can finish at the same moment.
+
+None of the Run Edit Run products we searched reads this CSV. We cannot know about your own importers, spreadsheets or scripts.
+
+There is no migration. Monitors, schedules, alerts, permissions and stored results do not change. This was tested with invented monitors on local databases. It was not tested on a hosted database.
+
+Going back to v0.5.102. This is safe on the same database, without a restore. The report then prints the UTC group start again, and the CSV loses the extra rows. If you changed an importer to need latency_window, change it back first.
+
+The advice for v0.5.102 and v0.5.101 still applies. Before you go back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Interrupted monitor imports, since v0.5.102
 
 You decide about a review that failed part way. Uptime does not close it for you.
 - Keep the saved part: leave the old review where it is, and preview a file with only the rows that are still missing. The old review stays in the list as failed. There is no button to close it.
@@ -14,15 +31,11 @@ You decide about a review that failed part way. Uptime does not close it for you
 
 On the command line, batches prints the same counts and the exact command that continues a local file. If the file or the installation changed since your preview, preview again. A digest from v0.5.101 also needs a new preview.
 
-There is no migration, and no setting, alert or permission changes. This was tested with invented paused monitors on local databases, also with the largest file of 500 rows. It was not tested on a hosted database.
-
-Going back to v0.5.101. This is safe on the same database, without a restore. Never rewind the database or apply old files again to go back. First open Past imports in v0.5.102 and settle every review that is partly applied, failed or being undone. Finish it, undo it, or write down its batch ID and what is still pending, because v0.5.101 cannot show this.
+Going back to v0.5.101, from v0.5.102 or later. This is safe on the same database, without a restore. Never rewind the database or apply old files again to go back. First open Past imports in v0.5.102 or later and settle every review that is partly applied, failed or being undone. Finish it, undo it, or write down its batch ID and what is still pending, because v0.5.101 cannot show this.
 - v0.5.101 calls a partly applied review applied. It shows the saved monitors but not the pending rows, and it cannot continue the review.
 - Its Undo of a partial review works, but stops after about 20 monitors with the message “The import stopped”. Reload and choose Undo again until the button is gone.
 - Do not upload the same file again there. The pending rows would be saved as a second import, and the first review can then no longer continue.
-- A review that you leave alone is unchanged when you return to v0.5.102, and can be continued.
-
-The advice for v0.5.101 still applies. Compare reports that include imported UptimeRobot outages, and never put v0.5.100 or an earlier version back on this database.
+- A review that you leave alone is unchanged when you return to v0.5.102 or later, and can be continued.
 
 ## Reports from imported history, since v0.5.101
 
@@ -48,13 +61,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrades to v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrades to v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.101, the source is `1af272023a7421b97b8fcaac4513fb4538caebd0`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.102, the source is `5c873a2a4d29dc241e1f336c0cc51ffa12d43f1b`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

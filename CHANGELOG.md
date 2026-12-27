@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.103 — 2026-12-27
+
+A monitor report now shows the time each response-time row really covers, also on days when the clocks change and for shifts that start part way through an hour. The totals are the same as before.
+
+Uptime groups response times by fixed UTC hours or days. Until now the report printed the start of that UTC group, even when it was earlier than the period you asked for. For March 8, 2026 in Chicago, the 1 day report seemed to begin at 00:00 UTC. It now begins at 06:00 UTC, which is local midnight. A report from 09:17 to 10:45 at 1 hour now reads 09:17 to 10:00 and 10:00 to 10:45.
+- The chart, the table and the PDF show the covered part of each group, and name the UTC group beside it. A row can still contain gaps. A group without samples has no row.
+- Custom range is now in the monitor’s own report control. If a range is refused, or you change the dates while a report loads, your entries and the previous report stay on screen.
+- The new guide “Compare the same week on two monitors” explains dates, repeated and skipped hours, and what to check before you share a report.
+
+If you import the report CSV, check your importer before you update. The CSV has extra rows. The header, every earlier row with its values and order, the grouping keys and the JSON format are unchanged.
+- An importer that reads fixed row numbers, expects a fixed number of rows, or refuses section names it does not know needs a change. The new rows are in between the old ones. Look rows up by section, metric, location and time instead.
+- A real downloaded report with two hourly rows grew from 46 to 55 lines. A shorter test report without an incident summary grew from 30 to 37. Every report gets 6 or 7 extra rows, plus one for each hour or day group.
+- The new sections are latency_window and incident_summary. There are new policy rows (generatedAt, monitorRevision, seriesTime and, except when you pick an imported source, availabilityPercentages) and a new slow row (episodeCount).
+- The at value of a latency_series row is still the start of the UTC group. It is not the start of the covered time. To get that, find the latency_window row for the same monitor and location whose value equals that at. Its at and ended_at are the covered start and the end, which is not included.
+- A file saved from the report screen now also has the monitor ID and the resolution in its name. Check any script that looks for the old name.
+- With Raw samples there is no latency_window row. Each row is one completed check, and two locations can finish at the same moment.
+
+None of the Run Edit Run products we searched reads this CSV. We cannot know about your own importers, spreadsheets or scripts.
+
+There is no migration. Monitors, schedules, alerts, permissions and stored results do not change. This was tested with invented monitors on local databases. It was not tested on a hosted database.
+
+Going back to v0.5.102. This is safe on the same database, without a restore. The report then prints the UTC group start again, and the CSV loses the extra rows. If you changed an importer to need latency_window, change it back first.
+
+The advice for v0.5.102 and v0.5.101 still applies. Before you go back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.102 — 2026-12-27
 
 If an import of an Uptime monitor file is cut off, you can now open it again, see what was really saved, and finish or undo it. Later edits by a colleague are kept.
