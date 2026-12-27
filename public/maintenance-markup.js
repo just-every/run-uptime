@@ -24,11 +24,43 @@ export function plannerFields(timeZone,start,fromDate,untilDate){
  <label class="dialog-field">Duration (elapsed minutes)<input type="number" name="duration" id="maintenance-duration" min="1" max="1440" step="1" value="60" required></label>
  <p class="ui-helper" id="maintenance-calendar-policy">Weekly windows skip a nonexistent local time when clocks move forward and use the first occurrence when clocks repeat. Duration is fixed elapsed minutes, so the local end time can shift. One-time windows use the first repeated start time; a nonexistent start must be changed.</p>`;
 }
-export function previewMarkup(preview){
- const zone=preview.window.timeZone;
- return `<h3 id="maintenance-preview-heading">Review maintenance</h3><p><strong>${escape(preview.window.name)}</strong> · ${escape(modeDescription(preview.window.mode))}</p><p>${escape(windowDescription(preview.window))}</p><p>Only these ${preview.monitors.length} selected monitors will change. Later group changes do not expand this selection.</p>
- <ul class="maintenance-revisions" tabindex="0" aria-label="Reviewed monitors">${preview.monitors.map(m=>`<li>${escape(m.name)}</li>`).join('')}</ul>
- <p>Preview period: ${escape(maintenanceTime(preview.from,zone))} – ${escape(maintenanceTime(preview.to,zone))}. All times below use ${escape(zone)}.</p>
- <p>${preview.occurrences.length} calendar occurrence${preview.occurrences.length===1?'':'s'}. Repeated hours use the first occurrence; nonexistent hours are skipped. Duration uses fixed elapsed minutes.</p>
- <ol class="maintenance-occurrences" tabindex="0" aria-label="Preview occurrences">${preview.occurrences.map(o=>o.status==='skipped-gap'?`<li>${escape(o.localDate)} ${escape(o.localTime)} — skipped: this local time does not exist.</li>`:`<li>${escape(maintenanceTime(o.startsAt,zone))} – ${escape(maintenanceTime(o.endsAt,zone))}${o.status==='first-repeat'?`<strong> · First repeated time</strong>; the second start at ${escape(maintenanceTime(o.repeatedStartsAt,zone))} is skipped.`:''}<span class="maintenance-utc">UTC: ${escape(new Date(o.startsAt).toISOString())} – ${escape(new Date(o.endsAt).toISOString())}</span></li>`).join('')}</ol>${preview.occurrences.length?'':'<p>No windows occur in this preview period.</p>'}`;
+function elapsedTime(ms,showHours=false){
+ const minutes=Math.floor(ms/60000),seconds=ms%60000/1000;
+ const hours=showHours?Math.floor(minutes/60):0,rest=minutes-hours*60;
+ return [hours&&`${hours}\u00a0h`,rest&&`${rest}\u00a0min`,seconds&&`${seconds}\u00a0s`].filter(Boolean).join(' ')||'0\u00a0min';
+}
+
+export function previewMarkup({window,monitors,occurrences,from,to}){
+ const zone=window.timeZone,local=at=>escape(maintenanceTime(at,zone));
+ const schedule=escape(windowDescription(window)).replace(/\b\d{4}-\d\d-\d\d\b/g,'<time>$&</time>');
+ // Count each supplied start once, even when the clock repeats or several monitors share it.
+ let starts=0,elapsed=0;
+ const rows=occurrences.map(o=>{
+  if(o.status==='skipped-gap')return `<li class="maintenance-gap"><strong>Skipped</strong>
+   <div>${escape(o.localDate)} ${escape(o.localTime)} · This local time does not exist.</div></li>`;
+  const duration=o.endsAt-o.startsAt;
+  starts++;
+  elapsed+=duration;
+  const start=escape(new Date(o.startsAt).toISOString()),end=escape(new Date(o.endsAt).toISOString());
+  return `<li><div class="maintenance-start"><strong>Start ${starts}</strong> ${elapsedTime(duration)}</div>
+   <div><time datetime="${start}">${local(o.startsAt)}</time> – <time datetime="${end}">${local(o.endsAt)}</time>
+    <span class="maintenance-utc">UTC <time>${start}</time> – <time>${end}</time></span>
+    ${o.status==='first-repeat'?`<strong>First occurrence of a repeated time.</strong> No second start at ${local(o.repeatedStartsAt)}.`:''}</div></li>`;
+ }).join('');
+ return `<header>
+  <h3 id="maintenance-preview-heading">Maintenance preview</h3>
+  <p><strong>${escape(window.name)}</strong> · ${escape(modeDescription(window.mode))}</p>
+  <p><strong>${window.weekly?'Weekly':'One-time'}</strong> · ${schedule}</p>
+ </header>
+ <dl class="ui-dl maintenance-totals">
+  <div><dt>Dates reviewed</dt><dd>${occurrences.length}</dd></div>
+  <div><dt>Starts</dt><dd>${starts}</dd></div>
+  <div><dt>Skipped dates</dt><dd>${occurrences.length-starts}</dd></div>
+  <div><dt>Total elapsed</dt><dd>${elapsedTime(elapsed)}${elapsed>=3600000?` <small>(${elapsedTime(elapsed,true)})</small>`:''}</dd></div>
+ </dl>
+ <p class="maintenance-period"><strong>Preview period</strong> · <span>${local(from)}</span> – <span>${local(to)}</span></p>
+ <p><strong>${monitors.length} selected monitor${monitors.length===1?'':'s'}</strong> · Later group changes won’t add monitors to this selection.</p>
+ <ul class="maintenance-revisions" tabindex="0" aria-label="Reviewed monitors">${monitors.map(m=>`<li>${escape(m.name)}</li>`).join('')}</ul>
+ ${rows?`<h4>Local times in ${escape(zone)}</h4>
+ <ol class="maintenance-occurrences" tabindex="0" aria-label="Preview occurrences">${rows}</ol>`:'<p>No dates fall in this preview period.</p>'}`;
 }
