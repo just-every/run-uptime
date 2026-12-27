@@ -168,4 +168,34 @@ export async function provePeriodReport(page,origin,monitor){
  await page.locator('#report-back').click();await page.locator('#report-generate').waitFor();
  assert.equal(await page.locator('#monitor-page #report-results').count(),0,'the monitor never grows by the generated report');
  assert.equal(await page.locator('#monitor-page .report-snapshot').count(),0);
+ await checkCustomReport(page,snapshot);
+ await page.locator('#report-back').click();await page.locator('#report-generate').waitFor();
+}
+
+// Reuse a measured completion, so the first UTC day contains a sample right at the requested start.
+export async function checkCustomReport(page,raw){
+ const from=raw.latency.series[0].at,to=raw.period.to;
+ await page.locator('#report-period').selectOption('custom');await page.locator('#report-generate').click();
+ await page.locator('#report-from').fill(new Date(from).toISOString());
+ await page.locator('#report-to').fill(new Date(to).toISOString());
+ await page.locator('#report-bucket').selectOption('1d');await page.locator('#report-generate').click();
+ const download=async format=>{
+  const pending=page.waitForEvent('download');await page.locator('#report-'+format).click();
+  return readFile(await (await pending).path(),'utf8');
+ };
+ const report=JSON.parse(await download('json'));
+ assert.deepEqual([report.period.from,report.period.to],[from,to]);
+ const days=report.latency.series;
+ assert.equal(days[0]?.at,new Date(from).setUTCHours(0,0,0,0),'the UTC grouping key survives a partial day');
+ assert.equal(days.reduce((sum,day)=>sum+day.count,0),report.latency.statistics.count);
+ const rows=await page.locator('#report-series tbody tr').evaluateAll(rows=>rows.map(row=>[
+  ...Array.from(row.querySelectorAll('time'),time=>Date.parse(time.dateTime)),Number(row.cells[2].textContent),
+ ]));
+ assert.equal(rows[0]?.[0],from,'the first sample at the inclusive start is in the displayed interval');
+ assert.deepEqual(rows,days.map(day=>[Math.max(from,day.at),Math.min(to,day.to),day.count]));
+ const windows=(await download('csv')).split('\r\n').filter(line=>line.startsWith('latency_window,')).map(line=>{
+  const [bucket,,,start,end]=line.split(',').slice(-6);
+  return [Number(bucket),Number(start),Number(end)];
+ });
+ assert.deepEqual(windows,days.map(day=>[day.at,Math.max(from,day.at),Math.min(to,day.to)]));
 }

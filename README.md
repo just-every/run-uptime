@@ -261,6 +261,10 @@ Before browser verification, install the browser matching the checkout’s pinne
 
 See [CONTRACT.md](CONTRACT.md) for guarantees, [BASELINE.md](BASELINE.md) for shared baseline evidence, [ACCEPTANCE.md](ACCEPTANCE.md) for validation requirements, [OPERATIONS.md](OPERATIONS.md) for setup and delivery operations. `~/.local/bin/rer verify` runs local build, type, and runtime checks; those checks alone do not establish hosted operation or recipient acceptance.
 
+## Review a week of uptime
+
+On a monitor, open **Reports → Custom range → Choose dates**. For a Monday–Sunday review, set your time zone and enter the dates of two consecutive Mondays. Use the same dates and zone for each monitor. See [period reports](docs/monitors.md#period-reports-and-v1-reads) for help reading partial intervals and gaps and sharing the chart with a JSON, CSV or PDF download.
+
 ## Delegate monitoring through MCP
 
 After pairing and authorization, use the resource and scopes Business issued. Discover the available actions with `tools/list`. For a monitor operator, request `uptime:read` and `uptime:operate`. A monitoring read key cannot make changes. The [monitor guide](docs/monitors.md#operate-monitors-through-mcp) covers setup, revision checks, review and recovery.

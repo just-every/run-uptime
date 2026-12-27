@@ -5,13 +5,16 @@ import {renderJobRuns} from './report-jobs.js';
 import {installationZone,zoneChoices} from './installation-zone.js';
 import {locationNamer} from './monitor-rules.js';
 const options=values=>values.map(([value,label])=>`<option value="${escape(value)}">${escape(label)}</option>`).join('');
-const periods=[['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days'],['90d','Last 90 days'],['mtd','Month to date'],['qtd','Quarter to date'],['ytd','Year to date'],['last-month','Last month']];
+const periods=[['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days'],['90d','Last 90 days'],['mtd','Month to date'],['qtd','Quarter to date'],['ytd','Year to date'],['last-month','Last month'],['custom','Custom range']];
 
 // The monitor keeps only the short entry control. Detailed filters and the
 // generated snapshot belong to a full-width view of its authenticated document.
 export const reportControl=monitor=>`<form id="monitor-report-control" class="report-control" data-owned="${escape(monitor.id)}"><label for="report-period">Period<select id="report-period" name="period">${options(periods)}</select></label><button id="report-generate" class="primary" type="submit">Generate report</button></form>`;
 export function mountReportControl(area,monitor){
  const form=area.querySelector('#monitor-report-control');if(!firstMount(form))return;
+ form.elements.period.addEventListener('change',()=>{
+  form.querySelector('button').textContent=form.elements.period.value==='custom'?'Choose dates':'Generate report';
+ });
  form.addEventListener('submit',event=>{
   event.preventDefault();
   const params=new URLSearchParams({view:'report',period:form.elements.period.value});
@@ -30,20 +33,21 @@ export function renderPeriodReport({header,actions,area,monitor,api,runners,moni
 
 function formMarkup(monitor,probeName){
  const locations=['all',...new Set(monitor.definition.probes??[])];
- return `<details class="report-options"><summary id="report-heading">Change period or filters</summary><p>A fixed snapshot of scheduled checks. <a href="/docs/read-api">Monitoring API and CSV guide</a></p>
+ return `<details class="report-options"><summary id="report-heading">Change period or filters</summary><p>A fixed snapshot of scheduled checks. <a href="/docs/monitors#period-reports-and-v1-reads">How to read and export a report</a></p>
  <form id="monitor-report-form" class="report-form">
- <label for="report-period">Period<select id="report-period" name="period">${options([...periods,['custom','Custom range']])}</select></label>
+ <label for="report-period">Period<select id="report-period" name="period">${options(periods)}</select></label>
  <label for="report-zone">Time zone<input id="report-zone" name="timeZone" list="report-zones" value="${escape(installationZone())}" required aria-describedby="report-zone-help"><datalist id="report-zones">${options(zoneChoices().map(zone=>[zone,zone]))}</datalist></label>
- <p id="report-zone-help" class="report-help">Custom times use this zone. Include a UTC offset when a daylight-saving time repeats.</p>
+ <p id="report-zone-help" class="report-help">Last 7 days spans 168 hours ending now. For a calendar week, choose Custom range and enter dates seven days apart in this zone.</p>
  <div id="report-custom-range" class="report-custom-range" hidden>
- <label for="report-from">From (inclusive)<input id="report-from" name="from" type="text" placeholder="2026-10-01T00:00" required disabled aria-describedby="report-zone-help"></label>
- <label for="report-to">To (exclusive)<input id="report-to" name="to" type="text" placeholder="2026-10-08T00:00" required disabled aria-describedby="report-zone-help"></label></div>
+ <label for="report-from">From (inclusive)<input id="report-from" name="from" type="text" placeholder="2026-10-01T00:00" required disabled aria-describedby="report-range-help"></label>
+ <label for="report-to">To (exclusive)<input id="report-to" name="to" type="text" placeholder="2026-10-08T00:00" required disabled aria-describedby="report-range-help"></label>
+ <p id="report-range-help" class="report-help">Enter a date (2026-10-01) for local midnight or include a time (2026-10-01T09:17). End at the following midnight to include a whole day. For a repeated or skipped time, specify a UTC offset, as in 2026-11-01T01:30-05:00 for the first 1:30 AM in Chicago.</p></div>
  <label for="report-location">Response-time location<select id="report-location" name="location">${options(locations.map(id=>[id,id==='all'?'All locations':probeName(id)]))}</select></label>
  <label for="report-bucket">Response-time resolution<select id="report-bucket" name="bucket">${options([['5m','5 minutes'],['raw','Raw samples'],['1m','1 minute'],['1h','1 hour'],['1d','1 day']])}</select></label>
  <label for="report-root-cause">Incident root-cause category<select id="report-root-cause" name="rootCause"><option value="">All categories</option></select></label>
  <label for="report-use-sla" class="report-sla-toggle"><input id="report-use-sla" type="checkbox">Include an SLA target</label>
  <label for="report-sla" id="report-sla-label" hidden>SLA target (%)<input id="report-sla" name="sla" type="number" min="0.000001" max="100" step="any" value="99.9" required disabled></label>
- <p class="report-help">The location filters response times only.</p>
+ <p class="report-help">Location filters response times only. For more than 10,000 points, choose a shorter range or a coarser resolution.</p>
  <button id="report-generate" class="primary" type="submit">Generate report</button></form></details>
  <p id="report-status" role="status" aria-live="polite"></p><p id="report-error" role="alert" hidden></p>
  <div id="report-results"></div>`;
@@ -66,35 +70,57 @@ function focusReportPage(results,action){
 function bindReport(panel,monitor,api,probeName,monitoringOnly){
  let snapshot=null,seriesPage=0,incidentPage=0,jobsPage=0;
  const form=panel.querySelector('form'),results=panel.querySelector('#report-results');
+ const filters=panel.querySelector('.report-options'),generate=panel.querySelector('#report-generate');
  const status=panel.querySelector('#report-status'),error=panel.querySelector('#report-error');
  const endpoint=`/api/v1/monitors/${encodeURIComponent(monitor.id)}/report`;
  const showError=problem=>{error.textContent=problem instanceof Error?problem.message:String(problem);error.hidden=false};
  const field=name=>form.elements.namedItem(name);
  if(!monitoringOnly)api('/api/incident-settings').then(settings=>{for(const category of settings.categories)field('rootCause').add(new Option(category.label,category.id))},problem=>showError(problem));
  const resetError=()=>{error.hidden=true;error.textContent=''};
- panel.querySelector('#report-period').addEventListener('change',()=>{
+ function syncRange(){
   const custom=field('period').value==='custom';panel.querySelector('#report-custom-range').hidden=!custom;
   for(const name of ['from','to'])field(name).disabled=!custom;
- });
+ }
+ field('period').addEventListener('change',syncRange);
+ syncRange();
  panel.querySelector('#report-use-sla').addEventListener('change',event=>{
   panel.querySelector('#report-sla-label').hidden=!event.target.checked;field('sla').disabled=!event.target.checked;
  });
+ const query=()=>{
+  const params=new URLSearchParams(new FormData(form));
+  if(!params.get('rootCause'))params.delete('rootCause');
+  return params.toString();
+ };
  form.addEventListener('submit',async event=>{
-  event.preventDefault();resetError();const button=panel.querySelector('#report-generate');button.disabled=true;
+  event.preventDefault();
+  if(generate.disabled)return;
+  resetError();generate.disabled=true;
+  const submitted=query();
+  // Keep the draft visible if someone edits it while the previous range loads.
+  const keepNewerEdits=()=>{
+   if(submitted===query())return false;
+   filters.open=true;
+   status.textContent='Dates or filters changed. Generate again to apply them.'+(snapshot?' The previous snapshot is still shown.':'');
+   return true;
+  };
   status.textContent='Generating report…';
   try{
-   const params=new URLSearchParams(new FormData(form));if(!params.get('rootCause'))params.delete('rootCause');
-   const report=await api(`${endpoint}?${params}`);
+   const report=await api(`${endpoint}?${submitted}`);
+   if(keepNewerEdits())return;
    const markup=renderReport(report,probeName);
    snapshot=report;seriesPage=0;incidentPage=0;jobsPage=0;results.innerHTML=markup;
    for(const id of report.latency.availableLocations){
     if(!Array.from(field('location').options).some(option=>option.value===id))field('location').add(new Option(probeName(id),id));
    }
    status.textContent='Report generated.';
-   panel.querySelector('.report-options').open=false;
+   filters.open=false;
    const heading=results.querySelector('h2');heading.tabIndex=-1;heading.focus();
-  }catch(problem){status.textContent=snapshot?'The previous snapshot is still shown.':'No report generated.';showError(problem)}
-  finally{button.disabled=false}
+  }catch(problem){
+   if(keepNewerEdits())return;
+   filters.open=true;
+   status.textContent=snapshot?'The previous snapshot is still shown.':'No report generated.';showError(problem);
+  }
+  finally{generate.disabled=false}
  });
  results.addEventListener('click',async event=>{
   const button=event.target.closest('button[data-report-action]');if(!button||!snapshot)return;
@@ -113,7 +139,7 @@ function bindReport(panel,monitor,api,probeName,monitoringOnly){
   }
   resetError();button.disabled=true;
   try{
-   const filename=`uptime-report-${snapshot.period.from}-${snapshot.period.to}`;
+   const filename=`uptime-report-${snapshot.period.from}-${snapshot.period.to}-${snapshot.monitor.id}-${snapshot.latency.bucket}`;
    if(action==='json')saveBlob(new Blob([JSON.stringify(snapshot,null,2)+'\n'],{type:'application/json'}),filename+'.json');
    if(action==='csv'||action==='pdf'){
     const {period,latency}=snapshot;
@@ -133,10 +159,15 @@ export function mountReportPanel(area,monitor,api,runners,{generate=false,monito
   const css=document.createElement('link');css.rel='stylesheet';css.href='/report.css';css.dataset.periodReport='';document.head.append(css);
  }
  const panel=area.querySelector('#monitor-report');if(!firstMount(panel))return;
- const probeName=locationNamer(monitor.definition,runners);panel.innerHTML=formMarkup(monitor,probeName);bindReport(panel,monitor,api,probeName,monitoringOnly);
- if(generate){
-  const period=new URLSearchParams(location.search).get('period');
-  if(periods.some(([value])=>value===period))panel.querySelector('#report-period').value=period;
-  panel.querySelector('form').requestSubmit();
+ const probeName=locationNamer(monitor.definition,runners);panel.innerHTML=formMarkup(monitor,probeName);
+ const period=generate?new URLSearchParams(location.search).get('period'):null;
+ if(periods.some(([value])=>value===period))panel.querySelector('#report-period').value=period;
+ bindReport(panel,monitor,api,probeName,monitoringOnly);
+ if(!generate)return;
+ if(period==='custom'){
+  panel.querySelector('.report-options').open=true;
+  panel.querySelector('#report-from').focus();
+  return;
  }
+ panel.querySelector('form').requestSubmit();
 }

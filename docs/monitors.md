@@ -181,9 +181,28 @@ When a failure is confirmed, [notifications](/docs/notifications) tell you.
 
 ## Period reports and v1 reads
 
-Each monitor has a **Period report** panel. Choose 24 hours, 7, 30 or 90 days, or a custom range, an IANA time zone, location and latency resolution. Generate a snapshot, inspect its timestamp, and download JSON or CSV. Local times use the selected zone; daylight-saving gaps and repeated times require an explicit UTC offset. Fixed latency buckets align to UTC and display in your selected zone.
+### Compare the same week on two monitors
 
-Passing is healthy time divided by observed scheduled time (healthy plus not passing). Unknown, maintenance and paused seconds remain separate; they do not turn into passing time. An optional SLA target uses this same explicit denominator and cannot certify unobserved time. Incident duration measures confirmed incident transitions, which differs from the per-slot not-passing total. Manual runs and retry attempts never add denominator time.
+1. Open the first monitor and expand **Reports**. **Last 7 days** ends when you generate the report and always covers 168 hours. For a completed week, select **Custom range** and **Choose dates**.
+2. On the report page, set **Time zone** and enter both dates. For Monday through Sunday in Chicago, try `America/Chicago`, **From** `2026-03-02` and **To** `2026-03-09`. A date means local midnight. The start counts and the end is excluded, so the next Monday belongs to the next report. This week lasts 167 hours because the clocks move forward.
+3. Choose a response-time resolution and **Generate report**. The location choice filters response times only. Check the monitor, range, zone and generation time above the results. Use **Back to monitor** and repeat on the second monitor with the same dates, zone and resolution.
+4. For a closer look, open **Change period or filters** and edit both ends. Use `2026-03-08T09:17` through `2026-03-08T10:45` for an 88-minute interval. If generation fails, the previous snapshot and its downloads still describe the previous range. Correct the fields and generate again. For a point-limit error try **1 hour** or **1 day**.
+
+A local time can repeat or be skipped. In Chicago, `2026-11-01T01:30-05:00` selects the first 1:30 a.m. and `2026-11-01T01:30-06:00` selects the second. For a skipped time, choose an existing time or specify the intended instant with an offset. Check the resulting local times before sharing.
+
+### Read the chart and save the evidence
+
+The chart and table show one page at a time. With **1 hour** in the 88-minute example, samples go into 09:17–10:00 and 10:00–10:45. The first group still belongs to the 14:00 UTC bucket. Each bar spans the part of that bucket inside the request. Its dot gives the p95 for the samples there. A bucket can contain gaps. Empty buckets have no point. The report's sample count and percentiles cover all pages. Check the vertical scale before comparing charts for different monitors.
+
+**Raw samples** shows each completion time and location. The console shows location names and downloads use IDs. Match the rows in order with the entries in the JSON snapshot’s `latency.series`, counting across pages. Keep the names with the file if a colleague needs them. Two locations can finish at the same instant.
+
+With **1 day**, buckets start at UTC midnight. A Chicago report for March 8, 2026 starts at 06:00 UTC and ends at 05:00 UTC the next day. The two parts are 18 and 5 hours. On November 1, 2026 the parts are 19 and 6 hours. Use **Entire period** for elapsed time and **Observed denominator** for the time with evidence.
+
+Uptime is Healthy time divided by observed scheduled time (Healthy plus not passing). An optional SLA target uses the same denominator. Unknown, maintenance and paused time stay separate. JSON and CSV give the not-passing and Unknown percentages as shares of the entire period. Confirmed incident duration can differ from the not-passing total. Slow time is separate. Manual runs and retries never add denominator time.
+
+Use **Download JSON snapshot** for an exact copy of the displayed report. **Download CSV for this range** and **Download PDF for this range** read the same bounds and filters again. Late evidence can change the figures. Compare generation times, monitor revisions and sample counts. Save the tables with the chart so the next reader can check individual values and gaps. See [how to match each exported row to its interval](/docs/read-api#response-time-rows-in-period-reports).
+
+### Read a monitor report through the API
 
 The authenticated owner-session API returns the same figures:
 
@@ -194,7 +213,7 @@ The authenticated owner-session API returns the same figures:
 
 For example, `/api/v1/monitors/ID/report?period=30d&timeZone=America%2FChicago&sla=99.9&bucket=1h&location=all`. A custom period takes `period=custom&from=2026-10-01T00:00:00-05:00&to=2026-10-15T00:00:00-05:00`; percent-encode query values in a client. `format=csv` or `Accept: text/csv` downloads report CSV. `format=pdf` or `Accept: application/pdf` downloads a paginated PDF of the same period, with coverage, SLA, Slow time, latency rows, incidents/root causes and heartbeat runs. The console offers the same PDF download. PDF exports use a bundled Noto Sans font; unsupported characters and reports exceeding 200 pages refuse explicitly rather than omit text or rows. Choose a shorter period or coarser response-time resolution for a smaller PDF. Latency supports `raw`, `1m`, `5m`, `1h` and `1d`, with min, mean, p50, p95, p99 and max. Percentiles use nearest rank. A response over 10,000 points refuses with HTTP 400 instead of truncating; select a coarser resolution. Incidents include every confirmed outage overlapping the period, rather than the monitor page's latest-100 list.
 
-These reads accept an authorized operator session or a `monitoring:read` key scoped to selected monitors or tags. The [read API guide](/docs/read-api) covers bulk reads, per-key limits and incident pagination. UptimeRobot's uptime ratios map to `/uptime`, response times to `/response-times`, and log-style incident information to the `incidents` section of `/report`. Heartbeat reports also show a paged run table: server receipt/start times in the selected zone, immutable revision/sequence, outcome, duration, exit code, late-run flag and redacted output. The generated table stays fixed across console refreshes. Imported source history, service aggregation and scheduled report delivery remain contract gaps.
+These reads accept an authorized operator session or a `monitoring:read` key scoped to selected monitors or tags. The [read API guide](/docs/read-api) covers bulk reads, per-key limits and incident pagination. UptimeRobot's uptime ratios map to `/uptime`, response times to `/response-times`, and log-style incident information to the `incidents` section of `/report`. Heartbeat reports also show a paged run table: server receipt/start times in the selected zone, immutable revision/sequence, outcome, duration, exit code, late-run flag and redacted output. The generated table stays fixed across console refreshes. For a service with multiple monitors, [service reports](/docs/read-api#service-reports) sum observed monitor-time and retain separate member response times. See [scheduled reports](/docs/scheduled-reports) for future delivery.
 
 ## Organize and operate the catalog
 

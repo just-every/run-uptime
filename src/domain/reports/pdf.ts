@@ -1,10 +1,14 @@
 import type {MonitorReport} from './index.server.ts'
+import {bucketWindow} from './export.ts'
 import {PdfReportWriter} from './pdf-layout.ts'
 
 /** A downloadable view of the same period snapshot as JSON/CSV; no independent health calculation. */
 export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,origin:string){
  const pdf=await PdfReportWriter.create(assets,origin),zone=report.period.timeZone
- const at=(value:number|null)=>value===null?'Not reported':new Intl.DateTimeFormat('en-US',{timeZone:zone,dateStyle:'medium',timeStyle:'long'}).format(value)
+ const dateOptions={timeZone:zone,year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'} as const
+ const seconds=new Intl.DateTimeFormat('en-US',dateOptions)
+ const precise=new Intl.DateTimeFormat('en-US',{...dateOptions,fractionalSecondDigits:3})
+ const at=(value:number|null)=>value===null?'Not reported':(value%1000?precise:seconds).format(value)
  const number=(value:unknown)=>value===null?'Unknown':String(value)
  const duration=(value:number|null)=>value===null?'Not reported':`${value/1000} seconds (${value} ms)`
  pdf.text(report.monitor.name,20,10)
@@ -44,12 +48,19 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
  pdf.text('Slow time does not reduce uptime or the SLA result.')
  for(const episode of report.slow.episodes)pdf.text(`${at(episode.startedAt)} to ${at(episode.endedAt)} / period overlap: ${duration(episode.durationInPeriodMs)}${episode.imported?' / imported history':''}\n${episode.explanation}`)
  pdf.heading('Response times')
- pdf.text(`Location: ${report.latency.location} / resolution: ${report.latency.bucket} / bucket alignment: ${report.latency.bucketAlignment}`)
+ const raw=report.latency.bucket==='raw'
+ pdf.text(`Location: ${report.latency.location} / resolution: ${report.latency.bucket}${raw?'':' / bucket alignment: '+report.latency.bucketAlignment}`)
  pdf.text(report.latency.samplePolicy);pdf.text(`Percentile method: ${report.latency.percentileMethod}`)
  for(const [label,metric] of [['Sample count','count'],['Minimum','minMs'],['Mean','meanMs'],['p50','p50Ms'],['p95','p95Ms'],['p99','p99Ms'],['Maximum','maxMs']] as const){const value=report.latency.statistics[metric];pdf.text(`${label}: ${number(value)}${value===null?'':metric==='count'?' samples':' ms'}`)}
- pdf.heading('Response-time samples and buckets')
+ pdf.heading(raw?'Raw response times':'Response-time buckets')
  if(!report.latency.series.length)pdf.text('No eligible samples. Response time is Unknown.')
- for(const point of report.latency.series)pdf.text(`${at(point.at)} to ${at(point.to)} / ${point.location} / ${point.count} samples\nMin ${point.minMs} / mean ${point.meanMs} / p50 ${point.p50Ms} / p95 ${point.p95Ms} / p99 ${point.p99Ms} / max ${point.maxMs} ms`)
+ else if(!raw)pdf.text('Each interval includes its start and excludes its end. Only samples inside the report count. The UTC bucket identifies the group. Gaps can occur within an interval.')
+ for(const point of report.latency.series){
+  const interval=raw?null:bucketWindow(report.period,point)
+  const time=interval?`${at(interval.from)} to ${at(interval.to)}`:`Completed ${at(point.at)}`
+  const bucket=interval?` / UTC bucket ${new Date(point.at).toISOString().slice(0,16).replace('T',' ')}`:''
+  pdf.text(`${time}${bucket}\n${point.location} / ${point.count} ${point.count===1?'sample':'samples'} / Min ${point.minMs} / mean ${point.meanMs} / p50 ${point.p50Ms} / p95 ${point.p95Ms} / p99 ${point.p99Ms} / max ${point.maxMs} ms`)
+ }
  pdf.heading('Incidents in this period')
  const nativeSummary=report.nativeIncidentSummary??report.incidentSummary
  pdf.text(`Confirmed Uptime incidents: ${nativeSummary.count} / period overlap: ${duration(nativeSummary.durationInPeriodMs)}`)

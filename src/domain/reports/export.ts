@@ -9,6 +9,12 @@ function cell(value: unknown): string {
 
 export function reportJson(report: MonitorReport): string { return `${JSON.stringify(report, null, 2)}\n` }
 
+// The UTC key identifies the bucket across reports. Only this part of the
+// bucket was requested. Raw completions have no bucket window.
+export function bucketWindow(period: MonitorReport['period'], point: MonitorReport['latency']['series'][number]) {
+  return { from: Math.max(period.from, point.at), to: Math.min(period.to, point.to) }
+}
+
 /** Every value comes from the same report object returned by the read API. */
 export function reportCsv(report: MonitorReport): string {
   const headers = ['section', 'monitor_id', 'monitor_name', 'from', 'to', 'time_zone', 'metric', 'value', 'unit',
@@ -34,6 +40,13 @@ export function reportCsv(report: MonitorReport): string {
   add('policy', 'samplePolicy', report.latency.samplePolicy)
   add('policy', 'bucket', report.latency.bucket)
   add('policy', 'bucketAlignment', report.latency.bucketAlignment)
+  add('policy', 'generatedAt', report.generatedAt, 'ms')
+  add('policy', 'monitorRevision', report.monitor.revision)
+  if (!report.sourceSelection) add('policy', 'availabilityPercentages', 'uptimePercent uses observedMs. unknownPercent and notPassingPercent use windowMs.')
+  const raw = report.latency.bucket === 'raw'
+  add('policy', 'seriesTime', raw
+    ? 'latency_series.at and ended_at both give the completion time in epoch milliseconds.'
+    : 'Match latency_series.at to latency_window.value by UTC bucket. The window includes its at and excludes its ended_at (epoch milliseconds). Gaps can occur inside a window.')
   for(const segment of report.flowProfiles??[]){
     const key=`revision ${segment.revision}: ${segment.profile.browser}/${segment.profile.device}`
     add('browser_profile','profile',key,'','',segment.from,segment.to)
@@ -43,12 +56,24 @@ export function reportCsv(report: MonitorReport): string {
   for (const [metric, value] of Object.entries(report.availability)) add('availability', metric, value, metric.endsWith('Ms') ? 'ms' : 'percent')
   if (report.sla) for (const [metric, value] of Object.entries(report.sla)) add('sla', metric, value, metric.endsWith('Ms') ? 'ms' : metric.endsWith('Percent') ? 'percent' : '')
   for (const [metric, value] of Object.entries(report.latency.statistics)) add('latency', metric, value, metric === 'count' ? 'samples' : 'ms', report.latency.location)
-  for (const point of report.latency.series) for (const [metric, value] of Object.entries(point)) {
-    if (metric !== 'at' && metric !== 'to' && metric !== 'location') add('latency_series', metric, value, metric === 'count' ? 'samples' : 'ms', point.location, point.at, point.to)
+  for (const point of report.latency.series) {
+    if (!raw) {
+      const { from, to } = bucketWindow(report.period, point)
+      add('latency_window', 'bucketStart', point.at, 'ms', point.location, from, to)
+    }
+    for (const [metric, value] of Object.entries(point)) {
+      if (metric !== 'at' && metric !== 'to' && metric !== 'location') add('latency_series', metric, value, metric === 'count' ? 'samples' : 'ms', point.location, point.at, point.to)
+    }
   }
   add('slow','slowMs',report.slow.slowMs,'ms');
+  add('slow', 'episodeCount', report.slow.episodes.length)
   add('policy','slowPolicy',report.slow.policy);
   for(const episode of report.slow.episodes)add('slow_episode','durationInPeriodMs',episode.durationInPeriodMs,'ms','',episode.startedAt,episode.endedAt,episode.key);
+  const summary = report.nativeIncidentSummary ?? report.incidentSummary
+  if (summary) {
+    add('incident_summary', 'count', summary.count)
+    add('incident_summary', 'durationInPeriodMs', summary.durationInPeriodMs, 'ms')
+  }
   for (const incident of report.incidents) {
     add('incident','rootCauseCategory',incident.rootCause.categoryLabel,'','',incident.startedAt,incident.endedAt,incident.key)
     add('incident','rootCauseAccount',incident.rootCause.text,'','',incident.startedAt,incident.endedAt,incident.key)

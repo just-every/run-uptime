@@ -40,6 +40,9 @@ export class PdfReportWriter {
  text(value:unknown,size=10,spaceAfter=6){
   const text=String(value??'Not reported').replaceAll('\t','    ').replace(/\r\n?/g,'\n'),lines:string[]=[]
   for(const paragraph of text.split('\n')){
+   // Most report rows already fit. Measure each complete line once instead of
+   // shaping every prefix of every timestamp and number in a week's samples.
+   if(this.width(paragraph,size)<=516){lines.push(paragraph.trimEnd());continue}
    let line=''
    for(const word of paragraph.split(/(?<=\s)/u)){
     if(line&&this.width(line+word,size)>516){lines.push(line.trimEnd());line=''}

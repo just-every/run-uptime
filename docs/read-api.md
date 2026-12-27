@@ -82,6 +82,23 @@ Calendar periods begin at the first instant of the selected local calendar date.
 
 `GET /api/v1/monitors/{id}/uptime` and `/report` share the console's calculations and CSV/JSON/PDF exports. Request a larger response-time `bucket`, such as `1d`, when generating a long calendar report. More than 10,000 response-time points is an explicit error, never truncation. `/response-times` supports raw, `1m`, `5m`, `1h` and `1d` resolutions, optional location selection and ranges of at most 90 days. Missing samples are never zero-filled.
 
+### Response-time rows in period reports
+
+Use the same monitor, period, zone, location and resolution when comparing [a monitor report](/docs/monitors#period-reports-and-v1-reads) with a download. JSON and CSV timestamps are Unix epoch milliseconds. A completion at the report start counts. One exactly at the end belongs to the next period.
+
+| View | How to read a response-time row |
+| --- | --- |
+| JSON | For `1m`, `5m`, `1h` and `1d`, `latency.series[].at` identifies the fixed UTC bucket. The included interval starts at the later of `at` and `period.from`. It ends just before the row's `to`, which is already limited to `period.to`. |
+| Monitor report CSV | Each `latency_series` metric keeps that bucket's `at`. Match it to `value` in the `latency_window` row for the same monitor and location. The window's `at` and `ended_at` are the included start and exclusive end. For older files use the later of `from` and `at` through `ended_at` exclusive. |
+| Chart, table and PDF | The local interval shows the portion in the report. The UTC bucket label lets you match it to exports. Even a single sample can produce a row spanning hours. |
+| Raw samples | Each row describes one completion. JSON `at` and `to` coincide, as do CSV `at` and `ended_at`. There is no bucket window. Two locations can complete at the same time. |
+
+For example, a 09:17–10:45 UTC request at `1h` can have rows keyed by 09:00 and 10:00 UTC. They cover 43 and 45 minutes. A different request with the same bucket keys can include different samples. Sum the `count` values in `latency_series` to check the period's sample count. The period percentiles use all eligible samples across the full range. Missing intervals contribute no samples.
+
+The console's JSON download retains the displayed snapshot. CSV and PDF are generated again for its range. Compare `generatedAt` and `monitor.revision` in JSON with the `generatedAt` and `monitorRevision` policy rows in CSV and the header in PDF. The CSV `incident_summary` rows give the native incident count and overlap, including zero.
+
+For Uptime checks, `uptimePercent` and the SLA use `observedMs`. Both `notPassingPercent` and `unknownPercent` use `windowMs`. With one minute failing in ten observed minutes over an hour, uptime is 90% and the not-passing share of the hour is 1.67%. Compare the millisecond totals for exact reconciliation. The SLA result uses the underlying durations before percentage rounding.
+
 ## Incidents as JSON or CSV
 
 `GET /api/v1/incidents` supports monitor, current tag, `from`, `to`, response `state` (`open`, `acknowledged`, `resolved`) and `rootCause` category filters. Pages use stable confirmation order and a maximum `limit` of 100. Follow `nextCursor` in JSON or the `Link: <...>; rel="next"` and `X-Next-Cursor` headers. `Accept: text/csv` or `format=csv` exports exactly that page with the same filters and cursor; continue paging to get the entire selection.

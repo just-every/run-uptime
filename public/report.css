@@ -27,10 +27,20 @@
 .report-pagination > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .report-pagination p { font-size: 13px; }
 .report-chart { margin: 18px 0; }
+.report-chart strong { color: var(--ink); }
 .report-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .report-chart text { fill: var(--muted); font-size: 13px; }
 .report-chart-axis { stroke: var(--line-strong); fill: none; }
 .report-chart-points { fill: var(--ink); }
+.report-chart-points line { stroke: var(--ink); stroke-opacity: .5; stroke-width: 2px; }
+.report-chart-range { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.report-chart-range time:last-child { text-align: right; }
+#report-series td small { display: block; color: var(--muted); margin-top: 4px; }
+@container table-wrap (min-width: 760px) {
+ #report-series th:first-child { width: 26%; }
+ #report-series th:nth-child(3) { width: 10%; }
+ #report-series th:nth-child(5) { width: 19%; }
+}
 .report-table-wrap { container: table-wrap / inline-size; min-width: 0; }
 .report-table-wrap .ui-table { font-size: 13px; table-layout: fixed; }
 .report-table-wrap .ui-table th { white-space: normal; }
@@ -42,6 +52,7 @@
 .report-incident details { margin-top: 12px; }
 @media (max-width: 540px) {
  .period-report-view > .period-report { padding: 18px; }
+ .report-chart text { font-size: 24px; }
  .report-form, .report-custom-range { grid-template-columns: minmax(0, 1fr); }
  .report-facts { grid-template-columns: minmax(0, 1fr); gap: 12px; }
  .report-downloads { align-items: stretch; flex-direction: column; }

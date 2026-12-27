@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "3d057750f266a3274bf2fff33fd194a80595c3af385680ec8181ddcc69204614",
+      "sha256": "710d3f1f8afadec31070c158dd0d156fbe7b8f139c73e21dd8a8f1c468371db2",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -731,7 +731,7 @@
       "executable": false
     },
     "docs/read-api.md": {
-      "sha256": "7508453e88837df48075cea769247ab983be11e33f87ac35c634f0d189cb402b",
+      "sha256": "191b45bc9e3d9f8283c0bf6adf9a7da32942221242d4afcf654726fd54bc848d",
       "executable": false
     },
     "docs/resilient-monitoring.md": {
@@ -1719,7 +1719,7 @@
       "executable": false
     },
     "public/monitor-report.js": {
-      "sha256": "36ec6ea486ba93ac75c942ba7fbdd1d1837beea15a8504a51b1d86a44b307d57",
+      "sha256": "96efd767b0696ef087a999285d975adfe1eb961e5d6a96d7c48ed1cd60667ad7",
       "executable": false
     },
     "public/monitor-rule-edit.js": {
@@ -1791,11 +1791,11 @@
       "executable": false
     },
     "public/report-render.js": {
-      "sha256": "55cccedd593f960af77d0e248ad9b45410f1f45c1907f805063ad07f51c1457f",
+      "sha256": "6bfffc26a044095cc97f21ee23cc7fc8768ca8c6cf02fc620975fbc22b05eaaf",
       "executable": false
     },
     "public/report.css": {
-      "sha256": "3c14db41ce741a9194ab023e095c5c6d48dd79cd093dc903f037600167579621",
+      "sha256": "931257e245dbc4b23e42214f40d881988c2c9a1dcb0884069dc55b9b983bdef6",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -1863,7 +1863,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "319d4e26dc85a5e19e35334ae103760cdc962e16938b8ba92c259986e26f4326",
+      "sha256": "2824c911a9c31c1b5c3cb6dcdb0938c95d10d2916647aaf3431508578f0f1803",
       "executable": false
     },
     "RELEASE.json": {
@@ -7747,7 +7747,7 @@
       "executable": false
     },
     "src/domain/reports/export.ts": {
-      "sha256": "4074230b369d36d06b84bf883e3ddcf74b6da4c71dc2e3e7e477d4723c9a0bbc",
+      "sha256": "05013556bcf2b691ba729eff96ecdf7d190dabcc7ffe687945cda8e89b0a63b7",
       "executable": false
     },
     "src/domain/reports/flow-profiles.server.ts": {
@@ -7771,11 +7771,11 @@
       "executable": false
     },
     "src/domain/reports/pdf-layout.ts": {
-      "sha256": "2d9e0a842c5ab1c0ac1b6365f47d198d9e039b548dab8e02c90729715644b296",
+      "sha256": "3f6a939d2ecd9c835764f6879db56891099ce4d14e8bc293b6082154866e6119",
       "executable": false
     },
     "src/domain/reports/pdf.ts": {
-      "sha256": "f40445615a04c3e313686d28cac911d6d45892b60a7d30af5b394406d478baf0",
+      "sha256": "815987f3b31a0abfeea5643259630ca82bbc96fba8b8e9c7a1aae2a60f0cc55e",
       "executable": false
     },
     "src/domain/reports/period.ts": {
@@ -10439,7 +10439,7 @@
       "executable": false
     },
     "tests/plain-monitor-text-support.mjs": {
-      "sha256": "90055128c04d5bd6324ac8c54a9790937531331b44d572e8cdad0bbf4c0961d2",
+      "sha256": "e8235f9b791224ea9c73fb76da414780caf760a239da1fdf4beacdd88ef8264b",
       "executable": false
     },
     "tests/playwright-custody-support.mjs": {
