@@ -7971,7 +7971,7 @@
       "executable": false
     },
     "src/domain/source-history/apply.server.ts": {
-      "sha256": "f4c0f288daf247c7cb8c88316ce104bed7c85ce6065c2c45a5f501cb48296b21",
+      "sha256": "b8480bde31f4bdba385b05ad4f089a1e72586d0a2bf652537bc6757b8e91f18d",
       "executable": false
     },
     "src/domain/source-history/archive.ts": {
@@ -7987,7 +7987,11 @@
       "executable": false
     },
     "src/domain/source-history/incidents.server.ts": {
-      "sha256": "e95abdf297339354af065e663fbbd0549890cfa90b41d19290a6cc928959144b",
+      "sha256": "d6ad1c980da72ea6b36f110544e573d7d6099ae2c9e98b8132e4296566aee613",
+      "executable": false
+    },
+    "src/domain/source-history/intervals.ts": {
+      "sha256": "580d92ce3bfee10dd002f1b942f12974ee336b4ca0a3187f17ab38222c253c40",
       "executable": false
     },
     "src/domain/source-history/json.ts": {
@@ -8003,11 +8007,11 @@
       "executable": false
     },
     "src/domain/source-history/preview.server.ts": {
-      "sha256": "fed475a36e2f99244fb75d92a3b8594040ead43ecfbcfdcf6a4aa8b367ea9158",
+      "sha256": "b45886b5bcbbe7bfd7bfdd60ad7d2ff00381c345ed968ee48216e4e164cb75b9",
       "executable": false
     },
     "src/domain/source-history/read-selection.ts": {
-      "sha256": "3b19d5082e17a029c6605b1da0d530a3467d0c88459b6337c7458d627cf1117e",
+      "sha256": "cb1f5b5b1cf306c4694f691bfe732ad51a42534cac261e8fae8b4265c35e172b",
       "executable": false
     },
     "src/domain/source-history/response-times.server.ts": {
@@ -8019,7 +8023,7 @@
       "executable": false
     },
     "src/domain/source-history/segments.server.ts": {
-      "sha256": "bb0d7929a6ef088d6516f25e2821fc48ac300fca3d1f2260035754bcde02ee1e",
+      "sha256": "8b4b81c5b23bf81bb50bb1e8802a84b4bd97dc956453db8810e799e7cd45fc41",
       "executable": false
     },
     "src/domain/startup-config.d.mts": {
@@ -10667,7 +10671,7 @@
       "executable": false
     },
     "tests/source-history-support.mjs": {
-      "sha256": "640979d52908f0528834085be89f454b82cfa8de998f5ee5ef45e6b15ab05645",
+      "sha256": "96a9e6f1798cffd6ae155e7ac98c52cdf555cd0d26fce1bf84de951d4b469065",
       "executable": false
     },
     "tests/startup-mail-sender-support.mjs": {
