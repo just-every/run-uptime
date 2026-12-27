@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "710d3f1f8afadec31070c158dd0d156fbe7b8f139c73e21dd8a8f1c468371db2",
+      "sha256": "b38cc9e2b6cf0b721a801c39b92424265a0c6b3bf4f5cfcaf2eb6353883d67be",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -1503,7 +1503,7 @@
       "executable": false
     },
     "public/catalog.js": {
-      "sha256": "238852729c9af3b3eb7df5979626a3fc0da9802991a27cab759aab0f44b3a52a",
+      "sha256": "e5c995fcc3c8acc56c00192fad9f3e00654f30334ac3023178a059e6f508f3f4",
       "executable": false
     },
     "public/cleanup-debt.css": {
@@ -1699,7 +1699,7 @@
       "executable": false
     },
     "public/monitor-list.js": {
-      "sha256": "d20b782133e3de529fa7ebce7c5d99d41612a446b8cce20105e66d4f6492a8bd",
+      "sha256": "175555c8c82bd88b6debc80d40f17db69b17b13675b2d246add4e6a3b10d1357",
       "executable": false
     },
     "public/monitor-page.css": {
@@ -1715,7 +1715,7 @@
       "executable": false
     },
     "public/monitor-recent-checks.js": {
-      "sha256": "e7e554a35413e5d29476a588276f65975c7dab04dd9a1c4e0ee4afc891076bb2",
+      "sha256": "59b8f9da4b01b492282605f2e5590daee579ae98e97edc711a137c808b1d77f8",
       "executable": false
     },
     "public/monitor-report.js": {

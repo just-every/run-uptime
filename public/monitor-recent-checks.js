@@ -33,16 +33,18 @@ function metaLine(parts){
   return name?`<span class="${name}">${body}</span>`:body;
  }).join(' ');
 }
-const timeCell=(when,at)=>`<span class="slot-time"><span class="slot-clock">${when}</span>${hiddenDot}<span class="slot-age">${escape(ago(at))}</span></span>`;
+// History can include a result newer than the overview. Keep its clock without calling it zero seconds old.
+const age=(at,now)=>at>now?'After overview':ago(at,now);
+const timeCell=(when,at,now)=>`<span class="slot-time"><span class="slot-clock">${when}</span>${hiddenDot}<span class="slot-age">${escape(age(at,now))}</span></span>`;
 const resultCell=(state,label)=>`<span class="check-result ui-result ${escape(state)}"><span class="result-label">${label}</span></span>`;
 const rowData=(row,extra='')=>`data-kind="${escape(row.kind)}" data-time="${row.effectiveTime}" data-oldest="${row.oldestTime}"${extra}`;
 
 // A hosted regional check (PROBE-001) names the data center it ran in, as Europe · Cloudflare LHR.
 const attemptResults={pass:['passed','Passed'],target_failure:['failed','Target did not pass'],runner_error:['unknown','Check could not run']};
-function attemptMarkup(o,name,definition){
+function attemptMarkup(o,name,definition,now){
  const [tone,result]=attemptResults[o.outcome]??['unknown','Unknown result'];
  const status=o.protocol?.steps?'Mail protocol':o.apiTransaction?'API transaction':o.flow?`${escape(o.flow.pages)} page${o.flow.pages===1?'':'s'}`:o.protocol!==undefined?escape(protocolFact(o)):o.status?`HTTP <span class="ui-mono">${escape(o.status)}</span>`:'No HTTP status';
- return `<div class="attempt-group"><p class="attempt-line"><span class="attempt-name">${escape(name(o.probe))}${o.placement?.colo?` · Cloudflare ${escape(o.placement.colo)}`:''} attempt ${o.attempt+1}</span><span class="ui-visually-hidden">: </span><span class="ui-result ${tone}">${escape(result)}</span>${slash}<span>${status}</span>${slash}<span>${escape(duration(o.durationMs))}</span>${slash}<span class="attempt-age">${ago(o.completedAt)}</span></p><ul class="attempt-checks">${o.checks.map(c=>`<li><span class="attempt-mark ui-result ui-result--small ${c.pass?'passed':'failed'}">${c.pass?'PASS':'FAIL'}</span> ${escape(checkLabel(c,definition))}: ${escape(checkReason(c,o,definition))}</li>`).join('')}</ul>${o.credentialBinding?`<details class="credential-binding"><summary>Known monitors referencing this credential</summary>${o.credentialBinding.monitorIds.length>1?'<p>This file can serve only one monitor. For the other monitors, create separate owner-only credential files and references, review the intended account, then bind each explicitly.</p>':''}<ul>${o.credentialBinding.monitorIds.map(id=>`<li>${escape(id)}</li>`).join('')}</ul></details>`:''}${o.canary?`<p class="canary-result">External check: ${escape(o.canary.outcome==='pass'?'Passed':o.canary.outcome==='target_failure'?'Failed':'Could not run')}${o.canary.status?` · HTTP ${escape(o.canary.status)}`:''}. ${escape(o.canary.checks.map(check=>check.reason).join('; '))}</p>`:''}${tlsTrustMarkup(o)}${traceMarkup(o)}${transactionTrace(o)}${mailTrace(o)}</div>`;
+ return `<div class="attempt-group"><p class="attempt-line"><span class="attempt-name">${escape(name(o.probe))}${o.placement?.colo?` · Cloudflare ${escape(o.placement.colo)}`:''} attempt ${o.attempt+1}</span><span class="ui-visually-hidden">: </span><span class="ui-result ${tone}">${escape(result)}</span>${slash}<span>${status}</span>${slash}<span>${escape(duration(o.durationMs))}</span>${slash}<span class="attempt-age">${age(o.completedAt,now)}</span></p><ul class="attempt-checks">${o.checks.map(c=>`<li><span class="attempt-mark ui-result ui-result--small ${c.pass?'passed':'failed'}">${c.pass?'PASS':'FAIL'}</span> ${escape(checkLabel(c,definition))}: ${escape(checkReason(c,o,definition))}</li>`).join('')}</ul>${o.credentialBinding?`<details class="credential-binding"><summary>Known monitors referencing this credential</summary>${o.credentialBinding.monitorIds.length>1?'<p>This file can serve only one monitor. For the other monitors, create separate owner-only credential files and references, review the intended account, then bind each explicitly.</p>':''}<ul>${o.credentialBinding.monitorIds.map(id=>`<li>${escape(id)}</li>`).join('')}</ul></details>`:''}${o.canary?`<p class="canary-result">External check: ${escape(o.canary.outcome==='pass'?'Passed':o.canary.outcome==='target_failure'?'Failed':'Could not run')}${o.canary.status?` · HTTP ${escape(o.canary.status)}`:''}. ${escape(o.canary.checks.map(check=>check.reason).join('; '))}</p>`:''}${tlsTrustMarkup(o)}${traceMarkup(o)}${transactionTrace(o)}${mailTrace(o)}</div>`;
 }
 // What a slot row says it is: its result word, and in the meta how it ended, when it was due if it ran late, its
 // attempts, and the revision it came from when the monitor was edited, paused or resumed since (its result is real but
@@ -65,16 +67,16 @@ function slotMeta(row,revision,name){
  if(Number.isSafeInteger(s.revision)&&s.revision<revision)parts.push('before your last edit');
  return metaLine(parts);
 }
-function slotRow(row,revision,runners){
+function slotRow(row,revision,runners,now){
  const s=row.slot,name=locationNamer(s.definition,runners);
- return `<details ${rowData(row,` data-key="slot-${escape(s.id)}" data-slot="${escape(s.id)}" data-due="${s.due_at}"`)}><summary id="history-${escape(s.id)}">${timeCell(escape(clock(row.effectiveTime)),row.effectiveTime)}${hiddenDot}${slotResult(row)}${hiddenDot}<span class="slot-meta">${slotMeta(row,revision,name)}</span></summary><div class="slot-attempts">${(s.observations??[]).map(o=>attemptMarkup(o,name,s.definition)).join('')}</div></details>`;
+ return `<details ${rowData(row,` data-key="slot-${escape(s.id)}" data-slot="${escape(s.id)}" data-due="${s.due_at}"`)}><summary id="history-${escape(s.id)}">${timeCell(escape(clock(row.effectiveTime)),row.effectiveTime,now)}${hiddenDot}${slotResult(row)}${hiddenDot}<span class="slot-meta">${slotMeta(row,revision,name)}</span></summary><div class="slot-attempts">${(s.observations??[]).map(o=>attemptMarkup(o,name,s.definition,now)).join('')}</div></details>`;
 }
 // A missed or overdue check, or a run of them collapsed into one row with its range and count. There is nothing to
 // open, so a row is not a disclosure.
-function runRow(row){
+function runRow(row,now){
  const missed=row.kind==='missed',single=row.count===1;
  const what=missed?(single?'Scheduled check missed (no result available)':`${row.count} scheduled checks missed (no result available)`):(single?'Scheduled check overdue (not run yet)':`${row.count} scheduled checks overdue (not run yet)`);
- return `<div class="slot-row slot-${row.kind}" ${rowData(row,` data-key="${row.kind}-${row.first}" data-first="${row.first}" data-last="${row.last}" data-count="${row.count}" data-interval="${row.interval}"`)}>${timeCell(single?escape(clock(row.first)):range(row.first,row.last),row.last)}${hiddenDot}${resultCell(missed?'unknown':'overdue',missed?'No result':'Overdue')}${hiddenDot}<span class="slot-meta">${escape(what)}</span></div>`;
+ return `<div class="slot-row slot-${row.kind}" ${rowData(row,` data-key="${row.kind}-${row.first}" data-first="${row.first}" data-last="${row.last}" data-count="${row.count}" data-interval="${row.interval}"`)}>${timeCell(single?escape(clock(row.first)):range(row.first,row.last),row.last,now)}${hiddenDot}${resultCell(missed?'unknown':'overdue',missed?'No result':'Overdue')}${hiddenDot}<span class="slot-meta">${escape(what)}</span></div>`;
 }
 // A paused or maintenance span, neutral: when it began (and ended), and what it means for the checks. A span's clock
 // stays whole, so "since" or "until" wraps above it in a narrow time column. A maintenance span still running ends when
@@ -84,11 +86,12 @@ function spanRow(row,monitor,now){
  const whole=t=>`<span class="keep-line">${escape(clock(t))}</span>`;
  const when=row.to===null?(row.fromKnown?`since ${whole(row.from)}`:'ongoing'):row.fromKnown?range(row.from,row.to):`until ${whole(row.to)}`;
  const what=paused?['No scheduled checks while paused']:row.to===null?[...(until>now?[`Until ${dayClock(until,now)}`]:[]),'checks continue, new alerts are suppressed']:['Checks continued, new alerts were suppressed'];
- return `<div class="slot-row slot-span" ${rowData(row,` data-key="${row.kind}-${row.from}" data-from="${row.from}" data-to="${row.to??''}"`)}>${timeCell(when,row.to??row.from)}${hiddenDot}${resultCell(row.kind,paused?'Paused':'Maintenance')}${hiddenDot}<span class="slot-meta">${metaLine(what)}</span></div>`;
+ return `<div class="slot-row slot-span" ${rowData(row,` data-key="${row.kind}-${row.from}" data-from="${row.from}" data-to="${row.to??''}"`)}>${timeCell(when,row.to??row.from,now)}${hiddenDot}${resultCell(row.kind,paused?'Paused':'Maintenance')}${hiddenDot}<span class="slot-meta">${metaLine(what)}</span></div>`;
 }
 export function historyMarkup(timeline,monitor,runners){
  if(!timeline.rows.length)return '<p class="history-empty">No results. Status and uptime are Unknown.</p>';
- const row=r=>r.slot?slotRow(r,monitor.checkRevision??monitor.revision,runners):r.count?runRow(r):spanRow(r,monitor,timeline.now);
+ const {now}=timeline;
+ const row=r=>r.slot?slotRow(r,monitor.checkRevision??monitor.revision,runners,now):r.count?runRow(r,now):spanRow(r,monitor,now);
  return `<div class="check-list" data-now="${timeline.now}" data-grace="${timeline.graceMs}">${timeline.rows.map(row).join('')}</div>`;
 }
 // The strip: the list's rows oldest first, one place each between the oldest and newest times. A run is one hollow
