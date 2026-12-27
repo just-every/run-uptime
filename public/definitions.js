@@ -274,7 +274,7 @@ export function mountImport(host,{action,onSettled,preview:previewHost,applied:a
   const started=generation;
   working=true;
   try{
-   await action(async()=>{
+   const {ok,result}=await action(async()=>{
     if(!file&&!text.trim())throw Error(paste?'Paste a file first.':'Choose a file first, or paste it instead.');
     if(file&&file.size>LIMIT)throw Error(`The file is ${file.size.toLocaleString()} bytes; files are limited to 2 MiB.`);
     const body=file??text,csv=file?/\.csv$/i.test(file.name)||file.type==='text/csv':!/^\s*[[{]/.test(text);
@@ -282,8 +282,12 @@ export function mountImport(host,{action,onSettled,preview:previewHost,applied:a
     if(started!==generation)throw Error('The input changed. Preview again.');
     const view=await plan(recognised.source==='uptime.monitors'?`uptime.monitors:${crypto.randomUUID()}`:recognised.source,recognised.text);
     if(started!==generation)throw Error('The input changed. Preview again.');
+    // Backup locks buttons during the overview refresh, but a summary can
+    // still open. Present the field report once Download can receive focus.
+    if(previewHost&&view.fieldReport?.fields.length)return view;
     showPreview(view);
    },{pending:'Previewing…',success:'Preview ready. Nothing has changed yet.'});
+   if(ok&&result&&started===generation)showPreview(result);
   }finally{working=false}
  }
  async function applyPreview(){
