@@ -1,6 +1,31 @@
-# Release Uptime 0.5.103
+# Release Uptime 0.5.104
 
-A monitor report now shows the time each response-time row really covers, also on days when the clocks change and for shifts that start part way through an hour. The totals are the same as before.
+When you preview a file of monitors, a refused row now says which row it is.
+
+In a worksheet of Uptime monitors, a name may appear only once. The second row with the same name is refused. Until now the preview showed its row number but not its group, so two rows named “Fold” in different rooms were hard to tell apart.
+- A row refused for a repeated name now shows its own group, from that row in your file. This still holds when you sort the file differently or the name appears more than twice. If the row has no group, none is shown.
+- A saved monitor list from UptimeRobot, Better Stack or Site24x7 now shows the place of every entry, such as “Page 2, row 14”. With a single page it shows “Row 14”. Entries that are exactly the same each have their own place.
+- You see this in the preview under Settings › Backup and files, and in the preview and validate commands.
+
+What is imported does not change. The same rows are created, changed, left alone or refused, for the same reasons. A review or digest you made in v0.5.103 can still be applied. Previews still save no monitors.
+
+Good to know
+- A row refused for another reason, such as an address or interval that is not valid, shows its row number and no group.
+- If a monitor was edited after an import, its refused row shows the group of the saved monitor, not the group in your file.
+- A saved UptimeRobot list shows no places when one of its DNS monitors checks several record types, because Uptime then adds checks that are not in the list.
+- If a script reads the preview as JSON: refused repeated rows can now have group, list entries have the new field sourcePosition, and sourcePath now points to the right entry when entries repeat.
+
+There is no migration. Monitors, schedules, alerts, permissions and stored results do not change. This was tested with invented files on local databases. It was not tested on a hosted database.
+
+Going back to v0.5.103. This is safe on the same database, without a restore. A review you made in v0.5.104 opens and applies there. But v0.5.103 shows a refused worksheet row without its group, and numbers a saved list through all its pages, for example “Monitor 2”. Compare that number with your file before you correct a row, and do not go by the name alone.
+
+If you import the report CSV and update from v0.5.102 or earlier, check your importer first. Since v0.5.103 the CSV has extra rows between the old ones. An importer that reads fixed row numbers, expects a fixed number of rows, or refuses section names it does not know needs a change. The release guide lists the new rows.
+
+The advice for v0.5.102 and v0.5.101 still applies. Before you go back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Report times and the report CSV, since v0.5.103
+
+A monitor report shows the time each response-time row really covers, also on days when the clocks change and for shifts that start part way through an hour. The totals are the same as before.
 
 Uptime groups response times by fixed UTC hours or days. Until now the report printed the start of that UTC group, even when it was earlier than the period you asked for. For March 8, 2026 in Chicago, the 1 day report seemed to begin at 00:00 UTC. It now begins at 06:00 UTC, which is local midnight. A report from 09:17 to 10:45 at 1 hour now reads 09:17 to 10:00 and 10:00 to 10:45.
 - The chart, the table and the PDF show the covered part of each group, and name the UTC group beside it. A row can still contain gaps. A group without samples has no row.
@@ -17,11 +42,7 @@ If you import the report CSV, check your importer before you update. The CSV has
 
 None of the Run Edit Run products we searched reads this CSV. We cannot know about your own importers, spreadsheets or scripts.
 
-There is no migration. Monitors, schedules, alerts, permissions and stored results do not change. This was tested with invented monitors on local databases. It was not tested on a hosted database.
-
-Going back to v0.5.102. This is safe on the same database, without a restore. The report then prints the UTC group start again, and the CSV loses the extra rows. If you changed an importer to need latency_window, change it back first.
-
-The advice for v0.5.102 and v0.5.101 still applies. Before you go back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+Going back to v0.5.102, from v0.5.103 or later. This is safe on the same database, without a restore. The report then prints the UTC group start again, and the CSV loses the extra rows. If you changed an importer to need latency_window, change it back first.
 
 ## Interrupted monitor imports, since v0.5.102
 
@@ -61,13 +82,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrades to v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrades to v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.102, the source is `5c873a2a4d29dc241e1f336c0cc51ffa12d43f1b`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.103, the source is `77020d2439d5f6b535b51bb09fc7a111d7319ba1`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

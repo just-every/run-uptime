@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.104 — 2026-12-27
+
+When you preview a file of monitors, a refused row now says which row it is.
+
+In a worksheet of Uptime monitors, a name may appear only once. The second row with the same name is refused. Until now the preview showed its row number but not its group, so two rows named “Fold” in different rooms were hard to tell apart.
+- A row refused for a repeated name now shows its own group, from that row in your file. This still holds when you sort the file differently or the name appears more than twice. If the row has no group, none is shown.
+- A saved monitor list from UptimeRobot, Better Stack or Site24x7 now shows the place of every entry, such as “Page 2, row 14”. With a single page it shows “Row 14”. Entries that are exactly the same each have their own place.
+- You see this in the preview under Settings › Backup and files, and in the preview and validate commands.
+
+What is imported does not change. The same rows are created, changed, left alone or refused, for the same reasons. A review or digest you made in v0.5.103 can still be applied. Previews still save no monitors.
+
+Good to know
+- A row refused for another reason, such as an address or interval that is not valid, shows its row number and no group.
+- If a monitor was edited after an import, its refused row shows the group of the saved monitor, not the group in your file.
+- A saved UptimeRobot list shows no places when one of its DNS monitors checks several record types, because Uptime then adds checks that are not in the list.
+- If a script reads the preview as JSON: refused repeated rows can now have group, list entries have the new field sourcePosition, and sourcePath now points to the right entry when entries repeat.
+
+There is no migration. Monitors, schedules, alerts, permissions and stored results do not change. This was tested with invented files on local databases. It was not tested on a hosted database.
+
+Going back to v0.5.103. This is safe on the same database, without a restore. A review you made in v0.5.104 opens and applies there. But v0.5.103 shows a refused worksheet row without its group, and numbers a saved list through all its pages, for example “Monitor 2”. Compare that number with your file before you correct a row, and do not go by the name alone.
+
+If you import the report CSV and update from v0.5.102 or earlier, check your importer first. Since v0.5.103 the CSV has extra rows between the old ones. An importer that reads fixed row numbers, expects a fixed number of rows, or refuses section names it does not know needs a change. The release guide lists the new rows.
+
+The advice for v0.5.102 and v0.5.101 still applies. Before you go back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.103 — 2026-12-27
 
 A monitor report now shows the time each response-time row really covers, also on days when the clocks change and for shifts that start part way through an hour. The totals are the same as before.
