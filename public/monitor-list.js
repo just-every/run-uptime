@@ -44,7 +44,7 @@ function labels(d){
 // A certificate or domain with an open warning reads Healthy until it ends, so its line says when that is and who knows.
 const ending=({expiresOn,delivery})=>`<span class="monitor-note maintenance">expires ${escape(new Date(expiresOn+'T00:00:00Z').toLocaleDateString([],{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}))}, ${escape(warningTold(delivery))}</span>`;
 // The line's last part: where a failing monitor fails, when maintenance ends, or how long ago the last check ran.
-function latest(m,state,runners){
+function latest(m,state,runners,overviewTime){
  const d=m.definition,t=m.availability?.lastCheckAt;
  if(state==='Failing'||state==='Degraded'){
   const name=locationNamer(d,runners),where=[...new Set((m.state.regions??[]).filter(region=>region.state==='Failing').map(region=>name(region.probe)))];
@@ -53,12 +53,14 @@ function latest(m,state,runners){
  if(state==='Maintenance'&&m.maintenanceEndsAt>Date.now())return `<span class="monitor-note maintenance">until ${escape(dayClock(m.maintenanceEndsAt,Date.now()))}</span>`;
  if(state==='Paused')return '';
  if(state==='Healthy'&&m.expiry?.expiresOn)return ending(m.expiry);
- return `<span class="monitor-checked">${Number.isSafeInteger(t)&&t>=0&&t<=Date.now()?`checked ${escape(ago(t))}`:'no check yet'}</span>`;
+ const now=Number.isSafeInteger(overviewTime)?overviewTime:Date.now();
+ const text=!Number.isSafeInteger(t)||t<=0?'no check yet':t>now?'dated after overview':`checked ${ago(t,now)}`;
+ return `<span class="monitor-checked">${escape(text)}</span>`;
 }
 // The address, then the rest of the line. Each part after the address carries its separator, so a part a phone leaves
 // out takes its dot with it.
-function meta(m,state,runners,pending){
- const d=m.definition,places=pending?[]:checkedFrom(d,runners),rest=[labels(d)&&`<span class="monitor-labels">${labels(d)}</span>`,places.length&&`<span class="monitor-places">from ${escape(places.join(', '))}</span>`,!pending&&latest(m,state,runners)].filter(Boolean);
+function meta(m,state,runners,pending,now){
+ const d=m.definition,places=pending?[]:checkedFrom(d,runners),rest=[labels(d)&&`<span class="monitor-labels">${labels(d)}</span>`,places.length&&`<span class="monitor-places">from ${escape(places.join(', '))}</span>`,!pending&&latest(m,state,runners,now)].filter(Boolean);
  return `<p class="monitor-meta"><span class="monitor-target">${escape(target(d))}</span>${rest.length?`<span class="monitor-rest">${rest.map(part=>part.replace('>','><span class="monitor-sep"> · </span>')).join('')}</span>`:''}</p>`;
 }
 
@@ -77,10 +79,10 @@ function day(metrics,enabled,stopped){
 }
 
 // The checkbox names its monitor for screen readers; its tooltip stays short. Healthy is a quiet dot, any other state its pill.
-export function monitorRow(m,{runner,readUnavailable,selected,monitoringOnly=false}){
+export function monitorRow(m,{runner,now,readUnavailable,selected,monitoringOnly=false}){
  const d=m.definition,state=shownState(m,readUnavailable),id=escape(m.id),href=escape(monitorHref(m.id));
  const runners=runner.runners,pending=awaitingFirstCheck(m,runner,readUnavailable);
  const mark=state==='Healthy'?'<span class="monitor-dot"><span class="ui-visually-hidden">Healthy</span></span>':'',pill=state==='Healthy'?'':`<span class="ui-pill state ${escape(state.toLowerCase())}">${pending?'Waiting for first check':escape(state)}</span>`;
  const warning=m.configurationWarning&&!monitoringOnly?`<a class="ui-link monitor-warning" href="${href}/edit">Needs a second location or an external check</a>`:'';
- return `<li class="monitor-row${selected?' is-selected':''}${monitoringOnly?' monitoring-only':''}" data-key="${id}">${monitoringOnly?'':`<input type="checkbox" id="catalog-select-${id}" data-monitor-select="${id}" ${tip('Select monitor')} aria-labelledby="catalog-select-label-${id} monitor-link-${id}"${selected?' checked':''}><span id="catalog-select-label-${id}" class="ui-visually-hidden">Select</span>`}<div class="monitor-main"><div class="monitor-title">${mark}<a class="monitor-link" id="monitor-link-${id}" href="${href}"><span class="monitor-name">${escape(d.name)}</span></a>${pill}</div>${meta(m,state,runners,pending)}${missingCheckers(m).length?`<p class="monitor-warning">${escape(checkerWarning(m))} ${escape(checkerRestart(missingCheckers(m)))}</p>`:''}${m.setup?`<p class="monitor-warning">${escape(m.setup)}</p>`:''}${warning}</div>${pending?'':day(m.availability?.last24h,d.enabled,missingCheckers(m).length)}</li>`;
+ return `<li class="monitor-row${selected?' is-selected':''}${monitoringOnly?' monitoring-only':''}" data-key="${id}">${monitoringOnly?'':`<input type="checkbox" id="catalog-select-${id}" data-monitor-select="${id}" ${tip('Select monitor')} aria-labelledby="catalog-select-label-${id} monitor-link-${id}"${selected?' checked':''}><span id="catalog-select-label-${id}" class="ui-visually-hidden">Select</span>`}<div class="monitor-main"><div class="monitor-title">${mark}<a class="monitor-link" id="monitor-link-${id}" href="${href}"><span class="monitor-name">${escape(d.name)}</span></a>${pill}</div>${meta(m,state,runners,pending,now)}${missingCheckers(m).length?`<p class="monitor-warning">${escape(checkerWarning(m))} ${escape(checkerRestart(missingCheckers(m)))}</p>`:''}${m.setup?`<p class="monitor-warning">${escape(m.setup)}</p>`:''}${warning}</div>${pending?'':day(m.availability?.last24h,d.enabled,missingCheckers(m).length)}</li>`;
 }

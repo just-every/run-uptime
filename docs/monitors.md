@@ -158,6 +158,8 @@ A **manual check** runs a check now. It is recorded with its own identity, but i
 
 Unknown covers a result that never arrived, an incomplete set of passing results, and a result that has expired. Unknown never means healthy, and it does not quietly close an open incident. A runner error or a missing result is kept distinct from a target that answered badly.
 
+In **Monitors** and **Recent checks → All checks**, ages refer to the time of the overview. An 11:58 check reads **2m ago** in a noon overview, even if your computer’s clock is slow. Times and dates use your device’s time zone. A check dated after the overview has no age yet. If a refresh fails, the ages still describe the previous overview.
+
 In the 24-hour and 7-day figures, each complete scheduled result (every selected probe answered, no runner error) counts from when it finishes for up to one interval, or until the next scheduled check finishes if that comes sooner, and never past its freshness or, for a passing heartbeat, the receipt's maximum age. A runner error, failed canary or incomplete result adds no time. The figures include retained scheduled results across revisions, using the settings of each result's own revision. Maintenance and paused time are listed separately; changing those settings does not erase earlier observed time. Time before the monitor existed and time without usable evidence are Unknown. Current health still uses the current revision. Manual checks and retries do not add time.
 
 ## Evidence you can read later
