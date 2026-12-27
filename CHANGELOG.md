@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.102 — 2026-12-27
+
+If an import of an Uptime monitor file is cut off, you can now open it again, see what was really saved, and finish or undo it. Later edits by a colleague are kept.
+
+Open Settings › Backup and files › Past imports. For each Uptime file the review shows the rows it processed, the changes it saved, the changes still pending, and any row that needs a decision. In an invented file of 70 rows with 54 changes, a lost connection after 20 rows left 13 saved and 41 pending. The screen showed exactly that after a restart, and the records agreed.
+- Continue apply finishes the saved review. You do not upload the file again, and nothing is written twice. New monitors arrive paused.
+- If someone edited, removed or took the name of a pending monitor, the review does not continue. Each group of up to 20 rows is saved whole or not at all, so groups before the conflict stay saved.
+- Undo pauses what the import added and restores what it changed. It leaves later edits alone and says how many. An undo that was cut off can be continued too.
+- To correct one group of paused monitors, filter by it and choose Select only these paused monitors. Hidden earlier selections are then left out.
+
+You decide about a review that failed part way. Uptime does not close it for you.
+- Keep the saved part: leave the old review where it is, and preview a file with only the rows that are still missing. The old review stays in the list as failed. There is no button to close it.
+- Or choose Undo saved work.
+
+On the command line, batches prints the same counts and the exact command that continues a local file. If the file or the installation changed since your preview, preview again. A digest from v0.5.101 also needs a new preview.
+
+There is no migration, and no setting, alert or permission changes. This was tested with invented paused monitors on local databases, also with the largest file of 500 rows. It was not tested on a hosted database.
+
+Going back to v0.5.101. This is safe on the same database, without a restore. Never rewind the database or apply old files again to go back. First open Past imports in v0.5.102 and settle every review that is partly applied, failed or being undone. Finish it, undo it, or write down its batch ID and what is still pending, because v0.5.101 cannot show this.
+- v0.5.101 calls a partly applied review applied. It shows the saved monitors but not the pending rows, and it cannot continue the review.
+- Its Undo of a partial review works, but stops after about 20 monitors with the message “The import stopped”. Reload and choose Undo again until the button is gone.
+- Do not upload the same file again there. The pending rows would be saved as a second import, and the first review can then no longer continue.
+- A review that you leave alone is unchanged when you return to v0.5.102, and can be continued.
+
+The advice for v0.5.101 still applies. Compare reports that include imported UptimeRobot outages, and never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.101 — 2026-12-27
 
 SLA figures from imported UptimeRobot history are now right when your saved files overlap, whichever one you import first. An SLA result that lands exactly on its target now reads Met.
