@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "b38cc9e2b6cf0b721a801c39b92424265a0c6b3bf4f5cfcaf2eb6353883d67be",
+      "sha256": "d834247129ac4091287fd376306fb55021d39e9c55db0a9f7bd93bd728c1fe26",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -1675,7 +1675,7 @@
       "executable": false
     },
     "public/maintenance-markup.js": {
-      "sha256": "9ab2bacb1a2b8da890b8c6f801395ec650282c0625afd71dabfee02590f55425",
+      "sha256": "4d2d61bb60024c06606b1549f1454e128280a8834d1bb4fb4cb9f9f160002191",
       "executable": false
     },
     "public/metrics.js": {
@@ -1775,7 +1775,7 @@
       "executable": false
     },
     "public/planned-maintenance.css": {
-      "sha256": "baf5074fa220e775046bd1922a30cec25f3479a73aebbc16cf77e45570964080",
+      "sha256": "edd1e683411d8c541aba1956d1a3116da1d3dd5f52998f5359c3ce26340e1bfa",
       "executable": false
     },
     "public/planned-maintenance.js": {

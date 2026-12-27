@@ -14,10 +14,19 @@
 .maintenance-scope, .maintenance-revisions { padding-left: 22px; max-height: 180px; overflow: auto; }
 .maintenance-scope li, .maintenance-revisions li { overflow-wrap: anywhere; margin-block: 6px; }
 .maintenance-dialog code { overflow-wrap: anywhere; }
-.maintenance-preview { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas, var(--card)); }
-.maintenance-preview p { margin-block: 10px; }
-.maintenance-occurrences { padding-left: 22px; max-height: 300px; overflow: auto; }
-.maintenance-occurrences li { padding-block: 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.maintenance-preview { min-width: 0; overflow-wrap: anywhere; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas, var(--card)); }
+.maintenance-preview p { margin-block: 10px; text-wrap: pretty; }
+.maintenance-preview header p { text-wrap: balance; }
+.maintenance-preview h4 { margin-block: 16px 6px; }
+.maintenance-totals { display: grid; grid-template-columns: 1fr .7fr 1fr 1.6fr; gap: 12px; padding: 12px; border-radius: 8px; background: var(--lavender); }
+.maintenance-totals dd { margin: 2px 0 0; font-size: 18px; font-weight: 700; }
+.maintenance-totals small { display: inline-block; max-width: 100%; font-size: 14px; font-weight: 500; }
+.maintenance-revisions { list-style: disc; }
+.maintenance-occurrences { padding: 0; max-height: clamp(20rem, 50dvh, 30rem); overflow: auto; font-variant-numeric: tabular-nums; }
+.maintenance-occurrences li { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding-block: 10px; border-top: 1px solid var(--line); }
+.maintenance-start strong { display: block; color: var(--ink); }
+.maintenance-gap strong { color: var(--amber-text); }
+.maintenance-preview time, .maintenance-period span { display: inline-block; max-width: 100%; }
 .maintenance-utc { display: block; font-size: 13px; margin-top: 4px; }
 .maintenance-windows { padding: 0; list-style: none; }
 .maintenance-windows li { padding-block: 14px; border-top: 1px solid var(--line); }
@@ -28,4 +37,33 @@
  .maintenance-dialog .buttons { flex-direction: column; }
  .maintenance-dialog .buttons button { width: 100%; }
  .maintenance-preview { padding: 12px; }
+ .maintenance-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .maintenance-occurrences li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+ .maintenance-start strong { display: inline; margin-right: 8px; }
+}
+@media (max-width: 360px) {
+ .maintenance-totals { gap: 8px; padding: 8px; }
+ .maintenance-totals dd { font-size: 16px; }
+ .maintenance-occurrences time[datetime], .maintenance-period span { display: inline; }
+}
+@media print {
+ /* Print just the open review. A fixed modal otherwise prints one scrolled viewport. */
+ body:has(> .maintenance-dialog[open] .maintenance-preview:not([hidden])) > :not(.maintenance-dialog[open]),
+ .maintenance-dialog:has(.maintenance-preview:not([hidden]))::backdrop,
+ .maintenance-dialog:has(.maintenance-preview:not([hidden])) > :not(form, .maintenance-preview),
+ .maintenance-dialog form:has(.maintenance-preview:not([hidden])) > :not(.maintenance-preview) { display: none; }
+ .maintenance-dialog[open]:has(.maintenance-preview:not([hidden])) {
+  position: static; inset: auto; width: 100%; max-width: none; max-height: none; overflow: visible;
+  margin: 0; padding: 0; border: 0; box-shadow: none;
+ }
+ .maintenance-dialog form:has(.maintenance-preview:not([hidden])) { display: block; margin: 0; }
+ /* Repeat the window, schedule and zone on continuation sheets. */
+ .maintenance-preview:not([hidden]) { display: table; width: 100%; table-layout: fixed; padding: 0; border: 0; font-size: 11pt; }
+ .maintenance-preview > header { display: table-header-group; break-inside: avoid; }
+ .maintenance-preview > header p { margin-block: 4px 8px; }
+ .maintenance-preview, .maintenance-preview [tabindex] { outline: none; }
+ .maintenance-revisions, .maintenance-occurrences { max-height: none; overflow: visible; }
+ .maintenance-totals { border: 1px solid var(--line-strong); background: none; }
+ .maintenance-preview :is(li, p, dl) { break-inside: avoid; }
+ .maintenance-preview :is(h3, h4, p:has(+ .maintenance-revisions)) { break-after: avoid; }
 }
