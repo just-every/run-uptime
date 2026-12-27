@@ -3,6 +3,7 @@ import {bucketsBetween,quietKeys,recentQuietSlots} from '../quiet-checks.ts'
 import type {ReportPeriod} from '../reports/period.ts'
 import {periodAvailability} from '../reports/evidence.server.ts'
 import type {StoredHistoryRow} from './preview.server.ts'
+import {periodRows} from './intervals.ts'
 export type Span=[number,number]
 export function union(spans:Span[]):Span[]{
  const result:Span[]=[]
@@ -37,14 +38,16 @@ export async function historyCutover(env:Pick<Bindings,'DB'>,id:string){
 export async function sourceSegments(env:Pick<Bindings,'DB'>,id:string,period:ReportPeriod){
  const batches=(await env.DB.prepare(`SELECT b.*,EXISTS(SELECT 1 FROM source_history_rows r WHERE r.batch_id=b.id AND r.monitor_id=b.monitor_id AND r.kind<>'response') AS availability_history FROM source_history_batches b WHERE monitor_id=? ORDER BY source,coverage_from,id`).bind(id).all<any>()).results
  if(!batches.length)return null
- const rows=(await env.DB.prepare('SELECT * FROM source_history_rows WHERE monitor_id=? AND started_at<? AND (ended_at IS NULL OR ended_at>=?) ORDER BY started_at,source_row_id LIMIT 10001').bind(id,period.to,period.from).all<StoredHistoryRow>()).results
+ const rows=(await env.DB.prepare(`${periodRows('r.monitor_id=?')} ORDER BY started_at,event_id LIMIT 10001`)
+  .bind(id,period.to,period.from,period.from).all<StoredHistoryRow & {event_id:string;observed_end:number}>()).results
  if(rows.length>10000)throw Object.assign(Error('Source history exceeds 10,000 period rows; choose a shorter period'),{status:400})
+ const incidents=rows.filter(r=>r.kind==='down'||r.kind==='incident')
  const cutover=await historyCutover(env,id),segments=[]
  for(const source of [...new Set(batches.map(b=>b.source as string))]){
   const coverage=union(batches.filter(b=>b.source===source&&b.availability_history).map((b):Span=>[Math.max(period.from,b.coverage_from),Math.min(period.to,b.coverage_to)]))
-  const outages=rows.filter(r=>r.source===source&&['down','incident'].includes(r.kind))
-  const excluded=outages.filter(r=>!r.included).map((r):Span=>[r.started_at,r.ended_at??period.to])
-  const covered=without(coverage,excluded),down=intersect(covered,outages.filter(r=>r.included).map((r):Span=>[r.started_at,r.ended_at??period.to]))
+  const outages=incidents.filter(r=>r.source===source)
+  const excluded=outages.filter(r=>!r.included).map((r):Span=>[r.started_at,r.observed_end])
+  const covered=without(coverage,excluded),down=intersect(covered,outages.filter(r=>r.included).map((r):Span=>[r.started_at,r.observed_end]))
   const blendCoverage=cutover.at===null?[]:intersect(covered,[[period.from,Math.min(period.to,cutover.at)]])
   segments.push({source,label:`source: ${source}`,coverage:covered,...figure(length(covered),length(down)),blendedContribution:figure(length(blendCoverage),length(intersect(down,blendCoverage)))})
  }
@@ -55,14 +58,18 @@ export async function sourceSegments(env:Pick<Bindings,'DB'>,id:string,period:Re
  // A monitor can have several files from one incumbent. They union above. Multiple incumbents require an owner
  // selection in a later adapter; until then overlapping sources refuse a combined figure instead of double counting.
  const blended=segments.length===1&&cutover.at!==null?{label:`blended: ${segments[0].source} + Uptime`,sources:[segments[0].source,'Uptime'],...figure(contribution.denominatorMs,contribution.notPassingMs)}:null
- const capturedEnd=new Map(batches.map(b=>[b.id,b.coverage_to as number]))
- const observedEnd=(r:StoredHistoryRow)=>r.ended_at??(r.source==='Pingdom'?capturedEnd.get(r.batch_id)!:period.to)
- const sourceIncidents=rows.filter(r=>['down','incident'].includes(r.kind)&&(r.source!=='Pingdom'||observedEnd(r)>period.from)).map(r=>({source:r.source,label:`source: ${r.source}`,sourceRowId:r.source_row_id,batchId:r.batch_id,startedAt:r.started_at,endedAt:r.ended_at,durationSeconds:r.ended_at===null?null:(r.ended_at-r.started_at)/1000,durationInPeriodSeconds:Math.max(0,Math.min(observedEnd(r),period.to)-Math.max(r.started_at,period.from))/1000,sourceStatedDurationSeconds:r.source_duration_seconds,author:r.author,comments:r.comments,rootCause:r.root_cause,includeInReports:Boolean(r.included),inBlendedFigure:Boolean(r.included&&cutover.at!==null&&r.started_at<cutover.at)}))
- const sourceResponseTimes=rows.filter(r=>r.kind==='response').map(r=>({source:r.source,label:`source: ${r.source}`,sourceRowId:r.source_row_id,batchId:r.batch_id,at:r.started_at,responseMs:r.response_ms}))
+ const sourceIncidents=incidents.map(r=>({
+  source:r.source,label:`source: ${r.source}`,sourceRowId:r.event_id,batchId:r.batch_id,
+  startedAt:r.started_at,endedAt:r.ended_at,durationSeconds:r.ended_at===null?null:(r.ended_at-r.started_at)/1000,
+  durationInPeriodSeconds:(Math.min(r.observed_end,period.to)-Math.max(r.started_at,period.from))/1000,
+  sourceStatedDurationSeconds:r.source_duration_seconds,author:r.author,comments:r.comments,rootCause:r.root_cause,
+  includeInReports:Boolean(r.included),inBlendedFigure:Boolean(r.included&&cutover.at!==null&&Math.max(r.started_at,period.from)<Math.min(cutover.at,r.observed_end)),
+ }))
+ const sourceResponseTimes=rows.filter(r=>r.kind==='response').map(r=>({source:r.source,label:`source: ${r.source}`,sourceRowId:r.event_id,batchId:r.batch_id,at:r.started_at,responseMs:r.response_ms}))
  // Pingdom supplies explicit up, down and unknown intervals. An empty Pingdom batch records
  // the bounds of a source-unknown period, which contributes no observed time.
  const pingdomIntervals=[
-  ...rows.filter(r=>r.source==='Pingdom'&&observedEnd(r)>period.from&&(r.kind==='up'||r.kind==='down')).map(r=>({status:r.kind,from:r.started_at,to:observedEnd(r)})),
+  ...rows.filter(r=>r.source==='Pingdom'&&(r.kind==='up'||r.kind==='down')).map(r=>({status:r.kind,from:r.started_at,to:r.observed_end})),
   ...batches.filter(b=>b.source==='Pingdom'&&!b.availability_history&&b.coverage_from<period.to&&b.coverage_to>period.from)
    .map(b=>({status:'unknown',from:b.coverage_from as number,to:b.coverage_to as number})),
  ].sort((a,b)=>a.from-b.from)

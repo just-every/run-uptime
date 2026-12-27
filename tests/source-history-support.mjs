@@ -119,7 +119,61 @@ export async function proveSourceHistory({origin,cookie,db}){
    const args=['scripts/definitions.mjs',...command,'--origin',origin,'--json'];const result=await cli(args,{UPTIME_SESSION_COOKIE:cookie});assert.equal(result.code,0,result.error);const output=JSON.parse(result.output);if(command[0]==='preview')assert.equal(output.kind,'history');if(command[0]==='apply')assert.equal(output.addedRows,0);
   }
  }finally{await rm(disk,{recursive:true,force:true})}
+ await assertHistoryIntervals(f,read);
  return {...f,batchId:applied.body.batchId};
+}
+async function assertHistoryIntervals(f,read){
+ const from=f.from-3*day,short=from+day,wide=short+day,down=short-45000,to=f.from+day;
+ const report=(a,b)=>read(`/api/v1/monitors/${encodeURIComponent(f.id)}/report?source=UptimeRobot&from=${a}&to=${b}`);
+ const open=async a=>(await read('/api/v1/incidents?'+new URLSearchParams({monitor:f.id,source:'UptimeRobot',state:'open',from:a,to}))).items;
+ const capture=async (end,events)=>{
+  const lines=events.map(([at,event,id])=>[sourceId,id,iso(at),event,end?iso(from):'',end?iso(end):'',iso(f.end)].join(','));
+  const csv=['Monitor ID,Log ID,Timestamp,Event,Period Start,Period End,Exported At',...lines].join('\n');
+  return (await applyHistoryFixture({...f,csv})).applied;
+ };
+ const remove=async id=>assert.equal((await f.client('batches/'+id,undefined,'DELETE')).status,200);
+ const up=[from,'Up','early-up'],outage=[down,'Down','early-down'];
+ // Backfill an open outage before a gap and the original export's first known Up.
+ const first=await capture(short,[outage]),split=await report(from,to);
+ assert.deepEqual([split.availability.observedMs,split.availability.notPassingMs,split.availability.unknownMs],[2*day,45000,2*day]);
+ assert.deepEqual(split.incidentSummary,{count:1,durationInPeriodMs:45000});
+ const [original]=await open(from);
+ assert.equal(original.batchId,first.batchId);
+ assert.deepEqual(await open(short),[]);
+ // Wider coverage alone cannot extend an outage. The same open observation can.
+ const other=await capture(wide,[up]);
+ assert.equal((await report(short,wide)).availability.notPassingMs,0);
+ assert.deepEqual(await open(short),[]);
+ await remove(other.batchId);
+ const longer=await capture(wide,[up,outage]);
+ assert.deepEqual([longer.addedRows,longer.unchangedRows,longer.additionalObservations],[1,1,1]);
+ assert.equal((await capture(short,[outage])).batchId,null);
+ assert.equal((await capture(wide,[up,outage])).batchId,null);
+ const combined=await report(from,to);
+ assert.deepEqual([combined.availability.observedMs,combined.availability.notPassingMs,combined.availability.unknownMs],[3*day,day+45000,day]);
+ assert.deepEqual(combined.incidentSummary,{count:1,durationInPeriodMs:day+45000});
+ assert.deepEqual(combined.sourceHistory.sourceIncidents.map(i=>[i.sourceRowId,i.endedAt,i.durationSeconds,i.durationInPeriodSeconds]),
+  [['early-down',null,null,86445]]);
+ assert.deepEqual((await open(from)).map(i=>i.id),[original.id]);
+ assert.deepEqual((await open(short)).map(i=>[i.id,i.endedAt]),[[original.id,null]]);
+ assert.deepEqual(await open(wide),[]);
+ await remove(longer.batchId);
+ assert.deepEqual((await report(from,to)).incidentSummary,split.incidentSummary);
+ assert.deepEqual((await open(from)).map(i=>i.batchId),[first.batchId]);
+ await remove(first.batchId);
+ // The final Down bounds inferred coverage and remains visible as a point.
+ const inferred=await capture(null,[up,outage]),[point]=await open(down);
+ const detail=await read(point.detailUrl);
+ assert.deepEqual(detail.sourceHistory.sourceIncidents.map(i=>[i.sourceRowId,i.endedAt,i.durationInPeriodSeconds]),[['early-down',null,0]]);
+ assert.deepEqual(detail.incidentSummary,{count:0,durationInPeriodMs:0});
+ assert.equal(detail.availability.observedMs,0);
+ assert.deepEqual(await open(down+1),[]);
+ await remove(inferred.batchId);
+ const [start,seconds]=f.outages[0],recovery=start+seconds*1000;
+ assert.deepEqual((await report(recovery-1000,recovery)).incidentSummary,{count:1,durationInPeriodMs:1000});
+ const recovered=await report(recovery,recovery+day);
+ assert.deepEqual(recovered.sourceHistory.sourceIncidents,[]);
+ assert.deepEqual(recovered.incidentSummary,{count:0,durationInPeriodMs:0});
 }
 async function cli(args,extra){
  const child=spawn(process.execPath,args,{env:{...process.env,...extra},stdio:['ignore','pipe','pipe']});let output='',error='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>error+=b);const code=await new Promise(resolve=>child.once('close',resolve));return {code,output,error};

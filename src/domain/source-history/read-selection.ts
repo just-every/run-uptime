@@ -18,7 +18,9 @@ export function readSource(params:URLSearchParams,kind:'report'|'response times'
 export function selectAvailability(native:WindowMetrics,history:Awaited<ReturnType<typeof sourceSegments>>,source:ReadSource|null,period:ReportPeriod){
  if(source===null||source==='Uptime'&&!history)return {availability:native,selection:null}
  const selected=source==='Uptime'?history?.uptimeSegment:source==='blended'?history?.blended:history?.segments.find(s=>s.source===source)
+ // A point observation or an excluded incident can have a detail report with no observed time.
  const explicitUnknown=source==='Pingdom'&&history?.pingdomIntervals.some(i=>i.status==='unknown')
+  ||history?.sourceIncidents.some(i=>i.source===source)
  if(!selected||!selected.denominatorMs&&!explicitUnknown)throw new ReportInputError(`Source “${source}” is unavailable for this monitor and period`,'source_unavailable')
  if(source==='Uptime'&&history?.uptimeSegment.availability)return {availability:history.uptimeSegment.availability,selection:{value:source,label:selected.label}}
  const windowMs=period.to-period.from,pausedMs=source==='blended'?history?.uptimeSegment.availability?.pausedMs??0:0,maintenanceMs=source==='blended'?history?.uptimeSegment.availability?.maintenanceMs??0:0,unknownMs=Math.max(0,windowMs-selected.denominatorMs-pausedMs-maintenanceMs)
@@ -31,10 +33,10 @@ export function selectIncidentSummary(native:{startedAt:number;endedAt:number|nu
  const cutover=history.cutover.at??period.to
  const nativeRows=native.filter(r=>(r.endedAt??period.to)>Math.max(period.from,cutover)).map(r=>({durationInPeriodMs:Math.max(0,Math.min(r.endedAt??period.to,period.to)-Math.max(r.startedAt,period.from,cutover))}))
  if(source==='Uptime')return summary(nativeRows)
- const sourceRows=history.sourceIncidents.filter(r=>source==='blended'?r.startedAt<cutover:r.source===source).map(r=>{
-  const from=Math.max(r.startedAt,period.from)
-  const end=r.source==='Pingdom'&&r.endedAt===null?from+Math.round(r.durationInPeriodSeconds*1000):r.endedAt??period.to
-  return {durationInPeriodMs:Math.max(0,Math.min(end,period.to,source==='blended'?cutover:period.to)-from)}
- })
+ const sourceRows=history.sourceIncidents.filter(r=>source==='blended'||r.source===source).map(r=>{
+  const durationInPeriodMs=Math.round(r.durationInPeriodSeconds*1000)
+  const beforeCutover=cutover-Math.max(r.startedAt,period.from)
+  return {durationInPeriodMs:source==='blended'?Math.min(durationInPeriodMs,beforeCutover):durationInPeriodMs}
+ }).filter(r=>r.durationInPeriodMs>0)
  return summary(source==='blended'?[...sourceRows,...nativeRows]:sourceRows)
 }
