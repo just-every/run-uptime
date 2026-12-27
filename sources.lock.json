@@ -7991,7 +7991,7 @@
       "executable": false
     },
     "src/domain/source-history/intervals.ts": {
-      "sha256": "580d92ce3bfee10dd002f1b942f12974ee336b4ca0a3187f17ab38222c253c40",
+      "sha256": "0df5809131e4a69c55a8be782ecb76b90d725d5ac454c3daade46d9999e70993",
       "executable": false
     },
     "src/domain/source-history/json.ts": {
@@ -8007,7 +8007,7 @@
       "executable": false
     },
     "src/domain/source-history/preview.server.ts": {
-      "sha256": "b45886b5bcbbe7bfd7bfdd60ad7d2ff00381c345ed968ee48216e4e164cb75b9",
+      "sha256": "80c8eda96aa5f8294f32968ed2f9cb22d6dfad021948be2d4ad22e02ef312269",
       "executable": false
     },
     "src/domain/source-history/read-selection.ts": {
@@ -10671,7 +10671,7 @@
       "executable": false
     },
     "tests/source-history-support.mjs": {
-      "sha256": "96a9e6f1798cffd6ae155e7ac98c52cdf555cd0d26fce1bf84de951d4b469065",
+      "sha256": "6a68f06d6307d0ee292b0f96784504f92c009a320cd036e89feca85cc00c9c2d",
       "executable": false
     },
     "tests/startup-mail-sender-support.mjs": {

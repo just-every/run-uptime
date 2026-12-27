@@ -169,6 +169,15 @@ async function assertHistoryIntervals(f,read){
  assert.equal(detail.availability.observedMs,0);
  assert.deepEqual(await open(down+1),[]);
  await remove(inferred.batchId);
+ // A longer export that only repeats known events still adds its observed time, and keeps the outage it shows.
+ const ended=[outage,[short-5000,'Up','early-end']],early=await capture(short,ended),late=await capture(wide,ended);
+ assert.deepEqual([late.addedRows,late.additionalObservations],[0,1]);
+ const seen=async()=>{const {availability:a,incidentSummary}=await report(from,wide);return [a.observedMs,a.notPassingMs,incidentSummary]};
+ assert.deepEqual(await seen(),[2*day,40000,{count:1,durationInPeriodMs:40000}]);
+ assert.equal((await capture(short,ended)).batchId,null);
+ await remove(early.batchId);
+ assert.deepEqual(await seen(),[2*day,40000,{count:1,durationInPeriodMs:40000}]);
+ await remove(late.batchId);
  const [start,seconds]=f.outages[0],recovery=start+seconds*1000;
  assert.deepEqual((await report(recovery-1000,recovery)).incidentSummary,{count:1,durationInPeriodMs:1000});
  const recovered=await report(recovery,recovery+day);

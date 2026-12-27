@@ -1,4 +1,4 @@
-// Keep independent evidence for an open event in each retained capture.
+// Keep independent evidence for an event in each retained capture.
 // The key within a monitor/source must be unique. Qualify additional observations
 // with their own batch, and escape literal source IDs in that namespace.
 // Existing IDs stay readable. A 256-character ID plus a UUID fits the archive key.
