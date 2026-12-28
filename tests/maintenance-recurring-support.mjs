@@ -104,6 +104,7 @@ export async function proveRecurringAcrossDst(){
   const {availability}=report;
   assert.equal(availability.maintenanceMs,closeAt-openAt);assert.equal(availability.notPassingMs,0);assert.equal(availability.upMs,0);
   assert.equal(availability.maintenanceMs+availability.unknownMs,availability.windowMs);
+  assert.deepEqual(report.longestUnknown,{from:at(5,30),to:openAt,durationMs:5*60000},'maintenance separates the five-minute and one-minute gaps');
   const kept=await observations();for(const old of retained)assert.deepEqual(kept.find(item=>item.id===old.id),old);
   await good('/api/maintenance/cancel',{monitorIds:[id],windowId:'ny-sunday',revisions:{[id]:(await monitor(id)).revision}});
 

@@ -55,6 +55,10 @@ export async function provePeriodDownloads({origin,cookie,id,end,reassign}){
   assert.equal(first.monitor.id,id);
   assert.deepEqual(first.period,{period:'custom',from:end-2*week,to:end-week,timeZone:'America/Chicago',slaTargetPercent:99.5});
   assert.deepEqual([first.availability.uptimePercent,first.latency.statistics.p95Ms],[100,320]);
+  const longest=field('results').locator('dt:text-is("Longest Unknown interval") + dd');
+  assert.match(await longest.innerText(),/^4\s+d 0\.32\s+s/);
+  assert.match(await longest.innerText(),/C[DS]T to .*C[DS]T/);
+  assert.deepEqual(await longest.locator('time').evaluateAll(times=>times.map(t=>Date.parse(t.dateTime))),[first.longestUnknown.from,first.longestUnknown.to]);
   await selectedProbe();
   assert.equal(first.latency.location,'local-b');
   assert.equal(first.latency.locationLabel,'Seattle');
@@ -150,5 +154,23 @@ export async function provePeriodDownloads({origin,cookie,id,end,reassign}){
   await field('from').waitFor();
   assert.equal(await field('from').inputValue(),'');
   assert.equal(requests.length,7,'Choose dates opens the form without generating a report');
+
+  // Slide two minutes around the lone passing minute. The total and uptime
+  // stay fixed. Two equal gaps must pick the earlier one.
+  const completed=end-10*86400000+320;
+  for(const before of [60000,30000]){
+   if(before===30000)await field('heading').click();
+   const from=completed-before;
+   await field('from').fill(new Date(from).toISOString());
+   await field('to').fill(new Date(from+120000).toISOString());
+   await field('generate').click();await generated();
+   assert.equal(await uptime.innerText(),'100%');
+   assert.match(await field('results').locator('dt:text-is("Unknown time") + dd').innerText(),/^1\s+min$/);
+   assert.match(await longest.innerText(),before===60000?/^1\s+min ·/:/^30\s+s ·/);
+   const snapshot=JSON.parse(await download('json'));
+   assert.equal(snapshot.availability.unknownMs,60000);
+   assert.deepEqual(snapshot.longestUnknown,{from,to:completed,durationMs:before});
+   assert.deepEqual(await longest.locator('time').evaluateAll(times=>times.map(t=>Date.parse(t.dateTime))),[from,completed]);
+  }
  }finally{await browser.close()}
 }

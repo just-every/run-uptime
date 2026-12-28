@@ -91,6 +91,13 @@ try{
   uptimePercent:97.12,unknownPercent:8.89,notPassingPercent:2.22,observedMs:8339900,upMs:8099900,notPassingMs:240000,
   unknownMs:960100,windowMs:180*minute,pausedMs:15*minute,maintenanceMs:10*minute,
  },'full immutable coverage retains retry failures, the incomplete slot, maintenance, revision and pause boundaries');
+ assert.deepEqual(report.longestUnknown,{from,to:from+10*minute+200,durationMs:10*minute+200});
+ // The incomplete slot cuts off the preceding check at the one probe's completion.
+ // Neither its sample nor the maintenance interval can fill or extend this gap.
+ const partial=await (await get('report',new URLSearchParams({from:String(from+12*minute),to:String(from+90*minute)}))).json();
+ assert.deepEqual(partial.longestUnknown,{from:from+40*minute+100,to:from+41*minute+200,durationMs:minute+100});
+ const tail=await (await get('report',new URLSearchParams({from:String(from+90*minute),to:String(end)}))).json();
+ assert.deepEqual(tail.longestUnknown,{from:from+160*minute+200,to:from+165*minute,durationMs:5*minute-200});
  assert.equal(report.period.timeZone,'America/Chicago');
  assert.equal(report.sla.denominatorMs,report.availability.observedMs);
  assert.equal(report.sla.met,false);
@@ -107,6 +114,7 @@ try{
   const to=firstFailure+loss,query=new URLSearchParams({from:String(to-330000),to:String(to),timeZone:'UTC',sla});
   const snapshot=await (await get('report',query)).json();
   assert.equal(snapshot.availability.notPassingMs,loss);
+  assert.equal(snapshot.longestUnknown,null,'both passing and failing checks cover time');
   assert.deepEqual(snapshot.sla,{targetPercent:Number(sla),actualPercent:loss>330?99.89:99.9,
    met:remaining>=0,denominatorMs:330000,allowedNotPassingMs:allowed,remainingBudgetMs:remaining});
   query.set('service',definition.service);

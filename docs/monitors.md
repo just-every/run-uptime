@@ -204,6 +204,10 @@ With **1 day**, buckets start at UTC midnight. A Chicago report for March 8, 202
 
 Uptime is Healthy time divided by observed scheduled time (Healthy plus not passing). An optional SLA target uses the same denominator. Unknown, maintenance and paused time stay separate. JSON and CSV give the not-passing and Unknown percentages as shares of the entire period. Confirmed incident duration can differ from the not-passing total. Slow time is separate. Manual runs and retries never add denominator time.
 
+Under **Availability and coverage**, compare **Unknown time** with **Longest Unknown interval**. If the two match, all the missing time falls in one stretch. A shorter interval means there were separate gaps. Both passing and failing observations interrupt a gap, as do pauses and maintenance. Missing checks and incomplete measurements can leave time Unknown, including time before monitoring began. The times use the report zone and stop at the report boundaries. A gap alone cannot tell you whether the target was down.
+
+For example, generate a custom report from 09:00 to 09:02 UTC for a monitor whose only scheduled coverage is a passing minute from 09:01 to 09:02. Uptime reads 100% and the full minute from 09:00 to 09:01 is Unknown. Shift both bounds forward 30 seconds and generate again. Uptime and total Unknown stay the same, but the longest interval is now 30 seconds, from 09:00:30 to 09:01. The earlier gap wins a tie. **None** means no Unknown time. **Unknown** in place of the interval means its boundaries are unavailable.
+
 Use **Download JSON snapshot** for an exact copy of the displayed report. **Download CSV for this range** and **Download PDF for this range** read the same bounds and filters again. Late evidence can change the figures. Compare generation times, monitor revisions and sample counts. Save the tables with the chart so the next reader can check individual values and gaps. See [how to match each exported row to its interval](/docs/read-api#response-time-rows-in-period-reports).
 
 ### Read a monitor report through the API

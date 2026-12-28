@@ -113,6 +113,14 @@ function pingdomHistory(report){
  <tbody>${intervals.map(row=>`<tr><td>${escape(row.status)}</td><td>${at(row.from,report.period.timeZone)}</td><td>${at(row.to,report.period.timeZone)}</td></tr>`).join('')}</tbody></table></details></section>`;
 }
 
+function longestUnknown({period,availability,longestUnknown:gap}){
+ if(gap===null&&availability.unknownMs===0)return 'None';
+ if(!gap||![gap.from,gap.to,gap.durationMs].every(Number.isSafeInteger)||
+    gap.from<period.from||gap.to>period.to||gap.durationMs<=0||
+    gap.to-gap.from!==gap.durationMs||gap.durationMs>availability.unknownMs)return 'Unknown';
+ return `${escape(span(gap.durationMs))} · <span>${at(gap.from,period.timeZone)}</span> <span>to ${at(gap.to,period.timeZone)}</span>`;
+}
+
 export function renderReport(report,resolution,category){
  const {period,availability:a,latency,sla}=report;
  const download=(format,current,previous)=>`<button type="button" id="report-${format}" data-report-action="${format}" data-current="${current}" data-previous="${previous}" aria-describedby="report-title report-dates report-filters">${current}</button>`;
@@ -128,6 +136,8 @@ export function renderReport(report,resolution,category){
  </div><div id="report-download-error" role="alert"></div>
  <p class="report-help">JSON saves this snapshot. CSV and PDF read the same range and filters again. Late results can change the figures. Compare generation times and sample counts before sharing.</p>
  ${report.flowProfiles?.length?`<section aria-labelledby="report-browser-profiles"><h3 id="report-browser-profiles">Browser and device revisions</h3><p>Each profile has separate evidence below. Whole-period figures combine revisions; a pass does not establish another browser or device passed.</p>${report.flowProfiles.map(segment=>`<article><h4>${escape(segment.profile.browser)} · ${escape(segment.profile.device)} ${segment.profile.viewport.width} × ${segment.profile.viewport.height} · revision ${segment.revision}</h4><p>${at(segment.from,period.timeZone)} to ${at(segment.to,period.timeZone)}</p>${facts([['Uptime',percent(segment.availability.uptimePercent)],['Observed denominator',span(segment.availability.observedMs)],['Not passing',span(segment.availability.notPassingMs)],['Unknown',span(segment.availability.unknownMs)],['Latency samples',number(segment.latency.statistics.count)],['p95',ms(segment.latency.statistics.p95Ms)]])}</article>`).join('')}</section>`:''}
- <h3>Availability and coverage</h3><p>${escape(report.denominatorPolicy)}</p>${facts([['Uptime',percent(a.uptimePercent)],['Healthy time',span(a.upMs)],['Not-passing time',span(a.notPassingMs)],['Observed denominator',span(a.observedMs)],['Unknown time',span(a.unknownMs)],['Paused time',span(a.pausedMs)],['Maintenance time',span(a.maintenanceMs)],['Entire period',span(a.windowMs)]])}<p>Uptime = Healthy ÷ observed scheduled time. Observed = Healthy + not passing. Entire period = observed + Unknown + paused + maintenance. Missing evidence never counts as Healthy. The Unknown and not-passing percentages in JSON and CSV use the entire period.</p>${slaMarkup}
+ <h3>Availability and coverage</h3><p>${escape(report.denominatorPolicy)}</p>${facts([['Uptime',percent(a.uptimePercent)],['Healthy time',span(a.upMs)],['Not-passing time',span(a.notPassingMs)],['Observed denominator',span(a.observedMs)],['Paused time',span(a.pausedMs)],['Maintenance time',span(a.maintenanceMs)],['Entire period',span(a.windowMs)],['Unknown time',span(a.unknownMs)]])}
+ <dl class="report-facts"><div class="report-longest-unknown"><dt>Longest Unknown interval</dt><dd>${longestUnknown(report)}</dd></div></dl>
+ <p>Uptime = Healthy ÷ observed scheduled time. Observed = Healthy + not passing. Entire period = observed + Unknown + paused + maintenance. Missing evidence never counts as Healthy. The Unknown and not-passing percentages in JSON and CSV use the entire period.</p>${slaMarkup}
  ${pingdomHistory(report)}${renderSlow(report.slow,period.timeZone)}<div id="report-job-runs">${renderJobRuns(report)}</div><h3>Response times</h3><p>Location: ${escape(location(latency))}. Percentiles use ${escape(latency.percentileMethod)} over all ${escape(latency.statistics.count)} eligible samples in the range; they are not averages of bucket percentiles.</p><p>${escape(latency.samplePolicy)}</p>${facts([['Sample count',number(latency.statistics.count)],['Minimum',ms(latency.statistics.minMs)],['Mean',ms(latency.statistics.meanMs)],['p50',ms(latency.statistics.p50Ms)],['p95',ms(latency.statistics.p95Ms)],['p99',ms(latency.statistics.p99Ms)],['Maximum',ms(latency.statistics.maxMs)]])}<div id="report-series">${renderSeries(report)}</div><div id="report-period-incidents">${renderIncidents(report)}</div></div>`;
 }
