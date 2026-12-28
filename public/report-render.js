@@ -2,8 +2,12 @@ import {escape} from './console-format.js';
 import {renderJobRuns} from './report-jobs.js';
 
 const PAGE_SIZE=50;
-const unknownLocation=id=>id==='all'?'All locations':'Unavailable location';
-const location=(id,name)=>id==='all'?'All locations':name(id);
+const probeName=id=>id.replace(/^local-([a-z])$/,(_,letter)=>`Probe ${letter.toUpperCase()}`);
+function location({location:id,locationLabel},showId=true){
+ if(id==='all')return 'All locations';
+ if(!showId)return locationLabel||probeName(id);
+ return locationLabel?`Probe ${id} (${locationLabel})`:`Probe ${id}`;
+}
 const number=value=>Number.isFinite(value)?String(value):'Unknown';
 const percent=value=>Number.isFinite(value)?`${value}%`:'Unknown';
 const milliseconds=new Intl.NumberFormat('en-US',{maximumSignificantDigits:17});
@@ -36,7 +40,7 @@ const paging=(kind,page,total)=>{
 const bucketLabel=point=>`UTC bucket ${new Date(point.at).toISOString().slice(0,16).replace('T',' ')}`;
 const sampleCount=count=>`${count} sample${count===1?'':'s'}`;
 
-function chart(report,points,page,name){
+function chart(report,points,page){
  if(!points.length)return '';
  const {period,latency}=report,zone=period.timeZone,raw=latency.bucket==='raw',metric=raw?'meanMs':'p95Ms';
  // Leave unsampled time at either end visible. Keep the vertical scale across pages.
@@ -47,11 +51,11 @@ function chart(report,points,page,name){
  const marks=points.map(point=>{
   const start=x(point.from),end=x(point.to),y=180-point[metric]/top*152;
   const when=raw?localTime(point.at,zone):`${localTime(point.from,zone)} to ${localTime(point.to,zone)} (exclusive) · ${bucketLabel(point)}`;
-  const label=`${when} · ${location(point.location,name)} · ${sampleCount(point.count)} · ${raw?'Response time':'p95'} ${ms(point[metric])}`;
+  const label=`${when} · ${location(point,latency.location!=='all')} · ${sampleCount(point.count)} · ${raw?'Response time':'p95'} ${ms(point[metric])}`;
   const interval=raw?'':`<line x1="${start}" x2="${end}" y1="${y}" y2="${y}"><title>${escape(label)}</title></line>`;
   return `${interval}<circle cx="${(start+end)/2}" cy="${y}" r="3"><title>${escape(label)}</title></circle>`;
  }).join('');
- const title=`${report.monitor.name} · ${raw?'Raw response times':'p95 per '+latency.bucket+' bucket'} · ${location(latency.location,name)}`;
+ const title=`${report.monitor.name} · ${raw?'Raw response times':'p95 per '+latency.bucket+' bucket'} · ${location(latency)}`;
  const count=points.reduce((sum,point)=>sum+point.count,0);
  const guide=raw?'Each dot marks one completion.':'The bar spans the included interval. The center dot shows its p95. There may be gaps within the interval.';
  return `<figure class="report-chart">
@@ -63,7 +67,7 @@ function chart(report,points,page,name){
  <div class="report-chart-range">${at(from,zone)}${at(to,zone)}</div></figure>`;
 }
 
-export function renderSeries(report,page=0,name=unknownLocation){
+export function renderSeries(report,page=0){
  const {latency,period}=report,raw=latency.bucket==='raw',zone=period.timeZone;
  // 'at' is a stable UTC grouping key. Only the intersection with the requested
  // period describes the samples. A raw point is already a completion instant.
@@ -73,26 +77,26 @@ export function renderSeries(report,page=0,name=unknownLocation){
  const cell=(label,value)=>`<td data-label="${escape(label)}">${value}</td>`;
  const rows=points.map(point=>{
   const time=raw?at(point.at,zone):`${at(point.from,zone)}<br>to ${at(point.to,zone)}<small>${escape(bucketLabel(point))}</small>`;
-  return `<tr>${cell('Time',time)}${cell('Location',escape(location(point.location,name)))}${cell('Samples',escape(point.count))}${cell('Minimum / maximum',`${escape(ms(point.minMs))}<br>${escape(ms(point.maxMs))}`)}${cell('Mean',escape(ms(point.meanMs)))}${cell('p50 / p95 / p99',[point.p50Ms,point.p95Ms,point.p99Ms].map(value=>escape(ms(value))).join('<br>'))}</tr>`;
+  return `<tr>${cell('Time',time)}${cell('Location',escape(location(point,latency.location!=='all')))}${cell('Samples',escape(point.count))}${cell('Minimum / maximum',`${escape(ms(point.minMs))}<br>${escape(ms(point.maxMs))}`)}${cell('Mean',escape(ms(point.meanMs)))}${cell('p50 / p95 / p99',[point.p50Ms,point.p95Ms,point.p99Ms].map(value=>escape(ms(value))).join('<br>'))}</tr>`;
  }).join('');
- const description=raw?'JSON lists the same completions in table order, with location IDs in place of names.':`${escape(latency.bucket)} buckets start on fixed ${escape(latency.bucketAlignment)} boundaries. Rows show the part inside this report, including the start and excluding the end.`;
+ const description=raw?'JSON lists the same completions in table order with their probe IDs.':`${escape(latency.bucket)} buckets start on fixed ${escape(latency.bucketAlignment)} boundaries. Rows show the part inside this report, including the start and excluding the end.`;
  return `<h4 id="report-series-heading">${raw?'Raw samples':'Response-time buckets'}</h4>
  <p>${description} Times use ${escape(zone)}. Missing samples have no value.</p>
- ${paging('series',page,latency.series.length)}${chart(report,points,page,name)}
+ ${paging('series',page,latency.series.length)}${chart(report,points,page)}
  ${points.length?`<div class="report-table-wrap"><table class="ui-table ui-table--stack ui-table--stack-md"><caption class="ui-visually-hidden">Response times on page ${page+1} in ${escape(zone)}</caption><thead><tr>${['Time','Location','Samples','Minimum / maximum','Mean','p50 / p95 / p99'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`:'<p>No eligible response-time samples in this period and location. Response time is Unknown.</p>'}`;
 }
 
 const outcomes={pass:'Passed',target_failure:'Failed',runner_error:'Could not run'};
-function evidence(event,name){
+function evidence(event){
  return `<p>${escape(event.explanation)}</p><ul>${event.probes.map(probe=>{
-  const recorded=event.incidentContext?.failedLocations.find(row=>row.probe===probe.name)?.name;
-  const place=recorded&&recorded!==probe.name?recorded:name(probe.name);
+  const recorded=event.kind==='trigger'&&event.incidentContext?.failedLocations.find(row=>row.probe===probe.name)?.name;
+  const place=recorded&&recorded!==probe.name?recorded:probeName(probe.name);
   return `<li>${escape(place)}: ${escape(outcomes[probe.outcome]??'Unknown result')} · ${escape(probe.reason)}</li>`;
  }).join('')}</ul>`;
 }
-export function renderIncidents(report,page=0,name=unknownLocation){
+export function renderIncidents(report,page=0){
  const incidents=report.incidents.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE),zone=report.period.timeZone;
- return `<h3>Incidents in this period</h3><p>${report.rootCauseFilter?`Filtered by root-cause category. Availability and SLA above retain the complete scheduled denominator. `:''}</p>${report.rootCauseGroups?.length?`<ul>${report.rootCauseGroups.map(group=>`<li>${escape(group.categoryLabel)}: ${group.count} incident${group.count===1?'':'s'} · ${escape(span(group.durationInPeriodMs))}</li>`).join('')}</ul>`:''}<p>${escape(report.incidentSummary.count)} confirmed incidents overlap this period, including any opened earlier. Overlap duration: ${escape(span(report.incidentSummary.durationInPeriodMs))}. This uses the period report, independently of the latest 100 incidents above.</p>${paging('incidents',page,report.incidents.length)}${incidents.length?incidents.map(incident=>`<article class="report-incident"><p>Root cause: ${escape(incident.rootCause?.categoryLabel??'Not categorized')}${incident.rootCause?.text?' — '+escape(incident.rootCause.text):''}</p><h4>${incident.ongoingAtEnd?'Ongoing at period end':incident.closure?'Closed by a pause in period, not recovered':'Recovered in period'}${incident.imported?' · imported history':''}</h4><dl class="report-facts"><div><dt>Started</dt><dd>${at(incident.startedAt,zone)}</dd></div><div><dt>Ended</dt><dd>${incident.endedAt===null?'Still open at snapshot':at(incident.endedAt,zone)}</dd></div><div><dt>Duration in period</dt><dd>${escape(span(incident.durationInPeriodMs))}</dd></div></dl><details><summary>Incident evidence</summary><p>Times mark scheduled confirmation; manual checks do not open or close incidents.</p><h4>Failure confirmed</h4>${evidence(incident.trigger,name)}${incident.recovery?`<h4>Recovery confirmed</h4>${evidence(incident.recovery,name)}`:''}</details></article>`).join(''):'<p>No confirmed incidents overlap this period. This alone does not establish Healthy time; review coverage above.</p>'}`;
+ return `<h3>Incidents in this period</h3><p>${report.rootCauseFilter?`Filtered by root-cause category. Availability and SLA above retain the complete scheduled denominator. `:''}</p>${report.rootCauseGroups?.length?`<ul>${report.rootCauseGroups.map(group=>`<li>${escape(group.categoryLabel)}: ${group.count} incident${group.count===1?'':'s'} · ${escape(span(group.durationInPeriodMs))}</li>`).join('')}</ul>`:''}<p>${escape(report.incidentSummary.count)} confirmed incidents overlap this period, including any opened earlier. Overlap duration: ${escape(span(report.incidentSummary.durationInPeriodMs))}. This uses the period report, independently of the latest 100 incidents above.</p>${paging('incidents',page,report.incidents.length)}${incidents.length?incidents.map(incident=>`<article class="report-incident"><p>Root cause: ${escape(incident.rootCause?.categoryLabel??'Not categorized')}${incident.rootCause?.text?' — '+escape(incident.rootCause.text):''}</p><h4>${incident.ongoingAtEnd?'Ongoing at period end':incident.closure?'Closed by a pause in period, not recovered':'Recovered in period'}${incident.imported?' · imported history':''}</h4><dl class="report-facts"><div><dt>Started</dt><dd>${at(incident.startedAt,zone)}</dd></div><div><dt>Ended</dt><dd>${incident.endedAt===null?'Still open at snapshot':at(incident.endedAt,zone)}</dd></div><div><dt>Duration in period</dt><dd>${escape(span(incident.durationInPeriodMs))}</dd></div></dl><details><summary>Incident evidence</summary><p>Times mark scheduled confirmation; manual checks do not open or close incidents.</p><h4>Failure confirmed</h4>${evidence(incident.trigger)}${incident.recovery?`<h4>Recovery confirmed</h4>${evidence(incident.recovery)}`:''}</details></article>`).join(''):'<p>No confirmed incidents overlap this period. This alone does not establish Healthy time; review coverage above.</p>'}`;
 }
 
 function renderSlow(slow,zone){
@@ -109,14 +113,14 @@ function pingdomHistory(report){
  <tbody>${intervals.map(row=>`<tr><td>${escape(row.status)}</td><td>${at(row.from,report.period.timeZone)}</td><td>${at(row.to,report.period.timeZone)}</td></tr>`).join('')}</tbody></table></details></section>`;
 }
 
-export function renderReport(report,name,resolution,category){
+export function renderReport(report,resolution,category){
  const {period,availability:a,latency,sla}=report;
  const download=(format,current,previous)=>`<button type="button" id="report-${format}" data-report-action="${format}" data-current="${current}" data-previous="${previous}" aria-describedby="report-title report-dates report-filters">${current}</button>`;
  const slaMarkup=sla?`<h3>SLA</h3>${facts([['Target',percent(sla.targetPercent)],['Observed result',sla.met===null?'Unknown — no observed scheduled time':sla.met?'Met':'Not met'],['Actual uptime',percent(sla.actualPercent)],['SLA denominator',span(sla.denominatorMs)],['Allowed not-passing time',span(sla.allowedNotPassingMs)],['Remaining error budget',span(sla.remainingBudgetMs)]])}`:'';
  return `<div class="report-snapshot"><h2 id="report-title">${escape(report.monitor.name)} · generated snapshot</h2>
  <p>Generated ${at(report.generatedAt,period.timeZone)}. Monitor revision ${escape(report.monitor.revision)}.</p>
  <p id="report-dates">${at(period.from,period.timeZone)} (inclusive) to ${at(period.to,period.timeZone)} (exclusive). Zone: ${escape(period.timeZone)}.</p>
- <p id="report-filters">Response times: ${escape(location(latency.location,name))} · ${escape(resolution)}. Incident root cause: ${escape(category)}. SLA target: ${sla?percent(sla.targetPercent):'None'}.</p>
+ <p id="report-filters">Response times: ${escape(location(latency))} · ${escape(resolution)}. Incident root cause: ${escape(category)}. SLA target: ${sla?percent(sla.targetPercent):'None'}.</p>
  <div class="report-downloads">
  ${download('json','Download JSON snapshot','Download previous JSON snapshot')}
  ${download('csv','Download CSV for this range','Download CSV for the previous report')}
@@ -125,5 +129,5 @@ export function renderReport(report,name,resolution,category){
  <p class="report-help">JSON saves this snapshot. CSV and PDF read the same range and filters again. Late results can change the figures. Compare generation times and sample counts before sharing.</p>
  ${report.flowProfiles?.length?`<section aria-labelledby="report-browser-profiles"><h3 id="report-browser-profiles">Browser and device revisions</h3><p>Each profile has separate evidence below. Whole-period figures combine revisions; a pass does not establish another browser or device passed.</p>${report.flowProfiles.map(segment=>`<article><h4>${escape(segment.profile.browser)} · ${escape(segment.profile.device)} ${segment.profile.viewport.width} × ${segment.profile.viewport.height} · revision ${segment.revision}</h4><p>${at(segment.from,period.timeZone)} to ${at(segment.to,period.timeZone)}</p>${facts([['Uptime',percent(segment.availability.uptimePercent)],['Observed denominator',span(segment.availability.observedMs)],['Not passing',span(segment.availability.notPassingMs)],['Unknown',span(segment.availability.unknownMs)],['Latency samples',number(segment.latency.statistics.count)],['p95',ms(segment.latency.statistics.p95Ms)]])}</article>`).join('')}</section>`:''}
  <h3>Availability and coverage</h3><p>${escape(report.denominatorPolicy)}</p>${facts([['Uptime',percent(a.uptimePercent)],['Healthy time',span(a.upMs)],['Not-passing time',span(a.notPassingMs)],['Observed denominator',span(a.observedMs)],['Unknown time',span(a.unknownMs)],['Paused time',span(a.pausedMs)],['Maintenance time',span(a.maintenanceMs)],['Entire period',span(a.windowMs)]])}<p>Uptime = Healthy ÷ observed scheduled time. Observed = Healthy + not passing. Entire period = observed + Unknown + paused + maintenance. Missing evidence never counts as Healthy. The Unknown and not-passing percentages in JSON and CSV use the entire period.</p>${slaMarkup}
- ${pingdomHistory(report)}${renderSlow(report.slow,period.timeZone)}<div id="report-job-runs">${renderJobRuns(report)}</div><h3>Response times</h3><p>Location: ${escape(location(latency.location,name))}. Percentiles use ${escape(latency.percentileMethod)} over all ${escape(latency.statistics.count)} eligible samples in the range; they are not averages of bucket percentiles.</p><p>${escape(latency.samplePolicy)}</p>${facts([['Sample count',number(latency.statistics.count)],['Minimum',ms(latency.statistics.minMs)],['Mean',ms(latency.statistics.meanMs)],['p50',ms(latency.statistics.p50Ms)],['p95',ms(latency.statistics.p95Ms)],['p99',ms(latency.statistics.p99Ms)],['Maximum',ms(latency.statistics.maxMs)]])}<div id="report-series">${renderSeries(report,0,name)}</div><div id="report-period-incidents">${renderIncidents(report,0,name)}</div></div>`;
+ ${pingdomHistory(report)}${renderSlow(report.slow,period.timeZone)}<div id="report-job-runs">${renderJobRuns(report)}</div><h3>Response times</h3><p>Location: ${escape(location(latency))}. Percentiles use ${escape(latency.percentileMethod)} over all ${escape(latency.statistics.count)} eligible samples in the range; they are not averages of bucket percentiles.</p><p>${escape(latency.samplePolicy)}</p>${facts([['Sample count',number(latency.statistics.count)],['Minimum',ms(latency.statistics.minMs)],['Mean',ms(latency.statistics.meanMs)],['p50',ms(latency.statistics.p50Ms)],['p95',ms(latency.statistics.p95Ms)],['p99',ms(latency.statistics.p99Ms)],['Maximum',ms(latency.statistics.maxMs)]])}<div id="report-series">${renderSeries(report)}</div><div id="report-period-incidents">${renderIncidents(report)}</div></div>`;
 }

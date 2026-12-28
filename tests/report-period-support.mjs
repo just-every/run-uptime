@@ -6,7 +6,7 @@ import {assertReportSheets} from './report-pdf-support.mjs';
 
 // Follow the monitor's Reports control. Only the delayed read and the 503
 // interrupt the real Worker. Every file comes from a browser download.
-export async function provePeriodDownloads({origin,cookie,id,end}){
+export async function provePeriodDownloads({origin,cookie,id,end,reassign}){
  const browser=await chromium.launch({executablePath:process.env.UPTIME_BROWSER_EXECUTABLE});
  try{
   const page=await browser.newPage({timezoneId:'UTC',viewport:{width:1440,height:960}});
@@ -27,9 +27,19 @@ export async function provePeriodDownloads({origin,cookie,id,end}){
    await field('from').fill(new Date(to-week).toISOString());
    await field('to').fill(new Date(to).toISOString());
   };
+  const selectedProbe=async()=>{
+   assert.match(await field('filters').innerText(),/local-b.*Seattle/);
+   assert.doesNotMatch(await field('results').innerText(),/Asia-Pacific/);
+   assert.match(await field('results').innerText(),/Location: .*Seattle/);
+   assert.match(await field('series').locator('figcaption').innerText(),/Seattle/);
+   assert.match(await field('chart-title').textContent(),/Seattle/);
+   assert.match(await field('series').locator('circle title').first().textContent(),/Seattle/);
+   assert.match(await field('series').locator('td[data-label=Location]').first().innerText(),/Seattle/);
+  };
   const previous=async()=>{
    assert.match(await field('status').innerText(),/downloads.*previous snapshot/i);
    for(const format of ['json','csv','pdf'])assert.match(await field(format).innerText(),/previous/i);
+   await selectedProbe();
    assert.match(await field('filters').innerText(),/Seattle.*1 hour.*Hosting provider.*99.5%/);
   };
   await page.goto(origin+'/app/monitors/'+id+'#reports');
@@ -45,14 +55,23 @@ export async function provePeriodDownloads({origin,cookie,id,end}){
   assert.equal(first.monitor.id,id);
   assert.deepEqual(first.period,{period:'custom',from:end-2*week,to:end-week,timeZone:'America/Chicago',slaTargetPercent:99.5});
   assert.deepEqual([first.availability.uptimePercent,first.latency.statistics.p95Ms],[100,320]);
+  await selectedProbe();
+  assert.equal(first.latency.location,'local-b');
+  assert.equal(first.latency.locationLabel,'Seattle');
   const saved=page.url();
-  await field('back').click();await field('generate').waitFor();await page.goBack();await generated();
+  await field('back').click();await field('generate').waitFor();await reassign();await page.goBack();await generated();
   assert.equal(requests.length,3,'one generation each for the preset, custom range and return');
   assert.equal(requests[2],requests[1],'Back regenerates the selected week and filters');
   assert.match(await field('title').innerText(),/Checkout API/);
   assert.deepEqual(await field('dates').locator('time').evaluateAll(times=>times.map(t=>Date.parse(t.dateTime))),[end-2*week,end-week]);
   assert.equal(await uptime.innerText(),'100%');
-  await field('heading').click();await field('root-cause').selectOption('');
+  await selectedProbe();
+  const restored=JSON.parse(await download('json'));
+  assert.equal(restored.monitor.revision,first.monitor.revision+1);
+  assert.deepEqual(restored.latency,first.latency);
+  await field('heading').click();
+  assert.match(await field('location').locator('option:checked').innerText(),/local-b.*now.*Asia-Pacific/i);
+  await field('root-cause').selectOption('');
   await previous();
   await field('root-cause').selectOption('hosting-provider');await generated();
   await dates(end);await previous();
@@ -78,15 +97,18 @@ export async function provePeriodDownloads({origin,cookie,id,end}){
    await previous();
    const pending=JSON.parse(await download('json'));
    assert.deepEqual(pending.period,first.period);
+   assert.deepEqual(pending,restored);
    assert.equal(pending.rootCauseFilter,'hosting-provider');
   },route=>route.fulfill({status:503,json:{error:'Report temporarily unavailable'}}));
   await field('error').getByText('Report temporarily unavailable').waitFor();await previous();
   assert.equal(page.url(),saved);
   const csv=(await download('csv')).toString();
   assert.ok(csv.includes(`policy,${id},Checkout API,${end-2*week},${end-week},America/Chicago,rootCauseFilter,hosting-provider,`));
+  assert.doesNotMatch(csv,/Asia-Pacific|,locationLabel,/);
   assert.match(csv,/,bucket,1h,/);assert.match(csv,/,p95Ms,320,ms,local-b,/);assert.match(csv,/,targetPercent,99.5,/);
-  const sheets=assertReportSheets(await PDFDocument.load(await download('pdf')),first).join(' ');
+  const sheets=assertReportSheets(await PDFDocument.load(await download('pdf')),restored).join(' ');
   assert.match(sheets,/Uptime: 100%/);assert.match(sheets,/Location: local-b . resolution: 1h/);assert.match(sheets,/Root-cause filter: hosting-provider/);
+  assert.match(sheets,/Seattle/);assert.doesNotMatch(sheets,/Asia-Pacific/);
   assert.ok(await field('error').isVisible(),'downloading does not clear a generation failure');
   await page.addScriptTag({path:'node_modules/axe-core/axe.min.js'});
   for(const width of [1440,390]){
@@ -112,9 +134,21 @@ export async function provePeriodDownloads({origin,cookie,id,end}){
   assert.deepEqual(second.period,{period:'custom',from:end-week,to:end,timeZone:'UTC',slaTargetPercent:null});
   assert.deepEqual([second.availability.uptimePercent,second.latency.statistics.p95Ms],[97.12,200]);
   assert.match((await download('csv')).toString(),/,uptimePercent,97.12,/);
+  assert.equal(second.latency.location,'all');
+  assert.equal(await field('series').locator('td[data-label=Location]').first().innerText(),'All locations');
+  await field('heading').click();await field('bucket').selectOption('raw');
+  await field('generate').click();await generated();
+  const raw=JSON.parse(await download('json'));
+  assert.equal(raw.latency.statistics.count,278);
+  for(const pageNumber of [1,2,3]){
+   if(pageNumber>1)await field('series-next').click();
+   const places=await field('series').locator('td[data-label=Location]').allInnerTexts();
+   assert.deepEqual(places,raw.latency.series.slice((pageNumber-1)*50,pageNumber*50).map(row=>row.locationLabel));
+   assert.doesNotMatch(await field('series').innerText(),/Asia-Pacific|North America/);
+  }
   await field('back').click();await field('period').selectOption('custom');await field('generate').click();
   await field('from').waitFor();
   assert.equal(await field('from').inputValue(),'');
-  assert.equal(requests.length,6,'Choose dates opens the form without generating a report');
+  assert.equal(requests.length,7,'Choose dates opens the form without generating a report');
  }finally{await browser.close()}
 }

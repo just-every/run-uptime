@@ -198,7 +198,7 @@ A local time can repeat or be skipped. In Chicago, `2026-11-01T01:30-05:00` sele
 
 The chart and table show one page at a time. With **1 hour** in the 88-minute example, samples go into 09:17–10:00 and 10:00–10:45. The first group still belongs to the 14:00 UTC bucket. Each bar spans the part of that bucket inside the request. Its dot gives the p95 for the samples there. A bucket can contain gaps. Empty buckets have no point. The report's sample count and percentiles cover all pages. Check the vertical scale before comparing charts for different monitors.
 
-**Raw samples** shows each completion time and location. The console shows location names and downloads use IDs. Match the rows in order with the entries in the JSON snapshot’s `latency.series`, counting across pages. Keep the names with the file if a colleague needs them. Two locations can finish at the same instant.
+**Raw samples** shows each completion time and location. The filter follows the probe ID across monitor edits. It shows the current assignment while the report uses the assignment saved with each check. A probe can cover different locations in the same period. Match rows to the probe IDs in the JSON snapshot’s `latency.series` in order across pages. Two locations can finish at the same instant.
 
 With **1 day**, buckets start at UTC midnight. A Chicago report for March 8, 2026 starts at 06:00 UTC and ends at 05:00 UTC the next day. The two parts are 18 and 5 hours. On November 1, 2026 the parts are 19 and 6 hours. Use **Entire period** for elapsed time and **Observed denominator** for the time with evidence.
 

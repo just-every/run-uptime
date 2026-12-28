@@ -47,7 +47,7 @@ function formMarkup(monitor,probeName){
  <label for="report-root-cause">Incident root-cause category<select id="report-root-cause" name="rootCause"><option value="">All categories</option></select></label>
  <label for="report-use-sla" class="report-sla-toggle"><input id="report-use-sla" type="checkbox">Include an SLA target</label>
  <label for="report-sla" id="report-sla-label" hidden>SLA target (%)<input id="report-sla" name="sla" type="number" min="0.000001" max="100" step="any" value="99.9" required disabled></label>
- <p class="report-help">Location filters response times only. For more than 10,000 points, choose a shorter range or a coarser resolution.</p>
+ <p class="report-help">The filter follows the probe ID across location changes and affects response times only. For more than 10,000 points, choose a shorter range or a coarser resolution.</p>
  <button id="report-generate" class="primary" type="submit">Generate report</button></form></details>
  <p id="report-status" role="status" aria-live="polite"></p><p id="report-error" role="alert" hidden></p>
  <div id="report-results"></div>`;
@@ -130,7 +130,7 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
    const report=await api(`${endpoint}?${submitted}`);
    if(!panel.isConnected||keepNewerEdits())return;
    const label=(name,value)=>Array.from(field(name).options).find(option=>option.value===value).label;
-   const markup=renderReport(report,probeName,label('bucket',report.latency.bucket),label('rootCause',report.rootCauseFilter??''));
+   const markup=renderReport(report,label('bucket',report.latency.bucket),label('rootCause',report.rootCauseFilter??''));
    // Back and reload should request the last successful selection, never a draft.
    history.replaceState(history.state,'',`?view=report&${submitted}`);
    snapshot=report;applied=submitted;seriesPage=0;incidentPage=0;jobsPage=0;results.innerHTML=markup;
@@ -151,11 +151,11 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
   const button=event.target.closest('button[data-report-action]');if(!button||!snapshot)return;
   const action=button.dataset.reportAction;
   if(action==='series-prev'||action==='series-next'){
-   seriesPage+=action==='series-next'?1:-1;results.querySelector('#report-series').innerHTML=renderSeries(snapshot,seriesPage,probeName);
+   seriesPage+=action==='series-next'?1:-1;results.querySelector('#report-series').innerHTML=renderSeries(snapshot,seriesPage);
    focusReportPage(results,action);return;
   }
   if(action==='incidents-prev'||action==='incidents-next'){
-   incidentPage+=action==='incidents-next'?1:-1;results.querySelector('#report-period-incidents').innerHTML=renderIncidents(snapshot,incidentPage,probeName);
+   incidentPage+=action==='incidents-next'?1:-1;results.querySelector('#report-period-incidents').innerHTML=renderIncidents(snapshot,incidentPage);
    focusReportPage(results,action);return;
   }
   if(action==='jobs-prev'||action==='jobs-next'){
@@ -206,6 +206,8 @@ export function mountReportPanel(area,monitor,api,runners,{generate=false,monito
   const css=document.createElement('link');css.rel='stylesheet';css.href='/report.css';css.dataset.periodReport='';document.head.append(css);
  }
  const panel=area.querySelector('#monitor-report');if(!firstMount(panel))return;
- const probeName=locationNamer(monitor.definition,runners);panel.innerHTML=formMarkup(monitor,probeName);
+ const current=locationNamer(monitor.definition,runners);
+ const probeName=id=>monitor.definition.probes?.includes(id)?`${id} (now ${current(id)})`:id;
+ panel.innerHTML=formMarkup(monitor,probeName);
  bindReport(panel,monitor,api,probeName,monitoringOnly,generate?new URLSearchParams(location.search):null);
 }

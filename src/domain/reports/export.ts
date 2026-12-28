@@ -62,7 +62,7 @@ export function reportCsv(report: MonitorReport): string {
       add('latency_window', 'bucketStart', point.at, 'ms', point.location, from, to)
     }
     for (const [metric, value] of Object.entries(point)) {
-      if (metric !== 'at' && metric !== 'to' && metric !== 'location') add('latency_series', metric, value, metric === 'count' ? 'samples' : 'ms', point.location, point.at, point.to)
+      if (metric !== 'at' && metric !== 'to' && metric !== 'location' && metric !== 'locationLabel') add('latency_series', metric, value, metric === 'count' ? 'samples' : 'ms', point.location, point.at, point.to)
     }
   }
   add('slow','slowMs',report.slow.slowMs,'ms');

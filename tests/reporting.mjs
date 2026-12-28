@@ -29,7 +29,9 @@ try{
   intervalMs:minute,freshnessMs:2*minute,timeoutMs:2000,retries:1,failureQuorum:2,confirmSlots:2,recoverSlots:2,
   assignments:{'local-a':{runnerId:'east',networkLabel:'Boston'},'local-b':{runnerId:'west',networkLabel:'Seattle'}},
   probes:['local-a','local-b'],assertions:{status:200},enabled:true,maintenanceUntil:0};
- const maintenance={...definition,maintenanceUntil:from+75*minute},paused={...definition,enabled:false};
+ const maintenance={...definition,maintenanceUntil:from+75*minute,
+  assignments:{...definition.assignments,'local-a':{runnerId:'central',networkLabel:'Denver'}}};
+ const paused={...definition,enabled:false};
  const run=async statements=>{for(let index=0;index<statements.length;index+=80)await db.batch(statements.slice(index,index+80))};
  await run([
   db.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(id,3,JSON.stringify(paused),end+minute,JSON.stringify({state:'Unknown'})),
@@ -131,6 +133,10 @@ try{
  const location=await (await get('response-times',oneLocation)).json();
  assert.deepEqual(location.statistics,{count:139,minMs:200,meanMs:200,p50Ms:200,p95Ms:200,p99Ms:200,maxMs:200});
  assert.ok(location.series.length<latency.series.length,'larger buckets aggregate samples');
+ const mixed=new URLSearchParams(params);mixed.set('location','local-a');mixed.set('bucket','raw');
+ const across=(await (await get('report',mixed)).json()).latency;
+ assert.equal(across.locationLabel,undefined,'neither location names the entire period');
+ assert.deepEqual(new Set(across.series.map(row=>row.locationLabel)),new Set(['Boston','Denver']));
  for(const bucket of ['raw','1h','1d']){
   const query=new URLSearchParams(params);query.set('bucket',bucket);
   const result=await (await get('response-times',query)).json();
@@ -167,7 +173,17 @@ try{
  assert.equal((await get('uptime',params,'missing-monitor')).status,404);
 
  // Opening the console seeds the installation zone. Check the unset default above first.
- await provePeriodDownloads({origin,cookie,id,end});
+ await provePeriodDownloads({origin,cookie,id,end,reassign:async()=>{
+  // A later save reuses the same check IDs, without changing any earlier evidence.
+  const moved={...paused,regions:['na','apac'],assignments:{
+   'local-a':{runnerId:'east',region:'na',networkLabel:'North America'},
+   'local-b':{runnerId:'south',region:'apac',networkLabel:'Asia-Pacific'},
+  }};
+  await run([
+   db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,4,JSON.stringify(moved),end+minute),
+   db.prepare('UPDATE monitors SET revision=4,definition=? WHERE id=?').bind(JSON.stringify(moved),id),
+  ]);
+ }});
 
  // A period with 10,002 samples is allowed at a coarse resolution; raw data is
  // refused in full rather than returning an apparently complete first page.

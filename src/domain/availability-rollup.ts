@@ -1,4 +1,6 @@
 import type { AvailabilityBuckets } from './availability-buckets.server.ts'
+// @ts-ignore Shared region names for assignments pinned to a region.
+import { regionLabel } from './region.mjs'
 import type { LatencyStatistics } from './reports/latency-series.ts'
 
 const DAY = 86_400_000
@@ -10,7 +12,7 @@ function addSample(values:Histogram,value:number){
 }
 
 /** One counted response time: the final result of a selected check location in a valid scheduled check. */
-export type LatencySample={slot:string;probe:string;at:number;duration:number}
+export type LatencySample={slot:string;probe:string;at:number;duration:number;locationLabel?:string}
 
 /** Nearest-rank statistics of a list of response times. */
 export function durationStatistics(durations:Iterable<number>):LatencyStatistics{
@@ -101,7 +103,11 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
       let values=byProbe.get(probe)
       if(!values){values=new Map();byProbe.set(probe,values)}
       addSample(values,elapsed);addSample(allSamples,elapsed)
-      sample?.({slot:id,probe,at,duration:elapsed})
+      if(sample){
+        // A probe ID can be reassigned. Only its own check revision names this sample.
+        const assigned=revision.definition.assignments?.[probe]
+        sample({slot:id,probe,at,duration:elapsed,locationLabel:assigned?.region?regionLabel(assigned.region):assigned?.networkLabel})
+      }
     }
   }
   for(const [index,start]of starts.entries()){

@@ -15,6 +15,13 @@ export type LatencyStatistics = {
   maxMs: number | null
 }
 
+// A bucket (or the whole selection) can cross assignment changes.
+function locationLabel(samples: LatencySample[], location: string) {
+  if (location === 'all' || !samples.length) return
+  const label = samples[0].locationLabel
+  return samples.every(sample => sample.locationLabel === label) ? label : undefined
+}
+
 // Nearest-rank percentiles over every counted final result of the period, never over a page or averages of averages.
 // A raw point is one sample; a bucketed point holds the samples completed in its UTC-aligned bucket.
 export function latencySeries(samples: LatencySample[], period: ReportPeriod, options: LatencyOptions) {
@@ -30,12 +37,14 @@ export function latencySeries(samples: LatencySample[], period: ReportPeriod, op
     `This request produces more than ${REPORT_POINT_LIMIT} response-time points; choose a shorter period or a larger bucket`, 'too_many_points')
   const series = [...points].map(([key, point]) => {
     const times = point.map(sample => sample.at)
+    const location = width === 0 ? point[0].probe : options.location
     return { key, at: width === 0 ? Math.min(...times) : Number(key), to: width === 0 ? Math.max(...times) : Math.min(period.to, Number(key) + width),
-      location: width === 0 ? point[0].probe : options.location, ...durationStatistics(point.map(sample => sample.duration)) }
+      location, locationLabel: locationLabel(point, location), ...durationStatistics(point.map(sample => sample.duration)) }
   }).sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
   return {
     period, ...options, bucketAlignment: 'UTC' as const, percentileMethod: 'nearest-rank' as const,
-    samplePolicy: 'Final result per selected check from complete valid scheduled slots; retries do not add samples; manual, incomplete, runner-error, paused and maintenance results are excluded.',
+    locationLabel: locationLabel(chosen, options.location),
+    samplePolicy: 'A probe ID can span locations. A name appears only when the samples share a recorded location label. Final result per selected check from complete valid scheduled slots; retries do not add samples; manual, incomplete, runner-error, paused and maintenance results are excluded.',
     availableLocations: [...new Set(samples.map(sample => sample.probe))].sort(),
     statistics: durationStatistics(chosen.map(sample => sample.duration)),
     series: series.map(({ key: _key, ...point }) => point),

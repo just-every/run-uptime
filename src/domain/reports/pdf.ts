@@ -50,6 +50,7 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
  pdf.heading('Response times')
  const raw=report.latency.bucket==='raw'
  pdf.text(`Location: ${report.latency.location} / resolution: ${report.latency.bucket}${raw?'':' / bucket alignment: '+report.latency.bucketAlignment}`)
+ if(report.latency.locationLabel)pdf.text(`Assigned location: ${report.latency.locationLabel}`)
  pdf.text(report.latency.samplePolicy);pdf.text(`Percentile method: ${report.latency.percentileMethod}`)
  for(const [label,metric] of [['Sample count','count'],['Minimum','minMs'],['Mean','meanMs'],['p50','p50Ms'],['p95','p95Ms'],['p99','p99Ms'],['Maximum','maxMs']] as const){const value=report.latency.statistics[metric];pdf.text(`${label}: ${number(value)}${value===null?'':metric==='count'?' samples':' ms'}`)}
  pdf.heading(raw?'Raw response times':'Response-time buckets')
@@ -59,7 +60,7 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
   const interval=raw?null:bucketWindow(report.period,point)
   const time=interval?`${at(interval.from)} to ${at(interval.to)}`:`Completed ${at(point.at)}`
   const bucket=interval?` / UTC bucket ${new Date(point.at).toISOString().slice(0,16).replace('T',' ')}`:''
-  pdf.text(`${time}${bucket}\n${point.location} / ${point.count} ${point.count===1?'sample':'samples'} / Min ${point.minMs} / mean ${point.meanMs} / p50 ${point.p50Ms} / p95 ${point.p95Ms} / p99 ${point.p99Ms} / max ${point.maxMs} ms`)
+  pdf.text(`${time}${bucket}\n${point.location}${point.locationLabel?' ('+point.locationLabel+')':''} / ${point.count} ${point.count===1?'sample':'samples'} / Min ${point.minMs} / mean ${point.meanMs} / p50 ${point.p50Ms} / p95 ${point.p95Ms} / p99 ${point.p99Ms} / max ${point.maxMs} ms`)
  }
  pdf.heading('Incidents in this period')
  const nativeSummary=report.nativeIncidentSummary??report.incidentSummary
