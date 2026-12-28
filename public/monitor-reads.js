@@ -1,7 +1,5 @@
-import {patch} from './dom-patch.js';
 import {locationNamer} from './monitor-rules.js';
 import {failureOf} from './monitor-status.js';
-import {historyMarkup} from './monitor-recent-checks.js';
 import {buildTimeline,checkResultSummary} from './monitor-timeline.js';
 import {followLink,openFold,settleLink} from './monitor-links.js';
 // The reads a monitor's page makes on each refresh, beside the console's own overview: incidents, history and revisions, who
@@ -35,8 +33,7 @@ export function loadPage(page){
   },()=>readFailure(area.querySelector('#monitor-incidents'),'incident history',readers.incidents)),
   history:()=>read(page,'history',()=>Promise.all([api(`/api/monitors/${key}/history`),api(`/api/monitors/${key}/revisions`)]),([slots,revisions])=>{
    const now=Number.isSafeInteger(page.data.now)?page.data.now:Date.now(),timeline=buildTimeline({slots,now,monitor:page.m,revisions});
-   seen.timeline=timeline;seen.slots=slots;seen.revisions=revisions;
-   const host=area.querySelector('#raw-history');if(host)patch(host,historyMarkup(timeline,page.m,runners));
+   seen.historyFailed=false;seen.timeline=timeline;seen.slots=slots;seen.revisions=revisions;
    const failed=slots.filter(s=>!s.manual&&checkResultSummary(s).state==='failed').sort((a,b)=>b.due_at-a.due_at)[0];
    seen.failure=failed?failureOf(failed,locationNamer(failed.definition,runners)):null;
    seen.start=revisions.length?Math.min(...revisions.map(r=>r.start)):undefined;
@@ -47,7 +44,12 @@ export function loadPage(page){
     // The Heartbeat fold opens by itself until the first receipt arrives.
     if(!page.ui.heartbeat){page.ui.heartbeat=true;if(!seen.receipt)queueMicrotask(()=>openFold(page,'heartbeat'))}
    }
-  },()=>readFailure(area.querySelector('#raw-history'),'recent checks',readers.history)),
+  },()=>{
+   // Keep Retry in place on hash changes until a successful read replaces the last answer.
+   seen.historyFailed=true;
+   readFailure(area.querySelector('#raw-history'),'recent checks',readers.history);
+   if(page.ui.check)followLink(page);
+  }),
   route:()=>optional('route',`/api/monitors/${key}/alert-route`,route=>{seen.route=route}),
   slow:()=>optional('slow',`/api/monitors/${key}/slow-policy`,policy=>{seen.slow=policy.status}),
   followed:()=>optional('followed','/api/service-catalog',catalog=>{const item=catalog.followed.find(f=>f.monitorId===m.id);seen.followed=item?{review:item.review.state==='needs_review'}:null}),

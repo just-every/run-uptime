@@ -63,7 +63,7 @@ const newerFirst=(a,b)=>b.effectiveTime-a.effectiveTime||b.dueAt-a.dueAt||RANK[a
 
 // One slot (scheduled or manual) as an entry. effectiveTime: the latest attempt's completion when it ran; the claim
 // (acceptance-window start) while it runs; otherwise its due time. Never earlier than its due time.
-function slotEntry(slot,now,grace){
+export function slotEntry(slot,now,grace){
  const observations=Array.isArray(slot.observations)?slot.observations:[],summary=checkResultSummary(slot);
  const budget=acceptanceMs(slot.definition),claimedAt=isTime(slot.lease_until)&&slot.lease_until>0?slot.lease_until-budget:null;
  const completions=observations.map(o=>o.completedAt).filter(isTime),starts=observations.map(o=>o.startedAt).filter(isTime);

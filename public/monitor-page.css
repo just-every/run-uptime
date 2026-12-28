@@ -266,6 +266,8 @@
 .monitor-page .all-checks > summary::after { content: none; }
 .monitor-page .recent-checks:has(> .all-checks[open]) > .recent-rows { display: none; }
 .monitor-page .all-checks[open] { margin-top: 10px; }
+.monitor-page :is(#linked-check, #check-unavailable) { margin-top: 16px; }
+.monitor-page #linked-check > details > summary { scroll-margin-top: 3rem; }
 @container checks-card (max-width: 480px) {
   .monitor-page .recent-strip { --strip-limit: 20; }
   .monitor-page .recent-strip .ui-strip { gap: 3px; }
