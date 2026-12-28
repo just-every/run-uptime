@@ -1,4 +1,5 @@
 import {assertPlainMonitorText,provePlainMonitorEvidence,nextOverviewPoll,refreshVisibleOverview,waitForMonitorState} from './plain-monitor-text-support.mjs';
+import {proveLinkedCheck} from './linked-check-browser-support.mjs';
 import {provePasteImport} from './import-paste-browser-support.mjs';
 import {proveReadableMaintenanceAndErasure} from './readable-maintenance-erasure-support.mjs';
 import {browserSignIn,testAuthBindings} from './auth-test-support.mjs';
@@ -337,6 +338,7 @@ try{
    await nextPoll(page);assert.equal(await page.evaluate(()=>document.activeElement?.id),summaryId,'history keyboard focus survives polling');
    assert.ok(await page.locator('#raw-history details[open]').count()>0,'expanded immutable evidence survives polling');
    await historyFocusJourney(page,summaryId);
+   await proveLinkedCheck(context,origin);
    const revised=await provePlainMonitorEvidence(page,origin,monitor);
    await editJourney(page,revised,width);
    await tabTo(page,page.getByRole('button',{name:'Pause',exact:true}));await page.keyboard.press('Enter');await page.locator('#monitor-state').filter({hasText:'Paused'}).waitFor();

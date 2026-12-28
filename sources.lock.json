@@ -1695,7 +1695,7 @@
       "executable": false
     },
     "public/monitor-links.js": {
-      "sha256": "1800f70c496fc7af1aab7a4a8ad0ef1b1acab59d28a3eae55de2963a91a9b9f3",
+      "sha256": "cac41fd1f45e8158ecc93935a2ff4f7544ac9c292400890406d81dd9c9b32f4f",
       "executable": false
     },
     "public/monitor-list.js": {
@@ -1707,7 +1707,7 @@
       "executable": false
     },
     "public/monitor-page.js": {
-      "sha256": "cce164e614743fe264040d89e94001f82769e337d07b92146c62d7c86aa42eec",
+      "sha256": "b66b967557c53755dfbf0c4f4fb6e76eed79f86bdcdd22c5a94d0c53dc242907",
       "executable": false
     },
     "public/monitor-reads.js": {
@@ -10190,6 +10190,10 @@
       "sha256": "b3fe526259ab75a5d3e634ff2948bbb0d8ae1772a69e08c980964038726a5d86",
       "executable": false
     },
+    "tests/linked-check-browser-support.mjs": {
+      "sha256": "3fc254c1ff4042aaf88b84211dd5bf5ebe115c1729ad6f7d2ca2b753f02cb645",
+      "executable": false
+    },
     "tests/local-signin-truth-support.mjs": {
       "sha256": "a547ed2838cb7c1e6c844e9c23320c2bf194a98fd04af784efb7d929f6fddf7a",
       "executable": false
@@ -10347,7 +10351,7 @@
       "executable": false
     },
     "tests/operator-browser.mjs": {
-      "sha256": "c09c896d3ade9a7ae559ca664cca9c46ac2f73be943b93e1a63146ad87e44443",
+      "sha256": "bfb856aec0e808f45ed87f0736c22bb13156683f893f348e3811867bedacb686",
       "executable": false
     },
     "tests/operator-security.mjs": {
