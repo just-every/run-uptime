@@ -36,13 +36,14 @@ function judge(rows:Row[],named:boolean,now:number,agentProjection:boolean):Noti
  const waiting=rows.filter(row=>['queued','sending'].includes(row.state)&&(row.kind==='trigger'||row.tries)).map(row=>wait(row,named,now))
  const reached=!down.length?'none':taken.length?'yes':maybe.length?'maybe':'no'
  const several=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`
+ const accepted=`${taken.length} of ${several(down.length,'contact','contacts')} marked accepted.${maybe.length?` ${several(maybe.length,'other','others')} uncertain.`:''}`
  const summary=agentProjection?{
   none:'No trigger delivery is on record for this outage.',
-  yes:`${taken.length} of ${several(down.length,'contact','contacts')} marked accepted.${maybe.length?` ${several(maybe.length,'other','others')} uncertain.`:''} Human receipt is unknown.`,
+  yes:`${accepted} Human receipt is unknown.`,
   maybe:`Delivery is uncertain for ${several(maybe.length,'contact','contacts')}. Human receipt is unknown.`,
   no:'No acceptance is on record for this outage.'
  }[reached]:{none:'No contact was set to hear of this outage.',
-  yes:`${taken.length} of ${several(down.length,'contact','contacts')} took a notice of this outage.${maybe.length?` ${several(maybe.length,'other','others')} may have got one.`:''}`,
+  yes:`${accepted} Publication and human receipt are unknown.`,
   maybe:`Nobody is known to have been told of this outage. ${several(maybe.length,'contact','contacts')} may have got a notice: no clear answer came.`,
   no:'Nobody has been told of this outage.'}[reached]
  return {reached,summary,waiting}

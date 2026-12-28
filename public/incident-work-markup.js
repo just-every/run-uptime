@@ -6,6 +6,17 @@ const text=value=>escape(value??'');
 export function linkedText(value){
  return String(value??'').split(/(https?:\/\/[^\s<>]+)/g).map(part=>/^https?:\/\//.test(part)?`<a href="${text(part)}" target="_blank" rel="noopener noreferrer">${text(part)}</a>`:text(part)).join('');
 }
+function deliveryOutcome({outcome,code,attempts}){
+ const state=typeof outcome==='string'?outcome:outcome?.kind;
+ if(typeof outcome!=='string')code=outcome?.code;
+ if(simulatedDelivery({state,code}))return 'Simulated · no email sent';
+ if(code==='trigger_not_accepted'&&attempts===0)return 'Recovery withheld · trigger was not accepted';
+ const status=outcome?.status;
+ const http=Number.isInteger(status)&&status>=100&&status<=599?`HTTP ${status} · `:'';
+ if(state==='accepted'&&code==='lamp_intake_accepted'&&status===202)return http+'Lamp accepted the alert privately';
+ if(state==='retryable')return http+(status===429?'Rate limited':'Retryable failure');
+ return http+deliveryLabel(state);
+}
 function activity(entry){
  const d=entry.data??{};
  if(['confirmation','recovery','closed'].includes(entry.kind))return d.cause;
@@ -15,7 +26,7 @@ function activity(entry){
  if(['maintenance_applied','pause_applied'].includes(entry.kind))return 'Revision '+d.revision+' · '+d.outcome;
  if(entry.kind==='notification_queued'||entry.kind==='escalation_queued')return (d.channel??'')+' · '+(d.destinationName??'');
  if(entry.kind==='notification_attempt'||entry.kind==='escalation_attempt')return 'Delivery attempt '+d.number;
- if(entry.kind==='notification_outcome'||entry.kind==='escalation_outcome'||entry.kind==='delivery_resolution'){const outcome=d.outcome,state=typeof outcome==='string'?outcome:outcome?.kind,code=typeof outcome==='string'?d.code:outcome?.code;return simulatedDelivery({state,code})?'Simulated · no email sent':deliveryLabel(state)}
+ if(entry.kind==='notification_outcome'||entry.kind==='escalation_outcome'||entry.kind==='delivery_resolution')return deliveryOutcome(d);
  return d.channel?'Recorded through '+d.channel:'';
 }
 function comment(c){
