@@ -31,7 +31,15 @@ let overviewTag=null,overviewTagPath,unchangedPolls=0,overviewRefreshAt=Infinity
 // /app/settings, or an area Settings does not have, opens Alerts at its own path.
 if(entry&&location.pathname!==pathOf(entry))history.replaceState(history.state,'',pathOf(entry)+location.search+location.hash);
 // A monitor's page started its first reads while the document parsed (src/ui/console-prefetch.ts); each is used once.
-function takePrefetched(path){const early=window.uptimePrefetch?.[path];if(!early)return null;delete window.uptimePrefetch[path];return Date.now()-early.at<15000?early.response:null}
+function takePrefetched(path){
+ const early=window.uptimePrefetch?.[path];if(!early)return null;
+ delete window.uptimePrefetch[path];
+ if(Date.now()-early.at>=15000)return null;
+ return early.result.then(result=>{
+  if('error' in result)throw result.error;
+  return result.response;
+ });
+}
 // A 429 is a refusal, never a reason to replay a write. Reads share a cooldown
 // so normal polling and user-triggered refreshes cannot beat Retry-After.
 async function request(path,method,body,{ifNoneMatch,retried=false}={}){

@@ -1367,7 +1367,7 @@
       "executable": false
     },
     "public/app.js": {
-      "sha256": "4fcd92007f248fe4b51eef10f23a197786787dc2de21936beac70907a98b1bf9",
+      "sha256": "119deb8d7fdfece3f723dbf33455662658df6b67edc0d7e75c236b98f484e015",
       "executable": false
     },
     "public/archive-view.js": {
@@ -8663,7 +8663,7 @@
       "executable": false
     },
     "src/ui/console-prefetch.ts": {
-      "sha256": "71e7702c4d5c01466cee11b2cbf785c898ab9bc7af8a98b51e6a4ed3d7f9eb19",
+      "sha256": "97cd14351b092778c379296f91f1e039eeec42ba46672211278152a270027a68",
       "executable": false
     },
     "src/ui/console.html": {
