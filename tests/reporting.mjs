@@ -3,6 +3,7 @@ import {proveRecurringReports} from './report-recurrences-support.mjs';
 import assert from 'node:assert/strict';
 import {proveScheduledReports} from './report-schedules-support.mjs';
 import {PDFDocument} from 'pdf-lib';
+import {provePeriodDownloads} from './report-period-support.mjs';
 import {assertReportSheets} from './report-pdf-support.mjs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
@@ -22,17 +23,18 @@ try{
  await migrate(persist);
  worker=await startLocalWorker({root,persist,bindings:testAuthBindings});
  const db=await worker.getD1Database('DB'),origin=(await worker.ready).origin;
- const cookie=await signInOwner(origin,{bindings:testAuthBindings});
+ const cookie=await signInOwner(origin,{bindings:testAuthBindings,finishFirstRun:true});
  const id=`report-checkout-${end}`,capId=`report-volume-${end}`;
  const definition={name:'Checkout API',service:'Checkout',type:'http',network:'synthetic',url:'http://127.0.0.1:15516/health',
   intervalMs:minute,freshnessMs:2*minute,timeoutMs:2000,retries:1,failureQuorum:2,confirmSlots:2,recoverSlots:2,
+  assignments:{'local-a':{runnerId:'east',networkLabel:'Boston'},'local-b':{runnerId:'west',networkLabel:'Seattle'}},
   probes:['local-a','local-b'],assertions:{status:200},enabled:true,maintenanceUntil:0};
  const maintenance={...definition,maintenanceUntil:from+75*minute},paused={...definition,enabled:false};
  const run=async statements=>{for(let index=0;index<statements.length;index+=80)await db.batch(statements.slice(index,index+80))};
  await run([
   db.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(id,3,JSON.stringify(paused),end+minute,JSON.stringify({state:'Unknown'})),
   db.prepare('INSERT INTO evidence_generation(monitor_id) VALUES(?)').bind(id),
-  db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,1,JSON.stringify(definition),from-day),
+  db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,1,JSON.stringify(definition),end-14*day),
   db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,2,JSON.stringify(maintenance),from+65*minute),
   db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,3,JSON.stringify(paused),from+165*minute),
  ]);
@@ -45,6 +47,10 @@ try{
    outcome,runnerVersion:'uptime-node/0.1.0',status:outcome==='pass'?200:503,bytes:2,checks:[{assertion:'status',pass:outcome==='pass',reason:'Controlled historical result'}]};
   statements.push(db.prepare('INSERT INTO observations VALUES(?,?,?,?,?)').bind(observation.id,slotId,probe,attempt,JSON.stringify(observation)));
  };
+ // The preceding week has a single complete passing slot with distinct latency.
+ const earlier=end-10*day;
+ addSlot(id+':earlier',earlier,1,definition);
+ for(const probe of definition.probes)addObservation(id+':earlier',probe,0,earlier,320);
  for(let index=0;index<150;index++){
   const dueAt=from+(10+index)*minute,slotId=`${id}:${index}`,revision=index<55?1:2;
   addSlot(slotId,dueAt,revision,revision===1?definition:maintenance);
@@ -159,6 +165,9 @@ try{
   assert.equal((await get('uptime',query)).status,400,'invalid periods, zones and DST ambiguity are refused');
  }
  assert.equal((await get('uptime',params,'missing-monitor')).status,404);
+
+ // Opening the console seeds the installation zone. Check the unset default above first.
+ await provePeriodDownloads({origin,cookie,id,end});
 
  // A period with 10,002 samples is allowed at a coarse resolution; raw data is
  // refused in full rather than returning an apparently complete first page.

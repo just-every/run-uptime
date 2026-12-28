@@ -26,4 +26,5 @@ export function assertReportSheets(pdf,report){
    assert.ok(sheet.includes(label),`Missing "${label}" on report page ${index+1}`);
  }
  assert.equal(sheets.join(' ').match(/UTC bucket \d/g)?.length,report.latency.series.length);
+ return sheets;
 }

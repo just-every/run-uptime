@@ -67,58 +67,83 @@ function focusReportPage(results,action){
  (requested?.disabled?requested.parentElement.querySelector('button:not(:disabled)'):requested)?.focus({preventScroll:true});
 }
 
-function bindReport(panel,monitor,api,probeName,monitoringOnly){
- let snapshot=null,seriesPage=0,incidentPage=0,jobsPage=0;
+async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
+ let snapshot=null,applied=null,seriesPage=0,incidentPage=0,jobsPage=0;
  const form=panel.querySelector('form'),results=panel.querySelector('#report-results');
  const filters=panel.querySelector('.report-options'),generate=panel.querySelector('#report-generate');
  const status=panel.querySelector('#report-status'),error=panel.querySelector('#report-error');
  const endpoint=`/api/v1/monitors/${encodeURIComponent(monitor.id)}/report`;
  const showError=problem=>{error.textContent=problem instanceof Error?problem.message:String(problem);error.hidden=false};
  const field=name=>form.elements.namedItem(name);
- if(!monitoringOnly)api('/api/incident-settings').then(settings=>{for(const category of settings.categories)field('rootCause').add(new Option(category.label,category.id))},problem=>showError(problem));
+ const categories=!monitoringOnly&&api('/api/incident-settings').then(settings=>{
+  for(const category of settings.categories)field('rootCause').add(new Option(category.label,category.id));
+ },showError);
  const resetError=()=>{error.hidden=true;error.textContent=''};
  function syncRange(){
   const custom=field('period').value==='custom';panel.querySelector('#report-custom-range').hidden=!custom;
   for(const name of ['from','to'])field(name).disabled=!custom;
  }
  field('period').addEventListener('change',syncRange);
- syncRange();
- panel.querySelector('#report-use-sla').addEventListener('change',event=>{
-  panel.querySelector('#report-sla-label').hidden=!event.target.checked;field('sla').disabled=!event.target.checked;
- });
+ const useSla=panel.querySelector('#report-use-sla');
+ function syncSla(){
+  panel.querySelector('#report-sla-label').hidden=!useSla.checked;field('sla').disabled=!useSla.checked;
+ }
+ useSla.addEventListener('change',syncSla);
  const query=()=>{
   const params=new URLSearchParams(new FormData(form));
   if(!params.get('rootCause'))params.delete('rootCause');
   return params.toString();
  };
+ function feedback(message,previous=false){
+  const text=message+(previous&&snapshot?' Results and downloads still use the previous snapshot’s dates and filters.':'');
+  if(status.textContent!==text)status.textContent=text;
+  for(const button of results.querySelectorAll('.report-downloads button')){
+   const label=previous?button.dataset.previous:button.dataset.current;
+   if(button.textContent!==label)button.textContent=label;
+  }
+ }
+ function showDraft(){
+  if(query()!==applied)feedback('Dates or filters changed. Generate again to apply them.',true);
+  else if(error.hidden)feedback('Report generated.');
+  else feedback('No new report generated.',true);
+ }
+ const draftChanged=()=>{if(snapshot&&!generate.disabled)showDraft()};
+ form.addEventListener('input',draftChanged);
+ form.addEventListener('change',draftChanged);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   if(generate.disabled)return;
+  if([...form.querySelectorAll('select')].some(select=>select.selectedIndex<0)){
+   filters.open=true;status.textContent='A saved report filter is unavailable. Review the filters and generate again.';
+   return;
+  }
   resetError();generate.disabled=true;
   const submitted=query();
   // Keep the draft visible if someone edits it while the previous range loads.
   const keepNewerEdits=()=>{
    if(submitted===query())return false;
-   filters.open=true;
-   status.textContent='Dates or filters changed. Generate again to apply them.'+(snapshot?' The previous snapshot is still shown.':'');
+   filters.open=true;showDraft();
    return true;
   };
-  status.textContent='Generating report…';
+  feedback('Generating report…',true);
   try{
    const report=await api(`${endpoint}?${submitted}`);
-   if(keepNewerEdits())return;
-   const markup=renderReport(report,probeName);
-   snapshot=report;seriesPage=0;incidentPage=0;jobsPage=0;results.innerHTML=markup;
+   if(!panel.isConnected||keepNewerEdits())return;
+   const label=(name,value)=>Array.from(field(name).options).find(option=>option.value===value).label;
+   const markup=renderReport(report,probeName,label('bucket',report.latency.bucket),label('rootCause',report.rootCauseFilter??''));
+   // Back and reload should request the last successful selection, never a draft.
+   history.replaceState(history.state,'',`?view=report&${submitted}`);
+   snapshot=report;applied=submitted;seriesPage=0;incidentPage=0;jobsPage=0;results.innerHTML=markup;
    for(const id of report.latency.availableLocations){
     if(!Array.from(field('location').options).some(option=>option.value===id))field('location').add(new Option(probeName(id),id));
    }
-   status.textContent='Report generated.';
+   feedback('Report generated.');
    filters.open=false;
    const heading=results.querySelector('h2');heading.tabIndex=-1;heading.focus();
   }catch(problem){
    if(keepNewerEdits())return;
    filters.open=true;
-   status.textContent=snapshot?'The previous snapshot is still shown.':'No report generated.';showError(problem);
+   feedback(snapshot?'No new report generated.':'No report generated.',true);showError(problem);
   }
   finally{generate.disabled=false}
  });
@@ -137,7 +162,8 @@ function bindReport(panel,monitor,api,probeName,monitoringOnly){
    jobsPage+=action==='jobs-next'?1:-1;results.querySelector('#report-job-runs').innerHTML=renderJobRuns(snapshot,jobsPage);
    focusReportPage(results,action);return;
   }
-  resetError();button.disabled=true;
+  const downloadError=results.querySelector('#report-download-error');
+  downloadError.textContent='';button.disabled=true;
   try{
    const filename=`uptime-report-${snapshot.period.from}-${snapshot.period.to}-${snapshot.monitor.id}-${snapshot.latency.bucket}`;
    if(action==='json')saveBlob(new Blob([JSON.stringify(snapshot,null,2)+'\n'],{type:'application/json'}),filename+'.json');
@@ -148,10 +174,31 @@ function bindReport(panel,monitor,api,probeName,monitoringOnly){
     if(period.slaTargetPercent!==null)params.set('sla',String(period.slaTargetPercent));
     const response=await fetch(`${endpoint}?${params}`,{headers:{Accept:action==='pdf'?'application/pdf':'text/csv'},signal:AbortSignal.timeout(30000)});
     if(!response.ok){const problem=await response.json();throw Error(problem.error??`Download failed (${response.status})`)}
-    saveBlob(await response.blob(),filename+'.'+action);
+    const blob=await response.blob();
+    // A slow export must not arrive under a different report's heading.
+    if(button.isConnected)saveBlob(blob,filename+'.'+action);
+    else if(panel.isConnected)results.querySelector('#report-download-error').textContent='The report changed. The previous download was canceled.';
    }
-  }catch(problem){showError(problem)}finally{button.disabled=false}
+  }catch(problem){downloadError.textContent=problem.message}finally{button.disabled=false}
  });
+
+ if(!initial)return;
+ // A saved category needs its options before the one automatic submission.
+ if(initial.get('rootCause')){
+  filters.hidden=true;status.textContent='Loading report filters…';
+  await categories;
+  if(!panel.isConnected)return;
+  filters.hidden=false;
+ }
+ for(const name of ['period','timeZone','from','to','location','bucket','rootCause','sla']){
+  if(initial.has(name))field(name).value=initial.get(name);
+ }
+ useSla.checked=initial.has('sla');syncRange();syncSla();
+ if(!form.checkValidity()){
+  status.textContent='';filters.open=true;form.querySelector(':invalid')?.focus();
+  return;
+ }
+ form.requestSubmit();
 }
 
 export function mountReportPanel(area,monitor,api,runners,{generate=false,monitoringOnly=false}={}){
@@ -160,14 +207,5 @@ export function mountReportPanel(area,monitor,api,runners,{generate=false,monito
  }
  const panel=area.querySelector('#monitor-report');if(!firstMount(panel))return;
  const probeName=locationNamer(monitor.definition,runners);panel.innerHTML=formMarkup(monitor,probeName);
- const period=generate?new URLSearchParams(location.search).get('period'):null;
- if(periods.some(([value])=>value===period))panel.querySelector('#report-period').value=period;
- bindReport(panel,monitor,api,probeName,monitoringOnly);
- if(!generate)return;
- if(period==='custom'){
-  panel.querySelector('.report-options').open=true;
-  panel.querySelector('#report-from').focus();
-  return;
- }
- panel.querySelector('form').requestSubmit();
+ bindReport(panel,monitor,api,probeName,monitoringOnly,generate?new URLSearchParams(location.search):null);
 }
