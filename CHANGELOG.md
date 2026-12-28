@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.110 — 2026-12-28
+
+When handing over an outage, check the delivery summary in `GET /api/incidents/{id}` against the timeline. A 429 followed by a successful Lamp retry now shows two attempts and private intake acceptance. A refused trigger and a recovery withheld without an attempt stay separate. Acceptance alone leaves publication and human receipt unknown.
+
+Open the monitor’s check link on a phone or desktop to see the cited check and its attempts. A check outside the first 30 rows appears under **Linked check** if it is still in the 100 checks returned. If it has left that history, the page says it is unavailable.
+
+There is no migration. Delivery, routing, settings and grants are unchanged. To return to signed v0.5.109 on the same database, follow RELEASE.md. On that version, rely on the timeline or `uptime.incidents.read` for attempts. The summary can still show zero attempts after delivery, and older links may not open. Do not resend to rebuild history.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.109 — 2026-12-28
 
 Returning to an outage? Find it with `uptime.incidents.list`, then use `uptime.incidents.read` to follow each recorded trigger, retry and recovery. An unscoped owner's agent can see saved contact names. Use `uptime.routes.read` to see who would be alerted today. These reads send nothing.

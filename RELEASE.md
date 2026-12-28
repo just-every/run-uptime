@@ -1,4 +1,14 @@
-# Release Uptime 0.5.109
+# Release Uptime 0.5.110
+
+When handing over an outage, check the delivery summary in `GET /api/incidents/{id}` against the timeline. A 429 followed by a successful Lamp retry now shows two attempts and private intake acceptance. A refused trigger and a recovery withheld without an attempt stay separate. Acceptance alone leaves publication and human receipt unknown.
+
+Open the monitor’s check link on a phone or desktop to see the cited check and its attempts. A check outside the first 30 rows appears under **Linked check** if it is still in the 100 checks returned. If it has left that history, the page says it is unavailable.
+
+There is no migration. Delivery, routing, settings and grants are unchanged. To return to signed v0.5.109 on the same database, follow RELEASE.md. On that version, rely on the timeline or `uptime.incidents.read` for attempts. The summary can still show zero attempts after delivery, and older links may not open. Do not resend to rebuild history.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Incident history and routing, since v0.5.109
 
 Returning to an outage? Find it with `uptime.incidents.list`, then use `uptime.incidents.read` to follow each recorded trigger, retry and recovery. An unscoped owner's agent can see saved contact names. Use `uptime.routes.read` to see who would be alerted today. These reads send nothing.
 
@@ -153,13 +163,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrades to v0.5.109, v0.5.108, v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrades to v0.5.110, v0.5.109, v0.5.108, v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.108, the source is `bc2bf13b0392dc017c6e313bd8d08fbf562f3418`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.109, the source is `f3c5a3d5abf4b5d9020cb380382da49ea8811546`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
