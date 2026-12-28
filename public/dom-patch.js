@@ -29,7 +29,17 @@ function patchChildren(parent,next){
    else if(current.nextSibling&&same(current.nextSibling,incoming)){const stale=current;current=current.nextSibling;stale.remove();match=current}
   }
   if(!match){parent.insertBefore(incoming,current);continue}
-  if(match===current)current=current.nextSibling;else parent.insertBefore(match,current);
+  if(match===current)current=current.nextSibling;
+  else if(match.contains(document.activeElement)){
+   // A late check can replace an Overdue row above the focused summary. insertBefore
+   // detaches the matched row and blurs it. Keep it connected through the move.
+   if(parent.moveBefore)parent.moveBefore(match,current);
+   else{
+    const before=document.createRange();
+    before.setStartBefore(current);before.setEndBefore(match);
+    match.after(before.extractContents());
+   }
+  }else parent.insertBefore(match,current);
   update(match,incoming);
  }
  while(current){const stale=current;current=current.nextSibling;stale.remove()}

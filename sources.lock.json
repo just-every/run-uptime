@@ -1571,7 +1571,7 @@
       "executable": false
     },
     "public/dom-patch.js": {
-      "sha256": "0440b2d202c5dc0b968c415f5b950494452993e0692d3f5a576bd08b6686a59c",
+      "sha256": "f8e2812c6e946ea9aa4fb2479e5d57002605c9a74bd220ee4146f6618d08d62a",
       "executable": false
     },
     "public/editor.css": {
@@ -10347,7 +10347,7 @@
       "executable": false
     },
     "tests/operator-browser.mjs": {
-      "sha256": "4e8f35d067db92776b8814ea216d2d2c4d40a91d49a3cfe30c5e25d635fc6a7d",
+      "sha256": "c09c896d3ade9a7ae559ca664cca9c46ac2f73be943b93e1a63146ad87e44443",
       "executable": false
     },
     "tests/operator-security.mjs": {

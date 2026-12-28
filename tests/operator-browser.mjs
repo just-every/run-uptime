@@ -67,6 +67,40 @@ async function nextPoll(page){
  // The next keyboard action must see the completed redraw, not just headers.
  await page.waitForFunction(()=>document.querySelector('#content-area')?.getAttribute('aria-busy')!=='true');
 }
+// A late result replaces an Overdue row above the check being read. Advance only the
+// overview's clock at the network edge. The slots and their results come from the runner.
+async function historyFocusJourney(page,summaryId){
+ const original=page.viewportSize();
+ const summary=page.locator(`#raw-history summary[id=${JSON.stringify(summaryId)}]`);
+ const opened=await summary.elementHandle();
+ const overdue=page.locator('#raw-history .slot-overdue').first();
+ const late=async route=>{
+  const response=await route.fetch();
+  if(response.status()===304)return route.fulfill({response});
+  const overview=await response.json();
+  await route.fulfill({response,json:{...overview,now:overview.now+90000}});
+ };
+ try{
+  for(const viewport of [original,{width:390,height:844}]){
+   await page.setViewportSize(viewport);
+   await page.route(overviewRead,late);
+   try{
+    await refreshVisibleOverview(page);
+    await overdue.waitFor({timeout:10000});
+   }finally{await page.unroute(overviewRead,late)}
+   // On the phone move to the next check deliberately, leaving the original open.
+   if(viewport.width===390)await page.keyboard.press('Tab');
+   const focused=await page.locator('#raw-history details[data-slot] > summary:focus').elementHandle();
+   assert.equal(await focused.evaluate((node,first)=>node===first,opened),viewport.width!==390);
+   const prior=await page.locator('#raw-history details[data-slot]').evaluateAll(rows=>rows.map(row=>row.dataset.slot));
+   await nextPoll(page);
+   await page.waitForFunction(ids=>!document.querySelector('#raw-history .slot-overdue')&&
+    [...document.querySelectorAll('#raw-history details[data-slot]')].some(row=>!ids.includes(row.dataset.slot)&&row.querySelector('summary').textContent.includes('Scheduled check complete')),prior,{timeout:45000});
+   assert.ok(await focused.evaluate(node=>node===document.activeElement),'history keyboard focus survives a late result at '+viewport.width);
+   assert.ok(await opened.evaluate((node,id)=>document.getElementById(id)===node&&node.parentElement.open&&node.closest('#all-checks').open,summaryId),'the original check stays open at '+viewport.width);
+  }
+ }finally{await page.setViewportSize(original)}
+}
 async function unavailableJourney(page,width){
  let unavailable=true;
  const respond=route=>unavailable?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Synthetic read unavailable'})}):route.continue();
@@ -302,6 +336,7 @@ try{
    const summary=page.locator('#raw-history details[open] summary').first();await summary.focus();const summaryId=await summary.getAttribute('id');
    await nextPoll(page);assert.equal(await page.evaluate(()=>document.activeElement?.id),summaryId,'history keyboard focus survives polling');
    assert.ok(await page.locator('#raw-history details[open]').count()>0,'expanded immutable evidence survives polling');
+   await historyFocusJourney(page,summaryId);
    const revised=await provePlainMonitorEvidence(page,origin,monitor);
    await editJourney(page,revised,width);
    await tabTo(page,page.getByRole('button',{name:'Pause',exact:true}));await page.keyboard.press('Enter');await page.locator('#monitor-state').filter({hasText:'Paused'}).waitFor();
