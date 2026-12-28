@@ -7219,7 +7219,7 @@
       "executable": false
     },
     "src/domain/incident-work/read.server.ts": {
-      "sha256": "2d1dde3834e60d8a52a3f099ba3ad3f9836ffc0109b19ec0b478999866ba8cc1",
+      "sha256": "be6c732d209f680513bf524e992f21bb34038122579f89acdf369989312dce26",
       "executable": false
     },
     "src/domain/incident-work/settings.server.ts": {
@@ -8867,7 +8867,7 @@
       "executable": false
     },
     "tests/agent-lamp-handoff.mjs": {
-      "sha256": "98c36747ddaa701d056d27234cd16c8af059829f424ba16b18696827a5b0d0e3",
+      "sha256": "4e93dea34cf84dc1edc51be44dd2816611413dcd63dcd72fc0c8655483796c81",
       "executable": false
     },
     "tests/agent-lamp-join-support.mjs": {
