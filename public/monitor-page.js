@@ -17,7 +17,7 @@ import {PROTOCOL_KINDS,expiryPanel} from './protocol-panel.js';
 import {PAGESPEED_KINDS,pageSpeedPanel} from './pagespeed-panel.js';
 import {heartbeatCheckInPanel,bindHeartbeatCheckIn} from './heartbeat-key.js';
 import {loadPage} from './monitor-reads.js';
-import {followLink,openFold,linkTarget} from './monitor-links.js';
+import {followLink,openFold,linkTarget,selectLink} from './monitor-links.js';
 import {renderPeriodReport} from './monitor-report.js';
 // One monitor's page (/app/monitors/<id>), rendered by public/app.js into the console shell on every refresh (U15, build C
 // with U21's deltas). This file composes it: the header (back link, name and state, URL, kind and interval, quiet chips for
@@ -46,7 +46,11 @@ const spokenInterval=ms=>humaneDuration(ms).replace(/(\d+)\u00a0(d|h|min|s)\b/g,
 // to follow).
 const pages=new Map();
 function pageOf(id){if(!pages.has(id))pages.set(id,{id,seen:{failed:new Set()},tickets:{},fit:{mode:'beside',spans:new Set()},strip:undefined,ui:null});return pages.get(id)}
-const freshUi=()=>({mounted:new Set(),adding:null,errors:{},hash:linkTarget(),probing:false,incident:null,heartbeat:false,reading:null,settle:null});
+function freshUi(){
+ const ui={mounted:new Set(),adding:null,errors:{},probing:false,incident:null,heartbeat:false,reading:null};
+ selectLink(ui);
+ return ui;
+}
 
 function titleBlock(m,readUnavailable){
  const d=m.definition,state=shownState(m,readUnavailable);
@@ -77,6 +81,14 @@ function refit(page){
  page.fit=fitTable(table,{oneColumn:getComputedStyle(root).getPropertyValue('--monitor-columns').trim()==='1'});
  page.strip=fitStrip(root.querySelector('#history-strip'));
 }
+// History owns its markup. Patch it only on mount, a new answer or a change of check.
+function drawHistory(page){
+ const {area,ui,seen,m,data}=page,host=area.querySelector('#raw-history');
+ if(!host||!seen.timeline||seen.historyFailed)return;
+ if(host.timeline===seen.timeline&&host.checkId===ui.check?.id)return;
+ host.timeline=seen.timeline;host.checkId=ui.check?.id;
+ patch(host,historyMarkup(seen.timeline,m,data.runner.runners??[],seen.slots,host.checkId));
+}
 // Patches the page from what it knows now. The reads and the fold binds are not here: a refresh starts them once (render).
 function draw(page){
  const {area,seen}=page;if(!area?.isConnected)return;
@@ -87,8 +99,7 @@ function draw(page){
  const incidents=area.querySelector('#monitor-incidents');
  if(firstMount(incidents)){bindIncidentWork(incidents,page.api);bindIncidentSnapshots(incidents,page.api,(probe,row)=>locationNamer(page.seen.revisions?.find(revision=>revision.revision===row.revision)?.definition??page.m.definition,page.data.runner.runners)(probe))}
  if(seen.incidents)patch(incidents,incidentMarkup(seen.incidents,page.name,{slots:seen.slots,revisions:seen.revisions,runners:page.data.runner.runners,monitoringOnly:page.data.access?.monitoringOnly}));
- const history=area.querySelector('#raw-history');
- if(firstMount(history)&&seen.timeline)patch(history,historyMarkup(seen.timeline,page.m,page.data.runner.runners??[]));
+ drawHistory(page);
  const flowHistory=area.querySelector('#flow-revisions');if(flowHistory&&seen.revisions)patch(flowHistory,flowRevisions(seen.revisions));
  syncPicker(root);
  // A read that lands while an action runs keeps the console's controls and links locked (public/app.js lockControls).
@@ -103,7 +114,11 @@ function bindPage(root){
  bindEditing(root);
  bindStatusActions(root);
  root.addEventListener('toggle',event=>{const fold=event.target;if(fold.matches?.('details.fold')&&fold.open)openFold(root.monitorPage,fold.id)},true);
- const follow=()=>{if(!root.isConnected){removeEventListener('hashchange',follow);return}root.monitorPage.ui.hash=linkTarget();followLink(root.monitorPage)};
+ const follow=()=>{
+  if(!root.isConnected){removeEventListener('hashchange',follow);return}
+  const page=root.monitorPage;
+  selectLink(page.ui);drawHistory(page);followLink(page);
+ };
  addEventListener('hashchange',follow);
  let width=0;
  const resized=new ResizeObserver(([entry])=>{if(!root.isConnected){resized.disconnect();return}const next=Math.round(entry.contentRect.width);if(next!==width){width=next;refit(root.monitorPage)}});

@@ -1,7 +1,7 @@
 import {escape,duration,humaneDuration} from './console-format.js';
 import {locationNamer,checkLabel,checkReason} from './monitor-rules.js';
 import {checkAge,latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
-import {checkResultSummary} from './monitor-timeline.js';
+import {checkResultSummary,slotEntry} from './monitor-timeline.js';
 import {traceMarkup} from './flow-panel.js';
 import {protocolFact} from './protocol-panel.js';
 import {mailTrace} from './mail-panel.js';
@@ -86,11 +86,16 @@ function spanRow(row,monitor,now){
  const what=paused?['No scheduled checks while paused']:row.to===null?[...(until>now?[`Until ${dayClock(until,now)}`]:[]),'checks continue, new alerts are suppressed']:['Checks continued, new alerts were suppressed'];
  return `<div class="slot-row slot-span" ${rowData(row,` data-key="${row.kind}-${row.from}" data-from="${row.from}" data-to="${row.to??''}"`)}>${timeCell(when,row.to??row.from,now)}${hiddenDot}${resultCell(row.kind,paused?'Paused':'Maintenance')}${hiddenDot}<span class="slot-meta">${metaLine(what)}</span></div>`;
 }
-export function historyMarkup(timeline,monitor,runners){
- if(!timeline.rows.length)return '<p class="history-empty">No results. Status and uptime are Unknown.</p>';
- const {now}=timeline;
+// A link can name a check older than the list. Render only that extra slot, separately, with the same
+// clock, classification and attempts. A recent check already has its own target in the list.
+export function historyMarkup(timeline,monitor,runners,slots,checkId){
+ const {now,rows}=timeline;
  const row=r=>r.slot?slotRow(r,monitor.checkRevision??monitor.revision,runners,now):r.count?runRow(r,now):spanRow(r,monitor,now);
- return `<div class="check-list" data-now="${timeline.now}" data-grace="${timeline.graceMs}">${timeline.rows.map(row).join('')}</div>`;
+ const list=rows.length?`<div class="check-list" data-now="${now}" data-grace="${timeline.graceMs}">${rows.map(row).join('')}</div>`:'<p class="history-empty">No results. Status and uptime are Unknown.</p>';
+ if(!checkId||rows.some(r=>r.slot?.id===checkId))return list;
+ const slot=slots.find(s=>s.id===checkId);
+ if(!slot)return list+'<p class="ui-callout" id="check-unavailable" role="status">The linked check is unavailable. It isn’t in this monitor’s recent history.</p>';
+ return list+`<section id="linked-check"><h3>Linked check</h3>${row(slotEntry(slot,now,timeline.graceMs))}</section>`;
 }
 // The strip: the list's rows oldest first, one place each between the oldest and newest times. A run is one hollow
 // ring with its count; a manual check is a small diamond in its result's colour; a span is a short neutral bar. `shown`
