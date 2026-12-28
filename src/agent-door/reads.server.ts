@@ -16,6 +16,7 @@ import {dayMs as DAY} from '../domain/availability-backfill.server.ts'
 import {refusal} from './monitor-definition.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {incidentDetail} from '../domain/incident-work/read.server.ts'
+import {destinationLabel} from '../domain/incident-work/notices.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
 import {incidentArchiveColumns} from '../domain/incident-work/portability.server.ts'
 import {evidenceSelection} from '../domain/failure-evidence-access.server.ts'
@@ -134,7 +135,15 @@ export async function reportRead(env:Bindings,ctx:Context,id:string,{period,from
  }catch(error){if(error instanceof ReportInputError)throw refusal(error.message);throw error}
 }
 export async function evidenceRead(env:Bindings,ctx:Context,id:string){await evidenceAuthority(env,ctx,id);return evidenceSelection(env,id)}
-export async function routeRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'settings_write',[id],undefined,true);return readAlertRoute(env,id,{readOnly:true})}
+export async function routeRead(env:Bindings,ctx:Context,id:string){
+ await authority(env,ctx,'settings_write',[id],undefined,true)
+ const route=await readAlertRoute(env,id,{readOnly:true})
+ // The console also receives email addresses and webhook templates for editing destinations.
+ const fields=['id','kind','enabled','explicitOnly','created_at','credentialsAvailable','credentialError','webhookSigning','selected','eligible','reason','teamIds','contactSettings','order']
+ const contact=(r:Record<string,unknown>&{name:string})=>({name:destinationLabel(r.name),
+  ...Object.fromEntries(fields.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]))})
+ return {...route,recipients:route.recipients.map(contact),fallback:route.fallback.map(contact)}
+}
 export async function destinationRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[],undefined,true);const found=(await destinations(env,{readOnly:true})).find(row=>row.id===id);if(!found)throw unavailable();return {id:found.id,name:found.name,kind:found.kind,enabled:found.enabled,credentialsAvailable:found.credentialsAvailable,credentialError:found.credentialError}}
 // The console's own drill record: what the provider answered and what the recipient reported stay separate.
 export async function destinationStatus(env:Bindings,ctx:Context,id:string){const found=await destinationRead(env,ctx,id);return {...found,...(await drillOverview(env))(id),latestTest:await latestTest(env,id)}}

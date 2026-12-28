@@ -11,8 +11,11 @@ export type Waiting={tells:'down'|'recovered';channel:string;destination?:string
 export type Notices={reached:'yes'|'maybe'|'no'|'none';summary:string;waiting:Waiting[]}
 type Row={incident:string;kind:string;channel:string;destination:string;created:number;state:string;code:string;taken:number;maybe:number;firstTry:number|null;tries:number;unknown:number;last:string|null;next:number|null;quiet:number|null;held:number;due:number|null}
 
+// A destination's display name may itself be an email address or webhook URL.
+export const destinationLabel=(name:string)=>/@|:\/\//.test(name)?'[redacted]':name
+
 /** Who heard of these incidents and what still waits, from the stored deliveries. `named` adds the destinations' names. */
-export async function incidentNotices(env:Pick<Bindings,'DB'>,ids:string[],named:boolean):Promise<Map<string,Notices>>{
+export async function incidentNotices(env:Pick<Bindings,'DB'>,ids:string[],named:boolean,{agentProjection=false}={}):Promise<Map<string,Notices>>{
  const now=Date.now()
  const rows=ids.length?(await env.DB.prepare(`WITH openings AS (SELECT t.* FROM notification_jobs t WHERE t.event_id IN(SELECT value FROM json_each(?1)) AND t.state<>'imported-inactive'),
   notices AS (SELECT t.event_id AS incident,t.id AS opening,t.id AS id FROM openings t
@@ -28,6 +31,7 @@ export async function incidentNotices(env:Pick<Bindings,'DB'>,ids:string[],named
    CASE WHEN j.kind='email' THEN j.claim_until ELSE d.next_at END AS next,s.quiet_until AS quiet,NOT ${contactQuietReady('j',String(now))} AS held,s.due_at AS due
   FROM notices n JOIN notification_jobs j ON j.id=n.id LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
    LEFT JOIN alert_contact_schedules s ON s.trigger_job_id=n.opening ORDER BY j.created_at,j.id`).bind(JSON.stringify(ids)).all<Row>()).results:[]
+ if(agentProjection&&named)for(const row of rows)row.destination=destinationLabel(row.destination)
  return new Map(ids.map(id=>[id,judge(rows.filter(row=>row.incident===id),named,now)]))
 }
 

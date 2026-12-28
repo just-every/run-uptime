@@ -715,7 +715,7 @@
       "executable": false
     },
     "docs/notifications.md": {
-      "sha256": "2c5266678f55ae7ebbd20b8b7c407387c431cf7954f2f74ab41e67768304ee9a",
+      "sha256": "509530f26f02097937364ba8c0ead819433be7259956aca6746ac49097601cb9",
       "executable": false
     },
     "docs/oncall-handoff.md": {
@@ -3407,7 +3407,7 @@
       "executable": false
     },
     "src/agent-door/incident-list.server.ts": {
-      "sha256": "df9e72a499983e5df215cc743ef1ef3ba4663a57f36ac7d588b05169ddf86604",
+      "sha256": "b627ad2fc266ea21f0e650a30e7f9aee7b2dea315e4741928716fa70f8e401a6",
       "executable": false
     },
     "src/agent-door/incident-notes.server.ts": {
@@ -3487,7 +3487,7 @@
       "executable": false
     },
     "src/agent-door/reads.server.ts": {
-      "sha256": "38bcead187947bf6f4953450f48477ba5fc016d1c3017f306bcf05bfd89258a1",
+      "sha256": "6417fc8aba3b04af31a81b219e685ca25f7b58e9ce4ea9442593c92ee755baa6",
       "executable": false
     },
     "src/agent-door/refusal.server.ts": {
@@ -3495,7 +3495,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "2483427095d46bafc3ed4a2719af468913f074bbafd838191a255fb17f958af7",
+      "sha256": "b30bd4c27d0da354f6114663b8674b6b83826e6d8f55868c4b3c628cf1a1da57",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -7203,7 +7203,7 @@
       "executable": false
     },
     "src/domain/incident-work/notices.server.ts": {
-      "sha256": "87584a371fa7bba6656fb951230f8197c867186631b2a40c1ede5ab9cd1eac05",
+      "sha256": "cf8165594333e948b08eb11da8944085b2e91b83d92b6124789228c20832c757",
       "executable": false
     },
     "src/domain/incident-work/ownership.server.ts": {
@@ -7215,7 +7215,7 @@
       "executable": false
     },
     "src/domain/incident-work/read.server.ts": {
-      "sha256": "4191b6464c37cb43c81ec372122286ffd554110aa3c665b34eef1919831b2e3b",
+      "sha256": "e6d59c62aaaa74612e12d5dd86f130e8af8c53f988076f330b8d2a176191a03f",
       "executable": false
     },
     "src/domain/incident-work/settings.server.ts": {
@@ -7223,7 +7223,7 @@
       "executable": false
     },
     "src/domain/incident-work/transport.server.ts": {
-      "sha256": "0a5590625cad1976a15adcf9a927d49f9756b4a04f636e05342a1167caae83c3",
+      "sha256": "2f01925009a08340de6554f8657f31cd106db9e44d7b06293a76cef10b8bcd57",
       "executable": false
     },
     "src/domain/incidents.server.ts": {
@@ -8863,7 +8863,7 @@
       "executable": false
     },
     "tests/agent-lamp-handoff.mjs": {
-      "sha256": "4b16b14e1f4a22291aad4170cfcfe14b3bf927e8f58b307a33285f460162108a",
+      "sha256": "98c36747ddaa701d056d27234cd16c8af059829f424ba16b18696827a5b0d0e3",
       "executable": false
     },
     "tests/agent-lamp-join-support.mjs": {

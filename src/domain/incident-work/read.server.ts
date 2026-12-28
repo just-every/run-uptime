@@ -1,5 +1,6 @@
 import {incidentTiming} from '../incidents.server.ts'
-import {incidentTransport} from './transport.server.ts'
+import {mailDue} from '../notification-mail-history.server.ts'
+import {attemptHistorySql,incidentTransport} from './transport.server.ts'
 import {incidentNotices} from './notices.server.ts'
 import {handoffFacts} from './handoff.server.ts'
 import type {Access} from '../access.server.ts'
@@ -23,7 +24,9 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   env.DB.prepare('SELECT id,display_name FROM oa_operators').all<{id:string;display_name:string}>(),
   env.DB.prepare(`SELECT j.id,j.kind,j.destination_id,j.destination_name,j.created_at,j.finished_at,j.state,j.code,j.attempts,j.event,
    j.event_id,j.credential_id,json_extract(j.webhook_template,'$.mode') AS mode,o.kind AS event_kind,
-   d.state AS delivery_state,d.next_at FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
+   ${agentProjection?attemptHistorySql:'NULL'} AS attempt_history,
+   d.state AS delivery_state,CASE WHEN j.kind='email' AND j.state='queued' THEN ${mailDue} ELSE d.next_at END AS next_at
+   FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
    LEFT JOIN outbox o ON o.id=j.event_id AND o.status<>'imported-inactive' AND o.monitor_id=json_extract(j.event,'$.monitorId')
     AND o.kind=json_extract(j.event,'$.kind') AND o.id=json_extract(j.event,'$.id') AND json_extract(o.event,'$.incidentKey')=json_extract(j.event,'$.incidentKey')
    WHERE json_extract(j.event,'$.monitorId')=? AND json_extract(j.event,'$.incidentKey')=? ORDER BY j.created_at,j.id`).bind(incident.monitor_id,incident.trigger.incidentKey).all<any>(),
@@ -40,7 +43,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  const followup=escalation&&(!contact||escalation.due<contact.due!)?escalation:contact
  const nextDue=followup?.due??null
  const everything=access?.role==='owner'&&!access.scopes.length&&!env.readCredential
- const notices=incident.status==='imported-inactive'?null:(await incidentNotices(env,[id],everything||!agentProjection&&!env.readCredential)).get(id)!
+ const notices=incident.status==='imported-inactive'?null:(await incidentNotices(env,[id],everything||!agentProjection&&!env.readCredential,{agentProjection})).get(id)!
  const people=new Map(operators.results.map(row=>[row.id,row.display_name]))
  const person=(id:string|null)=>({id:id&&people.has(id)?id:null,displayName:id&&people.has(id)?people.get(id)!:'Former member'})
  const feature=(displayName:string)=>({id:null,displayName,kind:'feature'})
