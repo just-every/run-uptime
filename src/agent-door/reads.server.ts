@@ -16,7 +16,7 @@ import {dayMs as DAY} from '../domain/availability-backfill.server.ts'
 import {refusal} from './monitor-definition.server.ts'
 import {sha} from '../domain/runner-crypto.ts'
 import {incidentDetail} from '../domain/incident-work/read.server.ts'
-import {destinationLabel} from '../domain/incident-work/notices.server.ts'
+import {alertLabel,alertLabels,routeResult} from './alert-results.server.ts'
 import {findIncident} from '../domain/incident-work/common.server.ts'
 import {incidentArchiveColumns} from '../domain/incident-work/portability.server.ts'
 import {evidenceSelection} from '../domain/failure-evidence-access.server.ts'
@@ -116,7 +116,7 @@ export async function incidentRead(env:Bindings,ctx:Context,id:string){
  const read=await incidentDetail({...env,...(access.kind==='credential'?{readCredential:access}:{})},id,access,{agentProjection:true})
  // The coordination projection retains narratives as untrusted text, while
  // private snapshots and provider payloads remain under their own grant.
- return {id:read.id,key:read.key,monitorId:read.monitorId,version:read.version,status:read.status,machineState:read.machineState,startedAt:read.startedAt,endedAt:read.endedAt,owner:read.owner,acknowledgedAt:read.acknowledgedAt,stopReason:read.stopReason,rootCause:read.rootCause,rootCauseCategories:read.rootCauseCategories,nextDue:read.nextDue,nextDueKind:read.nextDueKind,notices:read.notices,transport:read.transport,comments:read.comments.map(({history,...comment}:any)=>comment),timeline:read.timeline.filter((row:any)=>!['sibling_handoff','notification_outcome'].includes(row.kind)).map((row:any)=>({id:row.id,at:row.at,actor:row.actor,kind:row.kind,data:Object.fromEntries(['preparedBy','approvers','version','ownerId','channel','revision'].filter(key=>Object.hasOwn(row.data,key)).map(key=>[key,row.data[key]]))}))}
+ return alertLabels({id:read.id,key:read.key,monitorId:read.monitorId,version:read.version,status:read.status,machineState:read.machineState,startedAt:read.startedAt,endedAt:read.endedAt,owner:read.owner,acknowledgedAt:read.acknowledgedAt,stopReason:read.stopReason,rootCause:read.rootCause,rootCauseCategories:read.rootCauseCategories,nextDue:read.nextDue,nextDueKind:read.nextDueKind,notices:read.notices,transport:read.transport,comments:read.comments.map(({history,...comment}:any)=>comment),timeline:read.timeline.filter((row:any)=>!['sibling_handoff','notification_outcome'].includes(row.kind)).map((row:any)=>({id:row.id,at:row.at,actor:row.actor,kind:row.kind,data:Object.fromEntries(['preparedBy','approvers','version','ownerId','channel','revision'].filter(key=>Object.hasOwn(row.data,key)).map(key=>[key,row.data[key]]))}))})
 }
 type ReportRange={period?:string;from?:number;to?:number}
 export async function reportRead(env:Bindings,ctx:Context,id:string,{period,from,to}:ReportRange={}){
@@ -137,14 +137,9 @@ export async function reportRead(env:Bindings,ctx:Context,id:string,{period,from
 export async function evidenceRead(env:Bindings,ctx:Context,id:string){await evidenceAuthority(env,ctx,id);return evidenceSelection(env,id)}
 export async function routeRead(env:Bindings,ctx:Context,id:string){
  await authority(env,ctx,'settings_write',[id],undefined,true)
- const route=await readAlertRoute(env,id,{readOnly:true})
- // The console also receives email addresses and webhook templates for editing destinations.
- const fields=['id','kind','enabled','explicitOnly','created_at','credentialsAvailable','credentialError','webhookSigning','selected','eligible','reason','teamIds','contactSettings','order']
- const contact=(r:Record<string,unknown>&{name:string})=>({name:destinationLabel(r.name),
-  ...Object.fromEntries(fields.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]))})
- return {...route,recipients:route.recipients.map(contact),fallback:route.fallback.map(contact)}
+ return routeResult(await readAlertRoute(env,id,{readOnly:true}))
 }
-export async function destinationRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[],undefined,true);const found=(await destinations(env,{readOnly:true})).find(row=>row.id===id);if(!found)throw unavailable();return {id:found.id,name:found.name,kind:found.kind,enabled:found.enabled,credentialsAvailable:found.credentialsAvailable,credentialError:found.credentialError}}
+export async function destinationRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[],undefined,true);const found=(await destinations(env,{readOnly:true})).find(row=>row.id===id);if(!found)throw unavailable();return {id:found.id,name:alertLabel(found.name),kind:found.kind,enabled:found.enabled,credentialsAvailable:found.credentialsAvailable,credentialError:found.credentialError}}
 // The console's own drill record: what the provider answered and what the recipient reported stay separate.
 export async function destinationStatus(env:Bindings,ctx:Context,id:string){const found=await destinationRead(env,ctx,id);return {...found,...(await drillOverview(env))(id),latestTest:await latestTest(env,id)}}
 export async function grantsRead(env:Bindings,ctx:Context,id:string){await authority(env,ctx,'secret_write',[id],undefined,true);const [effects,evidence]=await Promise.all([effectGrants(env,id),env.DB.prepare('SELECT operator_id,granted_at FROM failure_evidence_grants WHERE monitor_id=? ORDER BY operator_id').bind(id).all()]);return {id,effects:effects.grants,evidence:evidence.results}}

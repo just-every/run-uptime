@@ -11,9 +11,6 @@ export type Waiting={tells:'down'|'recovered';channel:string;destination?:string
 export type Notices={reached:'yes'|'maybe'|'no'|'none';summary:string;waiting:Waiting[]}
 type Row={incident:string;kind:string;channel:string;destination:string;created:number;state:string;code:string;taken:number;maybe:number;firstTry:number|null;tries:number;unknown:number;last:string|null;next:number|null;quiet:number|null;held:number;due:number|null}
 
-// A destination's display name may itself be an email address or webhook URL.
-export const destinationLabel=(name:string)=>/@|:\/\//.test(name)?'[redacted]':name
-
 /** Who heard of these incidents and what still waits, from the stored deliveries. `named` adds the destinations' names. */
 export async function incidentNotices(env:Pick<Bindings,'DB'>,ids:string[],named:boolean,{agentProjection=false}={}):Promise<Map<string,Notices>>{
  const now=Date.now()
@@ -31,16 +28,20 @@ export async function incidentNotices(env:Pick<Bindings,'DB'>,ids:string[],named
    CASE WHEN j.kind='email' THEN j.claim_until ELSE d.next_at END AS next,s.quiet_until AS quiet,NOT ${contactQuietReady('j',String(now))} AS held,s.due_at AS due
   FROM notices n JOIN notification_jobs j ON j.id=n.id LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
    LEFT JOIN alert_contact_schedules s ON s.trigger_job_id=n.opening ORDER BY j.created_at,j.id`).bind(JSON.stringify(ids)).all<Row>()).results:[]
- if(agentProjection&&named)for(const row of rows)row.destination=destinationLabel(row.destination)
- return new Map(ids.map(id=>[id,judge(rows.filter(row=>row.incident===id),named,now)]))
+ return new Map(ids.map(id=>[id,judge(rows.filter(row=>row.incident===id),named,now,agentProjection)]))
 }
 
-function judge(rows:Row[],named:boolean,now:number):Notices{
+function judge(rows:Row[],named:boolean,now:number,agentProjection:boolean):Notices{
  const down=rows.filter(row=>row.kind==='trigger'),taken=down.filter(row=>row.taken),maybe=down.filter(row=>!row.taken&&(row.maybe||row.state==='uncertain'))
  const waiting=rows.filter(row=>['queued','sending'].includes(row.state)&&(row.kind==='trigger'||row.tries)).map(row=>wait(row,named,now))
  const reached=!down.length?'none':taken.length?'yes':maybe.length?'maybe':'no'
  const several=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`
- const summary={none:'No contact was set to hear of this outage.',
+ const summary=agentProjection?{
+  none:'No trigger delivery is on record for this outage.',
+  yes:`${taken.length} of ${several(down.length,'contact','contacts')} marked accepted.${maybe.length?` ${several(maybe.length,'other','others')} uncertain.`:''} Human receipt is unknown.`,
+  maybe:`Delivery is uncertain for ${several(maybe.length,'contact','contacts')}. Human receipt is unknown.`,
+  no:'No acceptance is on record for this outage.'
+ }[reached]:{none:'No contact was set to hear of this outage.',
   yes:`${taken.length} of ${several(down.length,'contact','contacts')} took a notice of this outage.${maybe.length?` ${several(maybe.length,'other','others')} may have got one.`:''}`,
   maybe:`Nobody is known to have been told of this outage. ${several(maybe.length,'contact','contacts')} may have got a notice: no clear answer came.`,
   no:'Nobody has been told of this outage.'}[reached]

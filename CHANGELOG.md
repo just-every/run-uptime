@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.109 — 2026-12-28
+
+Returning to an outage? Find it with `uptime.incidents.list`, then use `uptime.incidents.read` to follow each recorded trigger, retry and recovery. An unscoped owner's agent can see saved contact names. Use `uptime.routes.read` to see who would be alerted today. These reads send nothing.
+
+A provider can accept a retry while another contact refuses the alert and gets no recovery. Check each delivery. Acceptance leaves human receipt and publication unknown. HTTP 400 alone cannot explain a Lamp refusal. Agent results now hide address-like labels, and route results exclude contact addresses and webhook templates.
+
+There is no migration. Delivery, settings and grants are unchanged. To return to v0.5.108, follow RELEASE.md and use the signed release with the same database. That version lacks the attempt history and some redaction. Limit agent access to routes and check **Sent alerts** before considering another send.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.108 — 2026-12-27
 
 On a narrow screen, open a monitor and look under **Up or down**. When the table stacks, long location names now wrap so you can read the end of each name beside or above its result, even with enlarged text. Under **Responds within**, a reading of **0 ms** is still distinct from a dash (no reading).

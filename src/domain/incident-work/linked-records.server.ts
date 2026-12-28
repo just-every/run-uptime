@@ -1,5 +1,6 @@
 import type {Bindings} from '../control.server.ts'
-import {lampDestinations} from '../slow-recipients.server.ts'
+import {lampIntakeDestination} from '../lamp-destination.server.ts'
+import {notificationDestinationHash,readCredential,type CredentialRow} from '../notification-credentials.server.ts'
 import {accepted,type Attempt,type Job} from './transport.server.ts'
 
 export type LinkedRecords={
@@ -12,12 +13,25 @@ type Row=Pick<Job,'kind'|'state'|'code'|'mode'>&Attempt&{incident:string;monitor
 
 /** The outage alerts of these incidents that Lamp answered and refused: the newest answer of each. */
 export async function lampRefusals(env:Bindings,incidents:{id:string;monitorId:string}[]){
- const rows=(await env.DB.prepare(`SELECT j.event_id AS incident,j.destination_id AS destination,a.finished_at AS at,json_extract(a.outcome,'$.status') AS status
+ const rows=(await env.DB.prepare(`SELECT j.event_id AS incident,j.destination_id AS destination,d.destination_hash AS endpoint,a.finished_at AS at,json_extract(a.outcome,'$.status') AS status
   FROM json_each(?) w JOIN notification_jobs j ON j.event_id=w.value AND j.kind='webhook' AND j.webhook_template IS NULL
-  JOIN integration_attempts a ON a.namespace='uptime-notifications' AND a.delivery_id=j.id AND json_extract(a.outcome,'$.code')='webhook_rejected'
-  ORDER BY a.finished_at,a.id`).bind(JSON.stringify(incidents.map(row=>row.id))).all<{incident:string;destination:string;at:number;status:number}>()).results
- const lamp=await lampDestinations(env,[...new Set(rows.map(row=>row.destination))])
- return new Map(rows.filter(row=>lamp.has(row.destination)).map(({incident,status,at})=>[incident,{status,at}]))
+  JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
+  JOIN integration_attempts a ON a.namespace=d.namespace AND a.delivery_id=j.id AND json_extract(a.outcome,'$.code')='webhook_rejected'
+  ORDER BY a.finished_at,a.id`).bind(JSON.stringify(incidents.map(row=>row.id))).all<{incident:string;destination:string;endpoint:string;at:number;status:number}>()).results
+ // A destination can have a different address now. Match the delivery's saved endpoint
+ // digest, so a later edit cannot turn a previous refusal into a Lamp refusal.
+ const lamp=new Map<string,string>()
+ if(rows.length&&env.LAMP_INTAKE_ORIGIN){
+  const credentials=await env.DB.prepare(`SELECT c.* FROM notification_destinations d JOIN notification_credentials c
+   ON c.id=d.credential_id AND c.destination_id=d.id WHERE d.id IN(SELECT value FROM json_each(?))`)
+   .bind(JSON.stringify([...new Set(rows.map(row=>row.destination))])).all<CredentialRow>()
+  await Promise.all(credentials.results.map(async row=>{
+   const saved=await readCredential(env,row,{repairUnavailable:false}).catch(()=>null)
+   if(saved&&lampIntakeDestination(env,{kind:'webhook',url:saved.endpoint}))
+    lamp.set(row.destination_id,await notificationDestinationHash(env,saved.endpoint))
+  }))
+ }
+ return new Map(rows.filter(row=>lamp.get(row.destination)===row.endpoint).map(({incident,status,at})=>[incident,{status,at}]))
 }
 
 /** What Lamp and Oncall answered when they took these incidents' alerts: one record for each destination. */

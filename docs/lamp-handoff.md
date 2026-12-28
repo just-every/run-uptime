@@ -46,10 +46,11 @@ These steps are for the paired agent.
    answers tests with status 400 still received it; 401 or 404 means that the
    address is wrong.
 
-For a monitor created later, add its component with
-`lamp.alerts.patch_uptime_monitors`. Until then Lamp refuses its alerts, and
-`uptime.incidents.list` shows `lampRefused`. Uptime does not send a refused
-alert again, so draft that incident in Lamp from its `startedAt` and `reason`.
+For a monitor created later, check the mapping in Lamp. If it is missing,
+add its component with `lamp.alerts.patch_uptime_monitors`. In Uptime,
+`lampRefused` records a refusal at the configured intake. HTTP 400 alone
+cannot tell you why. Uptime does not resend a rejected alert. Check Lamp
+for an existing incident before drafting one from `startedAt` and `reason`.
 
 ## Follow the same incident
 
@@ -63,7 +64,8 @@ jobs by `destinationRef`. A `jobRef` stays the same across attempts.
 
 - `state` gives the current transport state. `acceptance.at` is evidence of
   endpoint acceptance. Rejected and uncertain jobs remain distinct.
-- `lastAttempt` gives the latest integration attempt number, finish time and
+- `attemptHistory` lists retained attempts in order. Check `attemptHistoryTruncated` for earlier attempts.
+  `lastAttempt` gives the latest integration attempt number, finish time and
   HTTP status when known. A queued delivery's `nextAttemptAt` is the stored
   earliest attempt time in epoch milliseconds. A missing time is unknown.
   Let the existing dispatcher retry. Creating another send risks duplicates.

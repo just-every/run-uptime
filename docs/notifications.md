@@ -31,12 +31,16 @@ A route can name [fallback contacts](#fallback-contacts) for a failed or uncerta
 
 ### Review an incident without sending anything
 
-Use only these reads with `uptime:read`. Report the incident and today's route separately. Leave tests, retries and route edits alone.
+Use an agent with `uptime:read`. Keep the incident record separate from today's route. These reads send no alerts and change no settings.
 
-1. Find the outage with `uptime.incidents.list` and `{"monitorId":"<monitorId>","from":0}`. Continue with `nextCursor` as `cursor`, the same monitor and the returned `from` and `to`. Keep `restored` incidents separate. Record `reason`, `startedAt` and any `recoveryId` and `endedAt`. The monitor's HTTP 503 and Lamp's refusal (`lampRefused.status`) are separate answers. A 400 alone cannot establish a missing component mapping.
-2. Call `uptime.incidents.read` with `{"id":"<triggerId>"}`. Look for `machineState: "recovered"` and check `notices.waiting`. Pair trigger and recovery in `transport.jobs` by `destinationRef`. Only the unscoped owner's agent sees saved `destinationName` labels. For each `jobRef`, read `state`, `code` and `attemptHistory` in order. A retry can succeed after a failure. A null attempt `startedAt` leaves the send unconfirmed. The code `trigger_not_accepted` means Uptime withheld the recovery.
-3. Check each job even when `notices.reached` is `yes`. With `none` there is no retained trigger job. Erasure can remove history. Check `transport.truncated` and each `attemptHistoryTruncated` (100 jobs, latest 10 retained attempts each). Use only `acceptance.at` for provider or endpoint acceptance. An accepted email can lack a saved HTTP status. These records cannot prove human receipt, response or publication.
-4. Call `uptime.routes.read` with `{"id":"<monitorId>"}` from the incident. Report today's `effective` policy, selected recipients, eligibility and reasons, `readyCount`, `fallback` and `unheard`. A selected route can be empty. If route access is refused, report today's route as unknown.
+1. **Find the outage.** Call `uptime.incidents.list` with `{"monitorId":"<monitorId>","from":0}`. For more results, pass `nextCursor` as `cursor` with the same monitor and the returned `from` and `to`. Keep `restored` records separate. Record the `reason`, `startedAt`, `recoveryId` and `endedAt` when available.
+2. **Check how it ended.** Call `uptime.incidents.read` with `{"id":"<triggerId>"}`. A `machineState` of `recovered` means scheduled checks confirmed recovery. A closure alone cannot establish recovery. Check `notices.waiting` for pending work.
+3. **Follow each delivery.** In `transport.jobs`, pair the trigger and recovery by `destinationRef`. Only the unscoped owner's agent sees saved `destinationName` labels. For each `jobRef`, read `state`, `code` and `attemptHistory` in order. A retry can succeed after a refusal. A missing `startedAt` leaves the send unconfirmed. The code `trigger_not_accepted` means Uptime withheld the recovery.
+4. **Read today's route.** Call `uptime.routes.read` with the incident's `monitorId` as `id`. Check the `effective` policy, selected recipients, eligibility and reasons, `readyCount`, `fallback` and `unheard`. A selected route can be empty. If access is refused, report today's route as unknown.
+
+For example, the monitor can fail with HTTP 503, the mail provider can accept a retry, and Lamp can refuse the same alert with HTTP 400. Look for `lampRefused.status` when Uptime can match the recorded endpoint to the configured Lamp intake. A 400 alone cannot establish a missing component mapping. Only `acceptance.at` confirms provider or endpoint acceptance. An accepted email can lack a saved HTTP status. Human receipt and publication remain unknown.
+
+Check every job even when `notices.reached` is `yes`. With `none`, no trigger job remains on record. Erasure can remove history. Check `transport.truncated` and each `attemptHistoryTruncated`. The read shows up to 100 jobs and the latest 10 retained attempts per job.
 
 ## Send a test
 

@@ -3,7 +3,6 @@ import {sha} from '../runner-crypto.ts'
 // @ts-ignore Shared bounded native receipt parser.
 import {oncallReceipt} from '../webhook-template.mjs'
 import type {findIncident} from './common.server.ts'
-import {destinationLabel} from './notices.server.ts'
 
 export type Job={
  id:string;event_id:string;event_kind:string|null;kind:string;destination_id:string;credential_id:string
@@ -98,7 +97,7 @@ export async function incidentTransport(incident:Awaited<ReturnType<typeof findI
   const code=job.state==='queued'&&job.delivery_state?deliveryCode:publicCode(job.code)
   const lamp=fact?.source==='integration_attempt'?fact.lamp:null
   return {...await origin(job),channel:job.kind,state:['queued','sending','accepted','rejected','uncertain'].includes(state)?state:'unknown',
-   ...(named?{destinationName:destinationLabel(job.destination_name)}:{}),queuedAt:job.created_at,code,
+   ...(named?{destinationName:job.destination_name}:{}),queuedAt:job.created_at,code,
    attemptHistory,attemptHistoryTruncated:history.length>historyLimit,
    lastAttempt:last?{number:last.number,finishedAt:last.finished_at,status:httpStatus(outcome?.status)}:
     mail?{number:mail.number,finishedAt:mail.finishedAt,status:mail.status}:null,

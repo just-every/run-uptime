@@ -24,8 +24,9 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   env.DB.prepare('SELECT id,display_name FROM oa_operators').all<{id:string;display_name:string}>(),
   env.DB.prepare(`SELECT j.id,j.kind,j.destination_id,j.destination_name,j.created_at,j.finished_at,j.state,j.code,j.attempts,j.event,
    j.event_id,j.credential_id,json_extract(j.webhook_template,'$.mode') AS mode,o.kind AS event_kind,
-   ${agentProjection?attemptHistorySql:'NULL'} AS attempt_history,
-   d.state AS delivery_state,CASE WHEN j.kind='email' AND j.state='queued' THEN ${mailDue} ELSE d.next_at END AS next_at
+   ${agentProjection?`CASE WHEN o.kind IN ('trigger','recovery') THEN ${attemptHistorySql} END AS attempt_history,
+    CASE WHEN j.kind='email' AND j.state='queued' THEN ${mailDue} ELSE d.next_at END`:'d.next_at'} AS next_at,
+   d.state AS delivery_state
    FROM notification_jobs j LEFT JOIN integration_deliveries d ON d.namespace='uptime-notifications' AND d.id=j.id
    LEFT JOIN outbox o ON o.id=j.event_id AND o.status<>'imported-inactive' AND o.monitor_id=json_extract(j.event,'$.monitorId')
     AND o.kind=json_extract(j.event,'$.kind') AND o.id=json_extract(j.event,'$.id') AND json_extract(o.event,'$.incidentKey')=json_extract(j.event,'$.incidentKey')

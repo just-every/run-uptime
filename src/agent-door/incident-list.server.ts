@@ -1,3 +1,4 @@
+import {alertLabels} from './alert-results.server.ts'
 import {ToolRefusal} from './refusal.server.ts'
 import type {Bindings} from '../domain/control.server.ts'
 import type {AgentAccess} from '../domain/access.server.ts'
@@ -101,7 +102,7 @@ async function openNow(env:Bindings,ctx:Context,monitorId:string|undefined,limit
 
 /** With no range, what is open now, what recovered in the last 24 hours and what else is not Healthy. */
 export async function listIncidents(env:Bindings,ctx:Context,{monitorId,from,to,limit=50,cursor}:Partial<Range>){
- if(from===undefined&&to===undefined)return openNow(env,ctx,monitorId,limit,cursor)
+ if(from===undefined&&to===undefined)return alertLabels(await openNow(env,ctx,monitorId,limit,cursor))
  const {access,page,answer}=await incidentRange(env,ctx,{monitorId,from:from??0,to:to??Date.now(),limit,cursor})
- return {...answer,items:await detailed(env,access,page)}
+ return alertLabels({...answer,items:await detailed(env,access,page)})
 }
