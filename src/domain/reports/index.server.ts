@@ -45,7 +45,7 @@ export async function monitorReport(env: CredentialEnvironment, id: string, para
   const monitor = await env.DB.prepare(`SELECT id,revision,definition FROM monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params)
     .first<{ id: string; revision: number; definition: string }>()
   if (!monitor) return null
-  const { availability: nativeAvailability, latency } = await periodEvidence(env.DB, id, period, options)
+  const { availability: nativeAvailability, longestUnknown, latency } = await periodEvidence(env.DB, id, period, options)
   const allIncidents = await periodIncidents(env.DB, id, period, now)
   const slow = await periodSlow(env.DB, id, period)
   const flowProfiles = await periodFlowProfiles(env.DB, id, period, options)
@@ -66,6 +66,8 @@ export async function monitorReport(env: CredentialEnvironment, id: string, para
     period,
     denominatorPolicy: selected.selection?`${selected.selection.label}: ${sourceHistory!.policy}`:'Healthy time as a share of observed scheduled time (healthy + not passing). Unknown, paused and maintenance time are excluded from the uptime and SLA denominator and shown separately.',
     availability,
+    // Selected sources (including the post-cutover segment) have their own bounds.
+    ...(!selected.selection ? {longestUnknown} : {}),
     sla: reportSla(availability, period.slaTargetPercent),
     latency, slow, incidents, rootCauseFilter, rootCauseGroups,
     ...(sourceHistory?{sourceHistory}:{}),

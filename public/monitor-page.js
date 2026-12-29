@@ -81,13 +81,39 @@ function refit(page){
  page.fit=fitTable(table,{oneColumn:getComputedStyle(root).getPropertyValue('--monitor-columns').trim()==='1'});
  page.strip=fitStrip(root.querySelector('#history-strip'));
 }
+// patch matches keys among siblings. Move a retained link to its new parent first
+// so the same disclosure is updated and followLink still recognizes its target.
+function placeLinkedCheck(host,check,seen){
+ const row=check?.target?.closest('details[data-slot]');
+ if(!row||!host.contains(row))return;
+ const recent=seen.timeline.rows.some(entry=>entry.slot?.id===check.id);
+ if(recent===row.parentElement.matches('.check-list'))return;
+ let parent=host.querySelector('.check-list');
+ if(!recent){
+  if(!seen.slots.some(slot=>slot.id===check.id))return;
+  parent=document.createElement('section');parent.id='linked-check';host.append(parent);
+ }
+ const focused=document.activeElement;
+ if(parent.moveBefore)parent.moveBefore(row,null);
+ else parent.append(row);
+ if(row.contains(focused))return focused;
+}
 // History owns its markup. Patch it only on mount, a new answer or a change of check.
 function drawHistory(page){
  const {area,ui,seen,m,data}=page,host=area.querySelector('#raw-history');
  if(!host||!seen.timeline||seen.historyFailed)return;
  if(host.timeline===seen.timeline&&host.checkId===ui.check?.id)return;
  host.timeline=seen.timeline;host.checkId=ui.check?.id;
+ const focused=placeLinkedCheck(host,ui.check,seen);
  patch(host,historyMarkup(seen.timeline,m,data.runner.runners??[],seen.slots,host.checkId));
+ // append can blur the summary. Wait for the new rows and heading to be in
+ // place before restoring focus or bringing a displaced control back into view.
+ if(!focused)return;
+ if(document.activeElement===document.body)focused.focus({preventScroll:true});
+ if(document.activeElement===focused){
+  const rect=focused.getBoundingClientRect();
+  if(rect.top<0||rect.bottom>innerHeight)focused.scrollIntoView({block:'center'});
+ }
 }
 // Patches the page from what it knows now. The reads and the fold binds are not here: a refresh starts them once (render).
 function draw(page){

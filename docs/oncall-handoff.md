@@ -182,13 +182,14 @@ Read `handoff` in `GET /api/notifications`, or the incident's deliveries and
 | Fact | Evidence and time |
 | --- | --- |
 | acknowledged | A 2xx native response with a matching event ID, service and observation time, receiver receipt UUID and canonical acceptance time. The fact includes the local response time, receiver time and original attempt reference. |
+| deliveryAcknowledged | The same validated evidence for this delivery ID. It is Unknown until this delivery has its own receipt. |
 | received | Unknown, with no invented source or time. The native intake credential has no scoped native alert receipt read door. |
 | responded | Unknown, with no invented source or time. No scoped native door attributes a human response to this source, key and generation. |
 
 Acknowledgment is not receipt, and receipt is not response. A repeated request,
 reminder or recovery retains the first evidenced acknowledgment for that
-destination credential and incident generation. It does not add another
-acknowledgment fact. The raw response body is not retained as handoff evidence;
+destination credential and incident generation. It does not add a second incident-level
+`sibling_handoff` timeline entry. The raw response body is not retained as handoff evidence;
 only the bounded receipt identity and timestamp survive.
 
 Oncall's `GET /api/v1/incidents` uses a separately provisioned service account
@@ -242,4 +243,12 @@ an availability guarantee nor evidence of human delivery.
 
 Configure the handoff in Settings › Alerts → Add destination → Webhook → Request
 format **Oncall handoff**. Sent alerts shows Acknowledged, Received and Responded
-for each alert; Received and Responded stay Unknown.
+for each alert. When the acknowledgment shows the incident's first alert on
+a later row, **This delivery** shows that row's own validated Oncall intake
+time or Unknown. Received and Responded stay Unknown.
+
+In the operator JSON, `handoff.acknowledged` is still the first receipt for
+this incident and destination version. `handoff.deliveryAcknowledged` is
+the receipt for the row's own delivery ID. For Oncall readback, find the
+alert by its trigger's receipt and then match the recovery observation by
+the exact recovery `eventId` within that alert's generation.

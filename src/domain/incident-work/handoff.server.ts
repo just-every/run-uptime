@@ -16,14 +16,20 @@ export async function handoffFacts(env:Bindings,deliveryIds:string[]){
   LEFT JOIN integration_attempts a ON a.namespace='uptime-notifications' AND a.delivery_id=j.id
   WHERE json_extract(j.webhook_template,'$.mode')='oncall'
   ORDER BY a.finished_at,a.id`).bind(JSON.stringify(deliveryIds)).all<any>()).results
- const acknowledgments=new Map<string,any>(),key=(r:any)=>JSON.stringify([r.destination_id,r.credential_id,JSON.parse(r.event).incidentKey])
+ // An incident's first accepted alert and this delivery's receipt answer different questions.
+ const acknowledgments=new Map<string,any>(),deliveryReceipts=new Map<string,any>()
+ const key=(r:any)=>JSON.stringify([r.destination_id,r.credential_id,JSON.parse(r.event).incidentKey])
  for(const r of rows){
   const o=r.outcome?JSON.parse(r.outcome):null,receipt=o?.responseExcerpt?oncallReceipt(o.responseExcerpt):null
-  if(o?.kind==='accepted'&&o.code==='oncall_receipt_accepted'&&o.status>=200&&o.status<300&&receipt&&!acknowledgments.has(key(r)))
-   acknowledgments.set(key(r),{state:'acknowledged',source:'oncall_native_intake',at:r.finished_at,receiverAcceptedAt:receipt.acceptedAt,receiptId:receipt.id,deliveryId:r.id,attemptId:r.attempt_id})
+  if(o?.kind!=='accepted'||o.code!=='oncall_receipt_accepted'||!(o.status>=200&&o.status<300)||!receipt)continue
+  const fact={state:'acknowledged',source:'oncall_native_intake',at:r.finished_at,receiverAcceptedAt:receipt.acceptedAt,receiptId:receipt.id,deliveryId:r.id,attemptId:r.attempt_id}
+  const group=key(r)
+  if(!acknowledgments.has(group))acknowledgments.set(group,fact)
+  if(!deliveryReceipts.has(r.id))deliveryReceipts.set(r.id,fact)
  }
  const result=new Map<string,any>()
  for(const r of rows)result.set(r.id,{product:'Oncall',acknowledged:acknowledgments.get(key(r))??unknown('No validated native transport receipt'),
+  deliveryAcknowledged:deliveryReceipts.get(r.id)??unknown('No validated native transport receipt for this delivery'),
   received:unknown('No scoped native alert receipt read door'),responded:unknown('No scoped human responder evidence door')})
  return result
 }

@@ -77,7 +77,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  for(const job of jobs.results){
   const facts=handoffs.get(job.id);if(!facts)continue;
   const fact=facts.acknowledged,identity=JSON.stringify([job.destination_id,fact.attemptId])
-  if(fact.state==='acknowledged'&&!acknowledged.has(identity)){acknowledged.add(identity);timeline.push({id:'handoff:'+fact.attemptId,at:fact.at,actor:feature('Oncall intake'),kind:'sibling_handoff',data:{deliveryId:fact.deliveryId,...facts}})}
+  if(fact.state==='acknowledged'&&!acknowledged.has(identity)){acknowledged.add(identity);timeline.push({id:'handoff:'+fact.attemptId,at:fact.at,actor:feature('Oncall intake'),kind:'sibling_handoff',data:{deliveryId:fact.deliveryId,product:facts.product,acknowledged:fact,received:facts.received,responded:facts.responded}})}
  }
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
  return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.end,now),

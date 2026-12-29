@@ -82,9 +82,19 @@ Calendar periods begin at the first instant of the selected local calendar date.
 
 `GET /api/v1/monitors/{id}/uptime` and `/report` share the console's calculations and CSV/JSON/PDF exports. Request a larger response-time `bucket`, such as `1d`, when generating a long calendar report. More than 10,000 response-time points is an explicit error, never truncation. `/response-times` supports raw, `1m`, `5m`, `1h` and `1d` resolutions, optional location selection and ranges of at most 90 days. Missing samples are never zero-filled.
 
+### Longest Unknown interval
+
+The per-monitor `/report` and `/uptime` JSON and **Download JSON snapshot** add an optional top-level `longestUnknown` alongside the existing `availability.unknownMs` total. For full-period native availability, it gives the longest continuous gap in scheduled coverage after excluding pauses and maintenance. The earliest gap wins a tie. The interval is clipped to the request, with inclusive `from` and exclusive `to` in Unix epoch milliseconds and `durationMs` equal to `to - from`. For example, two 30-second gaps can give `unknownMs: 60000` and `"longestUnknown": {"from": 1773046830000, "to": 1773046860000, "durationMs": 30000}`.
+
+A measured period with no gap returns `null`. Treat an absent field as unavailable. Older snapshots lack it. A report omits it if the gaps cannot be reconciled with the total or if `sourceSelection` identifies a segment with its own coverage. Imported history alongside a native report never fills native gaps. The schema stays at version 1. Readers can ignore the new field, but strict readers that reject additional properties must allow it. CSV and PDF retain their existing totals.
+
 ### Response-time rows in period reports
 
 Use the same monitor, period, zone, location and resolution when comparing [a monitor report](/docs/monitors#period-reports-and-v1-reads) with a download. JSON and CSV timestamps are Unix epoch milliseconds. A completion at the report start counts. One exactly at the end belongs to the next period.
+
+Each location contributes its final target response from a complete, valid scheduled check. A required external check can finish later, even after the period ends. It validates the slot without adding a sample or moving the start of coverage. Coverage starts when the last selected target finishes, even if you filter response times to one location.
+
+For unchanged evidence, add sample counts and observed milliseconds across adjacent periods. A late result can change an earlier report when you run it again. A bucket can straddle the split, so its row can appear in both reports. Recompute percentiles from the combined samples and uptime from the total healthy and observed milliseconds.
 
 | View | How to read a response-time row |
 | --- | --- |
@@ -140,7 +150,7 @@ Live Base owners/admins and assigned member roles use the same central permissio
 
 ## Sourced history in reports
 
-After an [owner history import](/docs/definitions#uptimerobot-source-history-api-and-cli), per-monitor `/uptime` and `/report` JSON and each bulk `/uptime` monitor include `sourceHistory` only when source history exists. Native `availability`, SLA, incident and response-time figures keep their existing meaning. Monitors with no imported history keep their previous response shape and figures.
+After an [owner history import](/docs/definitions#uptimerobot-source-history-api-and-cli), per-monitor `/uptime` and `/report` JSON and each bulk `/uptime` monitor include `sourceHistory` only when source history exists. Native `availability`, SLA, incident and response-time figures keep their existing meaning.
 
 `sourceHistory.segments` labels each source (for example `source: UptimeRobot`) and gives covered intervals, `denominatorMs`, `upMs`, `notPassingMs` and `uptimePercent`. Source coverage is the union of imported ranges, so repeated or overlapping files do not add time twice. Each segment also gives its `blendedContribution` before the monitor's cutover. `uptimeSegment` gives observed scheduled Uptime time at or after cutover. `blended` names both sources and weights their healthy time by their separate denominators; it is always accompanied by those segments. Without a first scheduled slot it remains null. Source history after cutover stays visible and contributes no blended time.
 

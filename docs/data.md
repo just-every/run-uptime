@@ -4,6 +4,33 @@ Your monitoring history is yours to take with you. Uptime can export an archive 
 
 In the console, open **Settings › Backup and files** to download or restore a backup. A download holds up to 2 MiB, about a day of one monitor checked every minute, and is refused beyond that. Whatever it saves, it also restores. Because a restore keeps the original of each record that it pauses, a restored installation near that size can be too large for the next download: then [back it up in pages](#back-up-a-large-installation). Set up the receiving installation without `UPTIME_START_URL` so the monitor list stays empty. If you chose owner review, leave **Your website** empty and choose **Continue** before restoring.
 
+### Replace a local computer
+
+A new checkout supplies the software. **Export monitors** supplies the monitor
+rules. To take check history and incidents too, use **Download backup** and
+**Restore a backup** together, or the [CLI archive](#transfer-from-the-command-line)
+when the console file would exceed 2 MiB. Never reset the source to make room.
+
+1. Prepare a separate installation with its own owner. Leave **Your website**
+   empty. Even a single existing monitor prevents a restore. Identify who will
+   watch for problems while checks are stopped.
+2. Record the original monitor count, schedule, rules, last passing check and
+   the start and recovery times of the last incident. Use UTC on both sides.
+   Note location, time zone, External check URL and who should receive alerts.
+   Take a final full backup. Keep it private. Copy just the finished file.
+3. Restore into the empty installation. Check the same monitor IDs and incident
+   times before resuming. A name alone proves neither history nor file integrity.
+   A paused monitor can show old passing results without checking anything now.
+4. Review the receiving settings and contacts. For an HTTP monitor, edit the
+   existing monitor and choose a receiving location under **Check from**.
+   For local practice only, use the new address from `rer run practice-target`
+   with the same path. Save and choose **Resume**. Wait for new scheduled
+   results. Check that the next incident can open and recover separately.
+5. Keep the original stopped and intact until the owner has checked continuity
+   and made a backup of the replacement. A completed restore has no batch Undo.
+   If the move fails, stop the replacement before returning to the original.
+   Preserve any newer records separately. The installations cannot merge histories.
+
 ### Check your backup
 
 For a local or hosted console backup, choose **Download backup** under **Settings › Backup and files**. Open the downloaded `.json` and search for your monitor names, or list the names with `jq`. Replace `uptime-backup.json` with your filename.

@@ -55,6 +55,9 @@ exact `@runeditrun/rer` devDependency. In both modes the checkout's
 `OPERATIONS.json` argv and `package.json` aliases select the version that
 `rer VERB` runs.
 
+For a replacement computer, use [Uptime’s backup and restore guide](docs/data.md#replace-a-local-computer).
+The import screen cannot read an installation archive or undo its restore.
+
 To bring existing data into a seed, sign in as the owner and use its import
 screen. First step: open this path on the destination app:
 
@@ -201,11 +204,8 @@ for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
-Review reset's exact removal inventory before confirmation. If data must be
-kept, back up this installation first; restore that archive
-only into an empty destination. Rows
-the app's own migrations insert, such as default settings, do not count: the
-archive's rows replace them. Any other row refuses the import, naming its table.
+Reset removes this installation’s data. For a move, keep the original intact.
+Set up the receiving owner first, leaving Uptime’s product data empty.
 
 Queue waits report immediately with a reason and numeric one-based position,
 then refresh about every 15 seconds while waiting. The running command reports
@@ -287,22 +287,15 @@ refuses other paths in the checkout, `..` segments, unsafe symlinks and any
 path served by the app. Archive restore requires an empty destination and `--yes`
 confirms the restore.
 
-To back up and restore this installation locally, run these in order from the same checkout:
+**Keep the original. Do not run reset as part of a move.** Use two checkouts
+and follow [Transfer from the command line](docs/data.md#transfer-from-the-command-line).
+Each end needs its own authorized owner or administrator and fresh second factor.
+The CLI verification window is five minutes. Verification happens with dev running,
+then dev must stop before each transfer.
 
-```sh
-rer dev --stop
-rer export --output exports/x.rer
-rer reset --yes
-rer import --input exports/x.rer --yes
-rer setup --owner-email you@example.com
-rer dev
-```
-
-Stop the running app so no operation can write during the backup. Export saves
-its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+Set up the replacement **before** importing. Leave the first website empty.
+Copy only the finished private archive. Keep the source stopped while confirming
+the restored history and [starting checks on the replacement](docs/data.md#replace-a-local-computer).
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
@@ -318,16 +311,11 @@ exclusions. Export, reset and import print only their own steps: Node's
 "SQLite is an experimental feature" notice and wrangler's local-only hints
 (such as "Use --remote if you want to access the remote instance") are left out.
 They are local operations; nothing remote is read or changed. Archive restore validates the archive and restores into an empty destination.
-A large install takes many minutes (about 30 for 1.2 GB on a busy machine), so export and import
-print a line every few seconds: the first says roughly how long an archive of that size takes, then
-parts done and bytes, and the time left once two samples exist. An export builds every part before it
-writes any, because the archive opens with a manifest that holds the final part count. If an import
-stops part-way (the machine slept, or the process was killed), run the same command again: it removes
-the unfinished import's staged data, says so, and starts over. An unexpected failure names its error
-class and code, never row data, and says to run the same command again.
-After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Remote
-transfer is unsupported by the maintained references and fails visibly.
+The Uptime payload is limited to 64 MiB, with additional row and manifest limits.
+For larger histories see [Back up a large installation](docs/data.md#back-up-a-large-installation).
+An interrupted transfer can have a private checkpoint. Keep the same owner,
+installation and absolute file location when repeating the command.
+The replacement keeps its own private settings and owner.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this
