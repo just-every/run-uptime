@@ -51,7 +51,15 @@ function day(t,now){
 }
 const summaries={
  alerts:({route})=>{if(!route)return '';if(!route.readyCount)return 'Nobody yet';const names=route.recipients.filter(r=>r.selected&&r.eligible).map(r=>r.name);return names.length?`${names.slice(0,2).join(', ')}${names.length>2?` +${names.length-2}`:''}`:`${route.readyCount} destination${route.readyCount===1?'':'s'}`},
- incidents:({incidents},now)=>{if(!incidents)return '';const open=incidents.find(i=>i.endedAt===null);if(open)return `Open since ${dayClock(open.startedAt,now)}`;const last=incidents.find(i=>now-i.endedAt<=30*86400000);return last?`${day(last.endedAt,now)} · ${humaneDuration(last.durationMs)}`:'None in 30 days'},
+ incidents:({incidents,failedSlot},now)=>{
+  if(incidents===null)return 'Unavailable';
+  if(!incidents)return '';
+  if(!incidents.length)return failedSlot?'None · see failed check':'None confirmed';
+  const open=incidents.find(i=>i.endedAt===null);
+  if(open)return `Open since ${dayClock(open.startedAt,now)}`;
+  const last=incidents.find(i=>now-i.endedAt<=30*86400000);
+  return last?`${day(last.endedAt,now)} · ${humaneDuration(last.durationMs)}`:'None in 30 days';
+ },
  snapshots:({snapshots})=>snapshots?snapshots.count?`${snapshots.count}${snapshots.more?'+':''} saved`:'None saved':'',
  slow:(seen,now,m)=>{const slow=openSlow(m,seen.slow);return slow?`Open since ${dayClock(slow.observedAt,now)}`:m.definition.slow?`Over ${responseTime(m.definition.slow.thresholdMs)}`:'Off'},
  maintenance:(seen,now,m)=>{
@@ -71,7 +79,7 @@ export function foldsFor(m,data,seen,ui,readUnavailable=false){
  if(d.tags?.includes('dependency'))list.push({id:'followed',title:'Followed service',same:true,body:()=>followedServicePanel(m),mount:(area,o)=>bindFollowedPanel(area,m,o)});
  if(seen.debt&&(seen.debt.open.length||seen.debt.resolved.length))list.push({id:'cleanup',title:'Cleanup debt',same:true,body:()=>cleanupDebtPanel(m),mount:(area,{api})=>mountCleanupDebt(area,m,api)});
  list.push({id:'alerts',title:'Alerts',same:true,body:()=>alertRoutePanel(m),mount:(area,o)=>bindAlertRoutePanel(area,m,o)});
- list.push({id:'incidents',title:'Incidents',always:true,body:()=>`<div id="monitor-incidents" data-owned="${escape(m.id)}">Loading incident history…</div>`});
+ list.push({id:'incidents',title:'Incidents',always:true,body:()=>`<span${seen.incidents===undefined?'':' hidden'}>Loading incident history…</span><div id="monitor-incidents" data-owned="${escape(m.id)}"></div>`});
  list.push({id:'reports',title:'Reports',body:()=>reportsCoverage(m,seen,data)+reportControl(m),mount:area=>mountReportControl(area,m)});
  if(['http','keyword','flow'].includes(d.type))list.push({id:'snapshots',title:'Failure snapshots',same:true,body:()=>snapshotPanel(m),mount:(area,{api})=>mountSnapshots(area,m,api,data.runner.runners)});
  if(d.type!=='heartbeat')list.push({id:'slow',title:'Slow-response notices',same:true,body:()=>slowPolicyPanel(m),mount:(area,o)=>bindSlowPolicyPanel(area,m,o)});

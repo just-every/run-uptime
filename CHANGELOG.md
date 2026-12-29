@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.113 — 2026-12-29
+
+A failed check can leave **Incidents** empty. Follow **A scheduled check failed** to see the result and the rule saved with it. If the rule needed three failures in a row, a pass between failures broke the sequence. Retries count as part of one check. **Unknown** means evidence is missing.
+
+When a new outage appears and recent checks are still loading, Uptime clears the earlier measurement. If a read fails or falls behind the overview, use **Retry** beside the affected list. A failed read can’t establish that there were no incidents. Retry returns you to the linked check or incident when it’s still in the returned history.
+
+Local export now lets the operating system assign the temporary port when the installation already has a saved origin. This avoids a startup failure if another process takes the port. The origin and archive format stay the same.
+
+There is no migration. Monitoring decisions, notifications and billing are unchanged. To return to signed v0.5.112, follow RELEASE.md and keep the current database and settings. That version can show an earlier result or a false all-clear after an interrupted refresh. Verify the check time and result in **All checks**. Local export can also fail at startup on that version. Do not rewind data or resend alerts.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.112 — 2026-12-29
 
 Open a linked check in **Recent checks** and use Space to close or reopen it. If a late result moves it past the first 30 rows, **Linked check** keeps your place and your choice while the check remains in the returned history.

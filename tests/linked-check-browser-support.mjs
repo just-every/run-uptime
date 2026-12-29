@@ -22,7 +22,8 @@ export async function proveLinkedCheck(context,origin){
    await page.setViewportSize({width,height:844});
    let now=due-1000,slots=initial;
    await page.route(url=>url.origin===origin&&url.pathname==='/api/overview',route=>{
-    const monitor={id:'fictional-site',definition,revision:1,state:{state:'Healthy'},nextDue:slots===initial?due:due+125000};
+    const observedAt=Math.max(...slots.filter(s=>!s.manual).map(s=>s.observations[0].completedAt));
+    const monitor={id:'fictional-site',definition,revision:1,state:{state:'Healthy',regions:[{probe:'east',observedAt}]},availability:{lastCheckAt:observedAt},nextDue:slots===initial?due:due+125000};
     return route.fulfill({json:{...overview,now,monitors:[monitor]}});
    });
    await page.route(origin+'/api/monitors/fictional-site/*',route=>{

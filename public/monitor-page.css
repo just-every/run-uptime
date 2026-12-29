@@ -339,7 +339,7 @@
    box, and a chip keeps its 30px look inside a 44px summary. */
 @media (max-width: 700px) {
   .monitor-page .fold-body :is(#snapshot-viewer-link, .incident-record p > a:only-child) { min-height: 44px; }
-  .monitor-page :is(.state-text > .ui-link, .status-held .ui-link, .status-told .ui-link, .details-erase .ui-link) { min-height: 44px; }
+  .monitor-page :is(.state-text > .ui-link, .status-held .ui-link, .status-told .ui-link, .details-erase .ui-link, [data-action="retry-read"]) { min-height: 44px; }
   .monitor-page #add-notification { display: inline-flex; align-items: center; min-height: 44px; }
   .monitor-page .rule-grid .col-pick { min-width: 44px; min-height: 44px; justify-content: center; }
   .monitor-page details:is(.rule-edit, .num-edit) > summary { min-height: 44px; }

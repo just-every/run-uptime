@@ -11,9 +11,11 @@ import {fileURLToPath} from 'node:url';
 // reads this machine's own.
 export async function startLocalWorker({root=resolve(fileURLToPath(new URL('../',import.meta.url))),host='127.0.0.1',port=0,persist=join(root,'.wrangler/state'),bindings={},assets=true,outboundService,cf}={}) {
   portValue(port,{zero:true});
-  const automaticPort=port===0&&!Object.hasOwn(bindings,'UPTIME_ORIGIN');
+  // Only a generated origin needs a port before startup. With a saved origin,
+  // leave port 0 for workerd to bind atomically, including during local transfers.
+  const deriveOrigin=port===0&&!Object.hasOwn(bindings,'UPTIME_ORIGIN');
   for(let attempt=0;;attempt++){
-  const candidate=port===0?await freePort():port;
+  const candidate=deriveOrigin?await freePort():port;
   // Callers prepare installation settings explicitly; missing keys are never regenerated here.
   const runtimeBindings={UPTIME_LOCAL_REVIEW:'true',...bindings,UPTIME_ORIGIN:Object.hasOwn(bindings,'UPTIME_ORIGIN')?bindings.UPTIME_ORIGIN:`http://127.0.0.1:${candidate}`};
   validateConfiguration(runtimeBindings,{scope:'settings'});
@@ -35,7 +37,7 @@ export async function startLocalWorker({root=resolve(fileURLToPath(new URL('../'
     // A released ephemeral port can be claimed by Miniflare's own loopback
     // listener before workerd binds. Retry only that proven startup bind error,
     // before exposing a Worker, with a fresh listener and matching origin.
-    if(!automaticPort||attempt>=2||error.code!=='ERR_RUNTIME_FAILURE'||!/bind\(\): Address already in use \(os error (?:98|48)\)/.test(error.message))throw error;
+    if(!deriveOrigin||attempt>=2||error.code!=='ERR_RUNTIME_FAILURE'||!/bind\(\): Address already in use \(os error (?:98|48)\)/.test(error.message))throw error;
   }
   }
 }

@@ -111,3 +111,5 @@ try{
  try{await proveCombinedIncident(console_.inspect)}finally{await console_.close()}
  console.log('INCIDENT-001/002/003/005 / FOLLOWUP-001 / READAPI-001/003 PASS scoped responder/editor/admin collaboration, live member/key refusal, single-attempt mentions, optimistic edits, category filters, distinct human and machine resolution, restart, archive and erasure through real Worker routes.');
 }finally{await fresh?.dispose();await resumed?.dispose();await f.close();await rm(destination,{recursive:true,force:true})}
+
+await import('./incident-explanation.mjs');

@@ -1,6 +1,7 @@
 import {escape,duration,humaneDuration} from './console-format.js';
-import {locationNamer,checkLabel,checkReason} from './monitor-rules.js';
+import {locationNamer,checkLabel,checkReason,confirmationRule} from './monitor-rules.js';
 import {checkAge,latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
+import {readFailure} from './monitor-status-line.js';
 import {checkResultSummary,slotEntry} from './monitor-timeline.js';
 import {traceMarkup} from './flow-panel.js';
 import {protocolFact} from './protocol-panel.js';
@@ -67,7 +68,9 @@ function slotMeta(row,revision,name){
 }
 function slotRow(row,revision,runners,now){
  const s=row.slot,name=locationNamer(s.definition,runners);
- return `<details ${rowData(row,` data-key="slot-${escape(s.id)}" data-slot="${escape(s.id)}" data-due="${s.due_at}"`)}><summary id="history-${escape(s.id)}">${timeCell(escape(clock(row.effectiveTime)),row.effectiveTime,now)}${hiddenDot}${slotResult(row)}${hiddenDot}<span class="slot-meta">${slotMeta(row,revision,name)}</span></summary><div class="slot-attempts">${(s.observations??[]).map(o=>attemptMarkup(o,name,s.definition,now)).join('')}</div></details>`;
+ const rule=s.manual?'<p>Manual checks never open or recover incidents.</p>'
+  :row.result==='failed'?`<p>${escape(confirmationRule(s))}${s.definition?.retries?' Retries are part of the same check.':''}</p>`:'';
+ return `<details ${rowData(row,` data-key="slot-${escape(s.id)}" data-slot="${escape(s.id)}" data-due="${s.due_at}"`)}><summary id="history-${escape(s.id)}">${timeCell(escape(clock(row.effectiveTime)),row.effectiveTime,now)}${hiddenDot}${slotResult(row)}${hiddenDot}<span class="slot-meta">${slotMeta(row,revision,name)}</span></summary><div class="slot-attempts">${rule}${(s.observations??[]).map(o=>attemptMarkup(o,name,s.definition,now)).join('')}</div></details>`;
 }
 // A missed or overdue check, or a run of them collapsed into one row with its range and count. There is nothing to
 // open, so a row is not a disclosure.
@@ -154,6 +157,6 @@ function stripTimes(timeline,shown){
 export function recentChecks(m,timeline,shown=Infinity){
  return `<section class="ui-card panel recent-checks" id="recent-checks" aria-labelledby="recent-checks-heading"><div class="panel-head"><h2 id="recent-checks-heading">Recent checks</h2></div>`
   +`<div class="recent-strip" id="history-strip" aria-hidden="true">${timeline?stripMarkup(timeline,shown)+stripTimes(timeline,shown):''}</div>`
-  +`<ul class="recent-rows" id="recent-rows">${timeline?recentRows(timeline):'<li class="recent-empty">Loading recent checks…</li>'}</ul>`
-  +`<details class="all-checks" id="all-checks"><summary>All checks</summary><div id="raw-history" data-owned="${escape(m.id)}">Loading recent checks…</div></details></section>`;
+  +`<ul class="recent-rows" id="recent-rows">${timeline?recentRows(timeline):`<li class="recent-empty">${timeline===null?readFailure('history'):'Loading recent checks…'}</li>`}</ul>`
+  +`<details class="all-checks" id="all-checks"><summary>All checks</summary><span${timeline===undefined?'':' hidden'}>Updating recent checks…</span><div id="raw-history" data-owned="${escape(m.id)}"></div></details></section>`;
 }
