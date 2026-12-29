@@ -27,11 +27,16 @@ export function selectAvailability(native:WindowMetrics,history:Awaited<ReturnTy
  const availability:WindowMetrics={windowMs,observedMs:selected.denominatorMs,upMs:selected.upMs,notPassingMs:selected.notPassingMs,uptimePercent:selected.uptimePercent,unknownMs,unknownPercent:100*unknownMs/windowMs,notPassingPercent:100*selected.notPassingMs/windowMs,pausedMs,maintenanceMs}
  return {availability,selection:{value:source,label:selected.label}}
 }
-export function selectIncidentSummary(native:{startedAt:number;endedAt:number|null;durationInPeriodMs:number}[],history:Awaited<ReturnType<typeof sourceSegments>>,source:ReadSource|null,period:ReportPeriod){
+export function selectIncidentSummary(native:{startedAt:number;endedAt:number|null;historyThrough?:number;durationInPeriodMs:number}[],history:Awaited<ReturnType<typeof sourceSegments>>,source:ReadSource|null,period:ReportPeriod){
  const summary=(rows:{durationInPeriodMs:number}[])=>({count:rows.length,durationInPeriodMs:rows.reduce((n,r)=>n+r.durationInPeriodMs,0)})
  if(source===null||!history)return summary(native)
  const cutover=history.cutover.at??period.to
- const nativeRows=native.filter(r=>(r.endedAt??period.to)>Math.max(period.from,cutover)).map(r=>({durationInPeriodMs:Math.max(0,Math.min(r.endedAt??period.to,period.to)-Math.max(r.startedAt,period.from,cutover))}))
+ const start=Math.max(period.from,cutover)
+ const nativeRows=native.flatMap(r=>{
+  const through=r.endedAt??r.historyThrough??period.to
+  if(through<=start&&!(r.historyThrough!==undefined&&r.startedAt>=start))return []
+  return [{durationInPeriodMs:Math.max(0,Math.min(through,period.to)-Math.max(r.startedAt,start))}]
+ })
  if(source==='Uptime')return summary(nativeRows)
  const sourceRows=history.sourceIncidents.filter(r=>source==='blended'||r.source===source).map(r=>{
   const durationInPeriodMs=Math.round(r.durationInPeriodSeconds*1000)

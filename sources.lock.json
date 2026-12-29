@@ -639,7 +639,7 @@
       "executable": false
     },
     "docs/data.md": {
-      "sha256": "f8e1e3a983a6d6cf076fa1ded64b5bc15a1928570202436605e8beb598d8e6ba",
+      "sha256": "e502329ec8dfe9bb04cd12060c4762e1a4f5d52663433f3b072dcfc9ff73d98e",
       "executable": false
     },
     "docs/definitions.md": {
@@ -731,7 +731,7 @@
       "executable": false
     },
     "docs/read-api.md": {
-      "sha256": "7c4ff82c8909f3abb708e86473ccf67fbda81b4633282f3067e8a5aba14b3a28",
+      "sha256": "fb8835ffe6cdae63715f857711be41fb2a7a8864d4640f6afcf6a623fa7f04e6",
       "executable": false
     },
     "docs/resilient-monitoring.md": {
@@ -1643,7 +1643,7 @@
       "executable": false
     },
     "public/incident-work-markup.js": {
-      "sha256": "b130b136adf9b7f2f49d1bb67ae4c4d42fae2278906781d2bebf5375cc01b3b0",
+      "sha256": "0baf935ad552023c9a190465fcb5844e4076f6d562bca8abfe8247eeb05e9f88",
       "executable": false
     },
     "public/incident-work.css": {
@@ -1687,11 +1687,11 @@
       "executable": false
     },
     "public/monitor-folds.js": {
-      "sha256": "d03ee81cb5cfad96bc84d25e326ac2dc6c9a2d85a203e2a6f64fba3db8e0e0bc",
+      "sha256": "e4076cb9bfb819a4fb821d9e308cceb662eb299c18ea0427d5d0cc460ea5ed38",
       "executable": false
     },
     "public/monitor-incidents.js": {
-      "sha256": "f6d2b72cc4d58eeafa30d081de6975bea33fcebbfc79606d36df2c72a236f90c",
+      "sha256": "11f20f3e11be2707882a54932f304d0d534cc8eb88399be051b39adde76c49bd",
       "executable": false
     },
     "public/monitor-links.js": {
@@ -1711,7 +1711,7 @@
       "executable": false
     },
     "public/monitor-reads.js": {
-      "sha256": "926f759870db7033379fca23925417da9deaf7fa1903765c13908cb711386982",
+      "sha256": "0ee4e7a9e8cf1f709aaf659fef4aec45ce8dacc1177e95c0c144a4b45bd6dfc2",
       "executable": false
     },
     "public/monitor-recent-checks.js": {
@@ -1791,7 +1791,7 @@
       "executable": false
     },
     "public/report-render.js": {
-      "sha256": "6bff8bee186eaf28fe4f49df9755cebfd4ce812d2e7a34ee7ef0218e9e76e17d",
+      "sha256": "1bccb8688e97bf006862c03775d2d50544ca5491cc4bc6180fd3972d965bc636",
       "executable": false
     },
     "public/report.css": {
@@ -1863,7 +1863,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "2824c911a9c31c1b5c3cb6dcdb0938c95d10d2916647aaf3431508578f0f1803",
+      "sha256": "5822d57473ccf090bce33bd35e54dba1b4b1c7a7355fb378e8f0ddac8990a519",
       "executable": false
     },
     "RELEASE.json": {
@@ -3403,7 +3403,7 @@
       "executable": false
     },
     "src/agent-door/history-window.server.ts": {
-      "sha256": "3de3a63e6decf61831da74727dd264049a77d5b50069d97370acdf7b7d2b6d9b",
+      "sha256": "11f5d3b40edb13b9553fe2bc9ac91c769609987c6b7cd313e3a819adbc89d60b",
       "executable": false
     },
     "src/agent-door/incident-id.server.ts": {
@@ -3411,7 +3411,7 @@
       "executable": false
     },
     "src/agent-door/incident-list.server.ts": {
-      "sha256": "6a94088422ed11909a435b315d3dca5a34d8c229d57e184661e784f1c9791bcc",
+      "sha256": "c17de963d412ed423d90008690de7ec6a10103609980a72d41ee43a3a5155cf1",
       "executable": false
     },
     "src/agent-door/incident-notes.server.ts": {
@@ -3491,7 +3491,7 @@
       "executable": false
     },
     "src/agent-door/reads.server.ts": {
-      "sha256": "95412914c52ff9457438fd78f1e7f57e4a8b78191c8f0e0496af115807921234",
+      "sha256": "428306660949b7b3c243b0c4a89d9e63036e6318d37ce3b702b37cbc0e6cca4d",
       "executable": false
     },
     "src/agent-door/refusal.server.ts": {
@@ -3499,7 +3499,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "103aa5598110078601e0474c6c512b0e4fcf51c5b04674dbeef200c66fb69c45",
+      "sha256": "7f96f17ac3910dd18af8134f9f5b10195df564b1f8c10bdb22a702e53a48f0df",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -6907,7 +6907,7 @@
       "executable": false
     },
     "src/domain/dry-run/run.server.ts": {
-      "sha256": "9b65a6e51e469feb23171e66550281d56ae2d17aaa8d5dacfc7eb00526267929",
+      "sha256": "27b75c82ecf21d2017aa94d4f65dc96dc03c1502971dc9a6bd11b9dc95f90d58",
       "executable": false
     },
     "src/domain/due-drills.server.ts": {
@@ -7011,7 +7011,7 @@
       "executable": false
     },
     "src/domain/failure-snapshots.server.ts": {
-      "sha256": "42ea14649e310e52d3599afaf75fb2745e8e81f6f44ee214188b4f3ec99d5506",
+      "sha256": "4971e797d59f72cce73914b2a772ace2492f8d51487d1741cc02ca12ed43a877",
       "executable": false
     },
     "src/domain/first-run.server.ts": {
@@ -7151,7 +7151,7 @@
       "executable": false
     },
     "src/domain/incident-list.server.ts": {
-      "sha256": "42024503933a2d410b003ebeb4f911ce429b0e31278e3594d540ca3fa7915e21",
+      "sha256": "0fab90c2b7484ad820579adffb2500c29043a7eaed4b816a70479b55899aa01d",
       "executable": false
     },
     "src/domain/incident-transition.ts": {
@@ -7159,7 +7159,7 @@
       "executable": false
     },
     "src/domain/incident-work/actions.server.ts": {
-      "sha256": "3512669887af732f1095c221e0a11399b295d128b78069f217c2c1776889917a",
+      "sha256": "d12186c6dbea736676c85a05ed554dbec175ce423f882fcd0a3d47da358bcdb0",
       "executable": false
     },
     "src/domain/incident-work/comment-origin.server.ts": {
@@ -7179,7 +7179,7 @@
       "executable": false
     },
     "src/domain/incident-work/dependencies.server.ts": {
-      "sha256": "87a49c786900bf69125d77ce5c6feb47be5f107028ed453f44732ace65a2c387",
+      "sha256": "3ab20c15146e52b60b7a04e475d9c6feae304982f164e88879c0f34d7b13a59f",
       "executable": false
     },
     "src/domain/incident-work/handler.server.ts": {
@@ -7219,7 +7219,7 @@
       "executable": false
     },
     "src/domain/incident-work/read.server.ts": {
-      "sha256": "7ba6272f2a9a99b386f6776f32d1dc7d0d7ead0b5513735d59793b5c8ded759b",
+      "sha256": "2d1bfa05af4224f305595925013a88547ba9d5b237e155f2257dfe2d6aeeb9c9",
       "executable": false
     },
     "src/domain/incident-work/settings.server.ts": {
@@ -7231,7 +7231,7 @@
       "executable": false
     },
     "src/domain/incidents.server.ts": {
-      "sha256": "6efe8f1e95899c9d839b99c11a2af00e676577bd114e1ea76f671c58a795fc40",
+      "sha256": "01bb2191102704d4d74d278ab16f6f793e827a1f25881473518608fc7b847672",
       "executable": false
     },
     "src/domain/independent-steps.ts": {
@@ -7699,7 +7699,7 @@
       "executable": false
     },
     "src/domain/read-api-openapi.ts": {
-      "sha256": "55c1712274bbd6c424d2677ceb42e58460d553eace02c87e900edcbdc9c34db9",
+      "sha256": "2115d2a33458d7f91f364dcedd8741d118aa6ea778bc048d9a602202c112cb07",
       "executable": false
     },
     "src/domain/read-api/bulk.server.ts": {
@@ -7707,7 +7707,7 @@
       "executable": false
     },
     "src/domain/read-api/csv.ts": {
-      "sha256": "d168aeb1939efa2e73ead667cd1ba42810c03258c8b80c13580b4f983ff95ca9",
+      "sha256": "d0e4af160c9ccf30666f7b94e8f8d26ff1216e99fee1e03da9d0fc0c26d1b5c3",
       "executable": false
     },
     "src/domain/read-api/monitors.server.ts": {
@@ -7751,7 +7751,7 @@
       "executable": false
     },
     "src/domain/reports/export.ts": {
-      "sha256": "01eb747a663538294f7607a32f88ad3b06860c48fc695b805a6f60d8c829652f",
+      "sha256": "ac61cd01f85f9e55414c5b3bdefa2b6d3901af330f0350ad80d4c207c5a79117",
       "executable": false
     },
     "src/domain/reports/flow-profiles.server.ts": {
@@ -7759,7 +7759,7 @@
       "executable": false
     },
     "src/domain/reports/incidents.server.ts": {
-      "sha256": "35cf0b2ed9f3cc57ba236550622ccdeaae1a7471cf39eff40588483ac29d96b5",
+      "sha256": "3339b97320c0aa810883a456cb1672796115fef836238fa1199fbcfdd87c05ba",
       "executable": false
     },
     "src/domain/reports/index.server.ts": {
@@ -7779,7 +7779,7 @@
       "executable": false
     },
     "src/domain/reports/pdf.ts": {
-      "sha256": "6d52655ee72d301bb3f513816b5fbb3e4f9c269ed6a30630fe2e63532f5e4397",
+      "sha256": "fe602f695fd84f119e7b37eb4693873f21c4866b807db735317e9ff114845d4d",
       "executable": false
     },
     "src/domain/reports/period.ts": {
@@ -8019,7 +8019,7 @@
       "executable": false
     },
     "src/domain/source-history/read-selection.ts": {
-      "sha256": "cb1f5b5b1cf306c4694f691bfe732ad51a42534cac261e8fae8b4265c35e172b",
+      "sha256": "da5fda734d22b318ac7118fa63e41736bdf4dcf36309a39405f045a9928f3813",
       "executable": false
     },
     "src/domain/source-history/response-times.server.ts": {
@@ -8859,7 +8859,7 @@
       "executable": false
     },
     "tests/agent-history-window.mjs": {
-      "sha256": "6bbc9c1b8a8d4341b16e3de540f5a30eaf15abb986609b8b0c93ca9645c013a5",
+      "sha256": "6b499f3c2f2b069a4b4bc505f499d1a29b64edde9d8a5517941449bdace0f379",
       "executable": false
     },
     "tests/agent-isolated-drill-support.mjs": {
@@ -10468,6 +10468,10 @@
     },
     "tests/playwright-workflow-support.mjs": {
       "sha256": "f4c5d1a139138cef2ec22f61bf811e83e147173bdcedda31d5e0df268bfe10b6",
+      "executable": false
+    },
+    "tests/portable-incidents.mjs": {
+      "sha256": "f0b3c0139781c13acf27c073789425752f0c3f060bfc5d732004332a801df5c9",
       "executable": false
     },
     "tests/private-network-routing.mjs": {

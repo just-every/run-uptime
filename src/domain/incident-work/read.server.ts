@@ -43,7 +43,8 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
  const now=Date.now()
  const dependencies=await dependencyContext(env,incident,now,access?.scopes??[])
  const mentions=(await env.DB.prepare('SELECT * FROM incident_mentions WHERE incident_id=? ORDER BY created_at,id').bind(id).all<any>()).results
- const contact=incident.end?null:await nextContactFollowupDetail(env,id),escalation=incident.end?null:await nextFallbackDue(env,id)
+ const historical=incident.historyThrough!==undefined
+ const contact=incident.end||historical?null:await nextContactFollowupDetail(env,id),escalation=incident.end||historical?null:await nextFallbackDue(env,id)
  const followup=escalation&&(!contact||escalation.due<contact.due!)?escalation:contact
  const nextDue=followup?.due??null
  const everything=access?.role==='owner'&&!access.scopes.length&&!env.readCredential
@@ -80,11 +81,11 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
   if(fact.state==='acknowledged'&&!acknowledged.has(identity)){acknowledged.add(identity);timeline.push({id:'handoff:'+fact.attemptId,at:fact.at,actor:feature('Oncall intake'),kind:'sibling_handoff',data:{deliveryId:fact.deliveryId,product:facts.product,acknowledged:fact,received:facts.received,responded:facts.responded}})}
  }
  timeline.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))
- return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident.end,now),
-  machineState:incident.recovery?'recovered':incident.closure?'closed':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
+ return {id,key:incident.trigger.incidentKey,monitorId:incident.monitor_id,...incidentTiming(incident.trigger,incident,now),
+  machineState:historical?'historical':incident.recovery?'recovered':incident.closure?'closed':'open',trigger:incident.trigger,recovery:incident.recovery,imported:incident.status==='imported-inactive',
   ...(agentProjection?{transport:await incidentTransport(incident,jobs.results,attempts.results,everything)}:{}),notices,
   version:work?.version??0,owner:work?work.owner_id?person(work.owner_id):null:fallbackOwner,
-  status:incident.end?'resolved':work?.status??'open',stopReason:incident.recovery?'recovery':incident.closure?.reason??work?.stop_reason??null,
+  status:historical?'historical':incident.end?'resolved':work?.status??'open',...(historical?{sourceState:work?.status??'open'}:{}),stopReason:incident.recovery?'recovery':incident.closure?.reason??work?.stop_reason??null,
   acknowledgedAt:work?.acknowledged_at??null,resolvedAt:incident.end?.observedAt??work?.resolved_at??null,nextDue,nextDueKind:followup?.kind??null,
   nextDueReason:followup?followup.kind==='reminder'?'Next scheduled reminder':followup.kind==='escalation'?'Next fallback escalation':'Next scheduled contact notification':'No automatic follow-up scheduled',
   rootCause:{version:work?.root_version??0,categoryId:work?.root_category_id??null,categoryLabel:work?.root_category_label??null,text:work?.root_text??'',updatedAt:work?.root_updated_at??null,editor:work?.root_updated_at?person(work.root_editor_id):null},
@@ -107,7 +108,7 @@ export async function incidentDetail(env:Bindings,id:string,access?:Pick<Access,
    return {id:job.id,...(handoffs.has(job.id)?{handoff:handoffs.get(job.id)}:{}),channel:job.kind,destinationName:job.destination_name,state,code,attempts:job.delivery_attempts??job.attempts}
   }),
   assignmentMembers:access?.role==='read-only'||env.readCredential?[]:await assignmentMembers(env,incident.monitor_id),
-  dependencies,capabilities:{assignment:!env.readCredential&&(!access||access.role!=='read-only'),categoryAdministration:!env.readCredential&&(!access||access.role==='owner'),comments:!access||access.role!=='read-only',mentions:true,publication:false,responderRoles:true,scheduledFollowup:!access||access.role==='owner',dependencyCorrelation:true,failureSnapshots:!access||access.role==='owner'}}
+  dependencies,capabilities:{assignment:!env.readCredential&&(!access||access.role!=='read-only'),categoryAdministration:!env.readCredential&&(!access||access.role==='owner'),comments:!access||access.role!=='read-only',mentions:true,publication:false,responderRoles:true,scheduledFollowup:!historical&&(!access||access.role==='owner'),dependencyCorrelation:true,failureSnapshots:!access||access.role==='owner'}}
 }
 
 export {incidentDetail as readIncidentDetail}

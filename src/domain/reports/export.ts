@@ -75,6 +75,7 @@ export function reportCsv(report: MonitorReport): string {
     add('incident_summary', 'durationInPeriodMs', summary.durationInPeriodMs, 'ms')
   }
   for (const incident of report.incidents) {
+    if(incident.historyThrough!==undefined)add('incident','historyThrough',incident.historyThrough,'ms','',incident.startedAt,null,incident.key)
     add('incident','rootCauseCategory',incident.rootCause.categoryLabel,'','',incident.startedAt,incident.endedAt,incident.key)
     add('incident','rootCauseAccount',incident.rootCause.text,'','',incident.startedAt,incident.endedAt,incident.key)
     for (const metric of ['durationMs', 'durationInPeriodMs', 'ongoingAtEnd', 'imported'] as const)

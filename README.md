@@ -302,11 +302,11 @@ With `uptime:read`, take one visible monitor ID from `uptime.monitors.list` and 
 {"monitorId":"<monitor ID>","from":1767225600000,"to":1769904000000,"limit":50}
 ```
 
-Both bounds are required in epoch milliseconds, with `0 <= from < to <= now`. An incident overlaps the window if its trigger was observed before `to` and its first recovery on that monitor and incident key was observed after `from` or is absent. The times are the actual observations, even outside the window.
+Both bounds are required in epoch milliseconds, with `0 <= from < to <= now`. An incident overlaps the window if it started before `to` and its recovery or closing pause came after `from`, or if it is still active. Times are the actual observations, even outside the window.
 
 Read `items` in reverse confirmation order. Pass `nextCursor` as `cursor` with the same caller, monitor and bounds until it is null. The page size is 1–100, default 50. Each page checks current policy, sponsor, monitor access and any credential selection. Pages read retained records as they stand. Restart after a refusal or a change to the history.
 
-Each item gives `monitorId`, `triggerId`, `key`, `startedAt`, `recoveryId`, `endedAt` and `restored`. Both recovery fields are null without a retained recovery. Use `triggerId` as the `id` for `uptime.incidents.read` to inspect coordination. Keep archive triggers (`restored: true`) separate from local observations. Imported provider intervals stay in the report’s `sourceHistory`. An empty page establishes neither monitoring coverage nor health.
+Each item gives `monitorId`, `triggerId`, `key`, `startedAt`, `recoveryId`, `endedAt` and `restored`. A closing pause has `closedReason: "monitor_paused"` and an `endedAt` but no `recoveryId`. A restored trigger with no recorded ending has `status: "historical"` and null `endedAt` and `recoveryId`. Its `historyThrough` bounds overlap at the last saved evaluation of that incident. With only a confirmation, it appears only in windows containing the trigger and adds zero time. Use `triggerId` as the `id` for `uptime.incidents.read` to inspect coordination. Keep archive triggers (`restored: true`) separate from local observations. Imported provider intervals stay in the report’s `sourceHistory`. An empty page establishes neither monitoring coverage nor health.
 
 ## Upgrading
 

@@ -10,8 +10,8 @@ const csv=(rows:unknown[][])=>rows.map(row=>row.map(cell).join(',')).join('\r\n'
 
 /** Export exactly this cursor page; handlers expose nextCursor in a Link header. */
 export function incidentListCsv(page:Awaited<ReturnType<typeof incidentList>>) {
- return csv([['id','monitor_id','monitor_name','started_at','ended_at','duration_seconds','cause','failed_locations','state','owner_id','root_cause_category_id','root_cause_category','root_cause','source'],
-  ...page.items.map(row=>[row.id,row.monitorId,row.monitorName,row.startedAt,row.endedAt,row.durationSeconds,row.cause,row.failedLocations,row.state,row.ownerId,row.rootCause.categoryId,row.rootCause.categoryLabel,row.rootCause.text,row.source])])
+ return csv([['id','monitor_id','monitor_name','started_at','ended_at','duration_seconds','cause','failed_locations','state','owner_id','root_cause_category_id','root_cause_category','root_cause','source','history_through','source_state'],
+  ...page.items.map(row=>[row.id,row.monitorId,row.monitorName,row.startedAt,row.endedAt,row.durationSeconds,row.cause,row.failedLocations,row.state,row.ownerId,row.rootCause.categoryId,row.rootCause.categoryLabel,row.rootCause.text,row.source,'historyThrough' in row?row.historyThrough:null,'sourceState' in row?row.sourceState:null])])
 }
 
 export function bulkUptimeCsv(result:BulkUptime) {

@@ -12,7 +12,7 @@ function behindOverview(m,name,value){
  if(name==='incidents'){
   const {notificationOpen,incidentKey}=m.state;
   if(!incidentKey?.startsWith('incident:'))return false;
-  const incident=value.find(i=>i.key===incidentKey);
+  const incident=value.find(i=>!i.imported&&i.key===incidentKey);
   return notificationOpen?!incident:incident?.endedAt===null;
  }
  if(name==='history'){
@@ -69,7 +69,7 @@ export function loadPage(page,previous){
   incidents:()=>read(page,'incidents',()=>api(`/api/monitors/${key}/incidents`),list=>{
    seen.incidents=list;
    // The Incidents fold opens itself while an incident is open (U21 D7), once for each incident, and stays closed once closed.
-   const open=list.find(i=>i.endedAt===null);
+   const open=list.find(i=>!i.imported&&i.endedAt===null);
    seen.since=open?.startedAt;
    if(open&&page.ui.incident!==open.key){page.ui.incident=open.key;openFold(page,'incidents')}
   },()=>{seen.incidents=null;seen.since=undefined}),

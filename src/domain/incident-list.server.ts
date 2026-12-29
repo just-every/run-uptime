@@ -1,4 +1,4 @@
-import {endingOf,incidentEnd,incidentTiming} from './incidents.server.ts'
+import {endingOf,incidentEnd,incidentTiming,overlapsFrom} from './incidents.server.ts'
 import {readSource} from './source-history/read-selection.ts'
 import {sourceIncidentList} from './source-history/incidents.server.ts'
 import {accessFence,type AgentAccess} from './access.server.ts'
@@ -11,10 +11,10 @@ const instant=(value:string|null,fallback:number)=>{if(value===null)return fallb
 export async function incidentList(env:Bindings,params:URLSearchParams,now=Date.now()){
  const selection=readSource(params,'incidents');if(selection==='UptimeRobot'||selection==='Pingdom')return sourceIncidentList(env,params,now)
  const {page,more,limit,from,to}=await nativeIncidentPage(env,params,now)
- return {items:page.map(row=>{const trigger=JSON.parse(row.event),{end,closure}=incidentEnd(row.ending);return {
-  id:row.id,key:trigger.incidentKey,monitorId:row.monitor_id,monitorName:trigger.monitorName,...incidentTiming(trigger,end,now),...(closure?{closure}:{}),
+ return {items:page.map(row=>{const trigger=JSON.parse(row.event),boundary=incidentEnd(row.ending),{closure}=boundary;return {
+  id:row.id,key:trigger.incidentKey,monitorId:row.monitor_id,monitorName:trigger.monitorName,...incidentTiming(trigger,boundary,now),...(closure?{closure}:{}),
   cause:trigger.explanation,failedLocations:trigger.incidentContext?.failedLocations??trigger.probes.filter((p:any)=>p.outcome!=='pass'),
-  state:end?'resolved':row.response_state??'open',ownerId:row.owner_id??null,rootCause:{categoryId:row.root_category_id??null,categoryLabel:row.root_category_label??null,text:row.root_text??''},
+  state:row.state,...(boundary.historyThrough===undefined?{}:{sourceState:row.response_state??'open'}),ownerId:row.owner_id??null,rootCause:{categoryId:row.root_category_id??null,categoryLabel:row.root_category_label??null,text:row.root_text??''},
   source:row.status==='imported-inactive'?'restored Uptime history':'Uptime',detailUrl:`/api/v1/incidents/${encodeURIComponent(row.id)}`}}),
   nextCursor:more?String(page.at(-1).position):null,limit,from,to};
 }
@@ -28,7 +28,7 @@ export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now
  if(cursor!==null&&(!/^[1-9][0-9]*$/.test(cursor)||!Number.isSafeInteger(Number(cursor))))throw new ReportInputError('Invalid incident cursor')
  const from=instant(params.get('from'),0),to=instant(params.get('to'),now),state=params.get('state');
  if(from>=to||to>now)throw new ReportInputError('Incident range must satisfy 0 <= from < to <= now')
- if(state&&!['open','acknowledged','resolved'].includes(state))throw new ReportInputError('Incident state must be open, acknowledged or resolved')
+ if(state&&!['open','acknowledged','resolved','historical'].includes(state))throw new ReportInputError('Incident state must be open, acknowledged, resolved or historical')
  if(access&&(access.monitorIds.length>1||params.get('monitor')!==(access.monitorIds[0]??null)))throw new ReportInputError('Expected the authorized monitor')
  const filter=access?.kind==='agent'?accessFence(access):credentialMonitorFilter(access?{...env,readCredential:access}:env,'m')
  const where=[filter.sql,"opened.kind='trigger'","json_extract(opened.event,'$.observedAt')<?"],values:unknown[]=[...filter.params,to];
@@ -40,16 +40,19 @@ export async function nativeIncidentPage(env:Bindings,params:URLSearchParams,now
  if(params.has('rootCause')){where.push('w.root_category_id=?');values.push(params.get('rootCause'))}
  // Paired reads take only transition metadata out of D1. Keep exactly the
  // native overlap predicate, first recovery, keyset order and lookahead.
- const columns=access?`id,monitor_id AS monitorId,monitor_name AS name,status,coalesce(response_state,'open') AS response,version,json_extract(event,'$.incidentKey') AS incidentKey,json_extract(event,'$.observedAt') AS startedAt,
- CASE json_extract(ending,'$.kind') WHEN 'recovery' THEN json_extract(ending,'$.id') END AS recoveryId,json_extract(ending,'$.observedAt') AS endedAt,
+ const columns=access?`id,monitor_id AS monitorId,monitor_name AS name,status,state AS response,version,json_extract(event,'$.incidentKey') AS incidentKey,json_extract(event,'$.observedAt') AS startedAt,
+ CASE json_extract(ending,'$.kind') WHEN 'recovery' THEN json_extract(ending,'$.id') END AS recoveryId,CASE WHEN json_extract(ending,'$.kind')<>'history' THEN json_extract(ending,'$.observedAt') END AS endedAt,
+ CASE json_extract(ending,'$.kind') WHEN 'history' THEN json_extract(ending,'$.observedAt') END AS historyThrough,
  CASE json_extract(ending,'$.kind') WHEN 'closed' THEN 'monitor_paused' END AS closedReason`:'*'
  const rows=await env.DB.prepare(`WITH candidates AS (
  SELECT opened.rowid AS position,opened.id,opened.monitor_id,json_extract(m.definition,'$.name') AS monitor_name,coalesce(w.version,0) AS version,opened.event,opened.status,w.owner_id,w.status AS response_state,w.root_category_id,w.root_category_label,w.root_text,
  ${endingOf('opened')} AS ending
- FROM outbox opened JOIN monitors m ON m.id=opened.monitor_id LEFT JOIN incident_work w ON w.incident_id=opened.id WHERE ${where.join(' AND ')})
- SELECT ${columns} FROM candidates WHERE ${only==='open'?'ending IS NULL AND ?>=0':only==='recovered'?"json_extract(ending,'$.kind')='recovery' AND json_extract(ending,'$.observedAt')>=?":"(ending IS NULL OR json_extract(ending,'$.observedAt')>?)"}
- ${state?"AND (CASE WHEN ending IS NOT NULL THEN 'resolved' ELSE coalesce(response_state,'open') END)=?":''}
- ORDER BY ${only==='recovered'?"json_extract(ending,'$.observedAt') DESC,":''}position DESC LIMIT ?`).bind(...values,from,...(state?[state]:[]),limit+1).all<any>();
+ FROM outbox opened JOIN monitors m ON m.id=opened.monitor_id LEFT JOIN incident_work w ON w.incident_id=opened.id WHERE ${where.join(' AND ')}),
+ classified AS (SELECT *,CASE WHEN json_extract(ending,'$.kind')='history' THEN 'historical'
+ WHEN ending IS NOT NULL THEN 'resolved' ELSE coalesce(response_state,'open') END AS state FROM candidates)
+ SELECT ${columns} FROM classified WHERE ${only==='open'?'ending IS NULL AND ?>=0':only==='recovered'?"json_extract(ending,'$.kind')='recovery' AND json_extract(ending,'$.observedAt')>=?":overlapsFrom('ending',"json_extract(event,'$.observedAt')")}
+ ${state?"AND state=?":''}
+ ORDER BY ${only==='recovered'?"json_extract(ending,'$.observedAt') DESC,":''}position DESC LIMIT ?`).bind(...values,from,...(only?[]:[from]),...(state?[state]:[]),limit+1).all<any>();
  const page=rows.results.slice(0,limit);
  return {page,more:rows.results.length>limit,limit,from,to}
 }

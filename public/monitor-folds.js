@@ -55,9 +55,10 @@ const summaries={
   if(incidents===null)return 'Unavailable';
   if(!incidents)return '';
   if(!incidents.length)return failedSlot?'None · see failed check':'None confirmed';
-  const open=incidents.find(i=>i.endedAt===null);
+  const open=incidents.find(i=>!i.imported&&i.endedAt===null);
   if(open)return `Open since ${dayClock(open.startedAt,now)}`;
-  const last=incidents.find(i=>now-i.endedAt<=30*86400000);
+  if(incidents[0].imported)return 'Restored history';
+  const last=incidents.find(i=>i.endedAt!==null&&now-i.endedAt<=30*86400000);
   return last?`${day(last.endedAt,now)} · ${humaneDuration(last.durationMs)}`:'None in 30 days';
  },
  snapshots:({snapshots})=>snapshots?snapshots.count?`${snapshots.count}${snapshots.more?'+':''} saved`:'None saved':'',

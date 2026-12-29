@@ -18,9 +18,9 @@ async function notices(env:Bindings,exclude:string):Promise<DependencyNotice[]>{
   return {noticeId:row.id,monitorId:row.monitor_id,provider:event.dependency!.provider,component:event.dependency!.component,stated:event.dependency!.stated,source:event.dependency!.source,observedAt:event.observedAt,recoveredAt:end?.observedAt??null,state:end?'recovered':'open',acknowledgedAt:row.acknowledged_at??null}})
 }
 const overlaps=(notice:DependencyNotice,from:number,to:number)=>notice.observedAt<=to&&(notice.recoveredAt??Infinity)>=from
-type Found={id:string;monitor_id:string;trigger:NotificationEvent;end:{observedAt:number}|null}
+type Found={id:string;monitor_id:string;trigger:NotificationEvent;end:{observedAt:number}|null;historyThrough?:number}
 export async function dependencyContext(env:Bindings,incident:Found,now=Date.now(),scopes:Scope[]=[]){
- const from=incident.trigger.observedAt,to=incident.end?.observedAt??now
+ const from=incident.trigger.observedAt,to=incident.end?.observedAt??incident.historyThrough??now
  // An isolated drill shares no acknowledgment with provider notices or ordinary incidents.
  const monitor=await env.DB.prepare('SELECT definition,EXISTS(SELECT 1 FROM uptime_monitor_drills WHERE monitor_id=monitors.id) AS drill FROM monitors WHERE id=?').bind(incident.monitor_id).first<{definition:string;drill:number}>()
  const linkedIds=new Set<string>(monitor&&!monitor.drill?(JSON.parse(monitor.definition).dependencies??[]):[])
@@ -28,7 +28,7 @@ export async function dependencyContext(env:Bindings,incident:Found,now=Date.now
  const readable=new Set((await env.DB.prepare(`SELECT id,definition FROM monitors WHERE ${filter.sql}`).bind(...filter.params).all<{id:string;definition:string}>()).results.filter(row=>inScope(JSON.parse(row.definition),scopes)).map(row=>row.id))
  const all=(await notices(env,incident.monitor_id)).filter(notice=>readable.has(notice.monitorId)).filter(notice=>overlaps(notice,from,to))
  const linked=all.filter(notice=>linkedIds.has(notice.monitorId)),coincident=all.filter(notice=>!linkedIds.has(notice.monitorId))
- return {linked,coincident,group:monitor?.drill?[]:await groupIncidents(env,incident,linked,readable,monitor?JSON.parse(monitor.definition):{})}
+ return {linked,coincident,group:monitor?.drill||incident.historyThrough!==undefined?[]:await groupIncidents(env,incident,linked,readable,monitor?JSON.parse(monitor.definition):{})}
 }
 // Other open incidents whose monitors the owner linked to the same provider notices, still waiting for a response.
 async function groupIncidents(env:Bindings,incident:Found,linked:DependencyNotice[],readable:Set<string>,definition:any){

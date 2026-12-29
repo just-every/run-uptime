@@ -6,7 +6,7 @@ import {windowBuckets} from '../availability-buckets.server.ts'
 import {summarizeAvailability} from '../availability-rollup.ts'
 import {switchedOnDefinitions} from '../runner-registration.server.ts'
 import {joinedReads} from '../joined-reads.ts'
-import {incidentEnd,endingOf} from '../incidents.server.ts'
+import {incidentEnd,endingOf,overlapsFrom} from '../incidents.server.ts'
 import {ReportInputError} from '../reports/period.ts'
 import {sourceInstant} from '../source-history/model.ts'
 import type {Span} from '../source-history/segments.server.ts'
@@ -26,7 +26,7 @@ const RUN_READS=17
 /** Dry runs kept for the owner to open again. */
 const KEPT=20
 
-type Native={id:string;monitor_id:string;startedAt:number;endedAt:number|null;alertAt:number|null;
+type Native={id:string;monitor_id:string;startedAt:number;endedAt:number|null;historyThrough?:number;alertAt:number|null;
  /** An alert was made for at least one contact. Without one, no contact was on when the incident opened. */
  told:boolean
  /** This copy only recorded an email about it and sent none. */
@@ -42,12 +42,16 @@ async function nativeIncidents(env:Bindings,from:number,to:number):Promise<Nativ
    EXISTS(SELECT 1 FROM notification_jobs j WHERE j.event_id=o.id AND NOT (${sent})) AS recorded,
    EXISTS(SELECT 1 FROM notification_jobs j WHERE j.event_id=o.id) AS told
   FROM outbox o WHERE o.kind='trigger' AND json_extract(o.event,'$.observedAt')<?1)
-  WHERE ending IS NULL OR json_extract(ending,'$.observedAt')>?2 ORDER BY started_at,id LIMIT ?3`).bind(to,from,NATIVE_LIMIT+1).all<any>()).results
+  WHERE ${overlapsFrom('ending','started_at')} ORDER BY started_at,id LIMIT ?`).bind(to,from,from,NATIVE_LIMIT+1).all<any>()).results
  if(rows.length>NATIVE_LIMIT)throw new ReportInputError(`Uptime raised more than ${NATIVE_LIMIT} incidents in this period. Choose a shorter period.`,'period_too_long')
- return rows.map(row=>({id:row.id,monitor_id:row.monitor_id,startedAt:row.started_at,endedAt:incidentEnd(row.ending).end?.observedAt??null,alertAt:row.alert_at,told:Boolean(row.told),onlyRecorded:row.alert_at===null&&Boolean(row.recorded)}))
+ return rows.map(row=>{
+  const {end,historyThrough}=incidentEnd(row.ending)
+  return {id:row.id,monitor_id:row.monitor_id,startedAt:row.started_at,endedAt:end?.observedAt??null,historyThrough,alertAt:row.alert_at,told:Boolean(row.told),onlyRecorded:row.alert_at===null&&Boolean(row.recorded)}
+ })
 }
 
-const overlaps=(a:{startedAt:number;endedAt:number|null},from:number,to:number,slack=0)=>a.startedAt<=to+slack&&(a.endedAt??Infinity)>=from-slack
+const overlaps=(a:{startedAt:number;endedAt:number|null;historyThrough?:number},from:number,to:number,slack=0)=>
+ a.startedAt<=to+slack&&(a.historyThrough===undefined?(a.endedAt??Infinity)>=from-slack:a.historyThrough>from||a.startedAt===from)
 /** The incident that answers for an outage: the first one it brought about, or else the one already open when it began. */
 function answering<T extends {startedAt:number;endedAt:number|null}>(incidents:T[],from:number,to:number,slack:number){
  const near=incidents.filter(i=>overlaps(i,from,to,slack))
@@ -98,7 +102,8 @@ const silent=(basis:Outcome['basis'],seen:boolean,why:string,better:Outcome['bet
  * runs beside the old service with its contacts off, is answered by today's alert route. */
 async function heard(sampler:()=>Promise<Sampler>,definition:any,incident:Native,to:number):Promise<Partial<Hearing>&{at:number|null;why:string;today:boolean}>{
  if(incident.told)return {at:incident.alertAt,why:incident.onlyRecorded?`nobody was told, because ${SENDS_NONE}`:incident.alertAt===null?'no contact\'s provider accepted it':'',today:false}
- return {...hearing(await sampler(),definition,incident,to,at=>at<(incident.endedAt??Infinity)),today:true}
+ const through=Math.min(incident.historyThrough??to,to)
+ return {...hearing(await sampler(),definition,incident,through,at=>at<(incident.endedAt??incident.historyThrough??Infinity)),today:true}
 }
 
 /** An outage that began while Uptime was checking its address, and the incident Uptime raised for it. */

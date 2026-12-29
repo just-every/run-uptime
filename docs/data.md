@@ -21,6 +21,10 @@ when the console file would exceed 2 MiB. Never reset the source to make room.
 3. Restore into the empty installation. Check the same monitor IDs and incident
    times before resuming. A name alone proves neither history nor file integrity.
    A paused monitor can show old passing results without checking anything now.
+   If an incident was open at backup, **Incidents** shows its imported history
+   with recovery unknown. Time stops at the last saved evaluation that still
+   identified that incident as open. If only the confirmation is known, the
+   record adds zero time. The receiver starts with no active incident.
 4. Review the receiving settings and contacts. For an HTTP monitor, edit the
    existing monitor and choose a receiving location under **Check from**.
    For local practice only, use the new address from `rer run practice-target`

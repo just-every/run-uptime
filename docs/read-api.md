@@ -111,7 +111,11 @@ For Uptime checks, `uptimePercent` and the SLA use `observedMs`. Both `notPassin
 
 ## Incidents as JSON or CSV
 
-`GET /api/v1/incidents` supports monitor, current tag, `from`, `to`, response `state` (`open`, `acknowledged`, `resolved`) and `rootCause` category filters. Pages use stable confirmation order and a maximum `limit` of 100. Follow `nextCursor` in JSON or the `Link: <...>; rel="next"` and `X-Next-Cursor` headers. `Accept: text/csv` or `format=csv` exports exactly that page with the same filters and cursor; continue paging to get the entire selection.
+`GET /api/v1/incidents` supports monitor, current tag, `from`, `to`, response `state` (`open`, `acknowledged`, `resolved`, `historical`) and `rootCause` category filters. Pages use stable confirmation order and a maximum `limit` of 100. Follow `nextCursor` in JSON or the `Link: <...>; rel="next"` and `X-Next-Cursor` headers. `Accept: text/csv` or `format=csv` exports exactly that page with the same filters and cursor; continue paging to get the entire selection.
+
+An incident restored without a recovery or closing pause has source `restored Uptime history` and state `historical`. Detail shows `machineState` and `status` as `historical` and preserves the response in `sourceState`. The incident has no `endedAt` or recovery. `historyThrough` is the last saved source evaluation of that open incident, in epoch milliseconds. CSV uses `history_through` and `source_state`.
+
+Lists, period reports and metrics count the recorded portion only. A window starting at `historyThrough` excludes the preceding interval. If no matching evaluation survives, `historyThrough` equals confirmation time. A window containing that confirmation counts one historical incident and zero duration. The availability denominator is unchanged.
 
 Each row includes confirmation/recovery times, duration in seconds, the original machine cause, failed locations, owner, root cause and source. `/api/v1/incidents/{id}` adds private comments, edit history, activity and next-due contact follow-up. Comments and root causes never change monitoring evidence or availability.
 

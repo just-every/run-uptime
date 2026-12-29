@@ -100,6 +100,6 @@ export async function historyWindow(env:Bindings,ctx:Context,{id,from,to,offset=
     gaps:gaps.slice(offset,offset+limit),totalGaps:gaps.length,
     nextOffset:offset+limit<Math.max(checks.length,gaps.length)?offset+limit:null,
     incidents:{...incidents,items:incidents.items.map(i=>({...i,startedBeforeWindow:i.startedAt<from,
-      overlapFrom:Math.max(from,i.startedAt),overlapTo:Math.min(to,i.endedAt??to)}))},
+      overlapFrom:Math.max(from,i.startedAt),overlapTo:Math.min(to,i.endedAt??i.historyThrough??to)}))},
     limits:'Scheduled Uptime evidence only. Coverage excludes pauses and maintenance. Gaps and expired evidence are unknown. Incident times are confirmations. No conclusion about individual impact, subscriber delivery or health between observations.'}
 }

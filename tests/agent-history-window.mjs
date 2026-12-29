@@ -195,3 +195,6 @@ await withDrillInstallation(async({c,cookie,directory,db})=>{
   console.log('PASS MCP checkout window, expired coverage, late 200, incident boundaries, read selection, policy, Stop and revocation');
  }finally{await target.close()}
 });
+
+// The same read doors after moving a monitor into a fresh installation.
+await import('./portable-incidents.mjs');
