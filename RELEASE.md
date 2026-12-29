@@ -1,4 +1,18 @@
-# Release Uptime 0.5.114
+# Release Uptime 0.5.115
+
+In **Settings › Alerts**, turning off **Enabled** and saving a destination now cancels its waiting tests and drills. Turning it back on cannot restart them. Where **Send test** is available, you can still request a new test while disabled. That leaves automatic alerts off for that destination. Other enabled destinations and separate owner warnings still work.
+
+Open **Sent alerts** to see what happened. **Not sent** explains a cancellation before submission. A test the relay refused shows **Failed** and keeps the attempt with no further retry after disable. A committed send may still arrive. Check the receiver before acting on **Uncertain**. An expired or returned claim alone cannot prove receipt.
+
+On upgrade, the first private notification poll or hosted run cancels older waiting tests on disabled destinations. Enabling one before that run also cancels those tests. Old records cannot distinguish a deliberate test made while disabled. Request a new one only if still wanted. If someone already re-enabled a destination on older code, its queue may still send. Reconcile those jobs before restarting.
+
+There is no migration. Before switching versions, stop new requests and dispatch at the service boundary, including console actions, private runner polls and claims, and scheduled work. Agent Pause alone leaves these paths open. Allow outstanding work to finish or expire, reconcile uncertain results and preserve a matched backup. Check test jobs separately from real incident and recovery alerts.
+
+To return to signed v0.5.114, follow RELEASE.md and keep the current database, settings, later decisions and receipts. That version can send waiting tests after disable. Keep dispatch stopped until the queue is reconciled. Do not rewind data, replay jobs or resend alerts.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Restored incident history in v0.5.114
 
 After a portable restore, an incident that was open at backup appears as **Recovery unknown** in the monitor and period report. Its recorded duration stops at the last saved evaluation that still identified that incident as open. A period starting at that limit excludes the earlier interval. If no matching evaluation survives, the period containing the confirmation shows one historical incident and zero duration. A recorded recovery or closing pause keeps its original time.
 
@@ -217,13 +231,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrades to v0.5.114, v0.5.113, v0.5.112, v0.5.111, v0.5.110, v0.5.109, v0.5.108, v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrades to v0.5.115, v0.5.114, v0.5.113, v0.5.112, v0.5.111, v0.5.110, v0.5.109, v0.5.108, v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.113, the source is `6f817fc109cbde6a1c8bbdd162d05744852b23da`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.114, the source is `219d4c9cda7903ce9a3676c33a6efddf773d4bc8`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 

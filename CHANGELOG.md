@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.115 — 2026-12-29
+
+In **Settings › Alerts**, turning off **Enabled** and saving a destination now cancels its waiting tests and drills. Turning it back on cannot restart them. Where **Send test** is available, you can still request a new test while disabled. That leaves automatic alerts off for that destination. Other enabled destinations and separate owner warnings still work.
+
+Open **Sent alerts** to see what happened. **Not sent** explains a cancellation before submission. A test the relay refused shows **Failed** and keeps the attempt with no further retry after disable. A committed send may still arrive. Check the receiver before acting on **Uncertain**. An expired or returned claim alone cannot prove receipt.
+
+On upgrade, the first private notification poll or hosted run cancels older waiting tests on disabled destinations. Enabling one before that run also cancels those tests. Old records cannot distinguish a deliberate test made while disabled. Request a new one only if still wanted. If someone already re-enabled a destination on older code, its queue may still send. Reconcile those jobs before restarting.
+
+There is no migration. Before switching versions, stop new requests and dispatch at the service boundary, including console actions, private runner polls and claims, and scheduled work. Agent Pause alone leaves these paths open. Allow outstanding work to finish or expire, reconcile uncertain results and preserve a matched backup. Check test jobs separately from real incident and recovery alerts.
+
+To return to signed v0.5.114, follow RELEASE.md and keep the current database, settings, later decisions and receipts. That version can send waiting tests after disable. Keep dispatch stopped until the queue is reconciled. Do not rewind data, replay jobs or resend alerts.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.114 — 2026-12-29
 
 After a portable restore, an incident that was open at backup appears as **Recovery unknown** in the monitor and period report. Its recorded duration stops at the last saved evaluation that still identified that incident as open. A period starting at that limit excludes the earlier interval. If no matching evaluation survives, the period containing the confirmation shows one historical incident and zero duration. A recorded recovery or closing pause keeps its original time.
