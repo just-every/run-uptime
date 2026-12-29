@@ -262,6 +262,11 @@
 .monitor-page .recent-rows .check-result.paused { --mark: var(--mark-pause); --mark-color: var(--muted); color: var(--body); }
 .monitor-page .recent-rows .check-result.maintenance { --mark: var(--mark-moon); --mark-color: var(--peach); color: var(--peach-text); }
 .monitor-page .recent-detail { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.monitor-page .check-detail { display: block; color: var(--body); font-size: 13px; }
+.monitor-page .check-detail > span { display: inline-block; }
+@container checks-card (max-width: 560px) {
+  .monitor-page .recent-rows .check-detail { grid-column: 1 / -1; }
+}
 .monitor-page .all-checks > summary { position: absolute; top: 17px; right: 24px; min-height: 30px; padding: 0; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .monitor-page .all-checks > summary::after { content: none; }
 .monitor-page .recent-checks:has(> .all-checks[open]) > .recent-rows { display: none; }

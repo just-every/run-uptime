@@ -254,7 +254,7 @@
    range or a span's "since" then wraps inside its own column and the result column starts at the same place in every
    row. A 390px phone's card is 328px and keeps the layout above. */
 @container checks-card (max-width: 300px) {
-  #raw-history :is(summary, .slot-row) { grid-template-columns: 6.8em minmax(0, 1fr) 14px; gap: 6px; padding: 10px 8px; font-size: 13.5px; }
+  #raw-history :is(summary, .slot-row) { grid-template-columns: 6.8em minmax(0, 1fr) 14px; gap: 6px; padding: 10px 5px; font-size: 13.5px; }
   #raw-history .check-result { gap: 6px; font-size: 13px; }
   #raw-history .check-result::before { width: 17px; height: 17px; }
   .slot-code .ui-mono { font-size: 12.5px; }

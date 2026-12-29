@@ -1703,7 +1703,7 @@
       "executable": false
     },
     "public/monitor-page.css": {
-      "sha256": "32e1483e36dc0e6dd32bb9e04f849e9acfbb1b4d20db8a3d7dd0346b7f19f49e",
+      "sha256": "25ce8513e55e7fd4558eb815fcf9dc71a867d6ea2c696f009fbae3e9682c3c7b",
       "executable": false
     },
     "public/monitor-page.js": {
@@ -1715,7 +1715,7 @@
       "executable": false
     },
     "public/monitor-recent-checks.js": {
-      "sha256": "57f108931294f7d1a8902852bde2612f4ae157433772d41bce030bf096c54a2b",
+      "sha256": "29aca460b229e4ee47164bdbb1550750f95d73fdbd9ec8a51be6b684c5ebfc68",
       "executable": false
     },
     "public/monitor-report.js": {
@@ -1747,7 +1747,7 @@
       "executable": false
     },
     "public/monitor-timeline.js": {
-      "sha256": "73ce8af3760bace5ea1d652b668d56e346491b67a564a17bd4d7b4bfb941d1c1",
+      "sha256": "31db13a79824f6f1b1e5d37e7f363ddbe368c341ed868b6887c461743b3c0ed4",
       "executable": false
     },
     "public/network-diagnostics.js": {
@@ -1851,7 +1851,7 @@
       "executable": false
     },
     "public/style.css": {
-      "sha256": "20a6dd94eb76c4c9b4cd63d37ba797031e2f96eaaae77de2b25142fd231e77ad",
+      "sha256": "52c30c90d8ad4d1cb2f66bdba5e6507cb22ad2c9fd6ae2dc2cd53cc7d0c4813e",
       "executable": false
     },
     "public/transaction-panel.js": {
@@ -10275,7 +10275,7 @@
       "executable": false
     },
     "tests/monitor-status.mjs": {
-      "sha256": "4cda929b53e7316c53126bc83c96635d37e8df351a7957d017b46173fc62c268",
+      "sha256": "9353732458c91606dc12110eeeb7f0d0c9cc266d74a850f1d1cecf2e85c9f47d",
       "executable": false
     },
     "tests/monitor-stepup-support.mjs": {
@@ -10548,6 +10548,10 @@
     },
     "tests/readable-maintenance-erasure-support.mjs": {
       "sha256": "14e591a4ce19f4a4e49b49d26ad5551d266967f283a1b722644fae5a0517593a",
+      "executable": false
+    },
+    "tests/recent-checks-browser.mjs": {
+      "sha256": "9f563a3fb67f971d901f947ca46331b17527d74d0ad7c98d736b378bba2b64f3",
       "executable": false
     },
     "tests/recovery-browser.mjs": {

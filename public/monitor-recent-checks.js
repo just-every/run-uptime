@@ -2,7 +2,7 @@ import {escape,duration,humaneDuration} from './console-format.js';
 import {locationNamer,checkLabel,checkReason,confirmationRule} from './monitor-rules.js';
 import {checkAge,latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
 import {readFailure} from './monitor-status-line.js';
-import {checkResultSummary,slotEntry} from './monitor-timeline.js';
+import {slotEntry} from './monitor-timeline.js';
 import {traceMarkup} from './flow-panel.js';
 import {protocolFact} from './protocol-panel.js';
 import {mailTrace} from './mail-panel.js';
@@ -50,21 +50,24 @@ function attemptMarkup(o,name,definition,now){
 // contributes to historical coverage, but cannot establish current health). A failed row's "HTTP 200" and
 // "(expected 201)" are each one unit, so the label breaks only between them in a narrow column.
 function slotResult(row){
- const summary=checkResultSummary(row.slot);
+ const {summary}=row;
  if(row.result==='failed')return resultCell('failed',`Failed${summary.code?`&nbsp;· <span class="slot-code"><span class="keep-line">HTTP <span class="ui-mono">${escape(summary.code)}</span></span>${summary.expected?` <span class="keep-line">(expected <span class="ui-mono">${escape(summary.expected)}</span>)</span>`:''}</span>`:''}`);
  if(row.result==='passed')return resultCell('passed','Passed');
  if(row.result==='running')return resultCell('running',row.reason==='queued'?'Queued':'Running');
  return resultCell('unknown',escape(summary.label));
 }
-const endings={'runner-error':'could not run','window-expired':'acceptance window ended','queued':'queued, waiting for its assigned checker','queued-expired':'queued, not run within its acceptance window',interrupted:'interrupted'};
+const endings={'window-expired':'acceptance window ended','queued':'queued, waiting for its assigned checker','queued-expired':'queued, not run within its acceptance window',interrupted:'interrupted'};
+// Both the short row and the closed disclosure explain an Unknown result beside the neutral mark.
+const checkDetail=comparison=>`<span class="check-detail">Target passed · <span>${escape(comparison)}</span></span>`;
 function slotMeta(row,revision,name){
  const s=row.slot,count=Array.isArray(s.observations)?s.observations.length:0,parts=[];
- parts.push(`${s.manual?'Manual':'Scheduled'} check ${endings[row.reason]??(row.result==='running'?'running':s.status)}`);
+ const check=`${s.manual?'Manual':'Scheduled'} check`;
+ parts.push(row.result==='noresult'&&s.status==='complete'?check:`${check} ${endings[row.reason]??(row.result==='running'?'running':s.status)}`);
  if(row.late)parts.push([`due ${clock(s.due_at)}`,'slot-late'],[`ran ${humaneDuration(row.late.by)} late`,'slot-late']);
  if(count)for(const o of latestAttempts(s))parts.push(`${name(o.probe)} ${o.outcome==='pass'?'✓':o.outcome==='target_failure'?'✗':'–'}`);else parts.push(s.status==='complete'?'no attempts':'no result yet');
  if(row.reason&&row.reason!=='queued'&&!count)parts[parts.length-1]='no result';
  if(Number.isSafeInteger(s.revision)&&s.revision<revision)parts.push('before your last edit');
- return metaLine(parts);
+ return (row.summary.comparison?checkDetail(row.summary.comparison)+hiddenDot:'')+metaLine(parts);
 }
 function slotRow(row,revision,runners,now){
  const s=row.slot,name=locationNamer(s.definition,runners);
@@ -132,11 +135,11 @@ export function fitStrip(host){
 // of the rows share a minute.
 function shortResult(row){
  if(row.slot){
-  const s=row.slot,summary=checkResultSummary(s),manual=s.manual?' · manual':'';
+  const {slot:s,summary}=row,manual=s.manual?' · manual':'';
   if(row.result==='passed')return ['passed',`Passed${manual}`,duration(Math.max(...latestAttempts(s).map(o=>o.durationMs??0)))];
   if(row.result==='failed')return ['failed',`Failed${summary.code?` · ${summary.code}`:''}${manual}`,''];
   if(row.result==='running')return ['running',row.reason==='queued'?'Queued':'Running',''];
-  return ['unknown',summary.label,''];
+  return ['unknown',summary.label+manual,''];
  }
  if(row.count)return row.kind==='missed'?['unknown','No result',row.count>1?`${row.count} missed`:'Missed']:['overdue','Overdue',row.count>1?`${row.count} checks`:''];
  return row.kind==='paused'?['paused','Paused','']:['maintenance','Maintenance',''];
@@ -144,7 +147,11 @@ function shortResult(row){
 function recentRows(timeline){
  const rows=timeline.rows.slice(0,3),fine=rows.some((row,i)=>i&&shortClock(row.effectiveTime)===shortClock(rows[i-1].effectiveTime));
  if(!rows.length)return '<li class="recent-empty">No results. Status and uptime are Unknown.</li>';
- return rows.map(row=>{const [tone,label,detail]=shortResult(row),at=row.effectiveTime;return `<li data-key="recent-${escape(row.slot?.id??`${row.kind}-${row.first??row.from}`)}"><time datetime="${new Date(at).toISOString()}">${escape(fine?clock(at):shortClock(at))}</time><span class="check-result ui-result ${tone}">${escape(label)}</span><span class="recent-detail">${escape(detail)}</span></li>`}).join('');
+ return rows.map(row=>{
+  const [tone,label,detail]=shortResult(row),at=row.effectiveTime;
+  const extra=row.summary?.comparison?hiddenDot+checkDetail(row.summary.comparison):`<span class="recent-detail">${escape(detail)}</span>`;
+  return `<li data-key="recent-${escape(row.slot?.id??`${row.kind}-${row.first??row.from}`)}"><time datetime="${new Date(at).toISOString()}">${escape(fine?clock(at):shortClock(at))}</time><span class="check-result ui-result ${tone}">${escape(label)}</span>${extra}</li>`;
+ }).join('');
 }
 // The strip's first and last times: the oldest mark shown and the newest.
 function stripTimes(timeline,shown){

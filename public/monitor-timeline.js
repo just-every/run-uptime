@@ -47,14 +47,22 @@ export const overdueGraceMs=definition=>acceptanceMs(definition);
 
 // A slot's result from the latest attempt of each probe: failed when any target failed (with that response's HTTP status
 // and, when it is not the expected one, the expected status), passed only when the slot is complete and every probe
-// passed, otherwise unknown.
+// passed, otherwise unknown. A successful target retry can supersede a target failure, but a problem with the
+// external check on even one attempt still matters for the whole slot.
 export function checkResultSummary(slot){
  const latest=new Map();
  for(const o of Array.isArray(slot?.observations)?slot.observations:[]){const previous=latest.get(o.probe);if(!previous||o.attempt>previous.attempt)latest.set(o.probe,o)}
  const results=[...latest.values()],failed=results.find(o=>o.outcome==='target_failure');
  if(failed){const expected=slot.definition?.assertions?.status;return {state:'failed',label:'Failed',code:failed.status,expected:failed.status&&isTime(expected)&&expected!==failed.status?expected:null}}
- if(slot?.status==='complete'&&results.length&&results.every(o=>o.outcome==='pass')&&!slot.observations.some(o=>o.canary&&o.canary.outcome!=='pass'))return {state:'passed',label:'Passed'};
- return {state:'unknown',label:results.length?'No passing result':'No result',runnerError:results.length>0&&results.every(o=>o.outcome==='runner_error')};
+ if(slot?.status==='complete'&&results.length&&results.every(o=>o.outcome==='pass')){
+  const external=slot.observations.filter(o=>o.canary).map(o=>o.canary.outcome);
+  if(external.every(outcome=>outcome==='pass'))return {state:'passed',label:'Passed'};
+  const comparison=external.every(outcome=>outcome==='runner_error')?'External check could not run':
+   external.every(outcome=>outcome==='target_failure')?'External check failed':'External checks did not all pass';
+  return {state:'unknown',label:'Unknown',runnerError:false,comparison};
+ }
+ const runnerError=results.length>0&&results.every(o=>o.outcome==='runner_error');
+ return {state:'unknown',label:!results.length?'No result':runnerError?'Could not run':'Partial results',runnerError};
 }
 
 // Tie order at the same effective time and due time, newest first: a scheduled due time before a manual check or a span.
@@ -77,7 +85,7 @@ export function slotEntry(slot,now,grace){
  const startedAt=starts.length?Math.min(...starts):running?claimedAt:null;
  const manual=Boolean(slot.manual),interval=slot.definition?.intervalMs;
  const late=!manual&&startedAt!==null&&isTime(interval)&&startedAt-slot.due_at>=Math.min(interval,grace)?{by:startedAt-slot.due_at}:null;
- return {kind:manual?'manual':state,result:state,reason,slot,dueAt:slot.due_at,effectiveTime,oldestTime:effectiveTime,startedAt,late};
+ return {kind:manual?'manual':state,result:state,reason,slot,summary,dueAt:slot.due_at,effectiveTime,oldestTime:effectiveTime,startedAt,late};
 }
 
 // When a scheduled slot's check started, as lastScheduledStart reads it: the claim (its lease runs one acceptance window
