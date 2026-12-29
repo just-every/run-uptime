@@ -49,6 +49,18 @@ export function quietKeys(monitor:Monitors,buckets:string){
  return `${stored(monitor,buckets,false)} UNION ALL ${waiting(monitor,false)}`
 }
 
+/** When the monitor's first scheduled check was due, or NULL before it: a scalar subquery. Every reader of the start of a
+ * monitor's own record uses this. A slot row alone does not answer it: once a check is days old, stored-history.server.ts
+ * can store even the first one with its bucket. `monitor` is a SQL expression for the monitor's id. */
+export function firstScheduledCheck(monitor:string){
+ // Buckets of different widths can overlap, but no check in the oldest one is as late as its start plus BUCKET_REACH.
+ const oldest=`b.starts_at<(SELECT MIN(starts_at) FROM availability_buckets WHERE monitor_id=${monitor})+${BUCKET_REACH}`
+ return `(SELECT MIN(due_at) FROM (
+   SELECT (SELECT due_at FROM slots s INDEXED BY slots_monitor WHERE s.monitor_id=${monitor} AND s.manual=0 ORDER BY s.due_at LIMIT 1) AS due_at
+   UNION ALL SELECT due_at FROM (${quietKeys(monitor,oldest)})
+  ))`
+}
+
 /** The attempts of the quiet check `id` of `monitor`, due at `due` under a definition with interval `interval`: a JSON
  * array, or NULL when it is not a quiet check. Reads the monitor's own row and at most the one bucket of that time. */
 export function quietAttempts(monitor:string,id:string,due:string,interval:string){

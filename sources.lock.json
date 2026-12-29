@@ -643,7 +643,7 @@
       "executable": false
     },
     "docs/definitions.md": {
-      "sha256": "c36ba43641060c12a3316d80142088c20557f0e259f2efcc7280b60e5f5847fd",
+      "sha256": "1c58d2103371879f6da1415bde7a9421e535e4ff3265c983726a89994d4fc03e",
       "executable": false
     },
     "docs/deploy.md": {
@@ -731,7 +731,7 @@
       "executable": false
     },
     "docs/read-api.md": {
-      "sha256": "99843422e85f75d58b69aa27b986fe9c5c1ad80b79bdda0b0c5e7315aad20ae3",
+      "sha256": "5fc9f04f771a200ed0ae1a6e78765579e11dfffe60de5c1c0d70607d8a2de5b3",
       "executable": false
     },
     "docs/resilient-monitoring.md": {
@@ -1319,7 +1319,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "1e61e506a49387d5894ae51f13644673cfcb0947c8219532523b85190d449ecb",
+      "sha256": "91bacf38f19a0238ac14fc19fd6e6eb3ff90bda3ea5346f4ca58c8527d260ae9",
       "executable": false
     },
     "patches/picomatch@4.0.7.patch": {
@@ -3323,7 +3323,7 @@
       "executable": false
     },
     "scripts/verification-plan.mjs": {
-      "sha256": "170e4c50fa9765fc6ee675b465aa065b0f2f86a62f97df395d0cfb05b12104d7",
+      "sha256": "a58efdf777c1ada5b8335faed1c6d7c21850c80cef1ca9e956f56ee3d9648c9d",
       "executable": false
     },
     "scripts/verify-app.mjs": {
@@ -6895,7 +6895,7 @@
       "executable": false
     },
     "src/domain/dry-run/history.server.ts": {
-      "sha256": "c95c8e9014704dd3b6387fc682f7f12372e3db7a9343e492d1ecf06090ed63fd",
+      "sha256": "94d378e31061499fb4b5d47ad64064e91f223a301b569c1130905907492964ed",
       "executable": false
     },
     "src/domain/dry-run/replay.ts": {
@@ -7695,7 +7695,7 @@
       "executable": false
     },
     "src/domain/quiet-checks.ts": {
-      "sha256": "1d701bb7037afc8f48cb7e784eb6dc443d60c2d0bd1cd61f9ce4497baf3e4282",
+      "sha256": "55be0fbe6619337014c5d06c14cfec896e176911bbe09744295610eb16e4b5f9",
       "executable": false
     },
     "src/domain/read-api-openapi.ts": {
@@ -8035,7 +8035,7 @@
       "executable": false
     },
     "src/domain/source-history/segments.server.ts": {
-      "sha256": "8b4b81c5b23bf81bb50bb1e8802a84b4bd97dc956453db8810e799e7cd45fc41",
+      "sha256": "c83a5cde408a78a0b2cdc7a8da7994972a4203064adf8b6043fba80ffb92326a",
       "executable": false
     },
     "src/domain/startup-config.d.mts": {
@@ -10162,6 +10162,10 @@
       "sha256": "1ddefdf8421d234eefc358bd6e9ebd22bdacdc31caa63ae12439eab0d0ead6ac",
       "executable": false
     },
+    "tests/imported-history-cutover.mjs": {
+      "sha256": "ca08cd3eb3948c56a155ca04d805c0e3c68a1763708a30c09e36e3db1cf25ba0",
+      "executable": false
+    },
     "tests/incident-combined-support.mjs": {
       "sha256": "884caab7f93d01a302caf9fd2f8b9b193d568a11562f7829e9c0531021439659",
       "executable": false
@@ -10631,7 +10635,7 @@
       "executable": false
     },
     "tests/retained-growth.md": {
-      "sha256": "6d6794c58891e7afe84fb3249b42458776e25ddc1eff8fff68e822f6798cfd33",
+      "sha256": "02d14041fea6dfa8733ed46f9b5dadd8b75a3dae04650d5cd79563cd647bdbf3",
       "executable": false
     },
     "tests/retained-growth.mjs": {
@@ -10691,7 +10695,7 @@
       "executable": false
     },
     "tests/shop-week-support.mjs": {
-      "sha256": "d16fb72d536cff35fe9ae55f3b8e9507d863c1798bb517e23e746b1589bfff5d",
+      "sha256": "a89f8c59684bac832d0ecfe46b47079afdb9d9f4154a33449f9555e764ffc446",
       "executable": false
     },
     "tests/shop-week.mjs": {

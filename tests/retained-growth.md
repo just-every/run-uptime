@@ -293,6 +293,7 @@ journeys.
 ```sh
 node tests/dry-run-gaps.mjs
 node tests/dry-run-overlap.mjs
+node tests/imported-history-cutover.mjs
 node tests/agent-history-window.mjs
 node tests/monitor-status.mjs
 node tests/recent-checks-browser.mjs
@@ -302,18 +303,12 @@ corepack pnpm@10.12.4 run typecheck
 corepack pnpm@10.12.4 run source:check
 ```
 
-A minimal reproducer for Uptime's shared source-history reader uses one
-agent-created 60-second HTTP monitor. Run a pass at 2026-11-02 09:00 UTC,
-advance to November 6 at 09:03, then run 09:04 maintenance and restart.
-Read `historyCutover({DB}, id)` in `src/domain/source-history/segments.server.ts`
-with no override before maintenance and after each step. Its `firstSlotAt`
-and default cutover move from November 2 09:00 to November 6 09:03 and stay
-there. It reads the minimum from standalone slots. Native history for the
-first four minutes still has one check and 180,000 ms unknown. This
-correction makes the dry run include packed checks and the pending tail
-when locating its first scheduled check. The separate imported-history
-calculation is unchanged. A fictional import preview returned HTTP 403.
-I stopped there. No effect on an imported SLA was verified.
+The imported-history reader had the same fault: it took the first scheduled
+check from standalone slots, so the default cutover moved forward once old
+passes were packed. It now shares one definition of the first check with the
+dry run, in `src/domain/quiet-checks.ts`. `tests/imported-history-cutover.mjs`
+compares the source, Uptime and blended figures before maintenance, after it
+twice and after a restart.
 
 To undo, revert the correction commit as a unit, including its source
 inventory, and rebuild. There is no data rollback or backfill. Keep the

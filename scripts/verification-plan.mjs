@@ -36,6 +36,7 @@ const seconds={
  "tls-auth": 125,
  "archive-roundtrip": 270,
  "definitions-import": 135,
+ "imported-history-cutover": 40,
  "erasure-audit": 65,
  "agent-erasure": 15,
  "roster-erasure": 10,
