@@ -19,19 +19,19 @@ export async function maintenanceReportSnapshots(db:D1Database, ids:string[], fr
   )`:'check_revisions WHERE monitor_id IN (SELECT value FROM json_each(?2))'
   const rows = (await db.prepare(`SELECT * FROM (
     SELECT monitor_id,revision,definition,created_at AS starts_at,
-      LEAD(created_at,1,?1) OVER (PARTITION BY monitor_id ORDER BY revision) AS ends_at
+      LEAD(created_at) OVER (PARTITION BY monitor_id ORDER BY revision) AS next_revision_at
     FROM ${source}
   ) WHERE starts_at<=?1 ORDER BY monitor_id,revision`)
     .bind(to,JSON.stringify(ids),...(maxRevisions?[from,maxRevisions+1]:[])).all<{
-    monitor_id:string; revision:number; definition:string; starts_at:number; ends_at:number
+    monitor_id:string; revision:number; definition:string; starts_at:number; next_revision_at:number|null
   }>()).results
   if(maxRevisions&&rows.length>maxRevisions)throw new ReportInputError('Choose a shorter period','window_too_dense')
   const grouped = new Map<string,unknown[]>()
   for (const row of rows) {
-    const definition = JSON.parse(row.definition), endsAt = Math.min(to,row.ends_at)
+    const definition = JSON.parse(row.definition), endsAt = Math.min(to,row.next_revision_at??to)
     const maintenance = definition.enabled === false ? [] : intervals(definition,Math.max(from,row.starts_at),endsAt)
     const values = grouped.get(row.monitor_id) ?? []
-    values.push({revision:row.revision,definition,startsAt:row.starts_at,endsAt,maintenance})
+    values.push({revision:row.revision,definition,startsAt:row.starts_at,endsAt,nextRevisionAt:row.next_revision_at,maintenance})
     grouped.set(row.monitor_id,values)
   }
   for (const id of ids) snapshots.set(id,JSON.stringify(grouped.get(id) ?? []))

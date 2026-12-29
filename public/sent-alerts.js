@@ -18,12 +18,15 @@ function when(t){
 const excerpt=text=>escape(text.replace(/&(amp|lt|gt|quot|#39);/g,(_,name)=>({amp:'&',lt:'<',gt:'>',quot:'"','#39':"'"}[name])));
 // An Oncall delivery's three separate facts (d.handoff): Oncall's intake accepted it (a validated native receipt), Oncall reports
 // it received, and a person responded. Each reads from its own object only, so a fact with no evidence stays Unknown and none is
-// inferred from another, the delivery state, the HTTP status or the attempts. The acknowledgment replaces the raw receipt.
+// inferred from another, the delivery state, the HTTP status or the attempts. Later rows also show their own intake evidence.
 const stamp=value=>{const at=new Date(value);return `<time datetime="${escape(at.toISOString())}">${escape(at.toLocaleString())}</time>`};
 const fact=(name,f,unknown,known)=>`<div><dt>${name}</dt><dd>${f.state==='unknown'?`Unknown · ${unknown}`:`${stamp(f.receiverAcceptedAt??f.at)} · ${known}`}</dd></div>`;
 const handoffLines=d=>{
- const {acknowledged,received,responded}=d.handoff,word=f=>escape(f.state.charAt(0).toUpperCase()+f.state.slice(1));
- return `<dl class="drill-lines">${fact('Acknowledged',acknowledged,'no valid Oncall receipt',`Oncall accepted it${acknowledged.deliveryId!==d.id?' · this incident\'s first alert':''}`)}${fact('Received',received,'Oncall doesn\'t report it',word(received))}${fact('Responded',responded,'Oncall doesn\'t report it',word(responded))}</dl>`;
+ const {acknowledged,deliveryAcknowledged,received,responded}=d.handoff,word=f=>escape(f.state.charAt(0).toUpperCase()+f.state.slice(1));
+ const delivery=acknowledged.state==='acknowledged'&&acknowledged.deliveryId!==d.id
+  ?`<p class="delivery-row-acknowledgment">This delivery · ${deliveryAcknowledged.state==='acknowledged'
+   ?`Oncall accepted it at ${stamp(deliveryAcknowledged.receiverAcceptedAt)}`:'Unknown · no valid Oncall receipt'}</p>`:'';
+ return `<dl class="drill-lines">${fact('Acknowledged',acknowledged,'no valid Oncall receipt',`Oncall accepted it${acknowledged.deliveryId!==d.id?' · this incident\'s first alert':''}`)}${fact('Received',received,'Oncall doesn\'t report it',word(received))}${fact('Responded',responded,'Oncall doesn\'t report it',word(responded))}</dl>${delivery}`;
 };
 function row(d,notes){
  const [tone,word]=pill(d,notes),title=d.event.eventType==='uptime.notification.drill'||d.event.kind==='test'?'Test message':d.event.title;

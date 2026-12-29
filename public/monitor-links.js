@@ -37,8 +37,8 @@ export function settleLink(page){
  page.ui.settle=null;const element=document.getElementById(id);
  if(element&&page.area.contains(element))requestAnimationFrame(()=>element.scrollIntoView({block:'start'}));
 }
-// Follow once per navigation or replacement of the target (a check crossing the list boundary,
-// falling out of history, or returning after Retry). Ordinary refreshes leave disclosure state alone.
+// Follow once per navigation or replacement of the target (falling out of history or returning
+// after Retry). A check crossing the list boundary keeps its target and disclosure state.
 function followCheck(page){
  const {area,ui,seen}=page,{check}=ui,history=area.querySelector('#raw-history');
  if(!history)return;

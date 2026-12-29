@@ -1,4 +1,5 @@
 import {historyFixture,applyHistoryFixture,assertHistoryReport} from './source-history-support.mjs';
+import {proveReportPartitions} from './report-partition-support.mjs';
 import {proveRecurringReports} from './report-recurrences-support.mjs';
 import assert from 'node:assert/strict';
 import {proveScheduledReports} from './report-schedules-support.mjs';
@@ -63,6 +64,11 @@ try{
  const manual=`${id}:manual`,manualAt=from+150*minute;
  addSlot(manual,manualAt,2,maintenance,1);
  for(const probe of definition.probes)addObservation(manual,probe,0,manualAt,2000);
+ // This slot's second probe finishes after the monitor is paused.
+ const late=`${id}:late`,pauseAt=from+165*minute;
+ addSlot(late,pauseAt-1000,2,maintenance);
+ addObservation(late,'local-a',0,pauseAt-1000,400);
+ addObservation(late,'local-b',0,pauseAt-1000,1700);
  const event=(key,kind,at)=>({schemaVersion:2,id:`${key}:${kind}`,kind,eventType:kind==='trigger'?'uptime.incident.firing':'uptime.incident.recovered',
   incidentKey:key,state:kind==='trigger'?'firing':'recovered',title:'Checkout API incident',monitorId:id,monitorRevision:1,monitorName:definition.name,
   url:definition.url,slotId:`${id}:10`,observedAt:at,visibility:'private',evidenceRef:`/api/monitors/${id}/history`,explanation:'Controlled scheduled transition',probes:[],consoleUrl:origin});
@@ -91,6 +97,13 @@ try{
   uptimePercent:97.12,unknownPercent:8.89,notPassingPercent:2.22,observedMs:8339900,upMs:8099900,notPassingMs:240000,
   unknownMs:960100,windowMs:180*minute,pausedMs:15*minute,maintenanceMs:10*minute,
  },'full immutable coverage retains retry failures, the incomplete slot, maintenance, revision and pause boundaries');
+ assert.deepEqual(report.longestUnknown,{from,to:from+10*minute+200,durationMs:10*minute+200});
+ // The incomplete slot cuts off the preceding check at the one probe's completion.
+ // Neither its sample nor the maintenance interval can fill or extend this gap.
+ const partial=await (await get('report',new URLSearchParams({from:String(from+12*minute),to:String(from+90*minute)}))).json();
+ assert.deepEqual(partial.longestUnknown,{from:from+40*minute+100,to:from+41*minute+200,durationMs:minute+100});
+ const tail=await (await get('report',new URLSearchParams({from:String(from+90*minute),to:String(end)}))).json();
+ assert.deepEqual(tail.longestUnknown,{from:from+160*minute+200,to:from+165*minute,durationMs:5*minute-200});
  assert.equal(report.period.timeZone,'America/Chicago');
  assert.equal(report.sla.denominatorMs,report.availability.observedMs);
  assert.equal(report.sla.met,false);
@@ -107,6 +120,7 @@ try{
   const to=firstFailure+loss,query=new URLSearchParams({from:String(to-330000),to:String(to),timeZone:'UTC',sla});
   const snapshot=await (await get('report',query)).json();
   assert.equal(snapshot.availability.notPassingMs,loss);
+  assert.equal(snapshot.longestUnknown,null,'both passing and failing checks cover time');
   assert.deepEqual(snapshot.sla,{targetPercent:Number(sla),actualPercent:loss>330?99.89:99.9,
    met:remaining>=0,denominatorMs:330000,allowedNotPassingMs:allowed,remainingBudgetMs:remaining});
   query.set('service',definition.service);
@@ -129,6 +143,40 @@ try{
  const [rolledUp]=(await metricsResponse.json()).monitors;
  assert.deepEqual(rolledUp.availability,report.availability,'the scrape rollup matches the slot scan through outage, maintenance and pause');
  assert.deepEqual(rolledUp.latency.statistics,report.latency.statistics,'the scrape rollup preserves the exact latency distribution');
+
+ // Split the first failing slot between its two completions. Only latency
+ // sees the first result early. Coverage changes when the second finishes.
+ const range=(from,to,options={})=>new URLSearchParams({from,to,timeZone:'UTC',bucket:'raw',...options});
+ const start=firstFailure-100,cut=firstFailure-50,stop=firstFailure+100;
+ const [left,right,whole]=await Promise.all([range(start,cut),range(cut,stop),range(start,stop)]
+  .map(async query=>(await get('report',query)).json()));
+ assert.deepEqual([...left.latency.series,...right.latency.series],whole.latency.series);
+ assert.deepEqual(whole.latency.series.map(p=>[p.at,p.location,p.meanMs]),[[start,'local-a',100],[firstFailure,'local-b',200]]);
+ assert.deepEqual([left,right,whole].map(r=>[r.latency.statistics.count,r.latency.statistics.p50Ms,r.latency.statistics.p95Ms]),
+  [[1,100,100],[1,200,200],[2,100,200]]);
+ assert.deepEqual([left,right,whole].map(r=>[r.availability.upMs,r.availability.notPassingMs,r.incidentSummary.durationInPeriodMs]),
+  [[50,0,50],[50,100,150],[100,100,200]]);
+ const selected=range(start,cut,{location:'local-a',bucket:'1m'});
+ const point=await (await get('response-times',selected)).json();
+ assert.deepEqual(point.statistics,left.latency.statistics);
+ assert.deepEqual(point.availableLocations,['local-a']);
+ assert.deepEqual(point.series.map(p=>[p.location,p.count,p.p95Ms]),[['local-a',1,100]]);
+ const serviceParams=new URLSearchParams(selected);serviceParams.set('service',definition.service);
+ const service=await (await fetch(origin+'/api/v1/services/report?'+serviceParams,{headers:{cookie}})).json();
+ assert.deepEqual(service.members[0].latency,point);
+ assert.deepEqual(service.availability,left.availability);
+ const scrape=new URLSearchParams({from:start,to:cut,timeZone:'UTC',monitor:id,format:'json'});
+ const [metric]=(await (await fetch(origin+'/api/v1/metrics?'+scrape,{headers:{cookie}})).json()).monitors;
+ assert.deepEqual(metric.latency.statistics,point.statistics);
+ assert.deepEqual(metric.latency.locations.map(p=>[p.id,p.statistics.count]),[['local-a',1],['local-b',0]]);
+ const splitCsv=await (await get('report',selected,id,{accept:'text/csv'})).text();
+ assert.match(splitCsv,/^latency,.*,count,1,samples,local-a,/m);
+ assert.match(splitCsv,/^latency,.*,p95Ms,100,ms,local-a,/m);
+ assert.match(splitCsv,/^latency_series,.*,p95Ms,100,ms,local-a,/m);
+ for(const [due,to] of [[from+40*minute,from+41*minute],[pauseAt-1000,pauseAt-100]]){
+  const excluded=await (await get('response-times',range(due,to,{location:'local-a'}))).json();
+  assert.equal(excluded.statistics.count,0,'a location filter cannot admit a missing or out-of-revision sibling');
+ }
  const oneLocation=new URLSearchParams(params);oneLocation.set('location','local-b');oneLocation.set('bucket','5m');
  const location=await (await get('response-times',oneLocation)).json();
  assert.deepEqual(location.statistics,{count:139,minMs:200,meanMs:200,p50Ms:200,p95Ms:200,p99Ms:200,maxMs:200});
@@ -187,7 +235,11 @@ try{
 
  // A period with 10,002 samples is allowed at a coarse resolution; raw data is
  // refused in full rather than returning an apparently complete first page.
- const capFrom=end-7*day,capDefinition=JSON.stringify({...definition,retries:0});
+ // The 100 ms and 200 ms probes straddle each UTC midnight. Their
+ // external checks finish after both, across the day boundary.
+ const midnight=Math.floor(end/day)*day-7*day,capFrom=midnight-150;
+ const assignments=Object.fromEntries(definition.probes.map(probe=>[probe,{...definition.assignments[probe],canaryUrl:'https://external.example.test/'}]));
+ const capDefinition=JSON.stringify({...definition,retries:0,assignments});
  await run([
   db.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(capId,2,JSON.stringify(paused),end+minute,'{"state":"Unknown"}'),
   db.prepare('INSERT INTO evidence_generation(monitor_id) VALUES(?)').bind(capId),
@@ -198,7 +250,8 @@ try{
    SELECT ?||':'||value,?,1,?+value*60000,'complete',?,'fixture',0,0,0 FROM n`).bind(capId,capId,capFrom,capDefinition),
   ...definition.probes.map((probe,index)=>db.prepare(`INSERT INTO observations(id,slot_id,probe,attempt,evidence)
    SELECT id||':'||?,id,?,0,json_object('id',id||':'||?,'probe',?,'attempt',0,'outcome','pass',
-    'startedAt',due_at,'completedAt',due_at+CAST(? AS INTEGER),'durationMs',CAST(? AS INTEGER),'runnerVersion','uptime-node/0.1.0')
+    'startedAt',due_at,'completedAt',due_at+CAST(? AS INTEGER),'durationMs',CAST(? AS INTEGER),'runnerVersion','uptime-node/0.1.0',
+    'canary',json_object('outcome','pass','completedAt',due_at+300))
    FROM slots WHERE monitor_id=?`).bind(probe,probe,probe,probe,(index+1)*100,(index+1)*100,capId)),
  ]);
  const capParams=new URLSearchParams({from:String(capFrom),to:String(end),bucket:'raw'});
@@ -206,7 +259,13 @@ try{
  assert.equal(refused.status,400);assert.ok(!('series' in await refused.json()),'oversized data is refused without a partial series');
  capParams.set('bucket','1d');
  const coarse=await get('response-times',capParams,capId);
- assert.equal(coarse.status,200,await coarse.clone().text());assert.equal((await coarse.json()).statistics.count,10002);
+ assert.equal(coarse.status,200,await coarse.clone().text());
+ const full=await coarse.json();assert.equal(full.statistics.count,10002);
+ const date=at=>new Date(at).toISOString().slice(0,10);
+ const calendar=range(date(midnight),date(midnight+day),{bucket:'1d'});
+ const daily=await (await get('report',calendar,capId)).json();
+ assert.deepEqual([daily.latency.statistics.count,daily.latency.statistics.p50Ms],[2880,100]);
+ assert.deepEqual(daily.latency.series,[full.series.find(p=>p.at===midnight)]);
  // Root-cause filtering changes the incident account, never coverage or SLA.
  const categorize=await fetch(origin+'/api/incidents/'+encodeURIComponent('outage:trigger')+'/root-cause',{method:'PATCH',headers:{cookie,origin,'content-type':'application/json'},body:JSON.stringify({version:0,categoryId:'hosting-provider',text:'Provider disk full'})});
  assert.equal(categorize.status,200,await categorize.clone().text());
@@ -221,6 +280,7 @@ try{
  const causePage=await incidentPage({rootCause:'hosting-provider'});assert.equal(causePage.items[0].id,'outage:trigger');assert.equal(causePage.nextCursor,null);
  assert.equal((await fetch(origin+'/api/v1/incidents?limit=101',{headers:{cookie}})).status,400);
  worker=await proveScheduledReports({worker,persist,origin,cookie,id,params,report});
+ await proveReportPartitions();
  await proveRecurringReports();
  console.log('REPORT-001 / READAPI-002 passed: owner period reports, full immutable coverage and incident overlap, SLA denominator, exact CSV/API/console figures, location latency percentiles at every resolution, Chicago DST validation, and oversized raw-series refusal.');
  const sourceFixture=await historyFixture({origin,cookie,db:await worker.getD1Database('DB')});await applyHistoryFixture(sourceFixture);
