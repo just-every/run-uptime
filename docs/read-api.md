@@ -86,6 +86,10 @@ Calendar periods begin at the first instant of the selected local calendar date.
 
 Use the same monitor, period, zone, location and resolution when comparing [a monitor report](/docs/monitors#period-reports-and-v1-reads) with a download. JSON and CSV timestamps are Unix epoch milliseconds. A completion at the report start counts. One exactly at the end belongs to the next period.
 
+Each location contributes its final target response from a complete, valid scheduled check. A required external check can finish later, even after the period ends. It validates the slot without adding a sample or moving the start of coverage. Coverage starts when the last selected target finishes, even if you filter response times to one location.
+
+For unchanged evidence, add sample counts and observed milliseconds across adjacent periods. A late result can change an earlier report when you run it again. A bucket can straddle the split, so its row can appear in both reports. Recompute percentiles from the combined samples and uptime from the total healthy and observed milliseconds.
+
 | View | How to read a response-time row |
 | --- | --- |
 | JSON | For `1m`, `5m`, `1h` and `1d`, `latency.series[].at` identifies the fixed UTC bucket. The included interval starts at the later of `at` and `period.from`. It ends just before the row's `to`, which is already limited to `period.to`. |

@@ -62,15 +62,16 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
   for await(const page of buckets.pages)for(const [id,dueAt,revisionNumber,status,enabled,interval,evidence] of page){
     const revision=revisions.get(revisionNumber)
     if(!revision)continue
-    const [completedAt,duration,expiresAt,latestHeartbeat,latestAttempt,passing,isValid,heartbeatExpires,canaryAt,probes]=evidence
+    const [completedAt,duration,expiresAt,latestHeartbeat,latestAttempt,passing,isValid,heartbeatExpires,,probes]=evidence
     const completion=completedAt??-Infinity
-    // A report can end between probes. Check the entire slot against the
-    // actual revision boundary (endsAt is clipped to the report). Latency
-    // uses each probe's completion below, while coverage waits for all probes.
+    // isValid already requires every configured canary to pass. Its clock
+    // can follow both the last target and the report end. Target completions
+    // place samples and start coverage. Check attempts against the actual
+    // next revision because endsAt is clipped to the report.
     const evidenceThrough=Math.max(to,completion)
     const validSlot=isValid&&completion>=dueAt&&
       (latestAttempt??-Infinity)<=Math.min(evidenceThrough,revision.nextRevisionAt??Infinity)&&
-      (latestHeartbeat??-Infinity)<=evidenceThrough&&(canaryAt??-Infinity)<=evidenceThrough
+      (latestHeartbeat??-Infinity)<=evidenceThrough
     const validAtEnd=validSlot&&completion<=to
     if(id===buckets.latest){
       if(Number.isSafeInteger(completion)&&completion<=to)lastCheckAt=completion

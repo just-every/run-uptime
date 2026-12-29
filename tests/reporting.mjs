@@ -1,4 +1,5 @@
 import {historyFixture,applyHistoryFixture,assertHistoryReport} from './source-history-support.mjs';
+import {proveReportPartitions} from './report-partition-support.mjs';
 import {proveRecurringReports} from './report-recurrences-support.mjs';
 import assert from 'node:assert/strict';
 import {proveScheduledReports} from './report-schedules-support.mjs';
@@ -226,9 +227,11 @@ try{
 
  // A period with 10,002 samples is allowed at a coarse resolution; raw data is
  // refused in full rather than returning an apparently complete first page.
- // The 100 ms and 200 ms probes straddle each UTC midnight.
+ // The 100 ms and 200 ms probes straddle each UTC midnight. Their
+ // external checks finish after both, across the day boundary.
  const midnight=Math.floor(end/day)*day-7*day,capFrom=midnight-150;
- const capDefinition=JSON.stringify({...definition,retries:0});
+ const assignments=Object.fromEntries(definition.probes.map(probe=>[probe,{...definition.assignments[probe],canaryUrl:'https://external.example.test/'}]));
+ const capDefinition=JSON.stringify({...definition,retries:0,assignments});
  await run([
   db.prepare('INSERT INTO monitors(id,revision,definition,next_due,state) VALUES(?,?,?,?,?)').bind(capId,2,JSON.stringify(paused),end+minute,'{"state":"Unknown"}'),
   db.prepare('INSERT INTO evidence_generation(monitor_id) VALUES(?)').bind(capId),
@@ -239,7 +242,8 @@ try{
    SELECT ?||':'||value,?,1,?+value*60000,'complete',?,'fixture',0,0,0 FROM n`).bind(capId,capId,capFrom,capDefinition),
   ...definition.probes.map((probe,index)=>db.prepare(`INSERT INTO observations(id,slot_id,probe,attempt,evidence)
    SELECT id||':'||?,id,?,0,json_object('id',id||':'||?,'probe',?,'attempt',0,'outcome','pass',
-    'startedAt',due_at,'completedAt',due_at+CAST(? AS INTEGER),'durationMs',CAST(? AS INTEGER),'runnerVersion','uptime-node/0.1.0')
+    'startedAt',due_at,'completedAt',due_at+CAST(? AS INTEGER),'durationMs',CAST(? AS INTEGER),'runnerVersion','uptime-node/0.1.0',
+    'canary',json_object('outcome','pass','completedAt',due_at+300))
    FROM slots WHERE monitor_id=?`).bind(probe,probe,probe,probe,(index+1)*100,(index+1)*100,capId)),
  ]);
  const capParams=new URLSearchParams({from:String(capFrom),to:String(end),bucket:'raw'});
@@ -268,6 +272,7 @@ try{
  const causePage=await incidentPage({rootCause:'hosting-provider'});assert.equal(causePage.items[0].id,'outage:trigger');assert.equal(causePage.nextCursor,null);
  assert.equal((await fetch(origin+'/api/v1/incidents?limit=101',{headers:{cookie}})).status,400);
  worker=await proveScheduledReports({worker,persist,origin,cookie,id,params,report});
+ await proveReportPartitions();
  await proveRecurringReports();
  console.log('REPORT-001 / READAPI-002 passed: owner period reports, full immutable coverage and incident overlap, SLA denominator, exact CSV/API/console figures, location latency percentiles at every resolution, Chicago DST validation, and oversized raw-series refusal.');
  const sourceFixture=await historyFixture({origin,cookie,db:await worker.getD1Database('DB')});await applyHistoryFixture(sourceFixture);
