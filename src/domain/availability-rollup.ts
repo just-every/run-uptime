@@ -64,11 +64,17 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
     if(!revision)continue
     const [completedAt,duration,expiresAt,latestHeartbeat,latestAttempt,passing,isValid,heartbeatExpires,canaryAt,probes]=evidence
     const completion=completedAt??-Infinity
-    const valid=isValid&&completion>=dueAt&&completion<=to&&(latestAttempt??-Infinity)<=Math.min(to,revision.endsAt)&&
-      (latestHeartbeat??-Infinity)<=to&&(canaryAt??-Infinity)<=to
+    // A report can end between probes. Check the entire slot against the
+    // actual revision boundary (endsAt is clipped to the report). Latency
+    // uses each probe's completion below, while coverage waits for all probes.
+    const evidenceThrough=Math.max(to,completion)
+    const validSlot=isValid&&completion>=dueAt&&
+      (latestAttempt??-Infinity)<=Math.min(evidenceThrough,revision.nextRevisionAt??Infinity)&&
+      (latestHeartbeat??-Infinity)<=evidenceThrough&&(canaryAt??-Infinity)<=evidenceThrough
+    const validAtEnd=validSlot&&completion<=to
     if(id===buckets.latest){
       if(Number.isSafeInteger(completion)&&completion<=to)lastCheckAt=completion
-      if(valid&&duration!==null&&Number.isSafeInteger(duration)&&duration>=0)responseDurationMs=duration
+      if(validAtEnd&&duration!==null&&Number.isSafeInteger(duration)&&duration>=0)responseDurationMs=duration
     }
     const activeFrom=enabled!==0?revision.startsAt:revision.endsAt
     const coverageStart=Math.max(completion,activeFrom)
@@ -78,7 +84,7 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
     // Intake validates the canary against the claim. Coverage begins at actual completion,
     // so evidence from a late claim still leaves its preceding gap Unknown.
     if(check&&dueAt<to){
-      const usable=valid&&status==='complete'&&completion<to
+      const usable=validAtEnd&&status==='complete'&&completion<to
       const startsAt=Math.max(from,coverageStart)
       check({slotId:id,revision:revisionNumber,dueAt,intervalMs:interval,
         completedAt:completion<to?completedAt:null,
@@ -86,8 +92,8 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
         expiresAt:usable?expiry:null,
         coverage:usable&&coverageEnd>startsAt?{startsAt,endsAt:coverageEnd}:null})
     }
-    if(!valid||status!=='complete')continue
-    if(coverageEnd>coverageStart){
+    if(!validSlot||status!=='complete')continue
+    if(validAtEnd&&coverageEnd>coverageStart){
       for(const [index,start]of starts.entries()){
         const clipped=Math.max(coverageStart,start)
         // The arbitrary-period report measures maintenance over its full

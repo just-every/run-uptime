@@ -6511,11 +6511,11 @@
       "executable": false
     },
     "src/domain/availability-buckets.server.ts": {
-      "sha256": "40e245b118fcbbab8429449dc3b434551cd0248f6a8591593f873067bdee452b",
+      "sha256": "1a551e6fd1efafd94e9d74b6d9789bbad2088ea21be6ff2963a8fc64a860ddaa",
       "executable": false
     },
     "src/domain/availability-rollup.ts": {
-      "sha256": "1ae8442f1db82239cebdff4b4f3a321387c3310840c97bbc61024980368b416b",
+      "sha256": "63ba9b7fc380f0c0e54142be1d81574290338672302f35394026c8e1b6cf71ed",
       "executable": false
     },
     "src/domain/availability.server.ts": {
@@ -7595,7 +7595,7 @@
       "executable": false
     },
     "src/domain/planned-maintenance/report.server.ts": {
-      "sha256": "d470ffba56bdebcea29972c3fc4a38f9dd92fc002bf47a056efeee3bb4515f11",
+      "sha256": "80f62fb55c3c558b4effbd3cbc6cd8935fdca3abe0f24c0c81e0ccde5f592c7c",
       "executable": false
     },
     "src/domain/planned-maintenance/schema.mjs": {
@@ -10571,7 +10571,7 @@
       "executable": false
     },
     "tests/reporting.mjs": {
-      "sha256": "11173916c62717be088f0316884a4e7f856b4191306f5bd9aa35c979ec653dac",
+      "sha256": "68be53e00dc6e146161da9a843a47456fed0eeb5e8d88dcffb6d14ee3176c7c1",
       "executable": false
     },
     "tests/resilience/port-collision.mjs": {

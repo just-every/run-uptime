@@ -4,7 +4,7 @@ import { dayMs, hydrateAvailabilityDays, missingAvailabilityDays, utcDay } from 
 import { ReportInputError } from './reports/period.ts'
 import { newestQuiet } from './quiet-checks.ts'
 type Span = { startsAt:number; endsAt:number }
-type Revision = Span & { revision:number; definition:{enabled:boolean; intervalMs:number; probes:string[]; retries:number; timeoutMs:number; assignments?:Record<string,{region?:string;networkLabel?:string}>}; maintenance:Span[] }
+type Revision = Span & { revision:number; nextRevisionAt:number|null; definition:{enabled:boolean; intervalMs:number; probes:string[]; retries:number; timeoutMs:number; assignments?:Record<string,{region?:string;networkLabel?:string}>}; maintenance:Span[] }
 export type SlotRollup = [
   id:string, dueAt:number, revision:number, status:string, enabled:number, interval:number,
   evidence:[completedAt:number|null, duration:number|null, expiresAt:number|null, latestHeartbeat:number|null,
