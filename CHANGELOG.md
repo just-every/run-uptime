@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.117 — 2026-12-29
+
+**Keep the old pager in service.** Run `uptime.dry_runs.run` again with the corrected outage times and receipts. Keep the original export and link, then save the new link with the corrected export. Saved comparisons retain their original scores, including false wins from v0.5.116. Uptime keeps the newest 20 runs. Erasing a monitor or contact can also remove linked reports.
+
+When a check confirms recovery at 10:28, a new outage starting at 10:28 needs its own opening alert. If the outages share an open incident, its opening counts once. If checking began partway through an outage, the comparison uses the recorded acceptance and leaves the earlier time unknown. A recovery is a separate event. Compare the old pager’s reported receipt with the first provider acceptance of the opening alert. A projection shows only what today’s rules would do. Even provider acceptance cannot tell you who received a page.
+
+Read **Every case** in the full report. The agent’s examples can group gaps with different receipt histories. Set `alertedAt` to the first reported receipt, use `null` for confirmed silence and omit it if unknown. A gap with no retained checks cannot establish a pass or a missed page. Verify actual receipts and resolve gaps and possible duplicates before retiring a pager.
+
+In **Recent checks**, a target can pass with HTTP 200 while the external check could not run. The overall result remains **Unknown**. Open **All checks** and expand the row to inspect the attempts.
+
+**Weekly delivery counts.** In **Reports**, an incident counts in each period it overlaps. **Metrics** groups jobs by creation time and current state. **Sent alerts** can show just 200 of 201 jobs, hiding a retry across midnight. Use the retained delivery attempts in a private backup. Group by delivery ID and count each job once, in the week when its first accepted attempt finished. Include the start, exclude the end and use the same time zone for both weeks. In one example, a Sunday job succeeded on Monday after a retry. The six accepted jobs split 2 then 4 by creation and 1 then 5 by acceptance. A recovery and a second destination can each add a job without another outage. Leave missing outcomes unknown.
+
+There is no migration or change to monitoring, scheduling, contacts, incidents or delivery. Before upgrading or returning, hold new work at the service boundary, including console and agent writes, schedules, runner polls, claims and dispatch. Agent Pause alone leaves paths open. Keep completion intake open until outstanding work finishes or expires. Reconcile pending and uncertain deliveries with the receiver and preserve a matched backup. A committed send can still arrive, as can older queued tests re-enabled before v0.5.115.
+
+To return to signed v0.5.116, follow RELEASE.md. Verify the previous code and settings, keep the current database, later work and receipts, and resume once after checking the queue. Do not rewind data, replay jobs or resend alerts. On that version, check the individual attempts and avoid using new comparisons to decide who alerted first. It can credit an earlier opening to a different outage or hide a recorded acceptance behind a projection.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.116 — 2026-12-29
 
 In a monitor’s **Reports**, open **Response times** and choose **Show in table** beside **Slowest pass**. Follow **View raw samples** and choose **Show in table** again. Two probes can record the same duration at the same time under the same check ID. Match the probe and revision to see which passed and which timed out. A slow pass measures what that probe saw. It cannot tell you how long a visitor waited.
