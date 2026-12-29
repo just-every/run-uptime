@@ -83,8 +83,9 @@ function columns(m,data,newest,earlier){
  const name=locationNamer(m.definition,data.runner.runners??[]),attempts=new Map(latestAttempts(newest).map(o=>[o.probe,o])),before=new Set(latestAttempts(earlier).map(o=>o.probe));
  return (m.definition.probes??[]).map(probe=>({probe,name:name(probe),attempt:attempts.get(probe),checked:before.has(probe)}));
 }
-function headCell(column,{picker,overall,now}){
- const o=column.attempt,age=o?`<span class="col-age is-ago">${escape(checkAge(o.completedAt,now))}</span>`:`<span class="col-age">${column.checked?'Waiting for next check':'Waiting for first check'}</span>`;
+function headCell(column,{picker,overall,now,timeline}){
+ const waiting=timeline===null?'Results unavailable':timeline===undefined?'Loading results…':column.checked?'Waiting for next check':'Waiting for first check';
+ const o=column.attempt,age=o?`<span class="col-age is-ago">${escape(checkAge(o.completedAt,now))}</span>`:`<span class="col-age">${waiting}</span>`;
  const where=`<span class="col-name">${escape(column.name)}</span>${age}`;
  const [tone,word]=OVERALL[o?.outcome]??[];
  return `<th scope="col" data-key="col-${column.probe}">${picker?`<button type="button" class="col-pick" data-action="open-picker" aria-label="${escape(column.name)}, change locations">${where}</button>`:`<span class="col-where">${where}</span>`}${overall&&o?`<span class="ui-result ${tone}">${word}</span>`:''}</th>`;
@@ -126,11 +127,11 @@ function addRule(d){
 }
 // ui: the page's editing state ({adding, errors}); newest: the newest complete scheduled slot of the current revision;
 // earlier: the newest complete scheduled slot of any revision; fit: how the table last measured ({mode, spans}).
-export function rulesTable(m,{data,newest,earlier,ui,fit}){
+export function rulesTable(m,{data,newest,earlier,timeline,ui,fit}){
  const d=m.definition,can=editing(d,data.access?.monitoringOnly),heartbeat=d.type==='heartbeat',cols=heartbeat?[]:columns(m,data,newest,earlier),rows=ruleRows(m,data.access?.monitoringOnly);
  if(ui.adding&&can.rules&&!rows.some(rule=>rule.key===ui.adding))rows.push({key:ui.adding,assertion:null,label:ADDABLE[ui.adding],value:'',edit:true,remove:false,draft:true});
  const perRule=httpType(d)&&!heartbeat,picker=can.locations&&!heartbeat;
- const head=`<thead><tr><th scope="col" class="rule-head">Rule</th>${cols.map(column=>headCell(column,{picker,overall:!perRule,now:data.now})).join('')}</tr></thead>`;
+ const head=`<thead><tr><th scope="col" class="rule-head">Rule</th>${cols.map(column=>headCell(column,{picker,overall:!perRule,now:data.now,timeline})).join('')}</tr></thead>`;
  const row=rule=>{
   const whole=rule.whole||!perRule||!cols.length,classes=[rule.draft&&'draft',whole&&'whole',!whole&&fit.spans.has(`rule-${rule.key}`)&&'spans'].filter(Boolean).join(' ');
   return `<tr data-key="rule-${rule.key}"${classes?` class="${classes}"`:''}><th scope="row"${whole?` colspan="${1+cols.length}"`:''}>${ruleCell(rule,d,ui)}</th>${whole?'':cols.map(column=>bodyCell(rule,column)).join('')}</tr>`;

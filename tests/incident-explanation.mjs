@@ -1,5 +1,5 @@
-// An empty incident list, then an unavailable one. The real runner checks only the
-// resilience fixture's target and external check. Let the Worker schedule every run.
+// Empty, interrupted and recovered monitor history. The real runner checks only
+// the resilience fixture's target and external check. Let the Worker schedule every run.
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 import {chromium} from 'playwright';
@@ -24,6 +24,24 @@ try{
   assert.equal((await f.state(monitor.id)).state,state);
   return slot;
  }
+ browser=await chromium.launch({headless:true,executablePath:process.env.UPTIME_BROWSER_EXECUTABLE,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']});
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const i=f.cookie.indexOf('=');
+ await context.addCookies([{name:f.cookie.slice(0,i),value:f.cookie.slice(i+1),url:f.origin}]);
+ const interrupt=route=>route.abort();
+ // Only a successful answer can say there are no checks.
+ const empty=await context.newPage(),recentEmpty=empty.locator('#recent-checks');
+ await empty.route('**'+path+'/history',interrupt,{times:1});
+ await empty.goto(url);
+ const retryEmpty=recentEmpty.getByRole('button',{name:/Retry/});
+ await retryEmpty.waitFor();
+ assert.doesNotMatch(await recentEmpty.innerText(),/No results|Loading/);
+ await retryEmpty.click();
+ await recentEmpty.locator('.recent-rows').getByText(/No results.*Unknown/).waitFor();
+ assert.equal(await empty.locator('#monitor-state').innerText(),'Unknown');
+ assert.equal(await retryEmpty.count(),0);
+ await empty.close();
+
  const first=await scheduled(503,'Degraded');
  assert.equal(first.observations.length,2,'a retry in one check');
  await scheduled(200,'Healthy');
@@ -34,10 +52,6 @@ try{
  assert.deepEqual(await read(path+'/incidents'),[]);
  const edited=await f.request(path,{method:'PATCH',body:{...monitor.definition,confirmSlots:1}});
  assert.equal(edited.status,200);
- browser=await chromium.launch({headless:true,executablePath:process.env.UPTIME_BROWSER_EXECUTABLE,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']});
- const context=await browser.newContext({viewport:{width:390,height:844}});
- const i=f.cookie.indexOf('=');
- await context.addCookies([{name:f.cookie.slice(0,i),value:f.cookie.slice(i+1),url:f.origin}]);
  const page=await context.newPage();
  await page.goto(url);
  const panel=page.locator('#monitor-incidents'),summary=page.locator('#incidents > summary');
@@ -61,7 +75,6 @@ try{
  // Hold the history response until the incident request has failed. A later
  // successful read of checks must never repaint the previous empty answer.
  const failed=page.waitForEvent('requestfailed',r=>r.url()===f.origin+path+'/incidents');
- const interrupt=route=>route.abort();
  const afterFailure=async route=>{await failed;await route.continue()};
  await page.route('**'+path+'/incidents',interrupt);
  await page.route('**'+path+'/history',afterFailure);
@@ -108,6 +121,77 @@ try{
  assert.match(await record.innerText(),/Recovery confirmed · revision 2/);
  await next.reload();
  await record.locator('details[data-incident][open]').waitFor();
+ // A new outage, after a 503 and a confirmed recovery. The status, rule cells
+ // and recent rows must not keep explaining the old checks beside the new incident.
+ const rules=next.locator('#rule-grid'),recent=next.locator('#recent-checks');
+ const saved=record.locator(`details[data-incident="${incident.key}"][open]`);
+ await rules.locator('td .passed').waitFor();
+ assert.equal(await rules.locator('td .passed').innerText(),'200');
+ const pending=Promise.withResolvers();
+ const delayedFailure=async route=>{await pending.promise;await route.abort()};
+ await next.route('**'+path+'/history',delayedFailure);
+ const outage=await scheduled(504,'Failing');
+ const [second]=await read(path+'/incidents');
+ assert.equal(second.trigger.slotId,outage.id);
+ await refreshVisibleOverview(next);
+ const open=record.locator(`details[data-incident="${second.key}"]`);
+ try{
+  await open.locator('summary').waitFor();
+  assert.doesNotMatch(await next.locator('#monitor-status').innerText(),/503/);
+  assert.equal(await rules.locator('.passed').count(),0);
+  assert.match(await recent.innerText(),/Loading recent checks/);
+ }finally{pending.resolve()}
+ await recent.getByText(/Couldn’t load recent checks/).first().waitFor({state:'attached'});
+ assert.equal(await next.locator('#monitor-state').innerText(),'Failing');
+ assert.doesNotMatch(await next.locator('#monitor-status').innerText(),/503/);
+ assert.equal(await rules.locator('.passed, .failed, .is-ago').count(),0);
+ assert.match(await rules.innerText(),/unavailable/i);
+ assert.equal(await recent.locator('.ui-strip, .check-result').count(),0);
+ assert.doesNotMatch(await recent.innerText(),/No results|Loading/);
+ assert.equal(await next.locator('#all-checks').evaluate(node=>node.open),false);
+ const retryChecks=recent.getByRole('button',{name:/Retry/});
+ assert.ok(await retryChecks.isVisible());
+ await open.locator('summary').click();
+ assert.match(await open.innerText(),/504/);
+ assert.match(await saved.innerText(),/Got 503; expected 200/);
+ await next.unroute('**'+path+'/history',delayedFailure);
+ await retryChecks.press('Enter');
+ await rules.locator('td .failed').waitFor();
+ assert.equal(await rules.locator('td .failed').innerText(),'504');
+ assert.match(await next.locator('#monitor-status').innerText(),/returns 504/);
+ assert.match(await recent.locator('.recent-rows li').first().innerText(),/Failed.*504/);
+ assert.match(await open.innerText(),/Got 504; expected 200/);
+ assert.equal(await retryChecks.count(),0);
+
+ // Even after the saved link has been followed once, retry returns to that
+ // recovered incident, not the newer one. The other read still works.
+ await next.route('**'+path+'/incidents',interrupt);
+ await refreshVisibleOverview(next);
+ await retry.waitFor();
+ assert.equal(await record.locator('[data-incident]').count(),0);
+ assert.doesNotMatch(await next.locator('#monitor-status').innerText(),/since/);
+ assert.equal(await rules.locator('td .failed').innerText(),'504');
+ await next.unroute('**'+path+'/incidents',interrupt);
+ await next.locator('#status-card').getByRole('button',{name:/Retry.*incident/}).press('Enter');
+ await saved.waitFor();
+ assert.ok(await saved.evaluate(row=>document.activeElement===row.querySelector('summary')));
+ assert.match(await saved.innerText(),/Got 503; expected 200/);
+ assert.equal(next.url(),handoff);
+
+ // On the phone the linked check is already open. Losing just the revisions
+ // half of the read isn't an empty history or a missing check.
+ await page.route('**'+path+'/revisions',interrupt);
+ await refreshVisibleOverview(page);
+ const retryLinked=page.locator('#recent-checks').getByRole('button',{name:/Retry/});
+ await retryLinked.waitFor();
+ assert.equal(await page.locator('#check-unavailable, #raw-history [data-slot], #recent-checks .ui-strip').count(),0);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.unroute('**'+path+'/revisions',interrupt);
+ await retryLinked.press('Enter');
+ await check.waitFor();
+ assert.ok(await check.evaluate(row=>document.activeElement===row.querySelector('summary')));
+ assert.match(await check.innerText(),/revision 1 required 2 failed scheduled checks in a row/i);
+ assert.equal(decodeURIComponent(new URL(page.url()).hash),'#history-'+last.id);
  assert.deepEqual((await read('/api/notifications')).deliveries,[]);
- console.log('Incident explanation passed: separated failures, saved rule, interrupted read, retry and confirmed recovery.');
+ console.log('Incident explanation passed: separated failures, saved rule, interrupted reads, linked retries and confirmed recovery.');
 }finally{try{await browser?.close()}finally{await f.close()}}

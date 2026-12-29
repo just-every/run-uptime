@@ -3,7 +3,7 @@ import {patch,firstMount} from './dom-patch.js';
 import {confirmErasure} from './notification-dialogs.js';
 import {locationNamer} from './monitor-rules.js';
 import {joinNames,waitForCheck} from './monitor-status.js';
-import {statusCard,bindStatusActions} from './monitor-status-line.js';
+import {statusCard,bindStatusActions,readFailure} from './monitor-status-line.js';
 import {rulesTable} from './monitor-rules-table.js';
 import {bindEditing,syncPicker} from './monitor-rule-edit.js';
 import {fitTable} from './monitor-table-fit.js';
@@ -71,7 +71,7 @@ function pageMarkup(page){
  const {m,data,readUnavailable,seen,ui}=page;
  page.folds=foldsFor(m,data,seen,ui,readUnavailable);
  return `<div class="monitor-page" id="monitor-page" data-monitor="${escape(m.id)}">${statusCard(m,{readUnavailable,data,seen})}${expiryPanel(m,data)}${pageSpeedPanel(m)}${heartbeatCheckInPanel(m)}`
-  +`<div class="monitor-columns"><div class="monitor-column-main">${rulesTable(m,{data,newest:seen.newest?.revision===(m.checkRevision??m.revision)?seen.newest:undefined,earlier:seen.earlier,ui,fit:page.fit})}${recentChecks(m,seen.timeline,page.strip)}</div>`
+  +`<div class="monitor-columns"><div class="monitor-column-main">${rulesTable(m,{data,newest:seen.newest?.revision===(m.checkRevision??m.revision)?seen.newest:undefined,earlier:seen.earlier,timeline:seen.timeline,ui,fit:page.fit})}${recentChecks(m,seen.timeline,page.strip)}</div>`
   +`<div class="monitor-column-side">${foldsCard(page.folds,id=>ui.probing||ui.mounted.has(id))}</div></div></div>`;
 }
 // The table's layout for its current width, names and words (public/monitor-table-fit.js); the page says whether it is in
@@ -84,10 +84,10 @@ function refit(page){
 // History owns its markup. Patch it only on mount, a new answer or a change of check.
 function drawHistory(page){
  const {area,ui,seen,m,data}=page,host=area.querySelector('#raw-history');
- if(!host||!seen.timeline||seen.historyFailed)return;
- if(host.timeline===seen.timeline&&host.checkId===ui.check?.id)return;
- host.timeline=seen.timeline;host.checkId=ui.check?.id;
- patch(host,historyMarkup(seen.timeline,m,data.runner.runners??[],seen.slots,host.checkId));
+ if(!host||seen.timeline===undefined)return;
+ if(host.timeline===seen.timeline&&host.checkId===ui.evidence?.checkId)return;
+ host.timeline=seen.timeline;host.checkId=ui.evidence?.checkId;
+ patch(host,seen.timeline===null?readFailure('history'):historyMarkup(seen.timeline,m,data.runner.runners??[],seen.slots,host.checkId));
 }
 // Patches the page from what it knows now. The reads and the fold binds are not here: a refresh starts them once (render).
 function draw(page){
@@ -98,9 +98,15 @@ function draw(page){
  bindHeartbeatCheckIn(area,page.m,deps(page));
  const incidents=area.querySelector('#monitor-incidents');
  if(firstMount(incidents)){bindIncidentWork(incidents,page.api);bindIncidentSnapshots(incidents,page.api,(probe,row)=>locationNamer(page.seen.revisions?.find(revision=>revision.revision===row.revision)?.definition??page.m.definition,page.data.runner.runners)(probe))}
- if(seen.incidents)patch(incidents,incidentMarkup(seen.incidents,page.name,{slots:seen.slots,revisions:seen.revisions,failedSlot:seen.failedSlot,runners:page.data.runner.runners,monitoringOnly:page.data.access?.monitoringOnly}));
+ incidents.hidden=seen.incidents===undefined;
+ if(!incidents.hidden){
+  const linked=page.ui.evidence;
+  const missing=linked&&!linked.checkId&&seen.incidents?.every(i=>'incident-'+i.key!==linked.id);
+  const notice=missing?'<p class="ui-callout" id="incident-unavailable" role="status">The linked incident isn’t in this monitor’s recent history.</p>':'';
+  patch(incidents,seen.incidents===null?readFailure('incidents'):notice+incidentMarkup(seen.incidents,page.name,{slots:seen.slots,revisions:seen.revisions,failedSlot:seen.failedSlot,runners:page.data.runner.runners,monitoringOnly:page.data.access?.monitoringOnly}));
+ }
  drawHistory(page);
- const flowHistory=area.querySelector('#flow-revisions');if(flowHistory&&seen.revisions)patch(flowHistory,flowRevisions(seen.revisions));
+ const flowHistory=area.querySelector('#flow-revisions');if(flowHistory&&seen.timeline!==undefined)patch(flowHistory,seen.timeline?flowRevisions(seen.revisions):'Revision history unavailable.');
  syncPicker(root);
  // A read that lands while an action runs keeps the console's controls and links locked (public/app.js lockControls).
  if(area.getAttribute('aria-busy')==='true')page.lockControls(true);
@@ -117,7 +123,7 @@ function bindPage(root){
  const follow=()=>{
   if(!root.isConnected){removeEventListener('hashchange',follow);return}
   const page=root.monitorPage;
-  selectLink(page.ui);drawHistory(page);followLink(page);
+  selectLink(page.ui);draw(page);
  };
  addEventListener('hashchange',follow);
  let width=0;
@@ -154,7 +160,7 @@ export function renderMonitorPage({header,actions,area,data,id,api,action,readUn
  if(new URLSearchParams(location.search).get('view')==='report'){
   renderPeriodReport({header,actions,area,monitor:m,api,runners:data.runner.runners??[],monitoringOnly:data.access?.monitoringOnly});return;
  }
- const page=pageOf(m.id);
+ const page=pageOf(m.id),previous=page.m;
  if(!page.ui||area.querySelector('#monitor-page')?.dataset.monitor!==m.id)page.ui=freshUi();
  Object.assign(page,{m,data,readUnavailable,api,action,lockControls,area,name:locationNamer(m.definition,data.runner.runners??[]),draw:()=>draw(page),refit:()=>refit(page),openFold:id=>openFold(page,id),deps:()=>deps(page)});
  document.title=`${m.definition.name} · Uptime`;
@@ -162,9 +168,9 @@ export function renderMonitorPage({header,actions,area,data,id,api,action,readUn
  header.monitorPage=page;
  if(firstMount(header))header.addEventListener('click',event=>{const link=event.target.closest('a.header-chip');if(link&&link.hash===location.hash){header.monitorPage.ui.hash=linkTarget();followLink(header.monitorPage)}});
  patch(actions,data.access?.monitoringOnly?'':actionButtons(m));
+ if(!page.ui.started||refreshDetail){loadPage(page,previous);page.ui.started=true}
  draw(page);
  mountFolds(area,page.folds,page.ui.mounted,deps(page));
- if(!page.ui.started||refreshDetail){loadPage(page);page.ui.started=true}
  if(data.access?.monitoringOnly)return;
  const d=m.definition,where=joinNames([...new Set((d.probes??[]).map(page.name))])||'your locations';
  actions.querySelector('#run-monitor').onclick=()=>action(async()=>{const queued=await api(`/api/monitors/${m.id}/run`,'POST',{});return await waitForCheck({api,id:m.id,slotId:queued.slotId,name:page.name})},{pending:`Checking from ${where}…`,success:outcome=>outcome??'Check queued. Its result will appear in Recent checks.'});

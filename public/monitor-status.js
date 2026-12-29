@@ -67,7 +67,7 @@ export async function waitForCheck({api,id,slotId,name,limit=20000}){
 // confirm. It says nothing about earlier incidents or alert delivery.
 function withoutExternal(m,seen,where){
  const failed=latestAttempts(seen.newest).filter(o=>o.outcome!=='pass');
- if(seen.historyFailed||m.definition.type==='heartbeat'||!failed.length||!failed.every(o=>o.canary&&o.canary.outcome!=='pass'))return null;
+ if(m.definition.type==='heartbeat'||!failed.length||!failed.every(o=>o.canary&&o.canary.outcome!=='pass'))return null;
  const host=m.externalCheck?.url?hostOf(m.externalCheck.url):'the external check';
  return `Checks fail, but ${host} does not load from ${where} either. These results alone can’t confirm an outage. If ${host} is blocked there, choose another External check in Settings › General.`;
 }

@@ -1,6 +1,7 @@
 import {escape,duration,humaneDuration} from './console-format.js';
 import {locationNamer,checkLabel,checkReason,confirmationRule} from './monitor-rules.js';
 import {checkAge,latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
+import {readFailure} from './monitor-status-line.js';
 import {checkResultSummary,slotEntry} from './monitor-timeline.js';
 import {traceMarkup} from './flow-panel.js';
 import {protocolFact} from './protocol-panel.js';
@@ -156,6 +157,6 @@ function stripTimes(timeline,shown){
 export function recentChecks(m,timeline,shown=Infinity){
  return `<section class="ui-card panel recent-checks" id="recent-checks" aria-labelledby="recent-checks-heading"><div class="panel-head"><h2 id="recent-checks-heading">Recent checks</h2></div>`
   +`<div class="recent-strip" id="history-strip" aria-hidden="true">${timeline?stripMarkup(timeline,shown)+stripTimes(timeline,shown):''}</div>`
-  +`<ul class="recent-rows" id="recent-rows">${timeline?recentRows(timeline):'<li class="recent-empty">Loading recent checks…</li>'}</ul>`
-  +`<details class="all-checks" id="all-checks"><summary>All checks</summary><div id="raw-history" data-owned="${escape(m.id)}">Loading recent checks…</div></details></section>`;
+  +`<ul class="recent-rows" id="recent-rows">${timeline?recentRows(timeline):`<li class="recent-empty">${timeline===null?readFailure('history'):'Loading recent checks…'}</li>`}</ul>`
+  +`<details class="all-checks" id="all-checks"><summary>All checks</summary><span${timeline===undefined?'':' hidden'}>Updating recent checks…</span><div id="raw-history" data-owned="${escape(m.id)}"></div></details></section>`;
 }

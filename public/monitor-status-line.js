@@ -41,7 +41,8 @@ function passing(m,data,seen){
 // A long word in the sentence (a JSON path) may break after its dots and brackets, so the sentence wraps inside the card.
 const breakable=text=>escape(text).replace(/[^\s<>&]{24,}/g,word=>word.replace(/([.[\]/])(?=.)/g,'$1<wbr>'));
 // The reads the card depends on, by the words a failure names.
-const READS={route:'who is told',slow:'the open Slow notice',followed:'the followed service’s review',debt:'cleanup debt'};
+const READS={history:'recent checks',incidents:'incident history',route:'who is told',slow:'the open Slow notice',followed:'the followed service’s review',debt:'cleanup debt'};
+export const readFailure=name=>`<span>Couldn’t load ${READS[name]}.</span> <button type="button" class="ui-link" data-action="retry-read" data-read="${name}" aria-label="Retry loading ${READS[name]}">Retry</button>`;
 export function statusCard(m,{readUnavailable,data,seen}){
  const d=m.definition,state=m.state.state,shown=shownState(m,readUnavailable),slow=openSlow(m,seen.slow),runners=data.runner.runners??[];
  let tone=readUnavailable||m.checking?.reporting===0&&missingCheckers(m).length?'unknown':!d.enabled?'paused':{Healthy:'up',Failing:'down',Maintenance:'maint',Degraded:'degraded',Recovering:'recovering'}[state]??'unknown';
@@ -56,7 +57,7 @@ export function statusCard(m,{readUnavailable,data,seen}){
  if(seen.debt&&seen.debt.open.length>=seen.debt.limit)held.push(['debt','<span>Setup is stopped until a cleanup is resolved.</span> <a class="ui-link" href="#cleanup">Cleanup debt</a>']);
  if(seen.followed?.review)held.push(['review','<span>The followed service’s catalog entry needs review.</span> <a class="ui-link" href="#followed">Review it</a>']);
  if(startingUp(m,data))held.push(['startup','<span>Checks run while you use this console; Cloudflare can take up to two hours to start background checks.</span>']);
- for(const [name,what] of Object.entries(READS))if(seen.failed?.has(name))held.push([`read-${name}`,`<span>Couldn’t load ${what}.</span> <button type="button" class="ui-link" data-action="retry-read" data-read="${name}">Retry</button>`]);
+ for(const name of Object.keys(READS))if(seen.failed?.has(name))held.push([`read-${name}`,readFailure(name)]);
  const told=seen.route&&!seen.route.readyCount?`<p class="status-told" id="status-told">${icon('bell')}<span>Nobody is told.${seen.route.onlySimulatedEmail?' This copy sends no email.':''}</span> <a class="ui-link" href="/app/settings/alerts">Add a notification →</a></p>`:'';
  return `<section class="ui-card status-card ${tone}" id="status-card"><div class="status-row"><p class="state-line"><span class="state-text"><span class="status-explanation" id="monitor-status" tabindex="-1" data-state="${escape(shown.toLowerCase())}">${breakable(text)}</span>${action?' '+action:''}</span></p>${readUnavailable?'':passing(m,data,seen)}</div>`
   +held.map(([key,html])=>`<p class="status-held" data-key="held-${key}">${html}</p>`).join('')+told+'</section>';
@@ -79,13 +80,23 @@ function settle(root,{to}){
 // read that failed.
 export function bindStatusActions(root){
  root.addEventListener('click',async event=>{
-  const button=event.target.closest('#status-card [data-action]');if(!button)return;
+  const button=event.target.closest('#status-card [data-action], [data-action="retry-read"]');if(!button)return;
   const page=root.monitorPage,{m,api,action}=page,key=encodeURIComponent(m.id);
   if(button.dataset.action==='end-maintenance'){await quietAlerts(m,{end:true,api,action});settle(root,{to:'#monitor-status'})}
   if(button.dataset.action==='ack-slow'&&page.seen.slow){
    await action(()=>api(`/api/monitors/${key}/slow-ack`,'POST',{eventId:page.seen.slow.id}),{pending:'Acknowledging Slow…',success:'Slow acknowledged. Reminders set to stop on acknowledgement will end; health is unchanged.'});
    settle(root,{to:'#slow-acknowledged'});
   }
-  if(button.dataset.action==='retry-read')page.retry(button.dataset.read);
+  if(button.dataset.action==='retry-read'){
+   const panel=button.closest('#recent-checks, #incidents'),before=page.ui.evidence?.target;
+   await page.retry(button.dataset.read);
+   // The successful answer replaces Retry. Keep the keyboard at the
+   // linked evidence, or at the control that opens this part of the page.
+   if(!button.isConnected&&document.activeElement===document.body){
+    const linked=page.ui.evidence?.target;
+    const next=linked!==before&&linked?.matches('summary')?linked:panel?.querySelector('summary')??root.querySelector('#monitor-status');
+    next?.focus({preventScroll:true});
+   }
+  }
  });
 }
