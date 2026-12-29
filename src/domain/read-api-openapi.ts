@@ -12,7 +12,9 @@ const parameters = [
  {name:'location',in:'query',schema:{type:'string',default:'all'},description:'all or a probe ID selected in this monitor’s retained revisions.'},
 ]
 const error={description:'Request refused',content:{'application/json':{schema:{type:'object',required:['error'],properties:{error:{type:'string'},code:{type:'string'}}}}}}
-const operation=(summary:string,report:boolean)=>({summary,security:[{ownerSession:[]},{monitoringKey:[]}],parameters:[...parameters.map(p=>!report&&p.name==='source'?{...p,schema:{type:'string',enum:[...LATENCY_SOURCES]}}:p),...(report?[{name:'format',in:'query',schema:{type:'string',enum:['json','csv','pdf'],default:'json'}}]:[])],responses:{
+const operation=(summary:string,report:boolean)=>({summary,security:[{ownerSession:[]},{monitoringKey:[]}],parameters:[
+ {name:'checks',in:'query',schema:{type:'string',enum:['1']},description:'Include final target result counts and the slowest passing check for native response times. Raw samples include the recorded check result and identity.'},
+ ...parameters.map(p=>!report&&p.name==='source'?{...p,schema:{type:'string',enum:[...LATENCY_SOURCES]}}:p),...(report?[{name:'format',in:'query',schema:{type:'string',enum:['json','csv','pdf'],default:'json'}}]:[])],responses:{
  '200':{description:report?'Coverage, SLA, latency and incidents computed from immutable scheduled evidence.':'Bounded latency statistics and series; nearest-rank percentiles and UTC-aligned buckets.',content:{'application/json':{schema:{type:'object'}},...(report?{'text/csv':{schema:{type:'string'}},'application/pdf':{schema:{type:'string',format:'binary'}}}:{})}},
  '400':error,'401':error,'403':error,'404':error,'429':error,
 }})

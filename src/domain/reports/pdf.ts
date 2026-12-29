@@ -53,6 +53,15 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
  if(report.latency.locationLabel)pdf.text(`Assigned location: ${report.latency.locationLabel}`)
  pdf.text(report.latency.samplePolicy);pdf.text(`Percentile method: ${report.latency.percentileMethod}`)
  for(const [label,metric] of [['Sample count','count'],['Minimum','minMs'],['Mean','meanMs'],['p50','p50Ms'],['p95','p95Ms'],['p99','p99Ms'],['Maximum','maxMs']] as const){const value=report.latency.statistics[metric];pdf.text(`${label}: ${number(value)}${value===null?'':metric==='count'?' samples':' ms'}`)}
+ const resultsLine=(results:NonNullable<MonitorReport['latency']['results']>)=>{
+  const {passed,failed,timeouts,unknown,slowestPass:p}=results
+  const counts=`${passed} passed / ${failed} failed (${timeouts} timed out)${unknown?' / '+unknown+' unavailable':''}`
+  return counts+(p?` / Slowest pass: ${p.durationMs} ms at ${at(p.at)} / ${p.location}${p.locationLabel?' ('+p.locationLabel+')':''} / revision ${p.revision} / check ${p.slotId}`:' / No recorded pass')
+ }
+ if(report.latency.results){
+  pdf.text('Scheduled checks measure the probe experience. They cannot establish how many visitors were affected or how long they waited.')
+  if(report.latency.statistics.count)pdf.text(resultsLine(report.latency.results))
+ }
  pdf.heading(raw?'Raw response times':'Response-time buckets')
  if(!report.latency.series.length)pdf.text('No eligible samples. Response time is Unknown.')
  else if(!raw)pdf.text('Each interval includes its start and excludes its end. Only samples inside the report count. The UTC bucket identifies the group. Gaps can occur within an interval.')
@@ -60,7 +69,10 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
   const interval=raw?null:bucketWindow(report.period,point)
   const time=interval?`${at(interval.from)} to ${at(interval.to)}`:`Completed ${at(point.at)}`
   const bucket=interval?` / UTC bucket ${new Date(point.at).toISOString().slice(0,16).replace('T',' ')}`:''
-  pdf.text(`${time}${bucket}\n${point.location}${point.locationLabel?' ('+point.locationLabel+')':''} / ${point.count} ${point.count===1?'sample':'samples'} / Min ${point.minMs} / mean ${point.meanMs} / p50 ${point.p50Ms} / p95 ${point.p95Ms} / p99 ${point.p99Ms} / max ${point.maxMs} ms`)
+  const check=point.check
+  const result=check?.outcome==='pass'?'Passed':check?.timeoutRecorded?'Timed out':check?.outcome==='target_failure'?'Failed':'Result unavailable'
+  const detail=check?`\n${result}${check.status===null?'':' / HTTP '+check.status} / revision ${check.revision}${check.attempt===null?'':' / attempt '+(check.attempt+1)} / check ${check.slotId}`:point.results?'\n'+resultsLine(point.results):''
+  pdf.text(`${time}${bucket}\n${point.location}${point.locationLabel?' ('+point.locationLabel+')':''} / ${point.count} ${point.count===1?'sample':'samples'} / Min ${point.minMs} / mean ${point.meanMs} / p50 ${point.p50Ms} / p95 ${point.p95Ms} / p99 ${point.p99Ms} / max ${point.maxMs} ms${detail}`)
  }
  pdf.heading('Incidents in this period')
  const nativeSummary=report.nativeIncidentSummary??report.incidentSummary

@@ -1,6 +1,7 @@
 import {availabilityBucketReports,type AvailabilityBuckets} from '../availability-buckets.server.ts'
 import {summarizeAvailability,type LatencySample,type ScheduledCheck} from '../availability-rollup.ts'
 import {windowMetrics} from '../availability.server.ts'
+import {latencyChecks} from './latency-checks.server.ts'
 import {latencySeries,type LatencyOptions} from './latency-series.ts'
 import type {ReportPeriod} from './period.ts'
 
@@ -57,5 +58,7 @@ export async function periodAvailability(db:D1Database,id:string,period:ReportPe
 
 export async function periodEvidence(db:D1Database,id:string,period:ReportPeriod,options:LatencyOptions){
   const {availability,samples,longestUnknown}=await read(db,id,period,true)
-  return {availability,longestUnknown,latency:latencySeries(samples,period,options)}
+  const latency=await latencySeries(samples,period,options,options.checks?
+    chosen=>latencyChecks(db,id,chosen,options.bucket==='raw'):undefined)
+  return {availability,longestUnknown,latency}
 }

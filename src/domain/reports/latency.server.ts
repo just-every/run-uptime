@@ -17,7 +17,7 @@ export function latencyOptions(params: URLSearchParams): LatencyOptions {
   if (!Object.hasOwn(buckets, bucket)) throw new ReportInputError('bucket must be raw, 1m, 5m, 1h or 1d')
   const location = params.get('location') ?? 'all'
   if (!location || location.length > 100) throw new ReportInputError('location must be all or a configured check identifier')
-  return { bucket: bucket as LatencyBucket, location }
+  return { bucket: bucket as LatencyBucket, location, ...(params.get('checks') === '1' ? { checks: true } : {}) }
 }
 
 export async function monitorLatency(env: CredentialEnvironment, id: string, params: URLSearchParams | ReportPeriod, now = Date.now()) {
@@ -25,6 +25,8 @@ export async function monitorLatency(env: CredentialEnvironment, id: string, par
   const period = await configuredPeriod(env, params, now)
   if (period.to - period.from > 90 * 86400000) throw new ReportInputError('Response-time ranges cannot exceed 90 days', 'range_too_long')
   const options = params instanceof URLSearchParams ? latencyOptions(params) : latencyOptions(new URLSearchParams())
+  if (selection === 'UptimeRobot' && options.checks) throw new ReportInputError(
+    'Source “UptimeRobot” has no native Uptime check results. Omit checks=1 to read imported response times.', 'source_unavailable')
   const filter=credentialMonitorFilter(env)
   const exists = await env.DB.prepare(`SELECT id FROM monitors WHERE id=? AND ${filter.sql}`).bind(id,...filter.params).first()
   if(!exists)return null

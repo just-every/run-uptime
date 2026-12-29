@@ -61,8 +61,20 @@ export function reportCsv(report: MonitorReport): string {
       const { from, to } = bucketWindow(report.period, point)
       add('latency_window', 'bucketStart', point.at, 'ms', point.location, from, to)
     }
-    for (const [metric, value] of Object.entries(point)) {
-      if (metric !== 'at' && metric !== 'to' && metric !== 'location' && metric !== 'locationLabel') add('latency_series', metric, value, metric === 'count' ? 'samples' : 'ms', point.location, point.at, point.to)
+    const {at,to,location,locationLabel,check,results,...stats} = point
+    for (const [metric, value] of Object.entries(stats)) add('latency_series', metric, value, metric === 'count' ? 'samples' : 'ms', location, at, to)
+    if (check) {
+      for (const [metric, value] of Object.entries({...check, assignedLocation:locationLabel})) add('latency_check', metric, value, '', location, at, to)
+    }
+    if (results) {
+      const {slowestPass,...counts} = results
+      for (const [metric, value] of Object.entries(counts)) add('latency_results', metric, value, 'samples', location, at, to)
+      if (slowestPass) {
+        const {location:probe,locationLabel:assignedLocation,at:completedAt,...pass} = slowestPass
+        for (const [metric, value] of Object.entries({...pass,assignedLocation,completedAt})) {
+          add('latency_slowest_pass', metric, value, metric === 'durationMs' || metric === 'completedAt' ? 'ms' : '', probe, at, to)
+        }
+      }
     }
   }
   add('slow','slowMs',report.slow.slowMs,'ms');
