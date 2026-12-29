@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.118 — 2026-12-29
+
+**If you imported history from UptimeRobot or Pingdom, make the reports you rely on again.** From v0.5.100 to v0.5.117, the imported-history part of a monitor’s report could show the **Uptime** and **blended** figures wrong, normally too low. In a fictional test, Uptime read 91.30% or 85.71% where 96.82% was right, and the blended figure read 99.33% or 99.32% instead of 99.47%. After routine maintenance, the report forgot when Uptime’s first check ran and moved the cutover later. This affects installations where an agent has run any check, and monitors whose cutover no owner had chosen, including monitors a person started. The old service’s own figure, Uptime’s own uptime figure for the period, and the saved checks and incidents were right. Nothing was lost.
+
+After the update, reports read the true cutover again. Make each report again for exactly the same dates, then compare the cutover and both percentages. Files you already downloaded keep the old figure. So does the imported-history section of a scheduled report that was saved before the update. If you quoted one of those figures, send the corrected one. If an owner chose a cutover after the date had moved, review it, because the older versions offered only the later part of the overlap.
+
+**Dry runs.** When Uptime holds no check result for an outage and no recorded incident overlaps it, the case and the totals it affects are now unjudged. Before, a dry run counted that gap as a missed alert and could credit the old service with a win. Comparisons saved before this version keep their original scores and now carry a warning. Run `uptime.dry_runs.run` again with the same outages and receipts, and keep both links. Keep the old pager in service until you have confirmed who actually receives the alerts.
+
+**Run now.** If the target passed but the external check could not run, the message now says **Unknown** and gives the reason. It used to say that the check could not run at all. Monitor status and alerts are unchanged.
+
+**Storage.** Each scheduled check an agent runs now adds one entry to Uptime’s own audit instead of four. The agent’s decision for that check is still recorded, and every write still passes the same authority check. Entries already saved stay as they are. Daily storage growth still has no upper bound, even with a fixed set of monitors. Eight agent-made monitors checking every minute added about 60 MB of data a day in a short local test, which is not a forecast or a limit. Ask an owner-authorized agent for `uptime.storage.read` regularly and compare `databaseBytes` with your plan’s limit.
+
+There is no migration or change to monitoring, scheduling, contacts, incidents or delivery. Before upgrading or returning, hold new work at the service boundary, including console and agent writes, schedules, runner polls, claims and dispatch. Agent Pause alone leaves paths open. Keep completion intake open until outstanding work finishes or expires. Reconcile pending and uncertain deliveries with the receiver and preserve a matched backup. A committed send can still arrive.
+
+To return to signed v0.5.117, follow RELEASE.md. First try the signed code and its settings on a stopped, isolated copy of the current database. Keep that database with all later work and receipts, check the queue and resume once. Do not rewind data, replay jobs or resend alerts. On v0.5.117 the wrong imported-history figures come back, dry runs score gaps again without a warning, and each new agent check adds four audit entries. Do not send reports with imported history from that version.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.117 — 2026-12-29
 
 **Keep the old pager in service.** Run `uptime.dry_runs.run` again with the corrected outage times and receipts. Keep the original export and link, then save the new link with the corrected export. Saved comparisons retain their original scores, including false wins from v0.5.116. Uptime keeps the newest 20 runs. Erasing a monitor or contact can also remove linked reports.
