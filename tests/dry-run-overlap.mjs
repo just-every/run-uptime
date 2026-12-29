@@ -104,6 +104,20 @@ try{
  assert.equal(overlap.count(/accepted/i).new,'1');
  assert.equal(overlap.count(/covered/i).new,'1');
  assert.equal(overlap.count(/first/i).new,'0');
+ // No check covers 10:16–10:17, but the first incident is still open. Time its accepted opening,
+ // even in that gap. A difference of exactly one minute counts in either direction.
+ const gap=await call('monitors.history',{id,from:time(16),to:time(17)});
+ assert.deepEqual([gap.totalChecks,gap.availability.unknownMs,gap.incidents.items.length],[0,minute,1]);
+ const stillOpen=await run([event(time(16),time(17),time(16,20_000))],time(16),time(17));
+ assert.equal(stillOpen.count(/accepted/i).new,'1');
+ assert.equal(stillOpen.entry(time(16)).better,'same');
+ assert.match(stillOpen.entry(time(16)).new,/10:17:00/);
+ for(const [delta,better] of [[-60000,'old'],[-59000,'same'],[59000,'same'],[60000,'new']]){
+  const timed=await run([event(time(16),time(19),time(17,delta))],time(16),time(19));
+  assert.equal(timed.entry(time(16)).better,better);
+  assert.match(timed.entry(time(16)).new,/10:17:00.*10:19:00/);
+  assert.deepEqual([timed.count(/first/i).old,timed.count(/first/i).new],[better==='old'?'1':'0',better==='new'?'1':'0']);
+ }
  // The first due time itself belongs to the next interval. A check without a matching trigger cannot supply an alert.
  const due=history.at(-1).due_at;
  const until=async end=>run([{...partial,to:end,alertedAt:time(13)}],time(10),end);
@@ -111,6 +125,8 @@ try{
  const started=await until(due+1);
  assert.equal(started.report.basis,'side_by_side');
  assert.match(started.entry(partial.from).note,/10:13:59\.750/);
+ assert.equal(started.entry(partial.from).better,null);
+ assert.match(started.entry(partial.from).new,/no retained check result/i);
  assert.equal(started.count(/accepted/i).new,'0');
  const unknown=await run([partial,a,{...b,alertedAt:undefined}]);
  assert.equal(unknown.entry(b.from).better,null);
@@ -127,6 +143,15 @@ try{
   assert.deepEqual(mixed.count(pattern),original.count(pattern),'a projection cannot improve the recorded figures');
  }
  assert.equal(mixed.count(/projected.*first/i).new,'1');
+ // The first result completes at the exclusive end of this gap. Its old receipt is a fact,
+ // but contributes neither a timing pair nor an exclusive alert beside the other cases.
+ const gapEvent=event(time(14),time(14,4750),time(14,1000));
+ const together=await run([early,partial,gapEvent,a,b],time(0));
+ assert.equal(together.entry(gapEvent.from).better,null);
+ assert.match(together.entry(gapEvent.from).old,/10:14:01/);
+ assert.match(together.entry(gapEvent.from).new,/no retained check result/i);
+ assert.deepEqual(together.report.measures.filter(m=>/accepted|wait|first|alone|projected/i.test(m.label)),
+  mixed.report.measures.filter(m=>/accepted|wait|first|alone|projected/i.test(m.label)));
 
  await shop.restart();
  for(const {report,html} of [original,corrected])assert.equal(await page(report.url),html);

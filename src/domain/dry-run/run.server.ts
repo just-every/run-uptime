@@ -115,9 +115,10 @@ async function recorded(env:Bindings,{monitor,outage,from}:Beside,to:number):Pro
  const until=Math.max(from+1,Math.min(outage.to??to,from+DAY)),{totals:[seen]}=await summarizeAvailability(await windowBuckets(env.DB,monitor.id,from,until),from,until,'metrics')
  if(seen.notPassing>0)return silent('side_by_side',true,'its checks did not fail often enough, or from enough places, to open an incident')
  if(seen.up>0)return silent('side_by_side',false,'every check it holds for that time passed')
+ // A gap in our record cannot establish silence, even when the old service has a receipt.
+ if(seen.paused+seen.maintenance<until-from)return {...silent('side_by_side',false,'no retained check result covers the time compared and no recorded incident overlaps the outage',null),unsure:true}
  if(seen.maintenance>0)return silent('side_by_side',false,'planned maintenance held its alerts',null)
- if(seen.paused>0)return null
- return silent('side_by_side',false,'it holds no check result for that time')
+ return null
 }
 
 async function replayed(switchedOn:()=>ReturnType<typeof switchedOnDefinitions>,monitor:Watched,sampler:()=>Promise<Sampler>,outages:OldOutage[],to:number,budget:Budget):Promise<Map<OldOutage,Outcome>>{
@@ -272,7 +273,7 @@ export async function dryRun(env:Bindings,store:D1Database,input:any){
  const ranBeside=monitors.some(m=>m.firstCheckAt!==null&&m.firstCheckAt<=from&&(!old.covered||old.covered.has(m.id)))
  const spans=old.covered&&[...old.covered.values()],covered=spans&&{from:Math.min(...spans.map(s=>s.from)),to:Math.max(...spans.map(s=>s.to))}
  const result=report({url,service:old.service,from,to,now,cases,outside:old.outside,covered,ranBeside})
- const {all,service,contacts,...answer}=result
+ const {all,service,contacts,gaps,...answer}=result
  await store.batch([
   store.prepare('INSERT INTO dry_runs(id,ran_at,monitor_ids,result) VALUES(?,?,?,?)').bind(id,now,JSON.stringify([...new Set([...cases.flatMap(c=>c.monitorId?[c.monitorId]:[]),...old.outages.flatMap(o=>o.monitorIds)])]),JSON.stringify(result)),
   store.prepare('DELETE FROM dry_runs WHERE id NOT IN(SELECT id FROM dry_runs ORDER BY ran_at DESC,id LIMIT ?)').bind(KEPT),

@@ -1,6 +1,6 @@
 // Run with node tests/recent-checks-browser.mjs. Set UPTIME_SCREENSHOTS to a directory to keep the cards.
 // As in alert-presentation-support.mjs, serve the console's shell, modules and styles from the working directory
-// to Chromium with read-only snapshots. No runner, sign-in or live target.
+// to Chromium with fictional API responses. No runner, sign-in or live target.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -132,8 +132,30 @@ try{
   assert.ok((await comparison.innerText()).includes(String(external.observations[0].canary.status)));
   await card.locator('#history-external').press('Enter');
   await capture('failures');
+
+  // Run now queues a manual check. Follow its id through the history poll and the refreshed list.
+  const manual={...slot('manual',start+6*minute+9000,pass,unavailable),manual:1};
+  const state=await page.locator('#monitor-state').innerText();
+  let queued=0;
+  await page.route(origin+api+'/run',route=>{
+   assert.equal(route.request().method(),'POST');
+   queued++;
+   answers[api+'/history']=[manual,...answers[api+'/history']];
+   return route.fulfill({json:{slotId:manual.id}});
+  });
+  await page.locator('#run-monitor').click();
+  const notice=page.locator('#action-notice[data-state="success"]');
+  await notice.waitFor({timeout:10000});
+  assert.equal(queued,1);
+  assert.equal(await notice.innerText(),'Unknown · Target passed from '+definition.assignments.east.networkLabel+' · '+blocked.external);
+  assert.ok(await notice.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  assert.deepEqual(await explanation(card.locator('#history-manual')),blocked);
+  await all.press('Enter');
+  assert.equal(await card.locator('[data-key="recent-manual"] .check-result.unknown').innerText(),'Unknown · manual');
+  assert.equal(await page.locator('#monitor-state').innerText(),state);
+  await capture('manual');
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('Recent checks passed at 1440, 390 and 320 px through reload, a gap and a new passing check.');
+ console.log('Recent checks passed at 1440, 390 and 320 px through reload, a gap, a new passing check and Run now.');
 }finally{await browser.close()}

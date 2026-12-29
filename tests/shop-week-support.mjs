@@ -143,7 +143,7 @@ export async function openShop({start,world,certificates,people,receiverDelay=()
    for(let due=(Math.floor(clock/(5*minute))+1)*5*minute;due<=to;due+=5*minute){await tick(due);for(let late=1;late<4&&due+late*minute<=to&&await waiting();late++)await tick(due+late*minute)}
    clock=Math.max(clock,to)+30_000;
   };
-  return {call,owner,page,tick,until,alerts,trace,tools,get db(){return db},restart,now:()=>clock,secondFactor:()=>completeSecondFactor(origin,cookie,fetcher,clock),
+  return {call,owner,page,tick,until,alerts,trace,tools,stateDirectory:join(directory,'state'),get db(){return db},restart,now:()=>clock,secondFactor:()=>completeSecondFactor(origin,cookie,fetcher,clock),
    async close(){await worker.dispose();await cleanupDirectory(directory)}};
  }catch(error){await worker?.dispose();await cleanupDirectory(directory);throw error}
 }

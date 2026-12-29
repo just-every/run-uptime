@@ -312,13 +312,15 @@ Notification credentials are encrypted with a key derived from the installation'
 
 Observation metadata and legacy development sign-in records are not deleted by age or count. Erasing an operator removes captures tied to that operator; `rer reset --yes` clears local captures with the installation. Operator erasure is explicit and separate from retention. Limits on views and archives are not a retention policy. Plan to watch storage over time: a hosted D1 database ends at 10 GB, or 500 MB on Cloudflare's free plan.
 
-A monitor that an agent made takes the most room, because the agent's authority is checked and recorded for every check. Uptime stores what is finished in less room, a few hundred rows every five minutes, after the checks and alerts of that minute:
+A monitor an agent made can take more room because Uptime checks and records the agent's authority on each scheduled check. An agent reading the results also adds audit records. Even with a fixed set of monitors, history keeps growing.
 
-- A passing check older than two days no longer has rows of its own. It is stored with its uptime record, and history, uptime, response times and archives read as before. The newest day of each monitor, and every check that failed, needed a second attempt or belongs to an alert, keeps its rows.
-- The hand-over of a check to its runner gives up its copy of the instructions after a day, and goes after 31 days. A repeated request is still recognised for 30 days.
-- The audit entry of a new check keeps the policy rules that could decide it, not a copy of the whole policy. No audit entry is removed, and those that an earlier version wrote stay as they are.
+- Uptime can pack an eligible passing Worker check into its availability record after two days. You can still read its attempts, timing and results. The newest day of each monitor's separate check rows stays in place. Failed checks, retries and checks linked to alerts keep their rows.
+- A delivered handover to a runner can give up its duplicate instructions after one day and its remaining row after 31 days. A completed agent request with a repeatable result has a 30-day replay window. After that, repeating the request can start new work.
+- Automatic cleanup keeps both the agent's decision history and Uptime's permanent audit. New agent reads and autonomous scheduled checks keep the policy rules that could decide them. Earlier audit entries retain the policy evidence originally recorded. The installation holds the agent's records locally. The product backup includes Uptime's audit and erasure receipts.
 
-After an update an old installation shrinks this way over days. The database file itself does not get smaller: the room is used again for new history.
+These ages are eligibility thresholds. Packing and handover cleanup run in small batches every five minutes after the checks and alerts. They wait an extra day for work to collect, and a backlog can take longer. The database can reuse space without shrinking the file.
+
+Ask an owner-authorized agent for `uptime.storage.read` at regular intervals and compare `databaseBytes` over time. The table estimates are upper bounds. A single availability row can hold hundreds of checks. Allow room for failures and busier periods, check your plan's limit and verify backups before space runs low. Reducing check frequency saves space at the cost of slower detection.
 
 ## Resumable chunk transfers
 

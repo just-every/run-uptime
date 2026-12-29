@@ -50,7 +50,9 @@ const failureText=groups=>groups.map(g=>`${g.what} from ${joinNames(g.locations)
 // "Passed in 120 ms from Brisbane and Back office", "Failed: returns 404 (expected 200) from Brisbane".
 export function checkOutcome(slot,name){
  const attempts=latestAttempts(slot),where=joinNames([...new Set(attempts.map(o=>name(o.probe)))]);
- if(checkResultSummary(slot).state==='passed')return `Passed in ${duration(Math.max(...attempts.map(o=>o.durationMs??0)))} from ${where}`;
+ const summary=checkResultSummary(slot);
+ if(summary.state==='passed')return `Passed in ${duration(Math.max(...attempts.map(o=>o.durationMs??0)))} from ${where}`;
+ if(summary.comparison)return `${summary.label} · Target passed from ${where} · ${summary.comparison}`;
  const failure=failureOf(slot,name);
  return failure.length?`Failed: ${failureText(failure)}`:`Couldn’t run from ${where||'any location'}`;
 }

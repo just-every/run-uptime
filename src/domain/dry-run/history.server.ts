@@ -1,5 +1,6 @@
 import type {Bindings} from '../control.server.ts'
 import {watchedTarget} from '../pingdom-move/watched.ts'
+import {BUCKET_REACH,quietKeys} from '../quiet-checks.ts'
 import {ReportInputError} from '../reports/period.ts'
 import {refuse,sourceInstant,sourceText} from '../source-history/model.ts'
 import {FAILURES,type Failed} from './failures.ts'
@@ -21,9 +22,15 @@ export type History={service:string;outages:OldOutage[];outside:number;
 
 /** Monitors whose incidents this installation raises itself. Followed services raise dependency notices instead. */
 export async function comparableMonitors(env:Bindings):Promise<Watched[]>{
- const rows=await env.DB.prepare(`SELECT m.id,m.definition,m.next_due,json_extract(m.edit_definition,'$.name') AS name,json_extract(m.edit_definition,'$.enabled') AS enabled,
-   (SELECT due_at FROM slots s INDEXED BY slots_monitor WHERE s.monitor_id=m.id AND s.manual=0 ORDER BY s.due_at LIMIT 1) AS first_check
-  FROM checking_monitors m WHERE NOT EXISTS(SELECT 1 FROM followed_services f WHERE f.monitor_id=m.id) ORDER BY m.id`).all<any>()
+ // Maintenance can pack even the first pass. Buckets of different widths can overlap, but no check
+ // in the oldest bucket can be as late as its start plus BUCKET_REACH. Also include the pending tail.
+ const firstBuckets=`b.starts_at<(SELECT MIN(starts_at) FROM availability_buckets WHERE monitor_id=watched.id)+${BUCKET_REACH}`
+ const rows=await env.DB.prepare(`SELECT watched.id,watched.definition,watched.next_due,json_extract(watched.edit_definition,'$.name') AS name,json_extract(watched.edit_definition,'$.enabled') AS enabled,
+   (SELECT MIN(due_at) FROM (
+     SELECT (SELECT due_at FROM slots s INDEXED BY slots_monitor WHERE s.monitor_id=watched.id AND s.manual=0 ORDER BY s.due_at LIMIT 1) AS due_at
+     UNION ALL SELECT due_at FROM (${quietKeys('watched.id',firstBuckets)})
+   )) AS first_check
+  FROM checking_monitors watched WHERE NOT EXISTS(SELECT 1 FROM followed_services f WHERE f.monitor_id=watched.id) ORDER BY watched.id`).all<any>()
  return rows.results.map(row=>({id:row.id,definition:JSON.parse(row.definition),enabled:Boolean(row.enabled),name:row.name,nextDue:row.next_due,firstCheckAt:row.first_check}))
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {ago} from '../public/console-format.js';
 import {statusCard} from '../public/monitor-status-line.js';
+import {checkOutcome} from '../public/monitor-status.js';
 import {checkResultSummary} from '../public/monitor-timeline.js';
 import {windowMetrics} from '../src/domain/availability.server.ts';
 
@@ -68,3 +69,18 @@ assert.notEqual(mixed.comparison,externalMissing.comparison);
 assert.notEqual(mixed.comparison,externalFailure.comparison);
 assert.deepEqual(summary({...failed,canary:unavailable},retry),mixed);
 assert.equal(summary({...failed,canary:unavailable},{...retry,canary:unavailable}).comparison,externalMissing.comparison);
+
+// Run now uses the same decision as Recent checks, including external evidence from earlier attempts.
+const feedback=(...observations)=>checkOutcome({manual:1,status:'complete',observations},()=>'Practice');
+const notice=comparison=>'Unknown · Target passed from Practice · '+comparison;
+assert.equal(feedback(blocked),notice('External check could not run'));
+assert.equal(feedback({...pass,canary:{outcome:'target_failure',status:503}}),notice('External check failed'));
+assert.equal(feedback(missing),'Couldn’t run from Practice');
+assert.match(feedback({...failed,canary:unavailable}),/^Failed: .* from Practice$/);
+const rejected={...failed,status:503,checks:[{assertion:'status',pass:false}],canary:unavailable};
+assert.equal(feedback(rejected),'Failed: returns 503 (expected 200) from Practice');
+assert.equal(feedback({...rejected,attempt:1},pass),feedback(rejected));
+assert.equal(feedback({...pass,durationMs:125,canary:pass}),'Passed in 125 ms from Practice');
+assert.equal(feedback({...retry,durationMs:75},{...failed,canary:pass}),'Passed in 75 ms from Practice');
+for(const attempts of [[retry,{...failed,canary:unavailable}],[{...failed,canary:unavailable},retry]])
+ assert.equal(feedback(...attempts),notice(mixed.comparison));
