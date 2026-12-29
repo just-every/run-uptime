@@ -92,7 +92,7 @@ export const apiRoutes:readonly Route[]=[
  {method:'GET',path:'/api/monitors/:id/history',params:id,body:'none'},
  {method:'GET',path:'/api/monitors/:id/incidents',params:id,body:'none'},
  {method:'GET',path:'/api/monitors/:id/revisions',params:id,body:'none'},
- ...['uptime','report','response-times'].map(suffix=>({method:'GET',path:`/api/v1/monitors/:id/${suffix}`,params:id,query:reportQuery,body:'none' as const})),
+ ...['uptime','report','response-times'].map(suffix=>({method:'GET',path:`/api/v1/monitors/:id/${suffix}`,params:id,query:{...reportQuery,checks:(value:string)=>value==='1'},body:'none' as const})),
  {method:'POST',path:'/api/monitors/:id/run',params:id,body:'empty'},
  {method:'POST',path:'/api/monitors/:id/erase',params:id,body:'object'},
  {method:'GET',path:'/api/runners',body:'none'},

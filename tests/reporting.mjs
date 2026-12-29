@@ -1,4 +1,5 @@
 import {historyFixture,applyHistoryFixture,assertHistoryReport} from './source-history-support.mjs';
+import {proveLatencyChecks} from './report-latency-support.mjs';
 import {proveReportPartitions} from './report-partition-support.mjs';
 import {proveRecurringReports} from './report-recurrences-support.mjs';
 import assert from 'node:assert/strict';
@@ -152,6 +153,22 @@ try{
   .map(async query=>(await get('report',query)).json()));
  assert.deepEqual([...left.latency.series,...right.latency.series],whole.latency.series);
  assert.deepEqual(whole.latency.series.map(p=>[p.at,p.location,p.meanMs]),[[start,'local-a',100],[firstFailure,'local-b',200]]);
+ // A 503 is a failure without a timeout. Its passing peer and a later
+ // successful retry stay passes, even though their slots were not passing.
+ const detailed=async(a,b,options={})=>(await get('response-times',range(a,b,{checks:'1',...options}))).json();
+ const pair=await detailed(start,stop);
+ assert.deepEqual(pair.statistics,whole.latency.statistics);
+ assert.deepEqual(pair.series.map(p=>[p.check.outcome,p.check.status,p.check.timeoutRecorded]),[['target_failure',503,false],['pass',200,false]]);
+ assert.deepEqual([...(await detailed(start,cut)).series,...(await detailed(cut,stop)).series],pair.series);
+ assert.equal((await detailed(start,cut,{bucket:'1d'})).results.slowestPass,null);
+ const retry=await detailed(from+30*minute,from+31*minute,{location:'local-a'});
+ assert.deepEqual(retry.series.map(p=>[p.meanMs,p.check.attempt,p.check.outcome]),[[50,1,'pass']]);
+ assert.equal(retry.results.slowestPass.slotId,id+':20');
+ const tie=await detailed(earlier,earlier+minute,{bucket:'1h'});
+ assert.deepEqual([tie.results.passed,tie.results.slowestPass.location],[2,'local-a']);
+ assert.equal((await get('response-times',range(start,stop,{checks:'yes'}))).status,400);
+ const imported=await get('response-times',range(start,stop,{checks:'1',source:'UptimeRobot'}));
+ assert.equal(imported.status,400);assert.match((await imported.json()).error,/UptimeRobot/);
  assert.deepEqual([left,right,whole].map(r=>[r.latency.statistics.count,r.latency.statistics.p50Ms,r.latency.statistics.p95Ms]),
   [[1,100,100],[1,200,200],[2,100,200]]);
  assert.deepEqual([left,right,whole].map(r=>[r.availability.upMs,r.availability.notPassingMs,r.incidentSummary.durationInPeriodMs]),
@@ -279,6 +296,7 @@ try{
  const firstPage=await incidentPage({}),nextPage=await incidentPage({cursor:firstPage.nextCursor});assert.equal(firstPage.items.length,1);assert.equal(nextPage.items.length,1);assert.notEqual(firstPage.items[0].id,nextPage.items[0].id);
  const causePage=await incidentPage({rootCause:'hosting-provider'});assert.equal(causePage.items[0].id,'outage:trigger');assert.equal(causePage.nextCursor,null);
  assert.equal((await fetch(origin+'/api/v1/incidents?limit=101',{headers:{cookie}})).status,400);
+ await proveLatencyChecks({origin,db,definition});
  worker=await proveScheduledReports({worker,persist,origin,cookie,id,params,report});
  await proveReportPartitions();
  await proveRecurringReports();

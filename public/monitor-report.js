@@ -1,6 +1,6 @@
 import {escape} from './console-format.js';
 import {firstMount,patch} from './dom-patch.js';
-import {renderReport,renderSeries,renderIncidents} from './report-render.js';
+import {renderReport,renderSeries,renderIncidents,peakPage} from './report-render.js';
 import {renderJobRuns} from './report-jobs.js';
 import {installationZone,zoneChoices} from './installation-zone.js';
 import {locationNamer} from './monitor-rules.js';
@@ -9,7 +9,7 @@ const periods=[['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days
 
 // The monitor keeps only the short entry control. Detailed filters and the
 // generated snapshot belong to a full-width view of its authenticated document.
-export const reportControl=monitor=>`<form id="monitor-report-control" class="report-control" data-owned="${escape(monitor.id)}"><label for="report-period">Period<select id="report-period" name="period">${options(periods)}</select></label><button id="report-generate" class="primary" type="submit">Generate report</button></form>`;
+export const reportControl=monitor=>`<form id="monitor-report-control" class="report-control" data-owned="${escape(monitor.id)}"><p>Compare response times by location and find the slowest passing check in a period report.</p><label for="report-period">Period<select id="report-period" name="period">${options(periods)}</select></label><button id="report-generate" class="primary" type="submit">Generate report</button></form>`;
 export function mountReportControl(area,monitor){
  const form=area.querySelector('#monitor-report-control');if(!firstMount(form))return;
  form.elements.period.addEventListener('change',()=>{
@@ -75,6 +75,9 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
  const endpoint=`/api/v1/monitors/${encodeURIComponent(monitor.id)}/report`;
  const showError=problem=>{error.textContent=problem instanceof Error?problem.message:String(problem);error.hidden=false};
  const field=name=>form.elements.namedItem(name);
+ const addLocation=id=>{
+  if(!Array.from(field('location').options).some(option=>option.value===id))field('location').add(new Option(probeName(id),id));
+ };
  const categories=!monitoringOnly&&api('/api/incident-settings').then(settings=>{
   for(const category of settings.categories)field('rootCause').add(new Option(category.label,category.id));
  },showError);
@@ -127,19 +130,18 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
   };
   feedback('Generating report…',true);
   try{
-   const report=await api(`${endpoint}?${submitted}`);
+   const report=await api(`${endpoint}?${submitted}&checks=1`);
    if(!panel.isConnected||keepNewerEdits())return;
    const label=(name,value)=>Array.from(field(name).options).find(option=>option.value===value).label;
    const markup=renderReport(report,label('bucket',report.latency.bucket),label('rootCause',report.rootCauseFilter??''));
+   const focus=location.hash==='#report-response-times'?'#report-response-times':'#report-title';
    // Back and reload should request the last successful selection, never a draft.
    history.replaceState(history.state,'',`?view=report&${submitted}`);
    snapshot=report;applied=submitted;seriesPage=0;incidentPage=0;jobsPage=0;results.innerHTML=markup;
-   for(const id of report.latency.availableLocations){
-    if(!Array.from(field('location').options).some(option=>option.value===id))field('location').add(new Option(probeName(id),id));
-   }
+   for(const id of report.latency.availableLocations)addLocation(id);
    feedback('Report generated.');
    filters.open=false;
-   const heading=results.querySelector('h2');heading.tabIndex=-1;heading.focus();
+   const heading=results.querySelector(focus);heading.tabIndex=-1;heading.focus();
   }catch(problem){
    if(keepNewerEdits())return;
    filters.open=true;
@@ -150,9 +152,12 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
  results.addEventListener('click',async event=>{
   const button=event.target.closest('button[data-report-action]');if(!button||!snapshot)return;
   const action=button.dataset.reportAction;
-  if(action==='series-prev'||action==='series-next'){
-   seriesPage+=action==='series-next'?1:-1;results.querySelector('#report-series').innerHTML=renderSeries(snapshot,seriesPage);
-   focusReportPage(results,action);return;
+  if(action==='series-prev'||action==='series-next'||action==='series-peak'){
+   seriesPage=action==='series-peak'?peakPage(snapshot.latency):seriesPage+(action==='series-next'?1:-1);
+   results.querySelector('#report-series').innerHTML=renderSeries(snapshot,seriesPage);
+   if(action==='series-peak')results.querySelector('#report-peak-row').focus();
+   else focusReportPage(results,action);
+   return;
   }
   if(action==='incidents-prev'||action==='incidents-next'){
    incidentPage+=action==='incidents-next'?1:-1;results.querySelector('#report-period-incidents').innerHTML=renderIncidents(snapshot,incidentPage);
@@ -169,7 +174,7 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
    if(action==='json')saveBlob(new Blob([JSON.stringify(snapshot,null,2)+'\n'],{type:'application/json'}),filename+'.json');
    if(action==='csv'||action==='pdf'){
     const {period,latency}=snapshot;
-    const params=new URLSearchParams({period:'custom',from:String(period.from),to:String(period.to),timeZone:period.timeZone,bucket:latency.bucket,location:latency.location,format:action});
+    const params=new URLSearchParams({period:'custom',from:String(period.from),to:String(period.to),timeZone:period.timeZone,bucket:latency.bucket,location:latency.location,format:action,checks:'1'});
     if(snapshot.rootCauseFilter)params.set('rootCause',snapshot.rootCauseFilter);
     if(period.slaTargetPercent!==null)params.set('sla',String(period.slaTargetPercent));
     const response=await fetch(`${endpoint}?${params}`,{headers:{Accept:action==='pdf'?'application/pdf':'text/csv'},signal:AbortSignal.timeout(30000)});
@@ -190,6 +195,10 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
   if(!panel.isConnected)return;
   filters.hidden=false;
  }
+ // A saved report or a bucket can name a probe retired since the check.
+ // Its recorded assignment comes from the report, never today's location.
+ const savedLocation=initial.get('location');
+ if(/^local-[abc]$/.test(savedLocation))addLocation(savedLocation);
  for(const name of ['period','timeZone','from','to','location','bucket','rootCause','sla']){
   if(initial.has(name))field(name).value=initial.get(name);
  }

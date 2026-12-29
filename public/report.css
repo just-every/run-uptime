@@ -34,14 +34,23 @@
 .report-chart text { fill: var(--muted); font-size: 13px; }
 .report-chart-axis { stroke: var(--line-strong); fill: none; }
 .report-chart-points { fill: var(--ink); }
+.report-chart-points .report-peak { fill: var(--green); stroke: var(--ink); stroke-width: 1px; }
+.report-chart-points .report-nonpass { fill: var(--rose-text); }
+.report-outcomes { background: var(--ground); padding: 14px; border-radius: 10px; }
+.report-outcomes button { margin-top: 8px; }
+.report-check-id { margin-top: 4px; }
+.report-check-id summary { cursor: pointer; }
+.report-check-id code { white-space: normal; overflow-wrap: anywhere; }
+#report-peak-row:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
 .report-chart-points line { stroke: var(--ink); stroke-opacity: .5; stroke-width: 2px; }
 .report-chart-range { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .report-chart-range time:last-child { text-align: right; }
 #report-series td small { display: block; color: var(--muted); margin-top: 4px; }
 @container table-wrap (min-width: 760px) {
- #report-series th:first-child { width: 26%; }
- #report-series th:nth-child(3) { width: 10%; }
- #report-series th:nth-child(5) { width: 19%; }
+ #report-series th:first-child { width: 22%; }
+ #report-series .report-buckets th:nth-child(3) { width: 9%; }
+ #report-series .report-buckets th:nth-child(5) { width: 17%; }
+ #report-series th:last-child { width: 24%; }
 }
 .report-table-wrap { container: table-wrap / inline-size; min-width: 0; }
 .report-table-wrap .ui-table { font-size: 13px; table-layout: fixed; }

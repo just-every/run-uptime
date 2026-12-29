@@ -12,7 +12,10 @@ function addSample(values:Histogram,value:number){
 }
 
 /** One counted response time: the final result of a selected check location in a valid scheduled check. */
-export type LatencySample={slot:string;probe:string;at:number;duration:number;locationLabel?:string}
+export type LatencySample={
+  slot:string;revision:number;dueAt:number;intervalMs:number;slotPassed:boolean
+  probe:string;at:number;duration:number;locationLabel?:string
+}
 
 /** Nearest-rank statistics of a list of response times. */
 export function durationStatistics(durations:Iterable<number>):LatencyStatistics{
@@ -113,7 +116,8 @@ export async function summarizeAvailability(buckets:AvailabilityBuckets,from:num
       if(sample){
         // A probe ID can be reassigned. Only its own check revision names this sample.
         const assigned=revision.definition.assignments?.[probe]
-        sample({slot:id,probe,at,duration:elapsed,locationLabel:assigned?.region?regionLabel(assigned.region):assigned?.networkLabel})
+        sample({slot:id,revision:revisionNumber,dueAt,intervalMs:interval,slotPassed:!!passing,
+          probe,at,duration:elapsed,locationLabel:assigned?.region?regionLabel(assigned.region):assigned?.networkLabel})
       }
     }
   }

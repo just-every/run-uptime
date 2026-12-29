@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "75f8337e09b53f2c5b9e9fc8041c311df53e18c8588332ca600d45fe7e5edf29",
+      "sha256": "78ffa1b21f54509095a7435f981ccb7f5ed74f63f6092cdafcb6f8d5ed78a808",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -731,7 +731,7 @@
       "executable": false
     },
     "docs/read-api.md": {
-      "sha256": "fb8835ffe6cdae63715f857711be41fb2a7a8864d4640f6afcf6a623fa7f04e6",
+      "sha256": "99843422e85f75d58b69aa27b986fe9c5c1ad80b79bdda0b0c5e7315aad20ae3",
       "executable": false
     },
     "docs/resilient-monitoring.md": {
@@ -1719,7 +1719,7 @@
       "executable": false
     },
     "public/monitor-report.js": {
-      "sha256": "13ffefce6a21f6a64b0edf448c8e3475408bb13d3838ec32abcc579fd1c26914",
+      "sha256": "1b73b51de89201583bb8f23039393928f39843ba19f73d81e69c989cd464a11f",
       "executable": false
     },
     "public/monitor-rule-edit.js": {
@@ -1791,11 +1791,11 @@
       "executable": false
     },
     "public/report-render.js": {
-      "sha256": "1bccb8688e97bf006862c03775d2d50544ca5491cc4bc6180fd3972d965bc636",
+      "sha256": "76fa172402a3ac847378620f2d487d542d51845a1e565908bcc24ad31aae0e55",
       "executable": false
     },
     "public/report.css": {
-      "sha256": "155fc8927799aee80b7049ad280006f2e864b453929be644051fb24178d5272b",
+      "sha256": "2fe226edb01373af86e001ab4a8cf0be688522497accde14d6a3619f5a95372a",
       "executable": false
     },
     "public/rer-theme.css": {
@@ -6515,7 +6515,7 @@
       "executable": false
     },
     "src/domain/availability-rollup.ts": {
-      "sha256": "18f5756e32c1d4fa0b2c8ff05412f9599a1cdc2b1fbe80599bd7ac37b8075ada",
+      "sha256": "f984bc08a125624f604e4f41f994a8700e0a70dea0fbd65b1b3e1f7ceb90794a",
       "executable": false
     },
     "src/domain/availability.server.ts": {
@@ -7699,7 +7699,7 @@
       "executable": false
     },
     "src/domain/read-api-openapi.ts": {
-      "sha256": "2115d2a33458d7f91f364dcedd8741d118aa6ea778bc048d9a602202c112cb07",
+      "sha256": "478124a46faa22e111a5587d3e22d3f2b99b0444d07f2a2fd30e21800d8d30aa",
       "executable": false
     },
     "src/domain/read-api/bulk.server.ts": {
@@ -7747,11 +7747,11 @@
       "executable": false
     },
     "src/domain/reports/evidence.server.ts": {
-      "sha256": "89beec2de12bda21eca49446884201d5c2ab798b61029f42fd0ed0d794f83a9e",
+      "sha256": "bab99d5682e79938d658d4db33e0de45f6c164b268a5114ee4a456ae42bdddb0",
       "executable": false
     },
     "src/domain/reports/export.ts": {
-      "sha256": "ac61cd01f85f9e55414c5b3bdefa2b6d3901af330f0350ad80d4c207c5a79117",
+      "sha256": "41125f9c12b10a3aed6566bfa5b71b4c580e0f64c1f7f35b270b877f9ab3633d",
       "executable": false
     },
     "src/domain/reports/flow-profiles.server.ts": {
@@ -7766,12 +7766,16 @@
       "sha256": "9264b8927cc7a77fc9cd5ea4f92ec7dff8709a58d38979c8e489ff213951a801",
       "executable": false
     },
+    "src/domain/reports/latency-checks.server.ts": {
+      "sha256": "16e5b2b8b6bd3b972c111b3d2bbc38251bc4c8be854e37f254f240543682be07",
+      "executable": false
+    },
     "src/domain/reports/latency-series.ts": {
-      "sha256": "3a2a0fc4200aea126f4a28aec03d231bec1bc1a203b04b7d200ab0d9176cffec",
+      "sha256": "c575b8e08ae8766ae4365af6a0250714b969b924623ab9849beb2af8dd23c63a",
       "executable": false
     },
     "src/domain/reports/latency.server.ts": {
-      "sha256": "c09103cd4982cc907884193e9dfafd4f9a3efb6931d4fdb0526984e75b3772f4",
+      "sha256": "a07dbf539fbc5334e8947b78fef0d838f71ea25ed4ad1ee74a7ce78da4eadc81",
       "executable": false
     },
     "src/domain/reports/pdf-layout.ts": {
@@ -7779,7 +7783,7 @@
       "executable": false
     },
     "src/domain/reports/pdf.ts": {
-      "sha256": "fe602f695fd84f119e7b37eb4693873f21c4866b807db735317e9ff114845d4d",
+      "sha256": "7bb18b27159aaff4558f35d2dce2db1b3bea3ebc75bbcf2ab4cbf358ef68f1bf",
       "executable": false
     },
     "src/domain/reports/period.ts": {
@@ -7807,7 +7811,7 @@
       "executable": false
     },
     "src/domain/request-boundary.ts": {
-      "sha256": "53286486c52bcd69325f97aca5fd9a80a6fc9cdfd8866821c275e92c4c413dd1",
+      "sha256": "c389be3558d8e18dcec016c7adecb2a1ca8f28032b8384e5fb96a76f89d8dd79",
       "executable": false
     },
     "src/domain/rer-cutover-status.server.ts": {
@@ -10570,6 +10574,10 @@
       "sha256": "d56e77484f9d91bf87a2e249eca877d55df0de29a6a6608d92a5a638d87c0ab2",
       "executable": false
     },
+    "tests/report-latency-support.mjs": {
+      "sha256": "402d338c8b9f8ce9392fdb9d291bcdc8e4cc704e3e4d068d2b1fc518afb9a3cb",
+      "executable": false
+    },
     "tests/report-partition-support.mjs": {
       "sha256": "8e2428fefe4f9167892b88cd32f827d1bd04a3c16f94df4adfac32db3d482424",
       "executable": false
@@ -10591,7 +10599,7 @@
       "executable": false
     },
     "tests/reporting.mjs": {
-      "sha256": "bcc2cd5479b2a9e5c3aadaf0cc4ba1c3aea3b5b83bcfdf7c3af4fa25c5bb7f84",
+      "sha256": "cd2d1e6bcf30bdc1038a4b1efc41a4dfce6225a6718bfa598c2c61a4ae1e4c03",
       "executable": false
     },
     "tests/resilience/port-collision.mjs": {

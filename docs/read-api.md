@@ -94,6 +94,13 @@ Use the same monitor, period, zone, location and resolution when comparing [a mo
 
 Each location contributes its final target response from a complete, valid scheduled check. A required external check can finish later, even after the period ends. It validates the slot without adding a sample or moving the start of coverage. Coverage starts when the last selected target finishes, even if you filter response times to one location.
 
+For the same check details as the console, add `checks=1` to a per-monitor `/response-times`, `/report` or `/uptime` request. This option applies to native scheduled evidence. A `/response-times` request for imported UptimeRobot samples cannot include it. Omitting it keeps the existing format.
+
+- The latency object and each grouped point include `results`. The counts `passed`, `failed` and `unknown` add up to the sample count. `timeouts` is the subset of failures with a recorded timeout. A missing sample contributes to none of these counts. Percentiles and maximum still use all eligible samples.
+- `results.slowestPass` gives `durationMs`, completion time `at`, `slotId`, `revision`, probe ID `location` and the recorded `locationLabel` when available. The earliest completion wins a tie, then probe ID and slot ID. With no recorded pass, this field is `null`.
+- At `bucket=raw`, match each point's `location` with its `check.slotId` and `check.revision`. The check also gives the zero-based `attempt` (the console counts from one), `outcome` (`pass` or `target_failure`), HTTP `status` and `timeoutRecorded`. Unavailable details are `null`. A failed peer or an earlier retry can affect scheduled coverage even when this attempt passed.
+- CSV keeps the numeric rows. Match `latency_check` rows by completion and probe for raw data, or `latency_results` and `latency_slowest_pass` by UTC bucket for grouped data. The latter names the passing probe and gives its actual `completedAt` in milliseconds. `assignedLocation` is the label saved with that check.
+
 For unchanged evidence, add sample counts and observed milliseconds across adjacent periods. A late result can change an earlier report when you run it again. A bucket can straddle the split, so its row can appear in both reports. Recompute percentiles from the combined samples and uptime from the total healthy and observed milliseconds.
 
 | View | How to read a response-time row |
