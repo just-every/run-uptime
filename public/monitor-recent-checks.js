@@ -1,5 +1,5 @@
 import {escape,duration,humaneDuration} from './console-format.js';
-import {locationNamer,checkLabel,checkReason} from './monitor-rules.js';
+import {locationNamer,checkLabel,checkReason,confirmationRule} from './monitor-rules.js';
 import {checkAge,latestAttempts,clock as shortClock,dayClock} from './monitor-status.js';
 import {checkResultSummary,slotEntry} from './monitor-timeline.js';
 import {traceMarkup} from './flow-panel.js';
@@ -67,7 +67,9 @@ function slotMeta(row,revision,name){
 }
 function slotRow(row,revision,runners,now){
  const s=row.slot,name=locationNamer(s.definition,runners);
- return `<details ${rowData(row,` data-key="slot-${escape(s.id)}" data-slot="${escape(s.id)}" data-due="${s.due_at}"`)}><summary id="history-${escape(s.id)}">${timeCell(escape(clock(row.effectiveTime)),row.effectiveTime,now)}${hiddenDot}${slotResult(row)}${hiddenDot}<span class="slot-meta">${slotMeta(row,revision,name)}</span></summary><div class="slot-attempts">${(s.observations??[]).map(o=>attemptMarkup(o,name,s.definition,now)).join('')}</div></details>`;
+ const rule=s.manual?'<p>Manual checks never open or recover incidents.</p>'
+  :row.result==='failed'?`<p>${escape(confirmationRule(s))}${s.definition?.retries?' Retries are part of the same check.':''}</p>`:'';
+ return `<details ${rowData(row,` data-key="slot-${escape(s.id)}" data-slot="${escape(s.id)}" data-due="${s.due_at}"`)}><summary id="history-${escape(s.id)}">${timeCell(escape(clock(row.effectiveTime)),row.effectiveTime,now)}${hiddenDot}${slotResult(row)}${hiddenDot}<span class="slot-meta">${slotMeta(row,revision,name)}</span></summary><div class="slot-attempts">${rule}${(s.observations??[]).map(o=>attemptMarkup(o,name,s.definition,now)).join('')}</div></details>`;
 }
 // A missed or overdue check, or a run of them collapsed into one row with its range and count. There is nothing to
 // open, so a row is not a disclosure.

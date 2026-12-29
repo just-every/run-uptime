@@ -30,11 +30,18 @@ export function loadPage(page){
    // The Incidents fold opens itself while an incident is open (U21 D7), once for each incident, and stays closed once closed.
    const open=list.find(i=>i.endedAt===null);
    if(open&&page.ui.incident!==open.key){page.ui.incident=open.key;openFold(page,'incidents')}
-  },()=>readFailure(area.querySelector('#monitor-incidents'),'incident history',readers.incidents)),
+  },()=>{
+   // A failed refresh is different from a successful empty list. Later reads
+   // redraw the whole page and must not restore the previous answer over Retry.
+   seen.incidents=null;seen.since=undefined;
+   readFailure(area.querySelector('#monitor-incidents'),'incident history',readers.incidents);
+   page.draw();
+  }),
   history:()=>read(page,'history',()=>Promise.all([api(`/api/monitors/${key}/history`),api(`/api/monitors/${key}/revisions`)]),([slots,revisions])=>{
    const now=Number.isSafeInteger(page.data.now)?page.data.now:Date.now(),timeline=buildTimeline({slots,now,monitor:page.m,revisions});
    seen.historyFailed=false;seen.timeline=timeline;seen.slots=slots;seen.revisions=revisions;
-   const failed=slots.filter(s=>!s.manual&&checkResultSummary(s).state==='failed').sort((a,b)=>b.due_at-a.due_at)[0];
+   const failures=slots.filter(s=>!s.manual&&checkResultSummary(s).state==='failed').sort((a,b)=>b.due_at-a.due_at),failed=failures[0];
+   seen.failedSlot=failures.find(s=>s.status==='complete');
    seen.failure=failed?failureOf(failed,locationNamer(failed.definition,runners)):null;
    seen.start=revisions.length?Math.min(...revisions.map(r=>r.start)):undefined;
    const complete=slots.filter(s=>!s.manual&&s.status==='complete').sort((a,b)=>b.due_at-a.due_at);
@@ -46,9 +53,9 @@ export function loadPage(page){
    }
   },()=>{
    // Keep Retry in place on hash changes until a successful read replaces the last answer.
-   seen.historyFailed=true;
+   seen.historyFailed=true;seen.failedSlot=null;
    readFailure(area.querySelector('#raw-history'),'recent checks',readers.history);
-   if(page.ui.check)followLink(page);
+   page.draw();
   }),
   route:()=>optional('route',`/api/monitors/${key}/alert-route`,route=>{seen.route=route}),
   slow:()=>optional('slow',`/api/monitors/${key}/slow-policy`,policy=>{seen.slow=policy.status}),

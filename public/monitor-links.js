@@ -64,6 +64,12 @@ export function followLink(page){
   ui.hash=null;bringIntoView(page,openFold(page,target));
   return;
  }
+ // A failed incident read cannot decide whether the linked record exists.
+ // Show Retry once and leave the link pending until a successful answer.
+ if(target.startsWith('incident-')&&page.seen.incidents===null){
+  if(!ui.mounted.has('incidents')){ui.probing=false;bringIntoView(page,openFold(page,'incidents'))}
+  return;
+ }
  const element=document.getElementById(target);
  if(!element||!area.contains(element)){
   if(!ui.probing&&page.folds.some(f=>!f.always&&!ui.mounted.has(f.id))){ui.probing=true;queueMicrotask(()=>page.draw())}

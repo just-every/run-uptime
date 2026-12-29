@@ -48,6 +48,23 @@ export function agreementRule(m,runners=[]){
  if(networks.size<2)return host?`Fails from ${checkedFrom(d,runners)[0]} while ${host} still loads there`:`Fails from ${checkedFrom(d,runners)[0]}`;
  return host?`Fails from 2 locations, or from 1 while ${host} still loads there`:'Fails from 2 locations';
 }
+// Describe the requirement saved with a check. The recent history is bounded,
+// so it cannot establish a streak or explain every decision to open an incident.
+export function confirmationRule({revision,definition}){
+ const {alarm,confirmSlots}=definition??{};
+ if(!Number.isSafeInteger(revision)||(!alarm&&!Number.isSafeInteger(confirmSlots)))return 'The confirmation rule for this check is unavailable.';
+ let rule;
+ if(alarm){
+  const {failures,periods,periodMs}=alarm;
+  const window=periods===1?`one ${periodMs/1000} s period`:`each of ${periods} consecutive ${periodMs/1000} s periods`;
+  rule=`Revision ${revision} used a combined alarm. It required at least ${failures} failed scheduled check${failures===1?'':'s'} in ${window} aligned to the clock.`;
+ }else rule=`Revision ${revision} required ${confirmSlots} failed scheduled check${confirmSlots===1?'':'s in a row'} for confirmation.`;
+ if(definition.assignments&&definition.type!=='heartbeat')rule+=definition.probes?.length===1
+  ?' A failure counts only if the external check also passes.'
+  :' For a failure to count, two networks must agree or the external check must pass on the failing network.';
+ if(definition.maintenanceUntil||definition.maintenanceWindows?.length)rule+=' Maintenance can suppress new incidents.';
+ return rule;
+}
 // A measured status and the immutable rule it was checked against, shared by incident and attempt evidence.
 export function checkReason(check,observation,definition){
  return check.assertion==='status'&&Number.isInteger(observation?.status)&&definition?.assertions?.status!==undefined

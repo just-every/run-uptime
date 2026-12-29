@@ -63,13 +63,13 @@ export async function waitForCheck({api,id,slotId,name,limit=20000}){
  }
  return null;
 }
-// While the external check fails wherever the target fails, no outage is ever confirmed (src/domain/policy-evaluation.mjs), so
-// waiting changes nothing: say it, and what the owner can do. An outage confirmed before that has already been told.
+// An external check failing alongside the target limits what this check can
+// confirm. It says nothing about earlier incidents or alert delivery.
 function withoutExternal(m,seen,where){
  const failed=latestAttempts(seen.newest).filter(o=>o.outcome!=='pass');
- if(seen.since||m.definition.type==='heartbeat'||!failed.length||!failed.every(o=>o.canary&&o.canary.outcome!=='pass'))return null;
+ if(seen.historyFailed||m.definition.type==='heartbeat'||!failed.length||!failed.every(o=>o.canary&&o.canary.outcome!=='pass'))return null;
  const host=m.externalCheck?.url?hostOf(m.externalCheck.url):'the external check';
- return `Checks fail, but ${host} does not load from ${where} either, so no outage is confirmed and nobody is told. If ${host} is blocked there, choose another External check in Settings › General.`;
+ return `Checks fail, but ${host} does not load from ${where} either. These results alone can’t confirm an outage. If ${host} is blocked there, choose another External check in Settings › General.`;
 }
 // The status sentence. `seen` is what the page's own reads found: the newest failed scheduled check's failures and the open
 // incident's start. A running maintenance ends at the monitor read's maintenanceEndsAt: the latest end of its running windows
@@ -85,7 +85,10 @@ export function statusLine(m,{readUnavailable,data,seen={}}){
  switch(state.state){
   case 'Healthy':return checked?`Up · checked from ${where} ${ago(checked,now)}`:`Up · waiting for the next check from ${where}`;
   case 'Failing':return `Down${seen.since?` since ${dayClock(seen.since,now)}`:''}: ${seen.failure?.length?failureText(seen.failure):'the latest checks did not pass'}`;
-  case 'Degraded':return withoutExternal(m,seen,where)??'Some checks failed. Waiting to confirm.';
+  case 'Degraded':
+   if(seen.since)return 'Some checks failed. The incident is still open.';
+   if(seen.incidents===null)return 'Some checks failed. Incident history is unavailable.';
+   return withoutExternal(m,seen,where)??'Some checks failed. Waiting to confirm.';
   case 'Recovering':return `Passing again. Confirming recovery (${Math.min(state.recoveryStreak??0,d.recoverSlots)} of ${d.recoverSlots} checks).`;
   case 'Maintenance':return `In maintenance${m.maintenanceEndsAt>now?` until ${dayClock(m.maintenanceEndsAt,now)}`:''}`;
   case 'Unknown':return d.type==='heartbeat'?'Waiting for the job’s check-in. Uptime calls the job down if none arrives by its deadline.':checked?`Last checked ${ago(checked,now)} · not enough recent results to tell if it’s up or down · passing rates use only observed time.`:`Waiting for the first check from ${where}.`;

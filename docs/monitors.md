@@ -170,6 +170,16 @@ A hostname that does not resolve, because the name does not exist (NXDOMAIN) or 
 
 Target response bodies and request secrets are not stored. Observation metadata is never deleted automatically, so storage grows with time and is yours to look after.
 
+### Why did checks fail without an incident?
+
+Open **Incidents** on the monitor. If the list is empty, follow **A scheduled check failed** when shown, or expand a failed row under **Recent checks → All checks**. Read the rule saved with that check. **Up or down** shows the current rule, which may have changed.
+
+Suppose the rule required three failed scheduled checks in a row. A failure, a pass and two more failures leave the list empty. The pass broke the sequence. Retries belong to one check, and only failures that meet [failure agreement](#schedules-and-thresholds) count. A combined alarm uses its saved periods instead. Maintenance can suppress new incidents.
+
+For the next shift, report the observed results and times separately from any confirmation or recovery in **Incident evidence**. A manual pass cannot recover an incident. Time without evidence stays **Unknown**, even if the next check passes. An empty list cannot establish continuous uptime.
+
+**Unavailable** means the incident read failed. Use **Retry** before reporting what the list contains. If you have access to **Notes and follow-up**, check alert attempts and outcomes there. An incident alone cannot tell you who received an alert. Even acceptance by a provider cannot tell you whether a person saw it.
+
 ## How requests stay safe
 
 For public HTTP(S) targets, a private runner checks every DNS answer and every redirect hop, rejects unsafe or mixed addresses, and then pins the connection to the address it validated. The original host name and its certificate are still verified. Hosted checks run in the Cloudflare Worker: it validates every DNS answer and redirect hop the same way through Cloudflare DNS over HTTPS, but Workers cannot pin a connection, so the request itself relies on Cloudflare's outbound network, which does not reach private addresses. Downgrading from HTTPS is rejected, and a redirect to another origin drops credentials, custom headers, the body and any mutating method. Responses are limited to 64 KiB, and compressed responses are rejected.
