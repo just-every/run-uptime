@@ -1,5 +1,6 @@
 import {readSource,selectAvailability,selectIncidentSummary} from '../source-history/read-selection.ts'
 import {sourceSegments} from '../source-history/segments.server.ts'
+import {figureSource} from '../source-history/figure-source.ts'
 import {credentialMonitorFilter,type CredentialEnvironment} from '../api-keys/model.server.ts'
 import type { WindowMetrics } from '../availability.server.ts'
 import {configuredPeriod} from './configured-period.server.ts'
@@ -70,7 +71,7 @@ export async function monitorReport(env: CredentialEnvironment, id: string, para
     ...(!selected.selection ? {longestUnknown} : {}),
     sla: reportSla(availability, period.slaTargetPercent),
     latency, slow, incidents, rootCauseFilter, rootCauseGroups,
-    ...(sourceHistory?{sourceHistory}:{}),
+    ...(sourceHistory?{sourceHistory,figureSource:figureSource(sourceHistory,selection,period.timeZone)}:{}),
     ...(selected.selection?{sourceSelection:selected.selection,nativeAvailability,nativeIncidentSummary}:{}),
     ...(flowProfiles.length?{flowProfiles}:{}),
     ...(jobRuns?{jobRuns:jobRuns.runs}:{}),

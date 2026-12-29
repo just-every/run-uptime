@@ -731,7 +731,7 @@
       "executable": false
     },
     "docs/read-api.md": {
-      "sha256": "5fc9f04f771a200ed0ae1a6e78765579e11dfffe60de5c1c0d70607d8a2de5b3",
+      "sha256": "7386e8c193bffa742de13ba8511f6565be865f0de671d6dd75be1264027528b6",
       "executable": false
     },
     "docs/resilient-monitoring.md": {
@@ -751,7 +751,7 @@
       "executable": false
     },
     "docs/scheduled-reports.md": {
-      "sha256": "4840ecb10ee664472c57916e684124d95a9c6fba769d34daecdd1c20c0d466ca",
+      "sha256": "f6c8e7d31f41cbd9be87bc353afe4b9068357177d712e33d4272cb4527d2dc7f",
       "executable": false
     },
     "docs/security.md": {
@@ -1791,7 +1791,7 @@
       "executable": false
     },
     "public/report-render.js": {
-      "sha256": "76fa172402a3ac847378620f2d487d542d51845a1e565908bcc24ad31aae0e55",
+      "sha256": "969e7d07b473a25976e4b8a6e393603f89d5f516632068303eeed98f048026d5",
       "executable": false
     },
     "public/report.css": {
@@ -7703,11 +7703,11 @@
       "executable": false
     },
     "src/domain/read-api/bulk.server.ts": {
-      "sha256": "62aadeb6482e1a756757f23ace1749c587f34b634a57a26dded8667eb4ec7f23",
+      "sha256": "bf2b2abc0006ff0186085b06aa99edbaea821948b0650cd999d79c6d390716d7",
       "executable": false
     },
     "src/domain/read-api/csv.ts": {
-      "sha256": "d0e4af160c9ccf30666f7b94e8f8d26ff1216e99fee1e03da9d0fc0c26d1b5c3",
+      "sha256": "e4a57c233fbb201d75af4509f0c9620dd32fa230ecb6c4795d433319dda8a48a",
       "executable": false
     },
     "src/domain/read-api/monitors.server.ts": {
@@ -7751,7 +7751,7 @@
       "executable": false
     },
     "src/domain/reports/export.ts": {
-      "sha256": "41125f9c12b10a3aed6566bfa5b71b4c580e0f64c1f7f35b270b877f9ab3633d",
+      "sha256": "bbd2d49bad9f4a814082149ac0c858df60cda1e1b12bb6d969b77a555340c8c9",
       "executable": false
     },
     "src/domain/reports/flow-profiles.server.ts": {
@@ -7763,7 +7763,7 @@
       "executable": false
     },
     "src/domain/reports/index.server.ts": {
-      "sha256": "9264b8927cc7a77fc9cd5ea4f92ec7dff8709a58d38979c8e489ff213951a801",
+      "sha256": "38a04c1258dc3003a0a3a8d7ca833f61ed81915b74004a427757139a07798188",
       "executable": false
     },
     "src/domain/reports/latency-checks.server.ts": {
@@ -7783,7 +7783,7 @@
       "executable": false
     },
     "src/domain/reports/pdf.ts": {
-      "sha256": "7bb18b27159aaff4558f35d2dce2db1b3bea3ebc75bbcf2ab4cbf358ef68f1bf",
+      "sha256": "8362fb8456d7921c21b33fa7c9015c80be1eb66f904795c2a78ab9f74e0bd69e",
       "executable": false
     },
     "src/domain/reports/period.ts": {
@@ -7799,11 +7799,11 @@
       "executable": false
     },
     "src/domain/reports/schedules.server.ts": {
-      "sha256": "ed7bfc337eeccbc5427596db49826058207365d2b2b3bb67b2ff5e35d0038084",
+      "sha256": "c2593b5a3ea49e724a96088eab28292ce10623356f3f535f3e83a2f7dc1bc6f2",
       "executable": false
     },
     "src/domain/reports/service.server.ts": {
-      "sha256": "208abc616a3f2613a27227591608581b8ef4baf7357a3b745404f8cbae5df764",
+      "sha256": "fe6134ffcb95495931fdae0326d0f111d2c370e230edbcdd77e201d056f344f9",
       "executable": false
     },
     "src/domain/reports/slow.server.ts": {
@@ -7996,6 +7996,10 @@
     },
     "src/domain/source-history/cutover.server.ts": {
       "sha256": "832746c2145d8231d7727f299e836a86f145d642e7ac635b1731eebcc3618b7b",
+      "executable": false
+    },
+    "src/domain/source-history/figure-source.ts": {
+      "sha256": "0c17fc7789c4e26dab71c44645c19bdce6d85d9b2207d71a8acc6be3355d2d1a",
       "executable": false
     },
     "src/domain/source-history/incidents.server.ts": {
@@ -10163,7 +10167,7 @@
       "executable": false
     },
     "tests/imported-history-cutover.mjs": {
-      "sha256": "ca08cd3eb3948c56a155ca04d805c0e3c68a1763708a30c09e36e3db1cf25ba0",
+      "sha256": "b8a1070dab411828756822b910abf1543e69dfc3457d70e6809ad8b6828d3ca5",
       "executable": false
     },
     "tests/incident-combined-support.mjs": {

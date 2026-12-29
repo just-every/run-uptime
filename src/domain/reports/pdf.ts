@@ -32,6 +32,7 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
  }
  if(report.sourceSelection)pdf.text(`Selected figure: ${report.sourceSelection.label}`)
  pdf.heading('Availability and coverage')
+ if(report.figureSource)pdf.text(`Counted in this figure: ${report.figureSource.source}.\nCutover: ${report.figureSource.cutover}.`)
  pdf.text(report.denominatorPolicy)
  for(const [label,key] of [['Uptime','uptimePercent'],['Healthy time','upMs'],['Not-passing time','notPassingMs'],['Observed denominator','observedMs'],['Unknown time','unknownMs'],['Paused time','pausedMs'],['Maintenance time','maintenanceMs'],['Entire period','windowMs']] as const){
   const value=report.availability[key];pdf.text(`${label}: ${key==='uptimePercent'?number(value)+(value===null?'':'%'):duration(value)}`)

@@ -33,6 +33,7 @@ export function reportCsv(report: MonitorReport): string {
     for(const r of h.sourceResponseTimes)add(r.label,'responseMs',r.responseMs,'ms','',r.at,r.at,r.sourceRowId)
   }
   if(report.sourceSelection)add('policy','selectedSource',report.sourceSelection.label)
+  if(report.figureSource){add('policy','figureSource',report.figureSource.source);add('policy','figureCutover',report.figureSource.cutover)}
   add('policy','rootCauseFilter',report.rootCauseFilter)
   for(const group of report.rootCauseGroups){add('root_cause',group.categoryLabel+' incident count',group.count);add('root_cause',group.categoryLabel+' downtime',group.durationInPeriodMs,'ms')}
   add('policy', 'denominator', report.denominatorPolicy)
