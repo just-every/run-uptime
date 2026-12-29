@@ -54,14 +54,14 @@ async function bearerGuard(env:Bindings,request:Request){
    env.RER_OWNER_CLAIM_ISSUER,env.UPTIME_ORIGIN,claims.business,env.RER_OWNER_CLAIM_INSTALLATION_ID,claims.jti,claims.exp])
 }
 
-export async function monitorDatabase(env:Bindings,mcp:Request|undefined,ctx:ToolContext,access:Parameters<typeof authorizedDatabase>[1],definition:any,extra:D1PreparedStatement[]=[]){
+export async function monitorDatabase(env:Bindings,mcp:Request|undefined,ctx:ToolContext,access:Parameters<typeof authorizedDatabase>[1],definition:any,extra:D1PreparedStatement[]=[],oneReceipt=false){
  const flow=definition.type==='flow'
  // A key made in Uptime carries no Business consent. It saves ordinary monitors under the native fence alone.
  if(!ctx.consent){
   if(flow)throw new ToolRefusal('business_link_required')
-  return authorizedDatabase(env,access,()=>extra)
+  return authorizedDatabase(env,access,()=>extra,[],oneReceipt)
  }
  const checks=mcp?[await bearerGuard(env,mcp)]:[]
  const fence=monitorAdmission(env,ctx,flow,ctx.continuationItemId?{item:ctx.continuationItemId}:undefined)
- return authorizedDatabase(env,access,()=>extra,[...checks,mutationGuard(env,fence.sql,fence.params)])
+ return authorizedDatabase(env,access,()=>extra,[...checks,mutationGuard(env,fence.sql,fence.params)],oneReceipt)
 }

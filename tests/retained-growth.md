@@ -223,6 +223,41 @@ console store `side_by_side / old`. Both corrected stores returned
 for that request, including 2,140 for replay and 2,248 for the report.
 This difference reflects the changed answer. No retention policy changed.
 
+## One Uptime receipt for each scheduled check
+
+The figures above are from before this change. Each passing agent check then
+left five permanent audit rows. They do not prove five different things.
+
+| Rows per check | What they prove |
+| --- | --- |
+| One `agent_door_audit` decision | The sponsor, the agent and its consent, the monitor, the tool, the policy revision and the rules that decided it, the time and the outcome |
+| Four `access_respond` receipts in `uptime_audit` | That this person's authority admitted a write at that minute. A claim takes four transactions and each left the same receipt, apart from its random id. None names a monitor or a check. |
+
+The check's own evidence holds its result. A dispatch now leaves its receipt
+with the first write it commits, and none with the rest. Every write still
+passes the same authority guard. One receipt stays because `uptime_audit`
+travels in the product backup and the door's decisions do not. This holds for
+every scheduled dispatch, since its result is not known when it is admitted.
+Saved rows are never changed or removed.
+
+The same test on the same fixture, agent-created monitors:
+
+| | Before | After |
+| --- | ---: | ---: |
+| `uptime_audit` rows / logical bytes per check | 4 / 604 | 1 / 151 |
+| All logical bytes per check, A | 5,804.78 | 5,351.78 |
+| All logical bytes per check, B | 5,692.36 | 5,239.36 |
+| Logical MB/day, A / B | 66.87 / 65.58 | 61.65 / 60.36 |
+| Two audit tables, MB/day | 24.35 | 19.13 |
+| `uptime_audit` rows at D+36, 568 checks | 2,280 | 576 |
+| Logical bytes at D+36 | 2,040,279 | 1,782,974 |
+| D1 size at D+36 | 5,480,448 | 5,091,328 |
+
+No other table's rate differs, and console-created monitors are unchanged.
+After D+36 the test finds, for each of the 568 checks, one decision with its
+person, agent, policy and time, one Uptime receipt, and for the first 31
+minutes of every monitor the matching result.
+
 ## Custody and limits
 
 These are existing eligibility rules. Late or stopped schedules, work still
@@ -253,9 +288,9 @@ retain. Ask each owner for a separate inventory and restore commitment.
 ## Capacity planning
 
 There is **no finite history budget** implied by a fixed monitor count.
-The two audit tables alone added about 2,114 bytes per agent check, or
-24.35 MB/day under this mix. Including just the packed checks and their
-rollups gives about 38.29 MB/day of continuing logical additions at this
+The two audit tables alone add about 1,661 bytes per agent check, or
+19.13 MB/day under this mix. Including just the packed checks and their
+rollups gives about 33.07 MB/day of continuing logical additions at this
 pace, before calls, handovers, other records and indexes. This is an
 illustration for this fixture. Even time-limited tables can grow with the
 call rate and a maintenance backlog. More probes, retries, larger evidence,

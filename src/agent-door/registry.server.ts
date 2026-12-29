@@ -258,7 +258,9 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
  const dispatch=mutation('checks.dispatch','Admit a native runner request at its final boundary',schema({id:string,version:integer,runner_id:string,handoff_id:string,due_through:integer,scheduled_due:integer},['id','version','runner_id','handoff_id']),['external'],['NETWORK-001','PRIVATE-001'],async(a,c)=>{
   if(c.door!=='embedded')throw new ToolRefusal('runner_protocol_required')
   const {monitor,access}=await dispatchMonitor(env,c,a.id,'respond');if(monitor.revision!==a.version)throw new ToolRefusal('revision_conflict')
-  const task=await claimAdmittedAttempt({...env,DB:await monitorDatabase(env,mcp,c,access,monitor.definition,[mutationGuard(env,"EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[a.id,a.version])])},a.runner_id,c.operationId,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
+  // A claim takes several transactions. One receipt records that this person's authority admitted it: the door's decision for this
+  // call names the check, the agent and the policy, and the check itself holds its result.
+  const task=await claimAdmittedAttempt({...env,DB:await monitorDatabase(env,mcp,c,access,monitor.definition,[mutationGuard(env,"EXISTS(SELECT 1 FROM checking_monitors WHERE id=? AND revision=? AND json_extract(definition,'$.enabled')=1)",[a.id,a.version])],true)},a.runner_id,c.operationId,{monitorId:a.id,dueThrough:a.due_through,scheduledDue:a.scheduled_due,trace,...claim});return {task}
  },async(a,c)=>{const {monitor}=await dispatchMonitor(env,c,String(a.id),'respond');return [facts('external',{measure:monitor.definition.probes.length,counterparty:monitor.definition.network==='public'?'public':'known'})]})
  dispatch.exposure='invoke'
  dispatch.scope=dispatchScope

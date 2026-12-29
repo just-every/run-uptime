@@ -312,7 +312,7 @@ Notification credentials are encrypted with a key derived from the installation'
 
 Observation metadata and legacy development sign-in records are not deleted by age or count. Erasing an operator removes captures tied to that operator; `rer reset --yes` clears local captures with the installation. Operator erasure is explicit and separate from retention. Limits on views and archives are not a retention policy. Plan to watch storage over time: a hosted D1 database ends at 10 GB, or 500 MB on Cloudflare's free plan.
 
-A monitor an agent made can take more room because Uptime checks and records the agent's authority on each scheduled check. An agent reading the results also adds audit records. Even with a fixed set of monitors, history keeps growing.
+A monitor an agent made can take more room because Uptime checks and records the agent's authority on each scheduled check: one decision that names the check, the agent and the policy, and one receipt in Uptime's own audit. An agent reading the results also adds audit records. Even with a fixed set of monitors, history keeps growing.
 
 - Uptime can pack an eligible passing Worker check into its availability record after two days. You can still read its attempts, timing and results. The newest day of each monitor's separate check rows stays in place. Failed checks, retries and checks linked to alerts keep their rows.
 - A delivered handover to a runner can give up its duplicate instructions after one day and its remaining row after 31 days. A completed agent request with a repeatable result has a 30-day replay window. After that, repeating the request can start new work.

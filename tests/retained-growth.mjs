@@ -164,6 +164,15 @@ async function measure(who){
   const final=await point('final');
   assert.deepEqual(final.tables,last.tables);
   const gap=first+(minutes+1)*minute,to=gap+minute;
+  // Who let a check run, under which policy, when and with what result: the door's decision and the check answer it for every one,
+  // long after replays and handoffs expired. Uptime's own audit, which travels in backups, names the person once for each.
+  const decisions=(await shop.db.prepare("SELECT row,evidence FROM agent_door_audit WHERE json_extract(row,'$.tool')='uptime.checks.dispatch'").all()).results
+   .map(d=>({...JSON.parse(d.row),document:JSON.parse(d.evidence).document}));
+  assert.equal(decisions.length,agent?probes:0);
+  const receipts=(await shop.db.prepare("SELECT actor_kind,actor_ref,occurred_at FROM uptime_audit WHERE action='access_respond'").all()).results;
+  const person=await shop.db.prepare('SELECT id FROM oa_operators').first('id'),minutesOf=times=>times.map(t=>Math.floor(t/minute)).sort((a,b)=>a-b);
+  assert.ok(receipts.every(r=>r.actor_kind==='operator'&&r.actor_ref===person));
+  assert.deepEqual(minutesOf(receipts.map(r=>r.occurred_at)),minutesOf(decisions.map(d=>Date.parse(d.at))),'one receipt for each check');
   for(const id of ids){
    const report=await shop.call('monitors.history',{id,from:first,to});
    assert.equal(report.totalChecks,minutes+1);
@@ -171,6 +180,13 @@ async function measure(who){
    assert.equal(report.availability.upMs,(minutes+1)*minute);
    assert.equal(report.availability.unknownMs,minute);
    assert.ok(report.items.every(check=>check.result==='passing'&&check.attempts.length===1));
+   if(agent)for(const check of report.items){
+    const found=decisions.filter(d=>d.resource.id===id&&Date.parse(d.at)===Number(check.slotId.split(':').at(-1)));
+    assert.equal(found.length,1,'one retained decision for each check');
+    const [{sponsor,agent:by,revision,outcome,rules}]=found;
+    assert.deepEqual([sponsor.name,by.id,outcome],['Jo Example','shop-watch','done']);
+    assert.ok(Number.isInteger(revision)&&rules.length&&found[0].document.rules.length,'the policy that decided it');
+   }
   }
   const viewed=await point('history');
   rate(who,'history',final,viewed,monitors);
@@ -185,6 +201,7 @@ async function measure(who){
  }finally{await shop.close()}
 }
 
-await measure('agent');
-await measure('owner');
-console.log('PASS retained growth for eight monitors, agent reads, two intervals, maintenance, expiry and restart');
+// Both by default. The two are independent: name one to run it alone.
+const who=process.argv[2]?[process.argv[2]]:['agent','owner'];
+for(const creator of who)await measure(creator);
+console.log('PASS retained growth ('+who.join(', ')+') for eight monitors, agent reads, two intervals, maintenance, expiry and restart');

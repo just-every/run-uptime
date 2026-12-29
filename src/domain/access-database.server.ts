@@ -8,11 +8,17 @@ import {accessFence,type Access,type AgentAccess} from './access.server.ts'
 // Extra writes can need a receipt of their own. Checks alone do not turn
 // assignment setup or other preparatory batches into monitor edits.
 // Original statement results and changes() ordering remain unchanged.
-export function authorizedDatabase(env:AuthBindings,access:Access|AgentAccess|CredentialAuthority,extra:(statements:{sql:string;values:any[]}[])=>D1PreparedStatement[]=()=>[],checks:D1PreparedStatement[]=[]):D1Database{
+// With `oneReceipt` the first committed write leaves the receipt for all that this database commits: the steps of a single
+// admitted action, whose receipts would repeat one another. Every step still carries the authority guard and the checks.
+export function authorizedDatabase(env:AuthBindings,access:Access|AgentAccess|CredentialAuthority,extra:(statements:{sql:string;values:any[]}[])=>D1PreparedStatement[]=()=>[],checks:D1PreparedStatement[]=[],oneReceipt=false):D1Database{
+ let receipted=false
  return fencedDatabase(env.DB,async(statements,details)=>{
   const guard=accessFence(access),additional=extra(details.map(d=>({sql:d?.sql??'',values:d?.values??[]})))
   const audit=()=>auditStatement(env,{kind:'operator',ref:('kind' in access?access.kind==='agent'?access.operatorId:access.issuerId:access.session.operator.id)},`access_${access.action}`,'operator')
-  const result=await env.DB.batch([mutationGuard(env,guard.sql,guard.params),...statements,...additional,...checks,...(auditsMutation(access.action,details,additional.length>0)?[audit()]:[])])
+  const receipt=!(oneReceipt&&receipted)&&auditsMutation(access.action,details,additional.length>0)
+  const result=await env.DB.batch([mutationGuard(env,guard.sql,guard.params),...statements,...additional,...checks,...(receipt?[audit()]:[])])
+  // Only a committed batch leaves its receipt: after a refusal the next write still owes one.
+  receipted||=receipt
   return result.slice(1,statements.length+1)
  })
 }

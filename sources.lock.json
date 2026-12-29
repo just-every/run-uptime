@@ -639,7 +639,7 @@
       "executable": false
     },
     "docs/data.md": {
-      "sha256": "7d67d31577519650e39193c64d66f5dd97fc8ffdf8c9ea5b7da5ca6f4c4602e1",
+      "sha256": "016e7b149ef0773e799d278df645d5531a0ef9011ea64c6a61c1302a10389d5d",
       "executable": false
     },
     "docs/definitions.md": {
@@ -3443,7 +3443,7 @@
       "executable": false
     },
     "src/agent-door/monitor-authority.server.ts": {
-      "sha256": "858fc8ee5923c890a0871e2b042621d850bf9d1eacee63991b2b0ada2e09e86e",
+      "sha256": "242f594351dc96d072020cc815acb5284d9bd4fd9a5c81597f8f6000493c3462",
       "executable": false
     },
     "src/agent-door/monitor-create-effects.server.ts": {
@@ -3499,7 +3499,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "7f96f17ac3910dd18af8134f9f5b10195df564b1f8c10bdb22a702e53a48f0df",
+      "sha256": "88aadbb52067826f0a0f82c36eea809589631246f93bf08b9c2c29025a3531ec",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -6279,7 +6279,7 @@
       "executable": false
     },
     "src/domain/access-database.server.ts": {
-      "sha256": "68470d5481b640bcb404b5f9b5273b0a010462f0a5624268afa153db65deb1de",
+      "sha256": "11b692507d54d680308334686693b2aef66a7a08c2d50f174f6cef685909aee4",
       "executable": false
     },
     "src/domain/access-document.server.ts": {
@@ -10635,11 +10635,11 @@
       "executable": false
     },
     "tests/retained-growth.md": {
-      "sha256": "02d14041fea6dfa8733ed46f9b5dadd8b75a3dae04650d5cd79563cd647bdbf3",
+      "sha256": "f9c5b4dbe542702262997737e4097fd765fed333ce0a8eba4123d1b2e45eeda6",
       "executable": false
     },
     "tests/retained-growth.mjs": {
-      "sha256": "31e4ae7783d68693d1be014e1f13e627ab2a3442e3f1dcb52274c1dc0fed8eda",
+      "sha256": "0d904e0f6a8c3562f2152f1f8eae52bacd862c6f122d1040bed3403ce7737274",
       "executable": false
     },
     "tests/retention-browser-proof.mjs": {
