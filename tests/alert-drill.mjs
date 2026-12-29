@@ -1,6 +1,7 @@
 import {proveAlertPresentation} from './alert-presentation-support.mjs';
 import {startLocalWorker as startNativeWorker} from '../scripts/local-worker.mjs';
 import {agentDrillJourney} from './agent-drill-journey.mjs';
+import {proveDisabledQueue} from './notification-disable.mjs';
 // DRILL-001: an alert drill is a labelled test send whose recipient can report receipt once, by POST, through a
 // one-time link. Real Worker/D1 and the production runner; fakes only at the SendGrid, webhook and Slack edges.
 import {testAuthBindings} from './auth-test-support.mjs';
@@ -198,3 +199,4 @@ try{
 }
 
 await agentDrillJourney();
+await proveDisabledQueue();

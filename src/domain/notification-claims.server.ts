@@ -1,4 +1,4 @@
-import {currentReservation,queuedDelivery,unusedSchedule} from './notification-history.server.ts'
+import {currentReservation,queuedDelivery,stopOnReturn,stopOnReturnCode,testWhileDisabled,testWhileDisabledCode,unusedSchedule} from './notification-history.server.ts'
 import {missingOpening,unhandedRecovery} from './recovery-settlement.server.ts'
 import {incidentProof,incidentKind,incidentReady,sqlNow} from './incident-admission.server.ts'
 import {sendReady,beforeRetryEnd} from './incident-contacts.server.ts'
@@ -22,10 +22,10 @@ function queuedPolicyStatements(env:Bindings,id:string,now:number,returned=false
   env.DB.prepare(`WITH policy AS MATERIALIZED (SELECT j.id,CASE
    WHEN EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=j.destination_id AND d.deleted_at IS NOT NULL) THEN 'destination_deleted'
    WHEN NOT EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=j.destination_id AND d.credential_id=j.credential_id) THEN 'credential_rotated'
-   WHEN json_extract(j.event,'$.kind')<>'test' AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=j.destination_id AND d.enabled=0) THEN 'destination_disabled'
+   WHEN ${stopOnReturn} OR (NOT ${testWhileDisabled} AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=j.destination_id AND d.enabled=0)) THEN 'destination_disabled'
    WHEN NOT EXISTS(SELECT 1 FROM notification_destinations d JOIN notification_credentials c ON c.id=d.credential_id AND c.destination_id=d.id
     WHERE d.id=j.destination_id AND d.credential_id=j.credential_id AND d.deleted_at IS NULL
-    AND (d.enabled=1 OR json_extract(j.event,'$.kind')='test')
+    AND (d.enabled=1 OR ${testWhileDisabled})
     AND c.retired_at IS NULL AND c.unavailable_at IS NULL AND c.ciphertext IS NOT NULL AND c.endpoint IS NULL AND c.signing_secret IS NULL)
     THEN 'credential_unavailable'
    ${orphan} END reason
@@ -35,6 +35,14 @@ function queuedPolicyStatements(env:Bindings,id:string,now:number,returned=false
     FROM policy WHERE notification_jobs.id=policy.id AND policy.reason IS NOT NULL`).bind(id,namespace,now),
   env.DB.prepare(`UPDATE integration_deliveries SET state='rejected',next_at=? WHERE namespace=? AND id=? AND state='queued'
    ${returned?'AND changes()=1':''} AND EXISTS(SELECT 1 FROM notification_jobs WHERE id=? AND state='rejected')`).bind(now,namespace,id,id),
+  // An old poll may arrive before the first new poll, or a runner may return
+  // its unstarted reservation after disable. Close only its unused schedule.
+  env.DB.prepare(`UPDATE notification_delivery_attempts AS s SET finished_at=?,outcome_category='rejected',code=j.code
+   FROM notification_jobs j WHERE changes()=1 AND j.id=? AND s.delivery_id=j.id AND s.number=1 AND ${unusedSchedule}
+    AND j.state='rejected' AND ((j.code='destination_disabled' AND json_extract(j.event,'$.kind')='test')
+     ${returned?"OR j.code='recovery_opening_missing'":''})`).bind(now,id),
+  env.DB.prepare(`UPDATE alert_drills SET token_hash=NULL,token_ciphertext=NULL
+   WHERE changes()=1 AND delivery_id=? AND submitted_at IS NULL AND confirmed_at IS NULL`).bind(id),
  ]
 }
 /** Edition admission adds current destination/custody policy to Base's claim
@@ -108,11 +116,8 @@ export function releaseStatements(env:Bindings,id:string,claim:string,reservatio
   env.DB.prepare(`UPDATE integration_deliveries SET state='queued',attempts=attempts-1,claim=NULL,claim_until=NULL
    WHERE changes()=1 AND namespace=? AND id=? AND claim=? AND state='sending'`).bind(namespace,id,claim),
   env.DB.prepare(`UPDATE notification_jobs SET code=CASE WHEN NOT ${contactQuietReady('notification_jobs')} THEN 'waiting_for_contact_quiet'
-    WHEN ?='denied' OR code='waiting_for_contact_quiet' THEN code ELSE ? END WHERE changes()=1 AND id=? AND state='queued'`).bind(reason,reason,id),
+    WHEN ?='denied' OR code IN ('waiting_for_contact_quiet','${testWhileDisabledCode}','${stopOnReturnCode}') THEN code ELSE ? END WHERE changes()=1 AND id=? AND state='queued'`).bind(reason,reason,id),
   ...queuedPolicyStatements(env,id,now,true),
-  env.DB.prepare(`UPDATE notification_delivery_attempts AS s SET finished_at=?,outcome_category='rejected',code='recovery_opening_missing'
-   WHERE changes()=1 AND delivery_id=? AND number=1 AND ${unusedSchedule}
-    AND EXISTS(SELECT 1 FROM notification_jobs WHERE id=? AND code='recovery_opening_missing')`).bind(now,id,id),
  ];
 }
 

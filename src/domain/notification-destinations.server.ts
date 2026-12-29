@@ -73,8 +73,12 @@ export async function updateDestination(env:Bindings,id:string,input:any,actor:A
   if(replacement||JSON.stringify(webhook)!==JSON.stringify(current?.webhook))replacement={endpoint,signing_secret:(webhook?.signing??true)?secret():null,...(webhook?{webhook}:{})};
  }
  if(replacement)return replaceCredential(env,row,replacement,{name:displayName,enabled:input.enabled},actor);
- const result=await env.DB.batch([...(expected?[mutationGuard(env,'EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND name=? AND enabled=? AND credential_id=? AND deleted_at IS NULL)',[id,expected.name,Number(expected.enabled),expected.credentialId])]:[]),env.DB.prepare('UPDATE notification_destinations SET name=?,enabled=? WHERE id=? AND credential_id=? AND deleted_at IS NULL').bind(displayName,input.enabled?1:0,id,row.id),...(input.enabled?[]:cancelDestinationStatements(env,id))]);
- if(!result[expected?1:0].meta.changes)throw Error('Destination changed; refresh and retry');return {updated:true,...(row.kind==='webhook'?webhookMetadata(current,row.webhook_template):{})};
+ await env.DB.batch([
+  mutationGuard(env,'EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND name=? AND enabled=? AND credential_id=? AND deleted_at IS NULL)',[id,row.name,row.enabled,row.id]),
+  env.DB.prepare('UPDATE notification_destinations SET name=?,enabled=? WHERE id=?').bind(displayName,Number(input.enabled),id),
+  ...cancelDestinationStatements(env,{id,wasEnabled:Boolean(row.enabled),enabled:input.enabled}),
+ ]);
+ return {updated:true,...(row.kind==='webhook'?webhookMetadata(current,row.webhook_template):{})};
 }
 export async function deleteDestination(env:Bindings,id:string,actor:AuditActor=automated){return erase(env,'destination',id,actor)}
 export async function rotateDestination(env:Bindings,id:string,actor:AuditActor=automated){
@@ -92,8 +96,8 @@ async function replaceCredential(env:Bindings,row:any,credential:NotificationCre
    SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND credential_id=? AND deleted_at IS NULL)`).bind(credentialId,id,now,ciphertext,id,row.id),
   env.DB.prepare('UPDATE notification_destinations SET credential_id=?,name=COALESCE(?,name),enabled=COALESCE(?,enabled),webhook_template=? WHERE id=? AND credential_id=? AND deleted_at IS NULL').bind(credentialId,metadata?.name??null,metadata?Number(metadata.enabled):null,webhookConfigText(credential),id,row.id),
   auditStatement(env,actor,'credential_rotate','credential',crypto.randomUUID(),'EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND credential_id=?)',[id,credentialId],now),
+  // Replacement already cancels every queued job on the old credential.
   ...retireObsoleteStatements(env,now),
-  ...(metadata?.enabled===false?cancelDestinationStatements(env,id):[]),
  ]);
  if(!result[1].meta.changes)throw Error('Destination changed during rotation; retry to rotate its current secret');
  return {updated:true,id,...(row.kind==='webhook'||credential.webhook?webhookMetadata(credential,webhookConfigText(credential)):{}),...(credential.signing_secret?{signingSecret:credential.signing_secret}:{})};

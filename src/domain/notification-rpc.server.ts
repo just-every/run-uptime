@@ -6,7 +6,8 @@ import {incidentKind,incidentProof,sqlNow} from './incident-admission.server.ts'
 import {beforeRetryEnd,sendReady,standingOffer} from './incident-contacts.server.ts'
 import {noteUntaken} from './untaken-alarms.server.ts'
 import {startClaim} from './notification-grant.server.ts'
-import {currentReservation,freshJob,queuedDelivery} from './notification-history.server.ts'
+import {currentReservation,freshJob,queuedDelivery,testReady} from './notification-history.server.ts'
+import {settleDisabledTests} from './notification-cancellation.server.ts'
 import {exhaustRetries,recoverExpiredDeliveries} from './notification-expiry.server.ts'
 import {notificationWorkDue} from './due-notifications.server.ts'
 import {deduplicatedNotification,lookupUnavailable,notificationRetryTime,STANDARD_RETRY,storedRetry} from './notification-retry.ts'
@@ -139,6 +140,7 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
  if(!due&&!await notificationWorkDue(env,now))return [];
  // Upkeep of earlier jobs and the mail run beside the webhook and Slack jobs: none of them stops the others.
  const steps=shared??new IndependentSteps();
+ await steps.run('alerts.disabled_tests',()=>op('notifications.poll.disabledTests',()=>settleDisabledTests(env)));
  await steps.run('alerts.held_claims',()=>releaseHeldClaims(env,now));
  await steps.run('alerts.retries',()=>exhaustRetries(env));
  await steps.run('alerts.expired_claims',()=>op('notifications.poll.recoverExpired',()=>repository.recoverExpired(now)));await steps.run('alerts.custody',()=>op('notifications.poll.custody',()=>ensureNotificationCustody(env)));await steps.run('alerts.recovery_matches',()=>op('notifications.poll.recoveryMatches',()=>settleUnmatchedRecoveries(env)));await steps.run('alerts.mail',()=>dispatchNotificationMail(env,budget));
@@ -146,6 +148,7 @@ export async function pollNotificationJobs(env:Bindings,budget?:SubrequestBudget
  const rows=await op('notifications.poll.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id
   WHERE j.kind IN ('webhook','slack') ${checkerOnly?"AND json_extract(j.event,'$.kind')='checker_stopped'":''}
    AND j.state='queued' AND ${sendReady()} AND ${contactReady()} ${incidents?'':`AND NOT (${incidentKind()})`}
+   AND ${testReady}
    AND ((${freshJob}) OR EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.id=j.id AND d.next_at<=MIN(?,${sqlNow})
     AND ${beforeRetryEnd('d','j')} AND ${queuedDelivery}))
   ORDER BY COALESCE((SELECT d.attempts FROM integration_deliveries d WHERE d.namespace='uptime-notifications' AND d.id=j.id),0)>=${STANDARD_RETRY.maxAttempts},j.created_at,j.id LIMIT 20`).bind(proof.json,proof.now).all<any>());

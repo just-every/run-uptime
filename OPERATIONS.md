@@ -330,6 +330,12 @@ ledger is claimed.
 
 ## Notification credential custody and upgrades
 
+Older builds did not record whether a queued test was requested while the destination was disabled. The first notification poll or hosted run stops these unmarked tests on disabled destinations. Enabling a destination before that poll also stops its unmarked tests. Check **Settings › Alerts › Sent alerts** for **Not sent** and the reason. Use **Send test** only for a new, deliberate request. A destination already re-enabled on the older build has no record of that switch on the job. Reconcile any such queue before resuming sends.
+
+Disabling cannot recall a committed send. If the runner returns an unused claim or the relay refuses the test with a retry time, the disable decision still stops another offer, even after re-enabling. A test the relay already refused shows **Failed** and explains why there will be no retry. The history retains any actual attempt and its result.
+
+For a code return, hold new requests and dispatch at the service boundary, including console kicks, scheduled work and private polls. Agent Pause alone does not do this. Let outstanding claims finish or expire and reconcile uncertain results with receivers. Keep the current database, settings, owner decisions and receipts. Do not restore an older queue or replay jobs. Older code can send pending tests after disable, so keep dispatch closed there until the queue is reconciled.
+
 `SESSION_SECRET` is an independent, randomly generated installation secret in
 local `0600` credentials and an opaque Worker secret in hosted plans. Uptime
 uses Base's maintained AES-GCM seal/unseal with a product-specific HMAC-derived

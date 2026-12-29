@@ -2,6 +2,7 @@
 import {keyedHash,seal,unseal,random} from '../base/modules/operator-auth/identity/oidc/crypto.mjs'
 import {sha256} from '../base/modules/integrations/core/crypto.ts'
 import {notificationKeyPresent} from './notification-credentials.server.ts'
+import {mailHandedOver,pendingDisabledTest} from './notification-history.server.ts'
 import {queueTestEvent,NOTIFICATION_NAMESPACE} from './notifications.server.ts'
 import {drillEvent,drillMailContent,drillWebhookBody,drillSlackBody,type DrillDetails} from './alert-drill-content.ts'
 import {mailContent} from './notification-content.ts'
@@ -19,8 +20,6 @@ const bound=(row:Omit<DrillRow,'delivery_id'>,secret:string)=>sha256(`uptime-ale
 function equal(a:string,b:string){if(a.length!==b.length)return false;let difference=0;for(let i=0;i<a.length;i++)difference|=a.charCodeAt(i)^b.charCodeAt(i);return difference===0}
 
 export async function startDrill(env:Bindings,destinationId:string,operatorId:string,initiator?:import('../agent-door/work.server.ts').SavedPrincipal,extra:(drillId:string)=>D1PreparedStatement[]=()=>[]){
- const destination=await env.DB.prepare('SELECT webhook_template FROM notification_destinations WHERE id=? AND deleted_at IS NULL').bind(destinationId).first<{webhook_template:string|null}>();
- if(destination?.webhook_template!==null&&destination?.webhook_template!==undefined)throw Error('This custom webhook template has no acknowledgement-link field. Use its exact Test send, or choose default signed JSON for a recipient-acknowledged alert drill.');
  const event={...drillEvent(env.UPTIME_ORIGIN??''),...(initiator?.attribution?{preparedBy:initiator.attribution}: {})},id=crypto.randomUUID(),secret=random() as string,now=event.observedAt;
  const {deliveryId}=await queueTestEvent(env,destinationId,event,async(deliveryId,credentialId)=>{
   const row={id,destination_id:destinationId,credential_id:credentialId,delivery_id:deliveryId};
@@ -52,7 +51,8 @@ export async function withDrillBody<T extends {id:string;state:string;body:strin
  const event=JSON.parse(job.event);
  return {...delivery,body:job.kind==='slack'?drillSlackBody(event,drill):drillWebhookBody(event,drill)};
 }
-export const markSubmitted=(env:Bindings,deliveryId:string,now:number,claim:string)=>env.DB.prepare("UPDATE alert_drills SET submitted_at=? WHERE delivery_id=? AND submitted_at IS NULL AND EXISTS(SELECT 1 FROM notification_jobs WHERE id=? AND claim=? AND code='mail_sending')").bind(now,deliveryId,deliveryId,claim);
+export const markSubmitted=(env:Bindings,deliveryId:string,now:number,claim:string)=>env.DB.prepare(`UPDATE alert_drills SET submitted_at=?
+ WHERE delivery_id=? AND submitted_at IS NULL AND EXISTS(SELECT 1 FROM notification_jobs j WHERE j.id=? AND j.claim=? AND ${mailHandedOver})`).bind(now,deliveryId,deliveryId,claim);
 // The sealed copy goes once its one send is over, the drill is confirmed or it expires; nothing is ever re-sent.
 export async function retireDrillTokens(env:Bindings,now=Date.now()){
  await env.DB.prepare(`UPDATE alert_drills SET token_ciphertext=NULL,token_hash=CASE WHEN expires_at<=? THEN NULL ELSE token_hash END
@@ -76,7 +76,8 @@ export async function confirmDrill(env:Bindings,token:unknown){
 // Proof is a recipient's report for the destination's current credential: rotation or a new address starts over.
 export async function drillOverview(env:{DB:D1Database},now=Date.now()){
 const rows=await env.DB.prepare(`SELECT a.id,a.destination_id,a.credential_id,a.started_at,a.expires_at,a.submitted_at,a.confirmed_at,o.display_name started_by,
-  CASE WHEN j.state<>'queued' THEN j.state ELSE COALESCE(d.state,j.state) END state,j.code,
+  CASE WHEN j.state<>'queued' THEN j.state ELSE COALESCE(d.state,j.state) END state,
+  CASE WHEN ${pendingDisabledTest} THEN 'destination_disabled' ELSE j.code END code,
   COALESCE((SELECT t.finished_at FROM integration_attempts t WHERE t.namespace=? AND t.delivery_id=j.id ORDER BY t.number DESC LIMIT 1),j.finished_at) finished_at,
   (SELECT t.outcome FROM integration_attempts t WHERE t.namespace=? AND t.delivery_id=j.id ORDER BY t.number DESC LIMIT 1) outcome,
   a.credential_id=(SELECT n.credential_id FROM notification_destinations n WHERE n.id=a.destination_id) current_credential,
@@ -85,7 +86,7 @@ const rows=await env.DB.prepare(`SELECT a.id,a.destination_id,a.credential_id,a.
   WHERE a.started_at=(SELECT MAX(x.started_at) FROM alert_drills x WHERE x.destination_id=a.destination_id)`).bind(NOTIFICATION_NAMESPACE,NOTIFICATION_NAMESPACE,NOTIFICATION_NAMESPACE).all<any>();
  const byDestination=new Map<string,any>();
  for(const r of rows.results)byDestination.set(r.destination_id,{
-  latest:{id:r.id,startedAt:r.started_at,startedBy:r.started_by,expiresAt:r.expires_at,submittedAt:r.submitted_at,state:r.state,code:r.outcome?JSON.parse(r.outcome).code:r.state==='sending'?'delivery_sending':r.code,finishedAt:r.state==='queued'||r.state==='sending'?null:r.finished_at,confirmedAt:r.confirmed_at,confirmation:r.confirmed_at?'confirmed':r.expires_at<=now?'expired':'pending',currentCredential:Boolean(r.current_credential)},
+  latest:{id:r.id,startedAt:r.started_at,startedBy:r.started_by,expiresAt:r.expires_at,submittedAt:r.submitted_at,state:r.state,code:r.outcome?JSON.parse(r.outcome).code:r.state==='sending'?'delivery_sending':r.code,finishedAt:r.state==='queued'||r.state==='sending'?null:r.finished_at,confirmedAt:r.confirmed_at,confirmation:r.confirmed_at?'confirmed':r.state==='rejected'&&r.code==='destination_disabled'&&r.submitted_at===null?'not_sent':r.expires_at<=now?'expired':'pending',currentCredential:Boolean(r.current_credential)},
   provenAt:r.proven_at});
  return (id:string)=>{const entry=byDestination.get(id),provenAt=entry?.provenAt??null;return {proof:{state:provenAt===null?'never':now-provenAt>PROOF_WINDOW?'stale':'proven',lastProvenAt:provenAt},latestDrill:entry?.latest??null}};
 }

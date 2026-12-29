@@ -16,7 +16,8 @@ export async function proveAlertPresentation({origin,cookie,notes,mode,destinati
   if(new URL(page.url()).pathname==='/setup'){await page.getByRole('button',{name:'Continue',exact:true}).click();await page.waitForURL(url=>url.pathname.startsWith('/app'))}
   await page.goto(origin+'/app/settings/alerts');await page.locator('.sent-row').first().waitFor();
   const all=page.locator('#all-sent-alerts');if(await all.count()&&!await all.evaluate(e=>e.open))await all.locator(':scope > summary').click();
-  const own=notes.deliveries.filter(d=>mode==='imported'||d.destinationId===destinationId&&d.code===(mode==='development'?'mail_development':d.code)&&d.state==='accepted');
+  const own=mode==='disabled'||mode==='refused'?notes.deliveries.filter(d=>d.destinationId===destinationId&&d.event.kind==='test')
+   :notes.deliveries.filter(d=>mode==='imported'||d.destinationId===destinationId&&d.code===(mode==='development'?'mail_development':d.code)&&d.state==='accepted');
   assert.ok(own.length,'the presentation proof has actual deliveries');
   if(mode==='development'){
    assert.equal(notes.mailSuppressed,true,'uses the real development mail adapter');
@@ -30,6 +31,14 @@ export async function proveAlertPresentation({origin,cookie,notes,mode,destinati
    if(mode==='development'){assert.match(pill,/simulat/i);assert.match(reason,/no email.*(?:left|sent)/i)}
    if(mode==='imported'){assert.equal(delivery.state,'imported-inactive');assert.match(reason,/import|restor/i);assert.match(reason,/held|will not.*sent|replay/i);assert.ok(!reason.includes(delivery.state))}
    if(mode==='hosted'){assert.doesNotMatch(pill,/simulat/i);assert.doesNotMatch(reason,/no email.*(?:left|sent)/i)}
+   if(mode==='disabled'){
+    assert.equal(pill,'Not sent');assert.match(reason,/destination was disabled/i);
+    assert.match(reason,/enabling it again won’t send this test/i);assert.match(reason,/Send test/);
+   }
+   if(mode==='refused'){
+    assert.match(pill,/^Failed/);assert.match(reason,/relay refused/i);assert.match(reason,/no retry/i);
+    assert.doesNotMatch(reason,/next try/i);
+   }
   }
   if(mode==='imported'){
    const incident=own.find(d=>d.event.kind==='trigger'&&d.state==='imported-inactive');assert.ok(incident);
@@ -60,6 +69,19 @@ export async function proveAlertPresentation({origin,cookie,notes,mode,destinati
    await page.locator(`[data-edit-destination="${destinationId}"]`).click();const dialog=page.getByRole('dialog');await dialog.locator('.latest-test > summary').first().click();
    const facts=await dialog.locator('.drill-lines > div').evaluateAll(rows=>rows.map(row=>row.innerText));assert.equal(facts.length,3);assert.match(facts[1],/simulat/i);assert.match(facts[1],/no email.*(?:left|sent)/i);assert.match(facts[2],/not confirmed/i);
    if(output)for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.screenshot({path:join(output,`development-drill-${width}.png`),fullPage:true})}
+  }
+  if(mode==='disabled'){
+   await page.locator(`[data-edit-destination="${destinationId}"]`).click();
+   const dialog=page.getByRole('dialog');
+   assert.equal(await dialog.getByRole('checkbox',{name:'Enabled',exact:true}).isChecked(),false);
+   await dialog.getByText('Latest test',{exact:true}).click();
+   const facts=await dialog.locator('.drill-lines dd').allInnerTexts();
+   assert.match(facts[0],/Not sent.*disabled/);
+   assert.deepEqual(facts.slice(1),['Nothing was sent.','No confirmation link was sent.']);
+   for(const width of [1440,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
+   }
   }
   assert.deepEqual(errors,[]);
   if(output)await writeFile(join(output,`${mode}-alerts.json`),JSON.stringify({journey:'proveAlertPresentation',mode,result:'passed',assertionWidth:1440,proofWidths:[1440,390],deliveries:own.length,overflow:false,axeViolations:0,recipientReceiptSeparate:true,...(mode==='imported'?{readableIncidentTimeline:true}: {})},null,2)+'\n');

@@ -30,7 +30,7 @@ export async function executeScheduledDrill(env:Bindings,id:string,scheduleId:st
  const statements=(drillId:string|null)=>[liveGuard(env,row,now),mutationGuard(env,"EXISTS(SELECT 1 FROM alert_drill_schedules WHERE id=? AND state='active' AND next_due=? AND drills=?)",[row.id,dueAt,row.drills]),env.DB.prepare('INSERT INTO alert_drill_runs(id,schedule_id,due_at,drill_id,code,next_reminder) VALUES(?,?,?,?,?,?)').bind(runId,row.id,dueAt,drillId,code,now+p.confirmationWaitMs),env.DB.prepare('UPDATE alert_drill_schedules SET next_due=?,drills=drills+1,state=? WHERE id=?').bind(next,complete?'complete':'active',row.id)]
  if(code==='drill_queued'){
   const principal:SavedPrincipal={...JSON.parse(row.principal),drillConsentId:row.consent_id}
-  const result=await startDrill(env,id,principal.person.id,principal,drillId=>[mutationGuard(env,'EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND credential_id=?)',[id,row.credential_id]),...statements(drillId)])
+  const result=await startDrill(env,id,principal.person.id,principal,drillId=>[mutationGuard(env,'EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND credential_id=? AND enabled=1)',[id,row.credential_id]),...statements(drillId)])
   return {runId,code,...result}
  }
  await env.DB.batch(statements(null));return {runId,code,queued:false}

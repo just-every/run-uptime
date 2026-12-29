@@ -46,6 +46,10 @@ Check every job even when `notices.reached` is `yes`. With `none`, no trigger jo
 
 Use **Send test** on a destination to queue a separate test event. A test does not change monitor evidence, open an incident or recover one.
 
+To stop waiting sends, open **Settings › Alerts**, choose **Edit** on the destination, clear **Enabled** and choose **Save destination**. This cancels queued alerts, tests and drills for that destination. In **Sent alerts**, expand **Not sent** to see why. Turning the destination back on does not send a cancelled test. A send already claimed may still arrive. Check the receiver before requesting another test if the result is **Uncertain**.
+
+Where **Send test** is available, you can use it while the destination is disabled. This queues a new test and leaves the destination disabled. It does not enable automatic alerts, route drills or scheduled drills. A stale runner can still prompt a separate warning to the installation owner.
+
 For hosted sends, "Accepted" means the provider or your endpoint acknowledged the request. It does not prove that a person read it or was woken up.
 
 ## Run an alert drill
@@ -60,7 +64,7 @@ The destination's **Edit** dialog then shows the latest drill under **Latest tes
 
 Whether anyone acted on the alert is not measured, so there is no line for it.
 
-A drill that nobody confirms stays "not confirmed yet" until its link expires after 24 hours. It then reads "not confirmed within 24 hours", and nothing is sent again.
+A drill cancelled before submission because the destination was disabled says **No confirmation link was sent**. A sent drill that nobody confirms stays "not confirmed yet" until its link expires after 24 hours. It then reads "not confirmed within 24 hours", and nothing is sent again.
 
 A destination's line in **Settings › Alerts** says **receipt confirmed** and how long ago when its latest drill was confirmed, or **receipt last confirmed** once that confirmation is old; otherwise it names its newest send. A proven destination says one message reached a person once. It says nothing about whether monitoring works, whether a later alert will arrive or whether anyone will respond. Changing an email address or webhook URL, or rotating a secret, clears the destination's receipt confirmation. So does restoring it from an archive, because drill history stays with the installation that ran it.
 

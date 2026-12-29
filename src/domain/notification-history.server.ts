@@ -1,6 +1,31 @@
+// Only the server can issue this queue code, when the request itself saw
+// a disabled destination. A test event alone says nothing about that choice.
+export const testWhileDisabledCode='test_while_disabled'
+export const testWhileDisabled=`(j.code='${testWhileDisabledCode}' AND json_extract(j.event,'$.kind')='test')`
+export const unmarkedTest=`j.code<>'${testWhileDisabledCode}' AND json_extract(j.event,'$.kind')='test'`
+export const staleDisabledTest=`${unmarkedTest} AND j.destination_id IN
+ (SELECT id FROM notification_destinations WHERE enabled=0 AND deleted_at IS NULL)`
+// A read can precede the first poll after an upgrade. Report the pending
+// cancellation, including a refused mail's delay, without changing a receipt.
+export const pendingDisabledTest=`j.state='queued' AND COALESCE(d.state,'queued')='queued' AND ${staleDisabledTest}`
+// This code belongs only to a reservation. Preserve the current claimant's
+// rights, but never let a returned reservation become a new offer.
+export const stopOnReturnCode='test_stop_on_return'
+export const stopOnReturn=`(j.code='${stopOnReturnCode}' AND json_extract(j.event,'$.kind')='test')`
+// Submitted mail is never refundable. A switch during submission can stop
+// a later relay offer without changing the outcome of the current attempt.
+export const lastMailOfferCode='test_mail_sending_no_retry'
+export const mailHandedOver=`(j.code='mail_sending' OR (j.code='${lastMailOfferCode}' AND json_extract(j.event,'$.kind')='test'))`
+// Filter before preparing credentials. Each claim still checks current policy.
+export const testReady=`(json_extract(j.event,'$.kind')<>'test' OR EXISTS(SELECT 1 FROM notification_destinations n
+ WHERE n.id=j.destination_id AND n.credential_id=j.credential_id AND n.deleted_at IS NULL
+ AND j.code<>'${stopOnReturnCode}' AND (n.enabled=1 OR ${testWhileDisabled})))`
+
 // Webhook and Slack keep the reservation on the delivery, never on the job.
-export const pendingJob=`j.state='queued' AND j.attempts=0 AND j.finished_at IS NULL AND j.claim IS NULL AND j.claim_until IS NULL
- AND j.code IN ('waiting_for_runner','waiting_for_contact_quiet','runner_clock_ahead','agent_policy_pending')`
+const job=(reserved=false)=>`j.state='queued' AND j.attempts=0 AND j.finished_at IS NULL AND j.claim IS NULL AND j.claim_until IS NULL
+ AND (j.code IN ('waiting_for_runner','waiting_for_contact_quiet','runner_clock_ahead','agent_policy_pending')
+  OR ${testWhileDisabled}${reserved?` OR ${stopOnReturn}`:''})`
+export const pendingJob=job()
 
 export const openOutcome=`s.finished_at IS NULL AND s.outcome_category IS NULL AND s.code IS NULL
  AND s.status IS NULL AND s.retry_after_seconds IS NULL`
@@ -35,8 +60,8 @@ const retries=(count:string)=>`(SELECT count(*) FROM integration_attempts a
 
 // Unique (delivery, number) plus the exact counts exclude extra attempts,
 // gaps and later schedules. A returned, unstarted claim has no Base attempt.
-const history=(completed:string,scheduled:string)=>`d.namespace='uptime-notifications' AND d.id=j.id
- AND j.kind IN ('webhook','slack') AND ${pendingJob}
+const history=(completed:string,scheduled:string,reserved=false)=>`d.namespace='uptime-notifications' AND d.id=j.id
+ AND j.kind IN ('webhook','slack') AND ${job(reserved)}
  AND (d.max_attempts=1 OR EXISTS(SELECT 1 FROM notification_retry_policy p WHERE p.delivery_id=d.id))
  AND NOT EXISTS(SELECT 1 FROM integration_resolutions r WHERE r.namespace=d.namespace AND r.delivery_id=d.id)
  AND (SELECT count(*) FROM integration_attempts a WHERE a.namespace=d.namespace AND a.delivery_id=d.id)=d.attempts
@@ -55,7 +80,7 @@ export const queuedDelivery=`d.state='queued' AND d.claim IS NULL AND d.claim_un
 // .77 committed the debit before registering custody. Only expiry may close
 // that gap, as uncertain. A conflicting custody row never counts as absent.
 const reservation=(expiry:boolean)=>`d.state='sending' AND d.attempts BETWEEN 1 AND d.max_attempts
- AND ${history('d.attempts-1','d.attempts')}
+ AND ${history('d.attempts-1','d.attempts',true)}
  AND EXISTS(SELECT 1 FROM integration_attempts a WHERE a.namespace=d.namespace AND a.id=d.claim
   AND a.delivery_id=d.id AND a.number=d.attempts AND a.finished_at IS NULL AND a.outcome IS NULL AND a.started_at>=d.next_at
   AND (${expiry?'c.claim IS NULL OR ':''}(c.claim=d.claim AND c.delivery_id=d.id AND c.released_at IS NULL AND c.created_at=a.started_at)))

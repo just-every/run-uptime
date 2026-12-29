@@ -1,4 +1,5 @@
 import {IndependentSteps} from './independent-steps.ts'
+import {lastMailOfferCode,mailHandedOver,stopOnReturn,testReady,testWhileDisabled,testWhileDisabledCode} from './notification-history.server.ts'
 import {expireMailClaims,finishMail,mailDue,queuedMail,returnMail,selectedDelay,unsubmittedMail,type MailResult} from './notification-mail-history.server.ts'
 import {refusedForNow} from './mail-offers.ts'
 export {expireMailClaims}
@@ -20,7 +21,7 @@ import type {SubrequestBudget} from './worker-budget.ts'
 import {settleUnmatchedRecoveries} from './alert-route-delivery.server.ts'
 // Every storage step is named (see storage-error.ts). A D1 fault is never turned into a rejection or an uncertain send: the claim
 // goes back to queued when nothing was sent yet, and the typed fault surfaces to the caller, so the next poll retries naturally.
-// A claim is `mail_claimed` until the one write that hands the job to the sender marks it `mail_sending`. A claim that expires
+// Only handover marks a claim as submitted, even when a test was disabled mid-send. A claim that expires
 // before that write (its release failed too) goes back to the queue and is sent once; one that expires after it may have been
 // sent, so its result is unknown.
 // DELIVERY-002 audits every email attempt like a webhook attempt: one durable record per hand-over to the provider,
@@ -28,7 +29,7 @@ import {settleUnmatchedRecoveries} from './alert-route-delivery.server.ts'
 // waits in the queue under the same delivery id and is offered again (DELIVERY-001, mail-offers.ts). Every other mail gets one try.
 const mailAttemptStart=(env:Bindings,id:string,claim:string,scheduledAt:number|null,now:number)=>env.DB.prepare(`
  WITH handover AS MATERIALIZED (SELECT j.*,CASE WHEN ${incidentKind()} THEN ${sqlNow} ELSE ? END started
-  FROM notification_jobs j WHERE changes()=1 AND j.id=? AND j.claim=? AND j.code='mail_sending')
+  FROM notification_jobs j WHERE changes()=1 AND j.id=? AND j.claim=? AND ${mailHandedOver})
  INSERT INTO notification_delivery_attempts(delivery_id,destination_id,number,phase,scheduled_at,started_at,key_reference)
  SELECT j.id,j.destination_id,j.attempts,${attemptPhase()},COALESCE(?,MIN(j.created_at,j.started)),j.started,j.event_id FROM handover j`)
  .bind(now,id,claim,scheduledAt);
@@ -50,7 +51,8 @@ function mailCustody(env:Bindings,row:any,claim:string,lease:number){
   if(closed)return false
   const now=Date.now()
   const handed=await storageOperation('notifications.mail.markSubmitted',()=>db.batch([
-   db.prepare(`UPDATE notification_jobs AS j SET code='mail_sending' WHERE j.id=? AND ${unsubmittedMail}
+   db.prepare(`UPDATE notification_jobs AS j SET code=CASE WHEN ${stopOnReturn} THEN '${lastMailOfferCode}' ELSE 'mail_sending' END
+    WHERE j.id=? AND ${unsubmittedMail}
     AND j.claim=? AND j.claim_until=? AND j.attempts=? AND j.claim_until>MAX(?,${sqlNow})
     AND ${selectedDelay} AND ${contactReady()} AND ${sendReady()}`).bind(row.id,claim,lease,row.attempts+1,now,row.due,proof.json),
    mailAttemptStart(env,row.id,claim,row.due,now),markSubmitted(env,row.id,now,claim),
@@ -93,7 +95,7 @@ export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBu
  await op('notifications.mail.recoveryMatches',()=>settleUnmatchedRecoveries(env));
  const proof=await incidentProof(env);
  // First tries leave first, then the repeats of outages that are still open, then the news that one is over.
- const rows=await op('notifications.mail.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at,${mailDue} AS due FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id WHERE ${queuedMail} AND ${sendReady()} AND ${contactReady()} AND ${mailReady} ORDER BY j.attempts>0,j.attempts>0 AND json_extract(j.event,'$.kind')='recovery',CASE WHEN j.attempts>0 THEN ${mailDue} ELSE j.created_at END,j.id LIMIT 10`).bind(proof.json,proof.now).all<any>());
+ const rows=await op('notifications.mail.selectQueued',()=>env.DB.prepare(`SELECT j.*,c.id AS credential_record_id,c.destination_id AS credential_destination_id,c.created_at AS credential_created_at,c.endpoint,c.signing_secret,c.ciphertext,c.retired_at,c.unavailable_at,${mailDue} AS due FROM notification_jobs j JOIN notification_credentials c ON c.id=j.credential_id WHERE ${queuedMail} AND ${testReady} AND ${sendReady()} AND ${contactReady()} AND ${mailReady} ORDER BY j.attempts>0,j.attempts>0 AND json_extract(j.event,'$.kind')='recovery',CASE WHEN j.attempts>0 THEN ${mailDue} ELSE j.created_at END,j.id LIMIT 10`).bind(proof.json,proof.now).all<any>());
  // While the provider takes nothing, one repeat a run asks whether it does again. The others keep their turn for the next run.
  let refusing=false
  // False once the run can afford no more requests.
@@ -107,12 +109,12 @@ export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBu
   const current=await incidentProof(env,row.id);
   const claim=crypto.randomUUID(),lease=Date.now()+60000;
   const changes=await op('notifications.mail.claim',()=>env.DB.batch([
-   env.DB.prepare(`UPDATE notification_jobs AS j SET state='sending',code='mail_claimed',attempts=attempts+1,claim=?,claim_until=?
-    WHERE id=? AND attempts=? AND ${queuedMail} AND ${sendReady()} AND ${contactReady()}
+   env.DB.prepare(`UPDATE notification_jobs AS j SET state='sending',code=CASE WHEN ${testWhileDisabled} THEN code ELSE 'mail_claimed' END,attempts=attempts+1,claim=?,claim_until=?
+    WHERE id=? AND attempts=? AND code=? AND ${queuedMail} AND ${sendReady()} AND ${contactReady()}
      AND claim_until IS ? AND ${mailReady}
      AND EXISTS(SELECT 1 FROM notification_destinations d WHERE d.id=j.destination_id AND d.credential_id=j.credential_id
-      AND d.deleted_at IS NULL AND (d.enabled=1 OR json_extract(j.event,'$.kind')='test'))`)
-    .bind(claim,lease,row.id,row.attempts,current.json,row.claim_until,current.now),
+      AND d.deleted_at IS NULL AND (d.enabled=1 OR ${testWhileDisabled}))`)
+    .bind(claim,lease,row.id,row.attempts,row.code,current.json,row.claim_until,current.now),
    auditStatement(env,automated,'notification_send','notification',crypto.randomUUID(),'changes()=1 AND ?=1',[Number(mailConfigured(env))])
   ]))
   // Another dispatcher (the cron or a second poll) claimed this job first: nothing for this one to do.
@@ -142,7 +144,7 @@ export async function dispatchNotificationMail(env:Bindings,budget?:SubrequestBu
   }
   if(!await custody.close()){slot?.release();return}
   const finishedAt=Date.now();
-  const {again}=await op('notifications.mail.finish',()=>finishMail(env,{id:row.id,kind,claim,claim_until:lease,attempts:row.attempts+1},outcome,finishedAt))
+  const {again}=await op('notifications.mail.finish',()=>finishMail(env,{id:row.id,kind,claim,claim_until:lease,attempts:row.attempts+1,whileDisabled:row.code===testWhileDisabledCode},outcome,finishedAt))
   refusing=refusing||again
  }
  for(const row of rows.results)if(await steps.run('mail.send',()=>deliver(row))===false)break;

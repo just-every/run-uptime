@@ -17,6 +17,7 @@ export async function proveRelayMail(){
  const recipient=mailbox('synthetic-uptime-37');
  const apiKey='synthetic-uptime-37';
  const startedAt=Date.now(),retrySeconds=120,submissions=[];
+ let refuseNext=true,beforeAnswer;
  const bindings={...testAuthBindings,UPTIME_LOCAL_REVIEW:'false',UPTIME_ORIGIN:origin,
   MAIL_PROVIDER:'rer',MAIL_FROM:mailbox('synthetic-uptime-sender'),MAIL_API_KEY:apiKey,MAIL_RELAY_URL:relayUrl};
  let worker,db,cookie;
@@ -31,8 +32,9 @@ export async function proveRelayMail(){
    return Response.json({}, {status:202});
   }
   assert.ok(message.text.includes('/alert-drill?token='),'the real adapter serializes the queued drill');
-  const status=submissions.length===0?429:202;
+  const status=refuseNext?429:202;refuseNext=false;
   submissions.push({message,status});
+  if(beforeAnswer){const respond=beforeAnswer;beforeAnswer=null;await respond()}
   return status===429?new Response(null,{status,headers:{'Retry-After':String(retrySeconds)}}):Response.json({}, {status});
  };
  const start=async now=>{
@@ -124,6 +126,43 @@ export async function proveRelayMail(){
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM notification_jobs').first()).n,1,'one durable job throughout retry');
   assert.equal((await notes()).deliveries.find(row=>row.id===drill.deliveryId).attemptHistory.length,2);
   assert.equal(submissions.length,2,'accepted submission never replays');
+  // A refusal is remembered even when disabling cancels the pending offer.
+  // A fresh direct drill while disabled keeps the relay's Retry-After rule.
+  const path=`/api/notifications/destinations/${destination.id}`;
+  const edit=enabled=>call(path,{name:destination.name,enabled},'PATCH').then(json);
+  const request=async()=>{
+   refuseNext=true;
+   const {deliveryId}=await json(await call(path+'/drill',{}));
+   await scheduled();
+   const row=await settled(deliveryId,'queued');
+   assert.equal(row.code,'provider_rate_limited');
+   return row;
+  };
+  const refused=await request();
+  await edit(false);
+  const stopped=await settled(refused.id,'rejected');
+  assert.equal(stopped.code,'destination_disabled');
+  assert.deepEqual(stopped.attemptHistory,refused.attemptHistory);
+  const direct=await request();
+  await restart(direct.nextTryAt);await scheduled();
+  assert.equal((await settled(direct.id,'accepted')).attempts,2);
+  await edit(true);await scheduled();
+  assert.deepEqual(await settled(stopped.id,'rejected'),stopped);
+  assert.deepEqual(submissions.map(row=>row.status),[429,202,429,429,202]);
+  assert.deepEqual(submissions[4].message,submissions[3].message);
+  // A refusal can arrive after both switches. It must still be recorded,
+  // without creating a fresh offer from the old request.
+  refuseNext=true;
+  beforeAnswer=async()=>{await edit(false);await edit(true)};
+  const inflight=await json(await call(path+'/drill',{}));
+  await scheduled();
+  const declined=await settled(inflight.deliveryId,'rejected');
+  assert.equal(declined.attempts,1);
+  assert.equal(declined.attemptHistory[0].code,'provider_rate_limited');
+  assert.equal(declined.code,'destination_disabled');
+  assert.equal(declined.state,'rejected');
+  await restart(direct.nextTryAt+retrySeconds*1000);await scheduled();
+  assert.equal(submissions.length,6);
   console.log('PASS RER relay Retry-After survives Worker restart, submits once when due and keeps acceptance separate from recipient proof');
  }finally{await worker?.dispose();await rm(directory,{recursive:true,force:true})}
 }

@@ -2,11 +2,14 @@ import type {SubrequestBudget} from './worker-budget.ts'
 import type {Bindings} from './control.server.ts'
 import {storageOperation} from './storage-error.ts'
 import {IndependentSteps} from './independent-steps.ts'
+import {staleDisabledTest} from './notification-history.server.ts'
 
 // Future report occurrences and reminders do not wake up the dispatcher.
 // A live fallback can change as soon as its previous transport finishes.
+// An old disabled test can be cancelled now, even before a relay retry is due.
 const notificationDue=`EXISTS(
-   SELECT 1 FROM notification_jobs WHERE (state='queued' AND (claim_until IS NULL OR claim_until<=?1))
+   SELECT 1 FROM notification_jobs j WHERE (state='queued' AND (claim_until IS NULL OR claim_until<=?1
+     OR (j.kind='email' AND ${staleDisabledTest})))
      OR (state='sending' AND claim_until<=?1))
   OR EXISTS(SELECT 1 FROM integration_deliveries WHERE namespace='uptime-notifications'
     AND ((state='queued' AND next_at<=?1) OR (state='sending' AND claim_until<=?1)))

@@ -1,6 +1,6 @@
 import type {Bindings} from './control.server.ts'
 import {missingOpening} from './recovery-settlement.server.ts'
-import {noDeliveryHistory,openOutcome,scheduleIdentity,unprepared} from './notification-history.server.ts'
+import {lastMailOfferCode,mailHandedOver,noDeliveryHistory,openOutcome,scheduleIdentity,stopOnReturn,testWhileDisabled,testWhileDisabledCode,unprepared} from './notification-history.server.ts'
 import {sqlNow} from './incident-admission.server.ts'
 import {noteUntaken} from './untaken-alarms.server.ts'
 import {nextOffer} from './mail-offers.ts'
@@ -32,7 +32,7 @@ export const mailDue=`COALESCE(j.claim_until,(SELECT ${deadline} FROM notificati
  WHERE prior.delivery_id=j.id AND prior.number=j.attempts))`
 const reservedMail=`${mailHistory} AND j.state='sending' AND j.claim IS NOT NULL AND j.claim_until IS NOT NULL
  AND j.attempts>0 AND ${retries('j.attempts-1')} AND ${noLaterSchedule}`
-export const unsubmittedMail=`${reservedMail} AND j.code='mail_claimed'
+export const unsubmittedMail=`${reservedMail} AND (j.code='mail_claimed' OR ${testWhileDisabled} OR ${stopOnReturn})
  AND NOT EXISTS(SELECT 1 FROM notification_delivery_attempts s WHERE s.delivery_id=j.id AND s.number=j.attempts)`
 
 // Recheck the selected deadline after preparation, while the job itself
@@ -42,27 +42,27 @@ export const selectedDelay=`EXISTS(SELECT 1 FROM (SELECT ? AS due)
 
 // Classify the original row, including its finish and claim, before refund.
 // A disabled destination retains priority over the missing opening.
-const disabled=`EXISTS(SELECT 1 FROM notification_destinations d
- WHERE d.id=j.destination_id AND d.enabled=0 AND json_extract(j.event,'$.kind')<>'test')`
+const disabled=`(${stopOnReturn} OR EXISTS(SELECT 1 FROM notification_destinations d
+ WHERE d.id=j.destination_id AND d.enabled=0 AND NOT ${testWhileDisabled}))`
 const orphan=`(j.attempts=1 AND ${missingOpening})`
 export const returnMail=`UPDATE notification_jobs AS j SET
  state=CASE WHEN ${disabled} OR ${orphan} THEN 'rejected' ELSE 'queued' END,
- code=CASE WHEN ${disabled} THEN 'destination_disabled' WHEN ${orphan} THEN 'recovery_opening_missing' ELSE ? END,
+ code=CASE WHEN ${disabled} THEN 'destination_disabled' WHEN ${orphan} THEN 'recovery_opening_missing' WHEN ${testWhileDisabled} THEN j.code ELSE ? END,
  finished_at=CASE WHEN ${disabled} OR ${orphan} THEN ${sqlNow} END,
  claim=NULL,claim_until=(SELECT ${deadline} FROM notification_delivery_attempts prior
   WHERE prior.delivery_id=j.id AND prior.number=j.attempts-1),attempts=attempts-1 WHERE ${unsubmittedMail}`
 
-const submitted=`${reservedMail} AND j.code='mail_sending' AND ${scheduleIdentity}
+export const submittedMail=`${reservedMail} AND ${mailHandedOver} AND ${scheduleIdentity}
  AND s.number=j.attempts AND ${timing} AND ${openOutcome}`
 /** What a mail's provider made of one try. `refused`: it said that it does not take the mail now. */
 export type MailResult={state:'accepted'|'rejected'|'uncertain';code:string;status?:number;refused?:boolean;retryAt?:number}
-export type HeldMail={id:string;kind:string;claim:string;claim_until:number;attempts:number}
+export type HeldMail={id:string;kind:string;claim:string;claim_until:number;attempts:number;whileDisabled?:boolean}
 /** Gives back the claims that ended before their hand-over. What was handed over without an answer ends like any try whose result is unknown. */
 export async function expireMailClaims(env:Bindings,now:number){
  const [,lost]=await env.DB.batch<HeldMail>([
   env.DB.prepare(`${returnMail} AND j.claim_until<=?`).bind('waiting_for_runner',now),
   env.DB.prepare(`SELECT j.id,json_extract(j.event,'$.kind') AS kind,j.claim,j.claim_until,j.attempts FROM notification_jobs j
-   JOIN notification_delivery_attempts s ON s.delivery_id=j.id AND s.number=j.attempts WHERE j.claim_until<=? AND ${submitted}`).bind(now),
+   JOIN notification_delivery_attempts s ON s.delivery_id=j.id AND s.number=j.attempts WHERE j.claim_until<=? AND ${submittedMail}`).bind(now),
  ])
  for(const mail of lost.results)await finishMail(env,mail,{state:'uncertain',code:'claim_expired'},now,true)
 }
@@ -83,23 +83,27 @@ export async function finishMail(env:Bindings,mail:HeldMail,result:MailResult,no
  const state=code==='idempotency_conflict'&&tries?.unknown?'uncertain':result.state
  const next=!tries?.started_at||result.state==='accepted'||result.state==='rejected'&&!refused?undefined:
   nextOffer({kind:mail.kind,provider:env.MAIL_PROVIDER,refused,notBefore:result.retryAt===undefined?undefined:result.retryAt+lead,firstAt:tries.first_at??now,now,unknown:tries.unknown+1,repeatMs:tries.repeat_ms??0,maxRepeats:tries.max_repeats})
+ // Only a proven refusal with a retry deadline can return a test to the
+ // queue. Keep its original scope and the provider's actual attempt result.
+ const direct=next!==undefined&&mail.kind==='test'&&mail.whileDisabled
+ const stopped=`(j.code='${lastMailOfferCode}'${direct?'':` OR ${disabled}`})`
  // Validation or unavailable mail may finish before the handover. A submitted
  // result requires a successful write to its own still-open schedule.
  await env.DB.batch([
   env.DB.prepare(`UPDATE notification_delivery_attempts AS s SET finished_at=?,outcome_category=?,code=?,status=?,retry_after_seconds=?
    WHERE s.delivery_id=? AND s.number=? AND EXISTS(SELECT 1 FROM notification_jobs j WHERE j.id=s.delivery_id
-    AND j.claim=? AND j.claim_until=? AND j.claim_until${held}? AND ${submitted})`)
+    AND j.claim=? AND j.claim_until=? AND j.claim_until${held}? AND ${submittedMail})`)
    .bind(now,next!==undefined&&refused?'retryable':state,code,result.status??null,next===undefined?null:Math.max(0,(next-now)/1000),id,attempt,claim,lease,now),
   // A destination switched off while the mail was on its way gets no further try.
   env.DB.prepare(`WITH ending AS (SELECT ?1 AS state,?2 AS code,?3 AS next)
    UPDATE notification_jobs AS j SET claim=NULL,
-    state=CASE WHEN ending.state='queued' AND ${disabled} THEN 'rejected' ELSE ending.state END,
-    code=CASE WHEN ending.state='queued' AND ${disabled} THEN 'destination_disabled' ELSE ending.code END,
-    claim_until=CASE WHEN ${disabled} THEN NULL ELSE ending.next END,
-    finished_at=CASE WHEN ending.state<>'queued' OR ${disabled} THEN ?4 END
+    state=CASE WHEN ending.state='queued' AND ${stopped} THEN 'rejected' ELSE ending.state END,
+    code=CASE WHEN ending.state='queued' AND ${stopped} THEN 'destination_disabled' ELSE ending.code END,
+    claim_until=CASE WHEN ${stopped} THEN NULL ELSE ending.next END,
+    finished_at=CASE WHEN ending.state<>'queued' OR ${stopped} THEN ?4 END
    FROM ending WHERE j.id=?5 AND j.attempts=?6 AND j.claim=?7 AND j.claim_until=?8 AND j.claim_until${held}?4
     AND (changes()=1 OR (${unsubmittedMail}))`)
-   .bind(next===undefined?state:'queued',code,next??null,now,id,attempt,claim,lease),
+   .bind(next===undefined?state:'queued',direct?testWhileDisabledCode:code,next??null,now,id,attempt,claim,lease),
   ...(state==='accepted'?[]:[noteUntaken(env,'j.id=? AND j.claim IS NULL',id)]),
  ])
  return {again:next!==undefined}

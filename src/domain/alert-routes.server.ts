@@ -241,7 +241,11 @@ export async function drillAlertRoute(env:Bindings,monitorId:string,raw:any,oper
  const outcomes=[];
  for(const d of result.recipients.filter(r=>r.selected)){
   if(d.outcome!=='ready'){outcomes.push({id:d.id,name:d.name,outcome:d.outcome,reason:d.reason,quietUntil:d.quietUntil??null,teamIds:d.teamIds??[]});continue}
-  try{const started=await startDrill(env,d.id,operatorId);outcomes.push({id:d.id,name:d.name,outcome:'drilled',reason:'ready',deliveryId:started.deliveryId,teamIds:d.teamIds??[]})}
+  try{
+   // Route selection cannot authorize a direct test of a contact switched off since the preview.
+   const started=await startDrill(env,d.id,operatorId,undefined,()=>[mutationGuard(env,'EXISTS(SELECT 1 FROM notification_destinations WHERE id=? AND enabled=1)',[d.id])])
+   outcomes.push({id:d.id,name:d.name,outcome:'drilled',reason:'ready',deliveryId:started.deliveryId,teamIds:d.teamIds??[]})
+  }
   catch(error){outcomes.push({id:d.id,name:d.name,outcome:'not_drilled',reason:String((error as Error).message),teamIds:d.teamIds??[]})}
  }
  return {sample,readyCount:result.readyCount,outcomes,fallback:result.fallback,excludedMembers:result.excludedMembers}
