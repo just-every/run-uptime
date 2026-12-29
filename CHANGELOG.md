@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.114 — 2026-12-29
+
+After a portable restore, an incident that was open at backup appears as **Recovery unknown** in the monitor and period report. Its recorded duration stops at the last saved evaluation that still identified that incident as open. A period starting at that limit excludes the earlier interval. If no matching evaluation survives, the period containing the confirmation shows one historical incident and zero duration. A recorded recovery or closing pause keeps its original time.
+
+Agent and API reads distinguish historical incidents from active ones. Use `historyThrough` for the evidence limit. The end and recovery stay empty. Incident list CSV adds `history_through` and `source_state`. Regenerate old reports to see the correction. A passing check can still be awaiting confirmation of recovery. For availability and SLA, use observed, failing and Unknown time. Zero incident time alone cannot establish health. Keep the original captures and their coverage dates. An upgrade cannot recreate missing observations.
+
+A portable backup preserves history. The receiver starts paused with alerts inactive and handles future incidents separately. To continue an open incident under its original key, preserve the intact stopped installation with its database and private settings. Leave the monitor enabled and resume only that installation. Follow docs/data.md for a move.
+
+There is no migration. Detection, recovery rules, coverage, SLA, alerts, delivery and billing are unchanged. Reconcile queued tests and uncertain deliveries before restarting. A queued test can still run after its destination is disabled.
+
+To return to signed v0.5.113, follow RELEASE.md and keep the current data, later writes and settings. That version can list an unresolved import as Open and count all 30 seconds of a later fully passing 30-second period as incident time. Check the source evidence before relying on those totals. Do not rewind data or resend alerts.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.113 — 2026-12-29
 
 A failed check can leave **Incidents** empty. Follow **A scheduled check failed** to see the result and the rule saved with it. If the rule needed three failures in a row, a pass between failures broke the sequence. Retries count as part of one check. **Unknown** means evidence is missing.
