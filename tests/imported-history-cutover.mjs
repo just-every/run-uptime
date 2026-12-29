@@ -17,7 +17,7 @@ try{
  const id=Object.fromEntries(plan.entries.map(entry=>[entry.name,entry.monitorId]));
  // The company's agent starts two of the checks and a person starts the third.
  const {monitors}=await shop.owner('/api/overview');
- for(const name of all)await shop.owner('/api/monitors/'+id[name],{...monitors.find(monitor=>monitor.id===id[name]).definition,service:name==='plain'?'Blog':'Paper',enabled:['person','plain'].includes(name)},'PATCH');
+ for(const name of all)await shop.owner('/api/monitors/'+id[name],{...monitors.find(monitor=>monitor.id===id[name]).definition,service:name==='plain'?'Blog':'Paper',enabled:name==='person'},'PATCH');
  for(const name of ['agent','chosen'])assert.equal((await shop.call('monitors.resume',{id:id[name],version:2})).enabled,true);
  const run=async(first,last)=>{for(let due=first;due<=last;due+=hour)await shop.tick(due)};
  await run(start,start+day);
