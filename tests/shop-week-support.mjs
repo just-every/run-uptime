@@ -53,6 +53,7 @@ globalThis.shopSocket=()=>{
   readable:new ReadableStream({start(c){c.enqueue(new Uint8Array([22,3,3,messages.length>>8,messages.length&255,...messages]))}})};
 };
 export class ScheduledWork extends Work{constructor(ctx,env){super(ctx,clocked(env))}check(...args){return check.run({elapsed:0},()=>super.check(...args))}
+ background(...args){return check.run({elapsed:0},()=>super.background(...args))}
  // The result is written after the answer arrived.
  complete(claim,slot,attempts){return check.run({elapsed:Math.max(0,...attempts.map(a=>a.completedAt-now))},()=>super.complete(claim,slot,attempts))}}
 export default {
@@ -62,7 +63,7 @@ export default {
 `;
 
 /** Starts the installation at `start`. `world(url,now)` answers for the shop; `certificates` names what its TLS port serves. */
-export async function openShop({start,world,certificates,people}){
+export async function openShop({start,world,certificates,people,receiverDelay=()=>0}){
  const directory=await runtimeDirectory(),emitted=join(root,'dist/server'),config=JSON.parse(await readFile(join(emitted,'wrangler.json'),'utf8'));
  let clock=start,worker;const alerts=[],trace=[];
  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),publicKey=await webcrypto.subtle.exportKey('jwk',pair.publicKey);
@@ -78,19 +79,24 @@ export async function openShop({start,world,certificates,people}){
  const bindings={...config.vars,...auth,UPTIME_ORIGIN:origin,OWNER_EMAIL:people.owner.email,BUSINESS_NAME:'Larkspur & Finch',MAIL_PROVIDER:'none',
   RER_OWNER_CLAIM_ISSUER:signer.issuer,RER_OWNER_CLAIM_INSTALLATION_ID:signer.installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),
   RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer:signer.issuer,audience:origin,subject:signer.installationId,keys})};
- worker=new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port:0,cf:false,scriptPath:wrapper,modulesRoot:parse(emitted).root,modules,bindings,
+ const startWorker=()=>new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port:0,cf:false,scriptPath:wrapper,modulesRoot:parse(emitted).root,modules,bindings,
   compatibilityDate:config.compatibility_date,compatibilityFlags:config.compatibility_flags,assets:{directory:resolve(emitted,config.assets.directory),binding:'ASSETS',routerConfig:{has_user_worker:true},run_worker_first:true},
   d1Databases:{DB:'shop-week'},resourcePersistencePath:join(directory,'state'),unsafeLocalExplorer:false,unsafeObservability:false,
   async outboundService(request){
    const url=new URL(request.url);
    if(url.hostname==='cloudflare-dns.com')return Response.json({Status:0,Answer:url.searchParams.get('type')==='A'?[{type:1,data:'93.184.215.14'}]:[]});
-   if(url.hostname==='hooks.larkspur.example'){alerts.push({at:clock,to:url.pathname.slice(1),event:JSON.parse(await request.text())});return new Response('ok')}
+   if(url.hostname==='hooks.larkspur.example'){
+    const event=await request.json();
+    alerts.push({at:clock,to:url.pathname.slice(1),event});
+    return new Response('ok',{headers:{'x-shop-took':String(receiverDelay(event,clock))}});
+   }
    if(['example.com','run-uptime.com'].includes(url.hostname))return new Response('Independent canary');
    assert.ok(url.hostname.endsWith('.larkspur.example'),'all traffic stays at the shop: '+url.hostname);
    const {status=200,body='ok',took=180}=world(url,clock);return new Response(body,{status,headers:{'x-shop-took':String(took)}});
   }}));
  try{
-  const db=await worker.getD1Database('DB');
+  worker=startWorker();
+  let db=await worker.getD1Database('DB');
   for(const name of (await readdir(join(root,'migrations'))).filter(name=>name.endsWith('.sql')).sort())await db.batch(splitSql(await readFile(join(root,'migrations',name),'utf8')).map(sql=>db.prepare(onClock(sql,start))));
   const fetcher=(url,init={})=>worker.dispatchFetch(url,{redirect:'manual',...init,headers:{origin,'cf-connecting-ip':'192.0.2.10',...Object.fromEntries(new Headers(init.headers)),'x-shop-clock':String(clock)}});
   const post=(path,body,cookie)=>fetcher(origin+path,{method:'POST',headers:{'content-type':'application/json',...(cookie?{cookie}:{})},body:JSON.stringify(body)});
@@ -115,7 +121,18 @@ export async function openShop({start,world,certificates,people}){
    const response=await fetcher(origin+path,{method,headers:{cookie,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),text=await response.text();
    trace.push({at:stamp(clock),who:'owner',path,method,status:response.status});assert.ok(response.ok,`${path} ${response.status} ${text}`);return JSON.parse(text);
   };
-  const service=await worker.getWorker();
+  const page=async url=>{
+   const response=await fetcher(url,{headers:{cookie}});
+   assert.equal(response.status,200);
+   return response.text();
+  };
+  let service=await worker.getWorker();
+  const restart=async()=>{
+   await worker.dispose();
+   worker=startWorker();
+   db=await worker.getD1Database('DB');
+   service=await worker.getWorker();
+  };
   // Business keeps the company's signed policy current; without it Uptime runs no check an agent prepared.
   const tick=async due=>{clock=due;await c.renewPolicy();const run=await service.scheduled({scheduledTime:new Date(due),cron:'* * * * *'});assert.equal(run.outcome,'ok',stamp(due))};
   // An alert is prepared in one cron run and handed over in the next.
@@ -126,7 +143,7 @@ export async function openShop({start,world,certificates,people}){
    for(let due=(Math.floor(clock/(5*minute))+1)*5*minute;due<=to;due+=5*minute){await tick(due);for(let late=1;late<4&&due+late*minute<=to&&await waiting();late++)await tick(due+late*minute)}
    clock=Math.max(clock,to)+30_000;
   };
-  return {call,owner,until,alerts,trace,tools,db,now:()=>clock,secondFactor:()=>completeSecondFactor(origin,cookie,fetcher,clock),
+  return {call,owner,page,tick,until,alerts,trace,tools,get db(){return db},restart,now:()=>clock,secondFactor:()=>completeSecondFactor(origin,cookie,fetcher,clock),
    async close(){await worker.dispose();await cleanupDirectory(directory)}};
- }catch(error){await worker.dispose();await cleanupDirectory(directory);throw error}
+ }catch(error){await worker?.dispose();await cleanupDirectory(directory);throw error}
 }

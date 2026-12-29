@@ -49,7 +49,7 @@ function given(input:any,monitors:Watched[],from:number,to:number):History{
   if(alertedAt!==null&&alertedAt<start)refuse(`${label} alerted before it started`)
   if((event.address===undefined)===(event.monitorId===undefined))refuse(`${label} needs either address or monitorId`)
   if(event.monitorId!==undefined&&!monitors.some(m=>m.id===event.monitorId))refuse(`${label} names a monitorId that is not in Uptime`)
-  if(start>=to||(end!==null&&end<from)){outside++;return []}
+  if(start>=to||(end!==null&&end<=from)){outside++;return []}
   const keys=event.address===undefined?[]:targets(event.address.trim())
   const found=event.address===undefined?monitors.filter(m=>m.id===event.monitorId):monitors.filter(m=>{const key=target(m.definition);return key!==null&&keys.includes(key)})
   return [{monitorIds:found.map(m=>m.id),address:event.address?.trim()??monitorAddress(found[0].definition),from:start,to:end,alertedAt,toldNobody:event.alertedAt===null,startLagMs:event.startLagMs??0,listed:1,
@@ -73,12 +73,14 @@ function once(outages:OldOutage[]){
 async function imported(env:Bindings,monitors:Watched[],from:number,to:number):Promise<History>{
  const batches=(await env.DB.prepare('SELECT source,monitor_id,MIN(coverage_from) AS covered_from,MAX(coverage_to) AS covered_to FROM source_history_batches GROUP BY source,monitor_id').all<any>()).results
  if(!batches.length)throw new ReportInputError('No history of an old service is imported here. Send its outages in events.','no_old_history')
- const rows=(await env.DB.prepare(`SELECT DISTINCT r.monitor_id,r.started_at,COALESCE(r.ended_at,CASE WHEN r.source='Pingdom' THEN b.coverage_to END) AS ended_at,r.root_cause
+ const rows=(await env.DB.prepare(`SELECT DISTINCT monitor_id,started_at,ended_at,root_cause FROM (
+  SELECT r.monitor_id,r.started_at,COALESCE(r.ended_at,CASE WHEN r.source='Pingdom' THEN b.coverage_to END) AS ended_at,r.root_cause
   FROM source_history_rows r JOIN source_history_batches b ON b.id=r.batch_id AND b.monitor_id=r.monitor_id
-  WHERE r.kind IN ('down','incident') AND r.started_at<? AND (r.ended_at IS NULL OR r.ended_at>=?) ORDER BY r.started_at LIMIT ?`).bind(to,from,EVENT_LIMIT+1).all<any>()).results
+  WHERE r.kind IN ('down','incident') AND r.started_at<?)
+  WHERE ended_at IS NULL OR ended_at>? ORDER BY started_at LIMIT ?`).bind(to,from,EVENT_LIMIT+1).all<any>()).results
  if(rows.length>EVENT_LIMIT)throw new ReportInputError(`The imported history holds more than ${EVENT_LIMIT} outages in this period. Choose a shorter period.`,'period_too_long')
  const byId=new Map(monitors.map(m=>[m.id,m]))
- const outages=rows.filter(row=>byId.has(row.monitor_id)&&(row.ended_at===null||row.ended_at>=from)).map((row):OldOutage=>({monitorIds:[row.monitor_id],
+ const outages=rows.filter(row=>byId.has(row.monitor_id)).map((row):OldOutage=>({monitorIds:[row.monitor_id],
   address:monitorAddress(byId.get(row.monitor_id)!.definition),from:row.started_at,to:row.ended_at,alertedAt:null,toldNobody:false,failed:null,startLagMs:0,listed:1,note:String(row.root_cause??'').slice(0,300)}))
  const covered:NonNullable<History['covered']>=new Map()
  for(const batch of batches){

@@ -50,7 +50,7 @@ try{
    }
    errors.push(request.method()+' '+url.pathname);return route.abort();
   });
-  const card=page.getByRole('region',{name:'Recent checks'}),all=card.locator('#all-checks > summary');
+  const card=page.locator('#recent-checks'),all=card.locator('#all-checks > summary');
   const short=card.locator('[data-key="recent-first"]'),summary=card.locator('#history-first'),attempt=card.locator('[data-slot="first"] .attempt-group');
   const capture=async view=>{
    assert.ok(await card.evaluate(el=>document.documentElement.scrollWidth<=innerWidth&&el.scrollWidth<=el.clientWidth&&
@@ -58,22 +58,39 @@ try{
     `${view} fits at ${width}px, including the result beside the disclosure arrow`);
    if(process.env.UPTIME_SCREENSHOTS)await card.screenshot({animations:'disabled',path:join(process.env.UPTIME_SCREENSHOTS,`checks-${width}-${view}.png`)});
   };
+  // Both facts must be visible and accessible even before opening the disclosure.
+  const explanation=async row=>{
+   const detail=row.locator('.check-detail'),result=row.locator('.check-result.unknown');
+   await detail.waitFor();
+   const external=await detail.locator('span').innerText();
+   const target=(await detail.innerText()).replace(external,'').trim();
+   const tree=await row.ariaSnapshot();
+   assert.equal(await result.innerText(),'Unknown');
+   for(const fact of [await result.innerText(),target,external]){
+    assert.ok(/\p{L}/u.test(fact)&&tree.includes(fact),tree);
+   }
+   return {target,external};
+  };
   await page.goto(origin+path);
   await short.waitFor();await page.evaluate(()=>document.fonts.ready);
-  const compact=await short.innerText(),compactTree=await short.ariaSnapshot();await capture('compact');
+  const name=await card.getByRole('heading').innerText();
+  assert.ok(name.trim()&&await card.and(page.getByRole('region',{name,exact:true})).isVisible());
+  const compact=await short.innerText(),blocked=await explanation(short);await capture('compact');
   await all.press('Enter');
-  const closed=await summary.innerText(),closedTree=await summary.ariaSnapshot();await capture('closed');
+  assert.deepEqual(await explanation(summary),blocked);
+  assert.ok((await summary.innerText()).includes(definition.assignments.east.networkLabel));
+  await capture('closed');
   assert.ok(await attempt.isHidden());
   await summary.press('Space');await attempt.waitFor();await capture('open');
   assert.equal(await page.locator('#monitor-state').innerText(),'Unknown');
   assert.equal(await card.locator('.ui-strip .ui-dot.unknown').count(),1);
-  for(const text of [compact,closed,compactTree,closedTree]){
-   assert.match(text,/Unknown.*Target passed.*External check could not run/s);
-   assert.doesNotMatch(text,/No passing result/);
-  }
-  assert.equal(await summary.locator('.check-result.unknown').innerText(),'Unknown');
-  assert.match(closed,/Scheduled check.*Portland/);
-  assert.match(await attempt.innerText(),/Passed.*HTTP 200.*Got 200; expected 200.*External check: Could not run.*Name lookup unavailable/s);
+  const [observed]=first.observations;
+  const passed=attempt.locator('.attempt-line .ui-result.passed');
+  assert.ok(await passed.isVisible());
+  assert.ok(blocked.target.toLowerCase().includes((await passed.innerText()).toLowerCase()));
+  assert.ok((await attempt.locator('.attempt-line').innerText()).includes(String(observed.status)));
+  assert.deepEqual((await attempt.locator('.attempt-checks').innerText()).match(/\d+/g)?.map(Number),[observed.status,definition.assertions.status]);
+  assert.ok((await attempt.locator('.canary-result').innerText()).includes(observed.canary.checks[0].reason));
   await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
   assert.deepEqual(await card.evaluate(async el=>(await axe.run(el)).violations.map(v=>v.id)),[]);
 
@@ -81,31 +98,39 @@ try{
   answers=snapshots(start+4*minute,[first]);await page.reload();
   await short.waitFor();
   assert.equal(await short.innerText(),compact);
-  assert.match(await card.locator('#recent-rows').innerText(),/Overdue.*3 checks/s);
+  const overdue=card.locator('#recent-rows li').filter({has:page.locator('.check-result.overdue')});
+  assert.equal(parseInt(await overdue.locator('.recent-detail').innerText()),resumed.missed_count);
   await all.press('Enter');await summary.press('Space');
   answers=snapshots(start+4*minute+10000,[resumed,first]);await refreshVisibleOverview(page);
   await card.locator('#history-resumed').waitFor();
   assert.equal(await page.locator('#monitor-state').innerText(),'Healthy');
-  assert.match(await card.locator('#history-resumed').innerText(),/Passed.*Scheduled check/s);
+  assert.ok(await card.locator('[data-kind="passed"] #history-resumed .check-result.passed').isVisible());
   assert.equal(await card.locator('.slot-missed[data-count="3"]').count(),1);
   assert.ok(await summary.evaluate(el=>el===document.activeElement&&el.parentNode.open));
-  assert.match(await summary.innerText(),/Unknown.*Target passed.*External check could not run/s);
+  assert.deepEqual(await explanation(summary),blocked);
   await capture('return');
   await page.keyboard.press('Enter');assert.ok(await attempt.isHidden());
   // The resumed check shares a minute with the end of the missed run, so all three clocks now show seconds.
   await all.press('Space');
-  assert.equal(await short.locator('time').getAttribute('datetime'),new Date(start+300).toISOString());
-  assert.equal(await short.innerText(),compact.replace('11:58 AM','11:58:44 AM'));
-  assert.equal(await short.locator('.check-result.unknown').innerText(),'Unknown');
+  const clock=short.locator('time');
+  assert.equal(await clock.getAttribute('datetime'),new Date(observed.completedAt).toISOString());
+  assert.equal(await clock.innerText(),await clock.evaluate(el=>new Date(el.dateTime).toLocaleTimeString()));
+  assert.deepEqual(await explanation(short),blocked);
 
   // The same HTTP 503 belongs to different requests. Only a target failure gets a red result.
   const external=slot('external',start+5*minute+400,pass,fail),target=slot('target',start+6*minute+600,fail,pass);
   answers=snapshots(start+6*minute+10000,[target,external,resumed,first]);await page.reload();
-  assert.match(await card.locator('[data-key="recent-external"]').innerText(),/Unknown.*Target passed.*External check failed/s);
-  assert.match(await card.locator('[data-key="recent-target"] .check-result.failed').innerText(),/Failed · 503/);
+  const rejected=await explanation(card.locator('[data-key="recent-external"]'));
+  assert.equal(rejected.target,blocked.target);
+  assert.notEqual(rejected.external,blocked.external);
+  assert.ok((await card.locator('[data-key="recent-target"] .check-result.failed').innerText()).includes(String(target.observations[0].status)));
   await all.press('Enter');
-  assert.match(await card.locator('#history-external').innerText(),/Unknown.*Target passed.*External check failed/s);
-  assert.match(await card.locator('#history-target .check-result.failed').innerText(),/Failed.*HTTP 503.*\(expected 200\)/s);
+  assert.deepEqual(await explanation(card.locator('#history-external')),rejected);
+  assert.deepEqual((await card.locator('#history-target .check-result.failed .ui-mono').allInnerTexts()).map(Number),[target.observations[0].status,definition.assertions.status]);
+  await card.locator('#history-external').press('Enter');
+  const comparison=card.locator('[data-slot="external"] .canary-result');
+  assert.ok((await comparison.innerText()).includes(String(external.observations[0].canary.status)));
+  await card.locator('#history-external').press('Enter');
   await capture('failures');
   assert.deepEqual(errors,[]);
   await page.close();

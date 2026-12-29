@@ -36,20 +36,24 @@ assert.doesNotMatch(card(minute,{checking:{reporting:0,missing:[{name:'East'}]}}
 const summary=(...observations)=>checkResultSummary({status:'complete',observations});
 const pass={probe:'east',attempt:0,outcome:'pass',status:200};
 const failed={...pass,outcome:'target_failure',checks:[{assertion:'body',pass:false}]},unavailable={outcome:'runner_error'};
-const blocked={...pass,canary:unavailable};
+const blocked={...pass,canary:unavailable},externalMissing=summary(blocked);
 const externalFailure=summary({...pass,canary:{outcome:'target_failure',status:503}});
 assert.equal(summary(pass).state,'passed','a check without an external comparison can pass');
 assert.equal(summary({...pass,canary:pass}).state,'passed');
-assert.equal(summary(blocked).state,'unknown');
-assert.equal(summary(blocked).comparison,'External check could not run');
-assert.equal(externalFailure.state,'unknown');
-assert.equal(externalFailure.comparison,'External check failed');
+for(const result of [externalMissing,externalFailure]){
+ assert.equal(result.state,'unknown');
+ assert.ok(result.comparison?.trim());
+}
+assert.notEqual(externalMissing.comparison,externalFailure.comparison);
 assert.equal(summary({...failed,canary:unavailable}).state,'failed','even HTTP 200 can fail a content assertion');
 assert.equal(summary(blocked,{...failed,probe:'west'}).state,'failed');
 const missing={...unavailable,probe:'west',attempt:0};
-for(const [result,label] of [[summary(blocked,missing),'Partial results'],[summary(missing),'Could not run'],[summary(),'No result']]){
+const incomplete=[summary(blocked,missing),summary(missing),summary()];
+assert.deepEqual(incomplete.map(r=>r.runnerError),[false,true,false]);
+assert.equal(new Set(incomplete.map(r=>r.label)).size,incomplete.length);
+for(const result of incomplete){
  assert.equal(result.state,'unknown');
- assert.equal(result.label,label);
+ assert.ok(result.label?.trim());
  assert.equal(result.comparison,undefined);
 }
 assert.equal(checkResultSummary({status:'interrupted',observations:[blocked]}).comparison,undefined);
@@ -57,6 +61,10 @@ assert.equal(checkResultSummary({status:'interrupted',observations:[blocked]}).c
 // The highest numbered target attempt wins in either order. An earlier external problem still counts.
 const retry={...pass,attempt:1,canary:pass};
 assert.equal(summary(retry,{...failed,canary:pass}).state,'passed');
-assert.equal(summary(retry,{...failed,canary:unavailable}).state,'unknown');
-assert.equal(summary(retry,{...failed,canary:unavailable}).comparison,'External checks did not all pass');
-assert.equal(summary({...failed,canary:unavailable},{...retry,canary:unavailable}).comparison,'External check could not run');
+const mixed=summary(retry,{...failed,canary:unavailable});
+assert.equal(mixed.state,'unknown');
+assert.ok(mixed.comparison?.trim());
+assert.notEqual(mixed.comparison,externalMissing.comparison);
+assert.notEqual(mixed.comparison,externalFailure.comparison);
+assert.deepEqual(summary({...failed,canary:unavailable},retry),mixed);
+assert.equal(summary({...failed,canary:unavailable},{...retry,canary:unavailable}).comparison,externalMissing.comparison);

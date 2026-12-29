@@ -103,6 +103,12 @@ await withScheduledInstallation(async f=>{
  assert.equal((await f.agent('uptime.monitors.resume',{id:first.ids[802],version:kept.revision})).refused,false);
  const pingdom=async()=>(await f.owner(`/api/v1/monitors/${first.ids[801]}/report?source=Pingdom&from=${(then-10*day)*1000}&to=${(then+3000)*1000}`)).data;
  assert.deepEqual((await pingdom()).sourceHistory.sourceIncidents.map(row=>row.endedAt===null),[false,true]);
+ // An outage open in the saved capture is evidence only up to its last instant of coverage.
+ for(const [offset,cases] of [[-1,1],[0,0]]){
+  const comparison=await f.agent('uptime.dry_runs.run',{from:then*1000+offset,to:(then+60)*1000});
+  assert.equal(comparison.refused,false);
+  assert.equal(comparison.data.cases,cases);
+ }
  const again=await bring(capture([801,802,803],{},then+3000,2),'uptime:import uptime:operate uptime:read'),waits={field:'confirmSlots',from:1,to:2};
  assert.deepEqual([again.receipt.broughtBack[0].pingdomChanges.filter(change=>change.field!=='maintenanceWindows'),again.receipt.broughtBack[0].keptEdits,again.receipt.alreadyWatched[0].pingdomChanges.filter(change=>change.field!=='maintenanceWindows')],
   [[{...waits,applied:true}],['timeoutMs'],[{...waits,applied:false}]]);
