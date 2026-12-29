@@ -715,7 +715,7 @@
       "executable": false
     },
     "docs/notifications.md": {
-      "sha256": "e203c14fbc0893a163dd94cd5ac3d0ae952bdb35b25b3db5debe0fce855154cc",
+      "sha256": "599d5978fb7ab8a5ae336cf0a9ac24a1e5c950f34c3d928482980d1da8eb2b50",
       "executable": false
     },
     "docs/oncall-handoff.md": {
@@ -1759,7 +1759,7 @@
       "executable": false
     },
     "public/notifications.css": {
-      "sha256": "200ca248a836f973c72638bcf24c6b4e5a6f255e54e7b4dd0c3b691394807fdc",
+      "sha256": "86275514149ac01f06ba1574dfa6ac10c8f87e6dd59f8c94935d6c3569673cd2",
       "executable": false
     },
     "public/notifications.js": {
@@ -1811,7 +1811,7 @@
       "executable": false
     },
     "public/sent-alerts.js": {
-      "sha256": "35608204586a9c8d35b2b205d80f802ca2c3bb81760513990f3879d9066a65dd",
+      "sha256": "b4207fc00159189761bc42bbc2eafcfb58ecc8102b4f62febeb5c76e089f9c9a",
       "executable": false
     },
     "public/settings-alerts.js": {
@@ -8959,7 +8959,7 @@
       "executable": false
     },
     "tests/alert-presentation-support.mjs": {
-      "sha256": "6f0258d2d9cbef926537170f2842eb0db67ae228c5801051b33ef56148a83786",
+      "sha256": "c3f9cbccd9204406af2d5825e58e7790edcd5e724424fbc123610d3de738a902",
       "executable": false
     },
     "tests/alert-routes.mjs": {

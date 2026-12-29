@@ -26,8 +26,16 @@ A route can name [fallback contacts](#fallback-contacts) for a failed or uncerta
 
 ## See how long it was down and who was told
 
-- To see **who was told and when**, open **Sent alerts** on **Settings › Alerts**. It lists each message with its destination, time and result. **Notes and follow-up** on an incident shows the same for that incident alone. **Follow-up** says whether any contact took a notice of the outage. It lists what still waits, since when, why and the next try.
+- To see **who was told and when**, open **Sent alerts** on **Settings › Alerts**. Each row shows the saved destination name, channel, delivery result and when the record was created in your browser’s time zone. Open **All sent alerts** below the newest five to see older rows, up to 200 in total. **Notes and follow-up** on an incident shows the same for that incident alone. **Follow-up** says whether any contact took a notice of the outage. It lists what still waits, since when, why and the next try.
 - **How long:** open **Incidents** on the monitor's page. **Started** is when the last of the required failed checks confirmed the outage, and **Ended** is when enough passing checks confirmed the recovery. With a check every minute, each can be a minute or two after the real change. **Recent checks** shows the first failed and the first passing check.
+
+### Match the rows in Sent alerts
+
+Open a row to see the original event time and what prompted the alert. **Test message** and **Test message (drill)** do not open or recover an incident. For an **Incident**, compare the **Monitor ID** and **Incident ID** to match an outage with its reminders and recovery. Two monitors can have the same name. A missing recovery in this list does not prove the outage is still open.
+
+One **Event ID** can appear on several rows. Each destination has its own **Delivery ID**, result and attempt count. For example, the same alarm can be **Accepted** by email and **Uncertain** on Slack. Check the **Destination ID** when names match. An accepted request does not prove anyone saw the alert.
+
+**Queued** means the delivery is waiting. **Not sent** means no attempt was made. **Failed** records an unsuccessful attempt. With **Uncertain**, the message may have arrived. Check the receiver and any scheduled retry shown in the row before acting, since a second copy could arrive.
 
 ### Review an incident without sending anything
 
