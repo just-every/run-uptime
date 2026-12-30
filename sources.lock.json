@@ -571,7 +571,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "7589424e0b91de11415f2e49136a565f37d170c6f4f111f415a78fd96669cc68",
+      "sha256": "01a426f43dbc32c8a474dc42cea0f6bcf27840f811a39f9ee71398cc0af3c95c",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1867,11 +1867,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "a42e024f9dacba7fe97b5b50ac531917d399ff5518800602c4233c24bb76216d",
+      "sha256": "c8a13806cfb489081f0b07174f92fe70514b9010c79bcec1f377b01c477853c7",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "98aabe6a0fbfb1aee9c404f8f547e12fb408a1e3fb3f1c31090adba173193a0d",
+      "sha256": "9147e14f15506451d27ebbaae883f771291dac8077a0924ebabbde385d0f8a44",
       "executable": false
     },
     "rer-local-setup.json": {
@@ -10479,7 +10479,7 @@
       "executable": false
     },
     "tests/plain-monitor-text-support.mjs": {
-      "sha256": "e8235f9b791224ea9c73fb76da414780caf760a239da1fdf4beacdd88ef8264b",
+      "sha256": "af159d6cd897988b41a8ecdec3c8f1abd24e1b13062a30fd65b591063a5a250e",
       "executable": false
     },
     "tests/playwright-custody-support.mjs": {

@@ -3,8 +3,9 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 // Person-facing text stays readable; raw definitions remain in the API and exports.
-export async function assertPlainMonitorText(region){
- const visible=await region.innerText();
+export async function assertPlainMonitorText(region,named=''){
+ // `named` is the one ID a period report shows on purpose, once: it tells two reports with the same title apart.
+ const visible=(await region.innerText()).replace(named,'');
  assert.doesNotMatch(visible,/\blocal-[a-z]\b|\bself-[0-9a-f-]{36}\b|\b[A-Z][A-Z0-9]*(?:-[A-Z]+)*-\d{3}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|[{}]/,'visible monitor text has no internal location/clause IDs or JSON payload');
 }
 
@@ -134,7 +135,7 @@ export async function provePeriodReport(page,origin,monitor){
  const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/report')&&r.ok());
  await page.locator('#report-generate').click();const snapshot=await (await response).json();
  await page.locator('#report-status').getByText('Report generated.',{exact:true}).waitFor();
- await report.getByText('Incident evidence',{exact:true}).first().click();await assertPlainMonitorText(report);
+ await report.getByText('Incident evidence',{exact:true}).first().click();await assertPlainMonitorText(report,monitor.id);
  assert.ok(await report.locator('td[data-label=Location]').count()>0,'report contains measured location samples');
  assert.ok((await report.locator('td[data-label=Location]').allInnerTexts()).every(value=>Object.values(monitor.definition.assignments).some(a=>a.networkLabel===value)),'report samples name their assigned places');
  assert.ok(snapshot.incidents.length>0&&snapshot.sla&&snapshot.availability.observedMs>0,'the report retains incident, SLA and coverage figures');
