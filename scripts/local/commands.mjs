@@ -16,5 +16,6 @@ export async function buildCommand(context) {
  assertCredentialFree(env);
  return ['pnpm', ['run', 'build:app'], { env }];
 }
-// Only setup binds credential files referenced by exactly one monitor, once; dev and preview starts report.
+// Setup and dev run rer's migrate hook with this flag: the first of them to use a credential folder binds the files referenced by exactly one
+// monitor and marks the folder. Later runs, and every preview start, only report.
 export const migrationCommand = (persist, setup = false) => ['node', ['scripts/local/migrate.mjs', persist, ...(setup ? ['--bind-existing'] : [])]];

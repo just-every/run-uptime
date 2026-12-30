@@ -743,7 +743,7 @@
       "executable": false
     },
     "docs/runner.md": {
-      "sha256": "c6b21ee1cf1b22b7856cf7ab18b99921c3891015daad1d6bf906ada44133712a",
+      "sha256": "6a01790c5b78001a35d87f9e234cc828306917fd8305da3f55975036663cdb10",
       "executable": false
     },
     "docs/same-account-checks.md": {
@@ -755,7 +755,7 @@
       "executable": false
     },
     "docs/security.md": {
-      "sha256": "6e31cf809eb99200d7f44a43863605428f093c1ef9bb14b5e7117535f8cee09f",
+      "sha256": "ebbf9cf5a95dfb059471c0d0c0bcbd9d88b2b3f9474f5d12b871c8dfd2a4c31c",
       "executable": false
     },
     "docs/site.json": {
@@ -1315,7 +1315,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "de6b46f99aa256a34baa7f0cc22eee4f8ff7421571b799319dabfb3cd2f12b83",
+      "sha256": "aa2f2db7bb219d550d002e1e42da94d825aa8b6df11ef27a8c4b36bbcbff4a90",
       "executable": false
     },
     "package.json": {
@@ -3223,7 +3223,7 @@
       "executable": false
     },
     "scripts/local/commands.mjs": {
-      "sha256": "f4e92182e122656dbdcd199b2810e8920c6fd89695bd05a9b6c153df8b314ddd",
+      "sha256": "19e1f94951c8e837fdf92286000330716a5b22de23fc9e154f2af02cf02d9c4d",
       "executable": false
     },
     "scripts/local/demo-state.mjs": {
