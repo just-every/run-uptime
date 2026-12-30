@@ -3251,7 +3251,7 @@
       "executable": false
     },
     "scripts/local/targets.mjs": {
-      "sha256": "8bc1257fe15352cf0728d135473591b0bde08887c70eafe4d37acf61d78b337a",
+      "sha256": "1561b8f30b9e6f49ff2a740822920897fd66dfece2ef8ae90114a6a00ba46ed5",
       "executable": false
     },
     "scripts/local/transfer-checkpoint.mjs": {

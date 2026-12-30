@@ -35,9 +35,9 @@ export async function runtimeTarget(context, development) {
  const state = demo?.state ?? join(root, '.wrangler/state');
  const demoEnv = await demoEnvironment(demo);
  validateLocalConfiguration({ ...vars, UPTIME_LOCAL_REVIEW: 'true', ...(devKey ? { RER_DEV_KEY: devKey } : {}) }, { scope: 'settings' });
- // Saved data never meets a Worker that expects a newer schema. rer applies pending migrations before it gets here on setup
- // and dev, through the migrate hook in scripts/installer/local.mjs. It does not on preview, so preview applies them now.
- if (context.verb === 'preview') { const [command, args] = migrationCommand(state); await context.run('Applying database migrations', command, args, { step: 'start' }); }
+ // Setup migrates before it starts the app. A dev or preview start on a copy that has since pulled a new migration does the
+ // same before anything serves, so saved data never meets a Worker that expects a newer schema. Nothing pending is a no-op.
+ if (!demo && ['dev', 'preview'].includes(context.verb)) { const [command, args] = migrationCommand(state); await context.run('Applying database migrations', command, args, { step: 'start' }); }
  // Local tracing is off below: it kept every request, private check-in addresses included, and never removed one, so a copy
  // left watching a website filled the disk within days. This clears what an earlier start left; no product data lives there.
  await rm(join(state, 'v3/observability'), { recursive: true, force: true });
