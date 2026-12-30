@@ -81,7 +81,7 @@ export async function reportPdf(report:MonitorReport,assets:Fetcher|undefined,or
  if(report.rootCauseFilter)pdf.text(`Root-cause filter: ${report.rootCauseFilter}. Coverage and SLA retain the complete denominator.`)
  for(const group of report.rootCauseGroups)pdf.text(`${group.categoryLabel}: ${group.count} incidents / overlap ${duration(group.durationInPeriodMs)}`)
  for(const incident of report.incidents){
-  const end=incident.historyThrough===undefined?at(incident.endedAt):`${at(incident.historyThrough)} (last source evidence, recovery unknown)`
+  const end=incident.historyThrough===undefined?incident.endedAt===null?'still open when generated':at(incident.endedAt):`${at(incident.historyThrough)} (last source evidence, recovery unknown)`
   pdf.text(`${at(incident.startedAt)} to ${end} / overlap ${duration(incident.durationInPeriodMs)}${incident.imported?' / imported history':''}`)
   pdf.text(`Root cause: ${incident.rootCause.categoryLabel??'Not categorized'}${incident.rootCause.text?': '+incident.rootCause.text:''}`)
   pdf.text(`Failure: ${incident.trigger.explanation}`)

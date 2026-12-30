@@ -6,7 +6,7 @@ import {assertReportSheets} from './report-pdf-support.mjs';
 
 // Follow the monitor's Reports control. Only the delayed read and the 503
 // interrupt the real Worker. Every file comes from a browser download.
-export async function provePeriodDownloads({origin,cookie,id,end,reassign}){
+export async function provePeriodDownloads({origin,cookie,id,end,recovered,reassign,rename}){
  const browser=await chromium.launch({executablePath:process.env.UPTIME_BROWSER_EXECUTABLE});
  try{
   const page=await browser.newPage({timezoneId:'UTC',viewport:{width:1440,height:960}});
@@ -172,5 +172,25 @@ export async function provePeriodDownloads({origin,cookie,id,end,reassign}){
    assert.deepEqual(snapshot.longestUnknown,{from,to:completed,durationMs:before});
    assert.deepEqual(await longest.locator('time').evaluateAll(times=>times.map(t=>Date.parse(t.dateTime))),[from,completed]);
   }
+
+  // The outage recovers at one instant. A period that ends there excludes the check that passed.
+  for(const [to,words] of [[recovered+1,/Recovered in period/],[recovered,/Recovered at period end/]]){
+   await field('heading').click();
+   await field('from').fill(new Date(recovered-120000).toISOString());
+   await field('to').fill(new Date(to).toISOString());
+   await field('generate').click();await generated();
+   assert.match(await field('period-incidents').locator('article h4').first().innerText(),words);
+  }
+  // Someone renames the monitor while the report is open, and another monitor may take the old title.
+  await rename();
+  const files={};
+  page.on('download',file=>{files[file.suggestedFilename().split('.').at(-1)]=file.suggestedFilename()});
+  const open=JSON.parse(await download('json')),renamed=(await download('csv')).toString().split('\r\n').map(line=>line.split(','));
+  assert.match(await field('title').innerText(),/Checkout API/);
+  assert.ok((await field('monitor').innerText()).includes(id));
+  assert.deepEqual([...new Set(renamed.slice(1,-1).map(row=>row.slice(1,3).join()))],[id+',Basket API']);
+  const edited=open.monitor.revision+1;
+  assert.match(await field('download-note').innerText(),new RegExp('revision '+edited));
+  for(const [type,revision] of [['json',edited-1],['csv',edited]])assert.ok(files[type].includes(id)&&files[type].includes('-r'+revision+'-'),files[type]);
  }finally{await browser.close()}
 }

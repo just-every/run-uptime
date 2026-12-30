@@ -222,7 +222,13 @@ Under **Availability and coverage**, compare **Unknown time** with **Longest Unk
 
 For example, generate a custom report from 09:00 to 09:02 UTC for a monitor whose only scheduled coverage is a passing minute from 09:01 to 09:02. Uptime reads 100% and the full minute from 09:00 to 09:01 is Unknown. Shift both bounds forward 30 seconds and generate again. Uptime and total Unknown stay the same, but the longest interval is now 30 seconds, from 09:00:30 to 09:01. The earlier gap wins a tie. **None** means no Unknown time. **Unknown** in place of the interval means its boundaries are unavailable.
 
-Use **Download JSON snapshot** for an exact copy of the displayed report. **Download CSV for this range** and **Download PDF for this range** read the same bounds and filters again. Late evidence can change the figures. Compare generation times, monitor revisions and sample counts. Save the tables with the chart so the next reader can check individual values and gaps. See [how to match each exported row to its interval](/docs/read-api#response-time-rows-in-period-reports).
+Use **Download JSON snapshot** for an exact copy of the displayed report. **Download CSV for this range** and **Download PDF for this range** read the same bounds and filters again. Late evidence can change the figures. Compare generation times, monitor revisions and sample counts.
+
+Match reports by **Monitor ID**, shown under the title. A monitor can be renamed and another can take its old title, but the ID never changes. JSON keeps the title and revision on screen. CSV and PDF use the current ones, and the page says so if the monitor was edited after you generated the report. Every file name gives the period, the monitor ID and the revision in that file.
+
+The period excludes its end. **Recovered at period end** means the incident ended exactly there, so no check inside the period had passed yet. **Recovered in period** means it ended before. The overlap duration is right in both cases.
+
+Save the tables with the chart so the next reader can check individual values and gaps. See [how to match each exported row to its interval](/docs/read-api#response-time-rows-in-period-reports).
 
 ### Read a monitor report through the API
 

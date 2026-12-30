@@ -707,7 +707,7 @@
       "executable": false
     },
     "docs/monitors.md": {
-      "sha256": "78ffa1b21f54509095a7435f981ccb7f5ed74f63f6092cdafcb6f8d5ed78a808",
+      "sha256": "1a414518121f23df7e5dfd513f56c02501e10fa3113324e126e3fa4f1727b7eb",
       "executable": false
     },
     "docs/moving-from-uptimerobot.md": {
@@ -731,7 +731,7 @@
       "executable": false
     },
     "docs/read-api.md": {
-      "sha256": "7386e8c193bffa742de13ba8511f6565be865f0de671d6dd75be1264027528b6",
+      "sha256": "94690f72f3be5e104e4d22efc9104dee2c953c8d5d354ead673f1730617fbf86",
       "executable": false
     },
     "docs/resilient-monitoring.md": {
@@ -1719,7 +1719,7 @@
       "executable": false
     },
     "public/monitor-report.js": {
-      "sha256": "1b73b51de89201583bb8f23039393928f39843ba19f73d81e69c989cd464a11f",
+      "sha256": "0164d9d45014b91a2934ebc9d78fd5ab2736de4047195407d731a03e31e6e9d7",
       "executable": false
     },
     "public/monitor-rule-edit.js": {
@@ -1791,7 +1791,7 @@
       "executable": false
     },
     "public/report-render.js": {
-      "sha256": "969e7d07b473a25976e4b8a6e393603f89d5f516632068303eeed98f048026d5",
+      "sha256": "1ab5f53dbc6a9c3cc63f99956e68ee0a3bb16d662cd9cf033c6485b5615c2e0e",
       "executable": false
     },
     "public/report.css": {
@@ -3499,7 +3499,7 @@
       "executable": false
     },
     "src/agent-door/registry.server.ts": {
-      "sha256": "88aadbb52067826f0a0f82c36eea809589631246f93bf08b9c2c29025a3531ec",
+      "sha256": "47ee17a023368d02dab7fb3187126d58dd51f4df160e855ec465a07268f251ae",
       "executable": false
     },
     "src/agent-door/resource-erasure.server.ts": {
@@ -7751,7 +7751,7 @@
       "executable": false
     },
     "src/domain/reports/export.ts": {
-      "sha256": "bbd2d49bad9f4a814082149ac0c858df60cda1e1b12bb6d969b77a555340c8c9",
+      "sha256": "84b18b7b09d1a04f50ebbea933156eda4c26c25b1436020abd9b0b7f78ad0c0f",
       "executable": false
     },
     "src/domain/reports/flow-profiles.server.ts": {
@@ -7763,7 +7763,7 @@
       "executable": false
     },
     "src/domain/reports/index.server.ts": {
-      "sha256": "38a04c1258dc3003a0a3a8d7ca833f61ed81915b74004a427757139a07798188",
+      "sha256": "e8edd04139dc436a02dad4761f9106b5b02c38da5d59dddce4d1fbfeb3288ccb",
       "executable": false
     },
     "src/domain/reports/latency-checks.server.ts": {
@@ -7783,7 +7783,7 @@
       "executable": false
     },
     "src/domain/reports/pdf.ts": {
-      "sha256": "8362fb8456d7921c21b33fa7c9015c80be1eb66f904795c2a78ab9f74e0bd69e",
+      "sha256": "f1a21c51133d4b139e9ecd9975d5cb0a63a72ae4df4583a95a296c4d9a8cb870",
       "executable": false
     },
     "src/domain/reports/period.ts": {
@@ -8359,7 +8359,7 @@
       "executable": false
     },
     "src/server-fetch.ts": {
-      "sha256": "9ec32bdc01e05528562b8b346a647684c4670b1544fc0f6020ae97e64d6ca895",
+      "sha256": "b22209e1abec13c3feb2f028a7793d9b8ec1a684c2c244bc30a9f95442df05c2",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -10607,7 +10607,7 @@
       "executable": false
     },
     "tests/report-period-support.mjs": {
-      "sha256": "7da693e5a37072c7f72f48546c529f5b33ec74071110edb287b6d685a93af947",
+      "sha256": "375ff9fb50893b340b7b538d8343a51b49d0cb441cb81ac0efbbf487eadec88a",
       "executable": false
     },
     "tests/report-recurrences-support.mjs": {
@@ -10619,7 +10619,7 @@
       "executable": false
     },
     "tests/reporting.mjs": {
-      "sha256": "cd2d1e6bcf30bdc1038a4b1efc41a4dfce6225a6718bfa598c2c61a4ae1e4c03",
+      "sha256": "4b994403be5f83a502d72bada44671720b31cd79caa8437bca5839e324910797",
       "executable": false
     },
     "tests/resilience/port-collision.mjs": {

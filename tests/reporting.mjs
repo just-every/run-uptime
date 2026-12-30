@@ -238,16 +238,17 @@ try{
  assert.equal((await get('uptime',params,'missing-monitor')).status,404);
 
  // Opening the console seeds the installation zone. Check the unset default above first.
- await provePeriodDownloads({origin,cookie,id,end,reassign:async()=>{
+ const edit=(revision,saved)=>run([
+  db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,revision,JSON.stringify(saved),end+minute),
+  db.prepare('UPDATE monitors SET revision=?,definition=? WHERE id=?').bind(revision,JSON.stringify(saved),id),
+ ]);
+ await provePeriodDownloads({origin,cookie,id,end,recovered:from+23*minute,rename:()=>edit(5,{...paused,name:'Basket API'}),reassign:async()=>{
   // A later save reuses the same check IDs, without changing any earlier evidence.
   const moved={...paused,regions:['na','apac'],assignments:{
    'local-a':{runnerId:'east',region:'na',networkLabel:'North America'},
    'local-b':{runnerId:'south',region:'apac',networkLabel:'Asia-Pacific'},
   }};
-  await run([
-   db.prepare('INSERT INTO revisions VALUES(?,?,?,?)').bind(id,4,JSON.stringify(moved),end+minute),
-   db.prepare('UPDATE monitors SET revision=4,definition=? WHERE id=?').bind(JSON.stringify(moved),id),
-  ]);
+  await edit(4,moved);
  }});
 
  // A period with 10,002 samples is allowed at a coarse resolution; raw data is

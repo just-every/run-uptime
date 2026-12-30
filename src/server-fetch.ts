@@ -53,7 +53,7 @@ import {incidentWorkRequest} from './domain/incident-work/handler.server.ts'
 import {incidentList} from './domain/incident-list.server.ts'
 import {incidents} from './domain/incidents.server.ts'
 import {readApiOpenApi} from './domain/read-api-openapi.ts'
-import {monitorReport,monitorLatency,reportCsv,ReportInputError} from './domain/reports/index.server.ts'
+import {monitorReport,monitorLatency,reportCsv,reportFilename,ReportInputError} from './domain/reports/index.server.ts'
 import {createDiscovery,cancelDiscovery,createCatalogCheck,readDiscovery,claimDiscovery,completeDiscovery,discoveryAnswer,DISCOVERY_RESULT_BYTES} from './domain/discovery.server.ts'
 import {catalogDocument,followServices,reviewFollowed,linkDependency,acknowledgeNotice} from './domain/service-catalog.server.ts'
 import {sourcesDocument,authorizeSource,reauthorizeSource,revokeSource,startSourceRun,sourceDocument,decideProposal} from './domain/discovery-sources.server.ts'
@@ -329,10 +329,10 @@ for(const suffix of ['uptime','report'] as const)api.get(`/api/v1/monitors/:id/$
  if(!report)return c.json({error:'Monitor not found'},404)
  if(c.req.query('format')==='pdf'||c.req.header('accept')?.includes('application/pdf')){
   const {reportPdf}=await import('./domain/reports/pdf.ts')
-  c.header('content-type','application/pdf');c.header('content-disposition','attachment; filename="uptime-report.pdf"');return c.body(new Uint8Array(await reportPdf(report,c.env.ASSETS,new URL(c.req.url).origin)).buffer)
+  c.header('content-type','application/pdf');c.header('content-disposition',`attachment; filename="${reportFilename(report,'pdf')}"`);return c.body(new Uint8Array(await reportPdf(report,c.env.ASSETS,new URL(c.req.url).origin)).buffer)
  }
  if(c.req.query('format')==='csv'||c.req.header('accept')?.includes('text/csv')){
-  c.header('content-type','text/csv; charset=utf-8');c.header('content-disposition','attachment; filename="uptime-report.csv"');return c.body(reportCsv(report))
+  c.header('content-type','text/csv; charset=utf-8');c.header('content-disposition',`attachment; filename="${reportFilename(report,'csv')}"`);return c.body(reportCsv(report))
  }
  return c.json(report)
 })

@@ -14,7 +14,7 @@ import type {ReportPeriod} from './period.ts'
 
 export { reportPeriod, ReportInputError, type ReportPeriod } from './period.ts'
 export { monitorLatency, latencyOptions, REPORT_POINT_LIMIT, type LatencyBucket } from './latency.server.ts'
-export { reportCsv, reportJson } from './export.ts'
+export { reportCsv, reportFilename, reportJson } from './export.ts'
 
 export function reportSla(availability: WindowMetrics, targetPercent: number | null) {
   if (targetPercent === null) return null

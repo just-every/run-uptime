@@ -7,6 +7,10 @@ function cell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
+/** Two files for the same dates stay apart when they are about different monitors, or about one monitor before and after an edit. */
+export const reportFilename = ({ monitor, period, latency }: MonitorReport, type: 'csv' | 'pdf') =>
+  `uptime-report-${period.from}-${period.to}-${encodeURIComponent(monitor.id)}-r${monitor.revision}-${latency.bucket}.${type}`
+
 export function reportJson(report: MonitorReport): string { return `${JSON.stringify(report, null, 2)}\n` }
 
 // The UTC key identifies the bucket across reports. Only this part of the

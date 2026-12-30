@@ -168,10 +168,12 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
    focusReportPage(results,action);return;
   }
   const downloadError=results.querySelector('#report-download-error');
-  downloadError.textContent='';button.disabled=true;
+  const downloadNote=results.querySelector('#report-download-note');
+  downloadError.textContent='';downloadNote.textContent='';button.disabled=true;
   try{
-   const filename=`uptime-report-${snapshot.period.from}-${snapshot.period.to}-${snapshot.monitor.id}-${snapshot.latency.bucket}`;
-   if(action==='json')saveBlob(new Blob([JSON.stringify(snapshot,null,2)+'\n'],{type:'application/json'}),filename+'.json');
+   // The snapshot's own name, built as reportFilename builds the server's for CSV and PDF.
+   if(action==='json')saveBlob(new Blob([JSON.stringify(snapshot,null,2)+'\n'],{type:'application/json'}),
+    `uptime-report-${snapshot.period.from}-${snapshot.period.to}-${encodeURIComponent(snapshot.monitor.id)}-r${snapshot.monitor.revision}-${snapshot.latency.bucket}.json`);
    if(action==='csv'||action==='pdf'){
     const {period,latency}=snapshot;
     const params=new URLSearchParams({period:'custom',from:String(period.from),to:String(period.to),timeZone:period.timeZone,bucket:latency.bucket,location:latency.location,format:action,checks:'1'});
@@ -181,7 +183,11 @@ async function bindReport(panel,monitor,api,probeName,monitoringOnly,initial){
     if(!response.ok){const problem=await response.json();throw Error(problem.error??`Download failed (${response.status})`)}
     const blob=await response.blob();
     // A slow export must not arrive under a different report's heading.
-    if(button.isConnected)saveBlob(blob,filename+'.'+action);
+    if(button.isConnected){
+     const [filename,revision]=/uptime-report-[^"]+-r(\d+)-[^"-]+/.exec(response.headers.get('content-disposition'));
+     saveBlob(blob,filename);
+     if(revision!==String(snapshot.monitor.revision))downloadNote.textContent=`This monitor was edited after this report was generated. The ${action.toUpperCase()} has its current title and revision ${revision}. This page and its JSON keep the title and revision ${snapshot.monitor.revision}. The monitor ID is the same in all of them.`;
+    }
     else if(panel.isConnected)results.querySelector('#report-download-error').textContent='The report changed. The previous download was canceled.';
    }
   }catch(problem){downloadError.textContent=problem.message}finally{button.disabled=false}
