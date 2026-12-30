@@ -1,4 +1,28 @@
-# Release Uptime 0.5.118
+# Release Uptime 0.5.119
+
+**A report now says for itself what it counts, which monitor it is about and how an incident ended.** Two people could hold Uptime reports for the same service and dates and read different figures, with nothing in the files to explain it. No figure changes in this version. Every percentage, count and duration is the same as in v0.5.118.
+
+**What a figure counts.** With history imported from UptimeRobot or Pingdom, a service can read 71.42% from Uptime’s own checks and 80% with the imported history added. Both are right, but the CSV did not say which was which. Reports with imported history now name the history they count and the cutover, with the time and who set it. You find this on the report page, in the PDF, CSV and JSON, in scheduled reports and in `uptime.reports.read`.
+
+**Which monitor it is about.** After a monitor was renamed, an open report kept the old title while its CSV had the new title and the same file name. Another monitor could then take the old title. The report page now shows the monitor ID under the title. Every report file you download names the monitor ID and the revision in that file. If the monitor was edited after you generated the report, the page tells you when you download the CSV or PDF. Match reports by monitor ID, not by title.
+
+**How an incident ended.** An incident that recovered exactly at the end of a period read “Recovered in period”, although no check inside the period had passed. It now reads **Recovered at period end**. Minutes and counts were right and stay the same. In a PDF, an incident without an end now reads “still open when generated” instead of “Not reported”.
+
+**If a script reads these files.** Existing columns and rows keep their names, order and values. With imported history, the service CSV gains the columns `source` and `cutover` at the end, the bulk CSV gains `figure_source` and `cutover` at the end, and the monitor CSV gains two `policy` rows, `figureSource` and `figureCutover`. A script that insists on an exact number of columns or rows must allow them. Without imported history, the contents of all three files stay as they were. The suggested name of a monitor’s CSV or PDF changes for everyone, from `uptime-report.csv` to one with the period, monitor ID and revision. The service and bulk files keep their names.
+
+Files you already downloaded, and scheduled reports already saved, keep their old wording. To get the new wording, make the report again for the same dates.
+
+**Local credential files.** The security page said that a dev start never binds a credential file to a monitor. It can. The first `rer setup` or `rer dev` that uses a credential folder binds each valid unbound file that exactly one monitor names, and then marks the folder so that it happens only once. `rer preview` never does this. The behaviour is not new and has not changed here; the pages now describe it. To choose the monitor yourself, bind the file with the command in docs/runner.md before the first start.
+
+**Storage.** Daily storage growth still has no upper bound, even with a fixed set of monitors. Ask an owner-authorized agent for `uptime.storage.read` regularly and compare `databaseBytes` with your plan’s limit.
+
+There is no migration or change to monitoring, scheduling, contacts, incidents or delivery. Before upgrading or returning, hold new work at the service boundary, including console and agent writes, schedules, runner polls, claims and dispatch. Agent Pause alone leaves paths open. Keep completion intake open until outstanding work finishes or expires. Reconcile pending and uncertain deliveries with the receiver and preserve a matched backup. A committed send can still arrive.
+
+To return to signed v0.5.118, follow RELEASE.md. First try the signed code and its settings on a stopped, isolated copy of the current database, never with notifications waiting to be sent. Keep that database with all later work and receipts, check the queue and resume once. Do not rewind data, replay jobs or resend alerts. On v0.5.118 the figures are the same, but reports no longer say what they count or show the monitor ID.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Imported-history cutovers and dry runs in v0.5.118
 
 **If you imported history from UptimeRobot or Pingdom, make the reports you rely on again.** From v0.5.100 to v0.5.117, the imported-history part of a monitor’s report could show the **Uptime** and **blended** figures wrong, normally too low. In a fictional test, Uptime read 91.30% or 85.71% where 96.82% was right, and the blended figure read 99.33% or 99.32% instead of 99.47%. After routine maintenance, the report forgot when Uptime’s first check ran and moved the cutover later. This affects installations where an agent has run any check, and monitors whose cutover no owner had chosen, including monitors a person started. The old service’s own figure, Uptime’s own uptime figure for the period, and the saved checks and incidents were right. Nothing was lost.
 
@@ -281,13 +305,13 @@ Erasing a primary can also remove a backup’s queued recovery even if the backu
 
 Before changing versions, stop writers and preserve a matched copy of the code and data. Keep later work separately. Returning to an earlier copy also returns to its delivery history. Reconcile uncertain sends before resuming delivery.
 
-The upgrades to v0.5.118, v0.5.117, v0.5.116, v0.5.115, v0.5.114, v0.5.113, v0.5.112, v0.5.111, v0.5.110, v0.5.109, v0.5.108, v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
+The upgrades to v0.5.119, v0.5.118, v0.5.117, v0.5.116, v0.5.115, v0.5.114, v0.5.113, v0.5.112, v0.5.111, v0.5.110, v0.5.109, v0.5.108, v0.5.107, v0.5.106, v0.5.105, v0.5.104, v0.5.103, v0.5.102 and v0.5.101 add no migration. The upgrade to v0.5.100 added migrations `0127_waiting_handoffs.sql` and `0128_restore_pages.sql`. The upgrade to v0.5.99 added migrations `0120_local_mail_authority.sql` to `0126_policy_receipt.sql`. The upgrade to v0.5.96 added migrations `0118_dry_runs.sql` and `0119_pingdom_import_authority.sql`, which are additive. The upgrade to v0.5.82 added migration `0116_region_probes.sql`, which is additive; returning to v0.5.81 or earlier still needs the matched copy of that Worker and its data taken before the v0.5.82 upgrade. The upgrade to v0.5.80 added migration `0115_runner_regions.sql`, which is additive. The earlier upgrade from v0.5.73 added migration `0114_drill_record.sql`, and the deployment kit cannot put v0.5.73 back across that change.
 
 **Do not restore a predecessor from any pre-fix record with opaque secrets**, even if you believe nothing changed. A restore can bring back old secret values. rer 0.2.237 and earlier lack proof that the upgrade inherited every secret from that exact Worker.
 
 Before upgrading and for every subsequent mutation, retry or restore, use an installed rer launcher that has been publicly released. Confirm it is first on the job’s PATH with `command -v rer` and `rer --version`. Installing it later cannot prove earlier uploads.
 
-Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.117, the source is `24e339f284d4625323cec8c69524efafd19cb5fa`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
+Record this environment’s serving Worker version ID and signed source before upgrading. For v0.5.118, the source is `5d8f3d3f9013a32919e9e42464994fa0758d834b`. Match the serving Worker to the completed receipt and compare `.receipt.previous.source.sha` and `.receipt.previous.provider.versionId` with the pre-upgrade record. Both matches are necessary but cannot prove secret inheritance.
 
 Stop on any mismatch, missing proof, changed settings or incomplete operation. Keep the serving Worker, D1, queues and current settings in place. Preserve the receipt, journal and private backups. Do not redeploy an old build, detach consumers manually or reconstruct a receipt.
 
