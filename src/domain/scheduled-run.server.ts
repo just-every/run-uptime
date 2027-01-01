@@ -2,7 +2,7 @@ import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
 import {cronErrorClass} from './cron-telemetry.server.ts'
 import {ensureNotificationCustody} from './notification-credentials.server.ts'
-import {recordStorage,storageHistory} from './storage-pressure.server.ts'
+import {recordStorage,storageWarning} from './storage-pressure.server.ts'
 import {ownerAccount} from './owner-account.server.ts'
 import {mailSender} from './mail.server.ts'
 import {judgeUntaken,untakenEndWording,untakenWording,UNTAKEN,UNTAKEN_PACE,type Untaken,type UntakenEnd} from './untaken-alarms.server.ts'
@@ -121,10 +121,9 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const db=env.DB,now=Date.now(),parts=new Map(failures.map(failure=>[failure.part,failure.errorClass]))
  const write=(id:string,at:number,outcome:string)=>db.prepare('INSERT INTO monitoring_watch(id,at,outcome) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at,outcome=excluded.outcome').bind(id,at,outcome)
  // One statement however many monitors failed: a run has a bounded number of database calls.
- const [before,,storage]=await db.batch<Recorded>([
+ const [before]=await db.batch<Recorded>([
   db.prepare(recorded),
   write(parts.size?PARTIAL:COMPLETE,now,cron),
-  storageHistory(db),
   ...(parts.size?[db.prepare(`INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) SELECT '${FAILING}'||json_extract(value,'$.part'),?,json_extract(value,'$.errorClass') FROM json_each(?)`).bind(now,JSON.stringify(failures))]:[]),
  ])
  const previous=latestRuns(before.results),last=previous[0]
@@ -138,7 +137,7 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const updated=update!==null&&update.version!==known?.version
  const paced=before.results.some(row=>row.id===QUIET+'untaken'&&row.at>now-UNTAKEN_PACE)
  const untaken=!paced&&before.results.some(row=>row.id.startsWith(UNTAKEN))?await judgeUntaken(env,now):null
- const sample=()=>recordStorage(env,now,before.meta,storage.results[0])
+ const sample=()=>recordStorage(env,now,before.meta,before.results,last?.at)
  if(!rows.length&&!owed.length&&!gap&&!updated&&!untaken)return sample()
 
  const over=(row:Row)=>row.settled&&!parts.has(row.id.slice(FAILING.length))
@@ -293,13 +292,18 @@ export type Schedule=ScheduleStatus&{staleAt:number|null;settles:number|null;che
 
 /** What the scheduled run last recorded about itself, judged now. */
 export async function readSchedule(env:Pick<Bindings,'DB'|'RER_DEMO'|'RER_VERSION'>,now:number):Promise<Schedule>{
+ return (await readRun(env,now,false)).schedule
+}
+/** Keep installation storage separate from schedule status, which can be shared with restricted readers. */
+export async function readRun(env:Pick<Bindings,'DB'|'RER_DEMO'|'RER_VERSION'>,now:number,includeStorage:boolean){
  const saved=(await env.DB.prepare(recorded).all<Recorded>()).results,rows=latestRuns(saved),last=rows[0]
  const failed=saved.some(row=>row.id.startsWith(FAILING))?(await env.DB.prepare(failingRows).all<Row>()).results:[]
  const failing=failed.filter(row=>!row.settled||!row.id.startsWith(FAILING+CHECK)).map(row=>({...describe(row.id,row.name),since:row.at,errorClass:plainClass(row.outcome)}))
  const staleAt=last&&env.RER_DEMO!=='1'?overdueAt(last.at,last.outcome):null
  const known=savedHistory(saved),settles=staleAt===null?null:updateSettles(latestUpdate(env,known,last.at,now),known,staleAt)
  const gaps=(known?.gaps??[]).filter(gap=>gap.to>now-GAPS_SHOWN_FOR)
- return judged({failing,staleAt,settles,gaps,lastRunAt:last?.at??null,lastCompleteRunAt:rows.find(row=>row.id===COMPLETE)?.at??null},now)
+ const schedule=judged({failing,staleAt,settles,gaps,lastRunAt:last?.at??null,lastCompleteRunAt:rows.find(row=>row.id===COMPLETE)?.at??null},now)
+ return {schedule,pressure:includeStorage?storageWarning(saved,now):undefined}
 }
 function judged(facts:Facts,now:number):Schedule{
  const {failing,lastRunAt,staleAt,settles}=facts,stopped=staleAt!==null&&now>staleAt,resumesBy=stopped&&settles!==null&&now<=settles?settles:null

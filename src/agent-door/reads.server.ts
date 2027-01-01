@@ -8,8 +8,7 @@ import {presentCheck} from './present-check.server.ts'
 import {watchedFrom} from './watched-from.server.ts'
 // @ts-ignore Shared native role vocabulary.
 import {permitted} from '../domain/role-permissions.mjs'
-import {storageWarning} from '../domain/storage-pressure.server.ts'
-import {readSchedule} from '../domain/scheduled-run.server.ts'
+import {readRun} from '../domain/scheduled-run.server.ts'
 import {readWatcher} from '../domain/outside-watcher.server.ts'
 import {externalCheckResult} from '../domain/state-reason.ts'
 import {monitorReport,ReportInputError} from '../domain/reports/index.server.ts'
@@ -51,7 +50,8 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const access=await authority(env,ctx,'read',id===undefined?[]:[id])
  // Native and credential selection apply before the lookahead. Project the same revision we selected.
  const rows=await monitorRows(env,access,`m.id${id===undefined?'>':'='}?`,[id??cursor],limit+1),page=rows.slice(0,limit)
- const now=Date.now(),running=await readSchedule(env,now)
+ const includeStorage=id===undefined&&access.kind==='agent'&&!access.scopes.length&&permitted(access.role,'owner')
+ const now=Date.now(),{schedule:running,pressure}=await readRun(env,now,includeStorage)
  const [states,schedule]=await Promise.all([explainedStates(env,access,page,now,running),visibleSchedule(env,access,running,now)])
  // Whoever may replace one monitor's address or rules reads the present ones first. A list, a monitoring key and a viewer do not.
  const mayReplace=id!==undefined&&access.kind==='agent'&&permitted(access.role,'check_write')
@@ -60,7 +60,6 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const from=mayReplace&&page.length?await watchedFrom(env,JSON.parse(page[0].definition)):null
  const items=page.map((row,i)=>({...states[i],...(unheard?{unheard:unheard.get(row.id)!}:{}),definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition)),watchedFrom:from}:{}),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
- const pressure=id===undefined&&access.kind==='agent'&&!access.scopes.length&&permitted(access.role,'owner')?await storageWarning(env.DB,now):undefined
  return {schedule,...(pressure?{storageWarning:pressure}:{}),items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }
 type AttemptCursor={dueAt:number;slotId:string;probe:string|null;attempt:number|null}
