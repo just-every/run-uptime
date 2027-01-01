@@ -69,7 +69,7 @@ export async function mcp(rt: Runtime, request: Request): Promise<Response> {
     if (answer.status === 500) return rpcError(rpc.id, -32603, words!, 500)
     if (answer.result.code === 'tool_not_found') return rpcError(rpc.id, -32602, { ...words!, ...answer.result.fields }, 400)
     if (answer.status === 403) return rpcError(rpc.id, -32000, { ...words!, ...answer.result.fields }, 403, challenge(rt, answer.scope))
-    return rpcResult(rpc, toolResult({ ...answer.result, ...(offers(rt.options.capabilities, 'resources') ? {} : { resources: undefined }) }, words, protocolVersion(request, rpc), meta['io.modelcontextprotocol/clientCapabilities'], rt.tools.find(tool => tool.name === params.name)))
+    return rpcResult(rpc, toolResult({ ...answer.result, ...(offers(rt.options.capabilities, 'resources') ? {} : { resources: undefined }) }, words, protocolVersion(request, rpc), meta['io.modelcontextprotocol/clientCapabilities'], rt.tools.find(tool => tool.name === params.name), params.requestState))
   }
   if (rpc.method === 'tools/list') return toolList(call, state, principal, rpc)
   if (rpc.method === 'resources/templates/list') {

@@ -2,6 +2,7 @@ import type {Bindings} from './control.server.ts'
 import {HOSTED_RUNNER_ID,hostedInstallation} from './hosted-runner.ts'
 import {cronErrorClass} from './cron-telemetry.server.ts'
 import {ensureNotificationCustody} from './notification-credentials.server.ts'
+import {recordStorage,storageHistory} from './storage-pressure.server.ts'
 import {ownerAccount} from './owner-account.server.ts'
 import {mailSender} from './mail.server.ts'
 import {judgeUntaken,untakenEndWording,untakenWording,UNTAKEN,UNTAKEN_PACE,type Untaken,type UntakenEnd} from './untaken-alarms.server.ts'
@@ -120,9 +121,10 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const db=env.DB,now=Date.now(),parts=new Map(failures.map(failure=>[failure.part,failure.errorClass]))
  const write=(id:string,at:number,outcome:string)=>db.prepare('INSERT INTO monitoring_watch(id,at,outcome) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at,outcome=excluded.outcome').bind(id,at,outcome)
  // One statement however many monitors failed: a run has a bounded number of database calls.
- const [before]=await db.batch<Recorded>([
+ const [before,,storage]=await db.batch<Recorded>([
   db.prepare(recorded),
   write(parts.size?PARTIAL:COMPLETE,now,cron),
+  storageHistory(db),
   ...(parts.size?[db.prepare(`INSERT OR IGNORE INTO monitoring_watch(id,at,outcome) SELECT '${FAILING}'||json_extract(value,'$.part'),?,json_extract(value,'$.errorClass') FROM json_each(?)`).bind(now,JSON.stringify(failures))]:[]),
  ])
  const previous=latestRuns(before.results),last=previous[0]
@@ -136,7 +138,8 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  const updated=update!==null&&update.version!==known?.version
  const paced=before.results.some(row=>row.id===QUIET+'untaken'&&row.at>now-UNTAKEN_PACE)
  const untaken=!paced&&before.results.some(row=>row.id.startsWith(UNTAKEN))?await judgeUntaken(env,now):null
- if(!rows.length&&!owed.length&&!gap&&!updated&&!untaken)return
+ const sample=()=>recordStorage(env,now,before.meta,storage.results[0])
+ if(!rows.length&&!owed.length&&!gap&&!updated&&!untaken)return sample()
 
  const over=(row:Row)=>row.settled&&!parts.has(row.id.slice(FAILING.length))
  const open=rows.filter(row=>!over(row)),closed=rows.filter(over)
@@ -201,6 +204,7 @@ export async function finishRun(env:Bindings,cron:string,failures:RunFailure[]){
  }
  if(statements.length)await db.batch(statements)
  for(const {id,notice} of notices)await send(env,id,notice,now)
+ await sample()
 }
 
 // Only people are told: a webhook's receiver knows outages of monitors, not of Uptime.
@@ -229,7 +233,7 @@ function wording(notice:Notice,timeZone:string){
  if(notice.kind==='untaken')return untakenWording(notice.alarms,local)
  if(notice.kind==='ended')return untakenEndWording(notice.ends,local)
  const list=named(notice.parts.map(part=>`${part.name} (since ${local(part.since)}, ${part.errorClass})`))
- if(notice.kind==='gap')return {title:'Uptime did not run for a while',explanation:`Uptime's schedule did not run between ${local(notice.from!)} and ${local(notice.to!)}. It is running again. Nothing was checked and no alert was sent in that time, so it counts as Unknown, not as up.`}
+ if(notice.kind==='gap')return {title:'It looks like Uptime did not run for a while',explanation:`The records suggest Uptime’s schedule did not run between ${local(notice.from!)} and ${local(notice.to!)}. It is running again. Failed writes can also leave a gap. Check saved results and confirm deliveries with recipients. Missing evidence counts as Unknown.`}
  if(notice.kind==='over'){
   const still=notice.still?.length?` Still failing: ${named(notice.still)}.`:''
   const dropped=notice.dropped?.length?` No longer checked because it was paused or removed, which is not a recovery: ${named(notice.dropped)}.`:''
@@ -300,7 +304,7 @@ export async function readSchedule(env:Pick<Bindings,'DB'|'RER_DEMO'|'RER_VERSIO
 function judged(facts:Facts,now:number):Schedule{
  const {failing,lastRunAt,staleAt,settles}=facts,stopped=staleAt!==null&&now>staleAt,resumesBy=stopped&&settles!==null&&now<=settles?settles:null
  const state=lastRunAt===null?'unknown':stopped?'stopped':failing.length?'failing':'running'
- const explanation=state==='stopped'?`Uptime's schedule has not run since ${iso(lastRunAt!)}. Nothing is checked and no alert is sent until it runs again.${resumesBy===null?'':` Uptime was just updated, and Cloudflare can take up to 15 minutes to start the schedule again. If it has not run by ${iso(resumesBy)}, the update no longer explains it.`}`:
+ const explanation=state==='stopped'?`The records suggest Uptime's schedule has not run since ${iso(lastRunAt!)}. Checks and alerts may have stopped. Failed database writes can also hide results and deliveries.${resumesBy===null?'':` Uptime was just updated, and Cloudflare can take up to 15 minutes to start the schedule again. If it has not run by ${iso(resumesBy)}, the update no longer explains it.`}`:
   state==='failing'?`Not working: ${failing.map(row=>`${row.name} (since ${iso(row.since)})`).join('; ')}.`:null
  return {...facts,state,explanation,resumesBy,checksStopped:stopped||failing.some(row=>row.part==='checks')}
 }

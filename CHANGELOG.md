@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.120 — 2027-01-01
+
+**The owner and the owner’s agent can see when Uptime may run out of database space.** Open Monitors or call `uptime.monitors.list` with workspace-wide owner authority. When a limit is less than 30 days away at the observed pace, the warning shows an estimated date, the size, the rate and what to check. Monitoring keys and other roles do not receive the estimate.
+
+Uptime samples D1 during scheduled work about every six hours. A rate needs at least a day of history and uses up to the past week. Uptime cannot see your plan. Check whether Free (500 MB) or Paid (10 GB) applies. A burst, a cleanup or missing runs can change the date. Growth remains unbounded. With mail configured, Uptime tries the owner’s sign-in address once after a confirming sample, sooner if a day or less remains. Delivery is uncertain if interrupted.
+
+**Act before space runs out.** Verify your backup and independent monitoring. Review check intervals with the owner. Less frequent checks can delay detection. If writes fail, checks may stop, results may be lost, and even the agent listing or an alert may fail. There is no guaranteed last warning. When space returns, verify new scheduled results, incidents and delivery receipts. Missing checks stay unknown. See docs/data.md.
+
+**Waiting for approval.** On MCP `2026-07-28`, the first call still gives `input_required`. A repeat with its own `requestState` while waiting gives `approval_required` with the original link and approval handle. It creates no second request and takes no action. Business clients on `2025-11-25` still see `approval_required` at once.
+
+There is no migration, change to check intervals or change to incident routing. Before upgrading or returning, hold new work at the service boundary, including console and agent writes, schedules, runner polls, claims and dispatch. Agent Pause alone leaves paths open. Keep completion intake open until outstanding work finishes or expires. Reconcile pending and uncertain deliveries with the receiver and preserve a matched backup. A committed send can still arrive.
+
+To return to signed v0.5.119, first try its code and settings on a stopped, isolated copy of the current database with delivery blocked and no notifications waiting. Keep all later work, settings and receipts. That version ignores the size history and may ask again on a waiting repeat. Check space separately and retain any approval link. Reconcile the queue before resuming once. Do not rewind data, replay jobs or resend alerts.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
 ## 0.5.119 — 2026-12-30
 
 **A report now says for itself what it counts, which monitor it is about and how an incident ended.** Two people could hold Uptime reports for the same service and dates and read different figures, and the CSV did not explain why. No figure changes in this version. Every percentage, count and duration is the same as in v0.5.118.

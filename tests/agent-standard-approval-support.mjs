@@ -11,10 +11,19 @@ export async function proveStandardApproval({c,native,call,origin,cookie,monitor
  const tool='uptime.monitors.read',args={id:monitorId},target={kind:'monitor',id:monitorId};
  const before=await native('/api/v1/monitors/'+monitorId),started=Date.now();
  const pending=await c.tool(tool,args),received=Date.now();
- const noRecord=answer=>{
-  assert.equal(answer.result?.resultType,'input_required');
+ const noRecord=(answer,echoed=false)=>{
+  if(echoed){
+   assert.equal(answer.result?.resultType,'complete');
+   assert.equal(answer.result.isError,true);assert.equal(answer.result.inputRequests,undefined);
+   const wait=JSON.parse(answer.result.content[0].text);
+   assert.deepEqual([wait.code,wait.status,wait.approval],['approval_required','pending',handle]);
+   assert.ok(wait.message.includes(handle.url));
+   assert.deepEqual(answer.result._meta['com.runeditrun/approval'],handle);
+  }else{
+   assert.equal(answer.result?.resultType,'input_required');
+   assert.equal(answer.result.content,undefined);
+  }
   assert.equal(answer.result.structuredContent,undefined,'no native record is disclosed before approval');
-  assert.equal(answer.result.content,undefined);
   assert.equal(answer.result.contents,undefined);
   assert.ok(!JSON.stringify(answer.body).includes(before.name),'pending wire response contains no monitor name');
   assert.equal(answer.result._meta['com.runeditrun/receipt'],undefined);
@@ -46,7 +55,7 @@ export async function proveStandardApproval({c,native,call,origin,cookie,monitor
  assert.equal(refused.status,403,'the sponsor cannot satisfy the named-reviewer rule');
  assert.equal((await refused.json()).code,'forbidden');
  assert.deepEqual((await c.personJson(path)).approval,view,'sponsor refusal leaves the saved approval unchanged');
- noRecord(await c.tool(tool,args,{requestState:pending.result.requestState}));
+ noRecord(await c.tool(tool,args,{requestState:pending.result.requestState}),true);
  assert.deepEqual(await native('/api/v1/monitors/'+monitorId),before,'pending read and refused approval do not change the monitor');
  const reviewerView=await call(path,undefined,{cookie:reviewerCookie});assert.equal(reviewerView.status,200);
  assert.deepEqual((await reviewerView.json()).approval,view,'the actual reviewer sees the same saved revision and facts');

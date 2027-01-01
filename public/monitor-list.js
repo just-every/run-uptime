@@ -16,16 +16,22 @@ const awaitingFirstCheck=(m,runner,readUnavailable)=>runner.hosted&&!runner.demo
  m.definition.type==='http'&&m.definition.network==='public'&&m.definition.enabled&&m.state.state==='Unknown'&&
  m.availability?.lastCheckAt===null&&!m.setup&&!missingCheckers(m).length;
 const STATES=[['Healthy','healthy'],['Failing','failing'],['Degraded','degraded'],['Recovering','recovering'],['Unknown','unknown'],['Maintenance','in maintenance'],['Paused','paused']];
+function storageNotice(warning){
+ if(!warning)return '';
+ const {title,evidence,action,effect}=warning;
+ return `<span class="storage-warning"><strong>${escape(title)}</strong> ${escape(evidence)}<br>${escape(effect)} ${escape(action)} <a href="/docs/data">Backup guide</a></span>`;
+}
 export function listSummary(data,readUnavailable){
+ const space=readUnavailable?'':storageNotice(data.storageWarning);
  const shown=data.monitors.map(m=>awaitingFirstCheck(m,data.runner,readUnavailable)?null:shownState(m,readUnavailable));
  const total=`${shown.length} ${shown.length===1?'monitor':'monitors'}`;
- if(shown.length&&shown.every(state=>state===null))return total;
+ if(shown.length&&shown.every(state=>state===null))return space+total;
  const places=[...new Set(checkingLocations(data).map(r=>r.networkLabel))];
  const parts=[total,...STATES.map(([state,word])=>[shown.filter(s=>s===state).length,word]).filter(([count])=>count).map(([count,word])=>`${count} ${word}`)];
  const ending=data.monitors.filter(m=>m.expiry).length;if(ending)parts.push(`${ending} about to expire`);
  if(places.length)parts.push(`from ${joinNames(places)}`);
  const warning=readUnavailable?'':scheduleWarning(data);
- return (warning?`<strong data-schedule="${escape(data.runner.schedule.state)}">${escape(warning)}</strong><br>`:'')+escape(parts.join(' · '))+(places.length<2&&!data.access?.monitoringOnly?' · <a href="/app/locations">Add a location</a>':'');
+ return space+(warning?`<strong data-schedule="${escape(data.runner.schedule.state)}">${escape(warning)}</strong><br>`:'')+escape(parts.join(' · '))+(places.length<2&&!data.access?.monitoringOnly?' · <a href="/app/locations">Add a location</a>':'');
 }
 
 // What a monitor checks, as its line starts: the address without its scheme, after the kind unless it is a plain

@@ -369,6 +369,14 @@ Once the company has paired Uptime and authorized the agent, use Business `app.a
 
 For retained attempts across all dates, omit both time bounds on `uptime.monitors.history`. Pages include manual checks, newest first, up to 200 rows. Pass the returned `nextCursor` as `cursor` with the same ID until null. Use the same paging convention separately for monitors, redacted definitions, revisions and incidents, up to 100 entries per page. A cursor carries no authority. Respect Stop, access changes and expiry on every request.
 
+### Database space in the monitor list
+
+For a workspace-wide owner agent, `uptime.monitors.list` can include `storageWarning`. Read its `title`, `evidence`, `effect` and `action`. The plan is unknown. `freeLimitDate` and `paidLimitDate` are UTC dates for limits at risk. A null date gives no prediction. `from` and `asOf` are UTC milliseconds for the measured interval, with `startBytes`, `databaseBytes`, `samples` and net `bytesPerDay`. A stale warning describes an earlier reading. A missing warning cannot establish spare space. If writes fail, checks, results and alerts can be lost and the agent listing itself may fail. See [storage growth and recovery](/docs/data).
+
+### When an agent asks for approval
+
+On MCP `2026-07-28`, the first request still returns `input_required` and offers a link to clients that support URL elicitation. While it waits, repeat the same call with its own `requestState` and you get `approval_required` with the link and the same handle in `_meta["com.runeditrun/approval"]`. Give the owner the link. A client’s acceptance cannot approve the request. Wait for the person and retain the same key. Business on `2025-11-25` still gets `approval_required` from the first call.
+
 ### What the answer to a new monitor says
 
 The answer to `uptime.monitors.create` adds what the saved check itself does not show:

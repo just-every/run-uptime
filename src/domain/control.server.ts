@@ -1,3 +1,4 @@
+import {storageWarning} from './storage-pressure.server.ts'
 import type {MonitorCheckMessage} from './monitor-check-dispatch.server.ts'
 import {ordinaryMonitor} from './due-watch.server.ts'
 import {get,monitorColumns,monitorRow} from './monitor-row.server.ts'
@@ -85,16 +86,17 @@ const overviewColumns='id,edit_revision AS revision,edit_definition AS definitio
 // notification history, so opening one monitor costs one monitor's reads however many the installation has. Both carry the
 // installation's one time zone (Settings › General), which the console's report, maintenance and job forms start from. Reads that do
 // not depend on each other run together: each is a D1 round trip, and a hosted console waits for the slowest chain.
-export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{monitorId?:string;readOnly?:boolean;list?:{key:string;tag?:string}}={}){
+export async function overview(env:Bindings,{monitorId,readOnly=false,list,owner=false}:{monitorId?:string;readOnly?:boolean;owner?:boolean;list?:{key:string;tag?:string}}={}){
  const now=Date.now(),staleMs=Number(env.UPTIME_RUNNER_STALE_MS??120000);
  const clock=overviewClock(now,Boolean(list));
  if(!Number.isSafeInteger(staleMs)||staleMs<=0)throw Error('Invalid monitoring watch interval');
  // The first runner rows exist after the first overview; only an installation still missing one writes them, then reads again.
  const present=async()=>{const [runners,legacy]=await Promise.all([listRunners(env),runnerIdentity(env)]);return legacy&&(!hostedInstallation(env)||runners.some((r:any)=>r.hosted))?{runners,legacy}:null};
- const [schedule,found,rows,alerts,started,contact,external,notifications,preferences,name]=await Promise.all([readSchedule(env,now),present(),
+ const [schedule,found,rows,alerts,started,contact,external,notifications,preferences,name,pressure]=await Promise.all([readSchedule(env,now),present(),
   (monitorId===undefined?env.DB.prepare(`SELECT ${overviewColumns} FROM checking_monitors ORDER BY position`):env.DB.prepare(`SELECT ${overviewColumns} FROM checking_monitors WHERE id=?`).bind(monitorId)).all<any>(),
   (monitorId===undefined?env.DB.prepare('SELECT * FROM outbox ORDER BY rowid DESC LIMIT 200'):env.DB.prepare('SELECT * FROM outbox WHERE monitor_id=? ORDER BY rowid DESC LIMIT 200').bind(monitorId)).all<any>(),
-  cronStarted(env),readContact(env.DB,now),externalCheck(env),monitorId===undefined&&!readOnly?notificationOverview(env):null,monitorId===undefined&&!readOnly?null:notificationPreferences(env),installationName(env)]);
+  cronStarted(env),readContact(env.DB,now),externalCheck(env),monitorId===undefined&&!readOnly?notificationOverview(env):null,monitorId===undefined&&!readOnly?null:notificationPreferences(env),installationName(env),
+  owner&&monitorId===undefined?storageWarning(env.DB,now):undefined]);
  const {runners,legacy}=found??(readOnly?{runners:await listRunners(env),legacy:await runnerIdentity(env)}:(await ensureFirstRunner(env),(await present())!));
  if(!readOnly)clock.contact(contact.lastContactAt,CONTACT_FRESHNESS_MS);
  for(const runner of runners)if(runner.revokedAt===null&&(!list||!runner.hosted)){
@@ -109,7 +111,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
  // Such a check reads Healthy until the day it fails, so its open warning is shown beside its state.
  const dated=readOnly?[]:basics.filter(m=>['tls','domain'].includes(m.definition.type)&&m.definition.enabled).map(m=>m.id)
  const expiry=dated.length?await openExpiryEvents(env,dated):new Map()
- const common={alerts:alerts.results.map(r=>({...r,event:JSON.parse(r.event)})),
+ const common={...(pressure?{storageWarning:pressure}:{}),alerts:alerts.results.map(r=>({...r,event:JSON.parse(r.event)})),
   runner:{...runnerRuntime(env,runners),cronStarted:started,schedule:running,identity:'private-runner',version:'uptime-node/0.1.0',independentVantage:new Set(runners.filter((r:any)=>r.revokedAt===null).map((r:any)=>r.networkLabel)).size>1,runners,...(readOnly?{}:{grants:grants(env),contact,externalCheckUrl:external.url})},
   installationName:name,timeZone:(notifications?.preferences??preferences)!.timeZone,...(notifications?{notifications}:{}),now};
  const interval=clock.interval();
@@ -120,7 +122,7 @@ export async function overview(env:Bindings,{monitorId,readOnly=false,list}:{mon
    m.state.state,m.state.notificationOpen,m.state.incidentKey,
    m.state.regions?.map(({probe,state}:any)=>[probe,state]),m.checking.reporting,
    m.checking.missing.map(({name,thisComputer})=>[name,thisComputer])]),
-  runners.map(({lastContactAt,...runner})=>runner),common.runner.hosted,started,[running.state,running.failing,running.explanation],name,common.timeZone,common.alerts,[...expiry],
+  runners.map(({lastContactAt,...runner})=>runner),common.runner.hosted,started,pressure,[running.state,running.failing,running.explanation],name,common.timeZone,common.alerts,[...expiry],
   notifications&&{...notifications,runnerContact:undefined},
  ],now,interval.expiresAt):undefined;
  if(validator?.unchanged)return {headers:validator.headers};

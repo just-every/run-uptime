@@ -8,6 +8,7 @@ import {presentCheck} from './present-check.server.ts'
 import {watchedFrom} from './watched-from.server.ts'
 // @ts-ignore Shared native role vocabulary.
 import {permitted} from '../domain/role-permissions.mjs'
+import {storageWarning} from '../domain/storage-pressure.server.ts'
 import {readSchedule} from '../domain/scheduled-run.server.ts'
 import {readWatcher} from '../domain/outside-watcher.server.ts'
 import {externalCheckResult} from '../domain/state-reason.ts'
@@ -59,7 +60,8 @@ async function monitorPage(env:Bindings,ctx:Context,{cursor='',limit=50}:Page,id
  const from=mayReplace&&page.length?await watchedFrom(env,JSON.parse(page[0].definition)):null
  const items=page.map((row,i)=>({...states[i],...(unheard?{unheard:unheard.get(row.id)!}:{}),definition:definitionView(JSON.parse(row.definition)),...(mayReplace?{check:presentCheck(JSON.parse(row.definition)),watchedFrom:from}:{}),
   ...(row.principal?{preparedBy:JSON.parse(row.principal).attribution}:{})}))
- return {schedule,items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
+ const pressure=id===undefined&&access.kind==='agent'&&!access.scopes.length&&permitted(access.role,'owner')?await storageWarning(env.DB,now):undefined
+ return {schedule,...(pressure?{storageWarning:pressure}:{}),items,nextCursor:rows.length>limit?page.at(-1)!.id:null}
 }
 type AttemptCursor={dueAt:number;slotId:string;probe:string|null;attempt:number|null}
 type AttemptPosition={id:string;due_at:number;probe:string|null;attempt:number|null}

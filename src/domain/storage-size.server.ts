@@ -6,6 +6,11 @@ const span=(table:string)=>`SELECT (SELECT rowid FROM "${table}" ORDER BY rowid 
 /** The largest D1 database there is. On the free plan a database ends at 500 MB. */
 export const DATABASE_LIMIT_BYTES=10_000_000_000
 
+export function databaseSize(meta:D1Meta){
+ const size=(meta as {size_after?:number}).size_after
+ return typeof size==='number'&&Number.isSafeInteger(size)&&size>0?size:null
+}
+
 export async function rowsAtMost(db:D1Database,tables:string[]){
  const found=await db.batch<{rows:number|null}>(tables.map(table=>db.prepare(span(table))))
  return new Map(tables.map((table,index)=>[table,found[index].results[0]?.rows??0]))
@@ -14,7 +19,7 @@ export async function rowsAtMost(db:D1Database,tables:string[]){
 export async function storageSize(db:D1Database){
  const listed=await db.prepare(names).all<{name:string}>()
  const rows=await rowsAtMost(db,listed.results.map(({name})=>name))
- const databaseBytes=(listed.meta as {size_after?:number}).size_after??null
+ const databaseBytes=databaseSize(listed.meta)
  return {databaseBytes,limitBytes:DATABASE_LIMIT_BYTES,
   tables:[...rows].filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).map(([table,count])=>({table,rowsAtMost:count}))}
 }

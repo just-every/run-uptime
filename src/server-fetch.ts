@@ -249,7 +249,7 @@ api.get('/api/overview',async c=>{
  const validator=list?undefined:await overviewValidator(c.env,key,tag,monitorId)
  if(validator?.unchanged)return c.body(null,304,validator.headers)
  if(zone&&!readOnly)await initializeNotificationTimeZone(c.env,zone)
- const result=await overview(c.env,{monitorId,readOnly,list:list?{key,tag}:undefined})
+ const result=await overview(c.env,{monitorId,readOnly,owner:actor.role==='owner'&&!actor.scopes.length,list:list?{key,tag}:undefined})
  if(!('snapshot' in result))return c.body(null,304,result.headers)
  const {snapshot}=result
  // An owner can start work while Cloudflare is still activating Cron.

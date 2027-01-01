@@ -106,3 +106,26 @@ await withScheduledInstallation(async f=>{
  await next();f.advance(15*minute);f.update();await still(3,'unknown',1,'nor one that began long before it');
  console.log('PASS a failing part stops neither checks nor alerts, is told once and once when over, and a stopped schedule leaves nothing green');
 });
+
+// A growing store, without a single storage.read call. Use actual D1 allocation and the intercepted mail edge.
+await withScheduledInstallation(async f=>{
+ const list=async()=>(await f.agent('uptime.monitors.list')).data
+ const overview=async()=>(await f.owner('/api/overview?view=monitors')).data
+ await f.owner('/api/monitors',{name:'Returns',url:'https://returns.example.test/',intervalMs:minute,retries:0})
+ await f.run()
+ assert.equal((await list()).storageWarning,undefined)
+ await f.db.prepare('CREATE TABLE synthetic_archive (part BLOB)').run()
+ await f.db.batch(Array.from({length:26},()=>f.db.prepare('INSERT INTO synthetic_archive VALUES (zeroblob(1000000))')))
+ f.advance(24*60*minute);await f.run()
+ const first=(await list()).storageWarning
+ assert.deepEqual((await overview()).storageWarning,first)
+ assert.ok(first.databaseBytes>first.startBytes&&first.bytesPerDay>0&&Date.parse(first.freeLimitDate)>first.asOf)
+ assert.equal(first.paidLimitDate,null)
+ assert.equal((await f.visitor('/health')).storageWarning,undefined)
+ for(let turn=0;turn<2;turn++){f.advance(6*60*minute);await f.run()}
+ const current=(await overview()).storageWarning
+ assert.equal(current.since,first.since)
+ assert.deepEqual((await list()).storageWarning,current)
+ assert.deepEqual(f.mail.filter(message=>message.text.includes(first.effect)).map(message=>message.to),[[f.ownerEmail]])
+ console.log('PASS one owner notice for a growing database, same estimate in Monitors and the authorized agent listing')
+})

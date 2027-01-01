@@ -35,15 +35,20 @@ export async function proveFormAccept({c,native,db,origin,cookie,sponsorId,provi
   assert.deepEqual(providerRequests,networkBefore,'form responses and native approval send no provider traffic');
   assert.equal(allDeliveredMessages().length,mailBefore,'no intercepted mail is sent');
  };
- function pendingWire(answer,version) {
+ function pendingWire(answer,version,echoed=false) {
   assert.equal(answer.status,200);assert.equal(answer.decision.disposition,'approval');
   assert.equal(answer.result.structuredContent,undefined);
   assert.equal(answer.result._meta['com.runeditrun/receipt'],undefined,'pending responses have no execution receipt');
   assert.equal(answer.result._meta['com.runeditrun/review'],undefined);
-  if(version==='2025-11-25') {
+  if(version==='2025-11-25'||echoed) {
    assert.equal(answer.result.resultType,'complete');assert.equal(answer.result.isError,true);
    assert.equal(errorCode(answer),'approval_required');assert.equal(answer.result.inputRequests,undefined);
-   return answer.result._meta['com.runeditrun/error'].approval;
+   const handle=answer.result._meta['com.runeditrun/error'].approval;
+   const waiting=JSON.parse(answer.result.content[0].text);
+   assert.deepEqual([waiting.code,waiting.status,waiting.approval],['approval_required','pending',handle]);
+   assert.ok(waiting.message.includes(handle.url));
+   assert.deepEqual(answer.result._meta['com.runeditrun/approval'],version==='2026-07-28'?handle:undefined);
+   return handle;
   }
   assert.equal(answer.result.resultType,'input_required');assert.equal(errorCode(answer),null);
   assert.equal(typeof answer.result.requestState,'string');assert.ok(answer.result.requestState.length>0);
@@ -155,7 +160,7 @@ export async function proveFormAccept({c,native,db,origin,cookie,sponsorId,provi
      _meta:{'io.modelcontextprotocol/clientCapabilities':{elicitation:{url:{},form:{}}}},
     },{version,token,headers:{cookie:''}});
     const finished=Date.now(),after=await snapshot();
-    assert.deepEqual(pendingWire(accepted,version),handle,'form acceptance retains the original pending approval');
+    assert.deepEqual(pendingWire(accepted,version,true),handle,'form acceptance retains the original pending approval');
     if(version==='2026-07-28')assert.equal(accepted.result.requestState,requestState);
     replayOnly(before,after,accepted,args,original,started,finished);
     assert.deepEqual((await c.personJson(path)).approval,view,'saved arguments, summary, revision and approver marks remain identical');

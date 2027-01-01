@@ -320,7 +320,25 @@ A monitor an agent made can take more room because Uptime checks and records the
 
 These ages are eligibility thresholds. Packing and handover cleanup run in small batches every five minutes after the checks and alerts. They wait an extra day for work to collect, and a backlog can take longer. The database can reuse space without shrinking the file.
 
-Ask an owner-authorized agent for `uptime.storage.read` at regular intervals and compare `databaseBytes` over time. The table estimates are upper bounds. A single availability row can hold hundreds of checks. Allow room for failures and busier periods, check your plan's limit and verify backups before space runs low. Reducing check frequency saves space at the cost of slower detection.
+### When database space runs low
+
+**Open Monitors as the owner.** If the database is likely to reach a D1 limit in less than 30 days, look above the monitor list for a date in UTC, current size, net growth per day and the time observed. An agent with workspace-wide owner authority sees the same `storageWarning` in `uptime.monitors.list`. A monitoring key cannot read it.
+
+**Check the actual plan first.** Uptime cannot see your subscription. It considers Free (500 MB) while the size could fit there, and Paid (10 GB). A Free warning can appear on a paid account. Above 500 MB only the paid projection applies. These are decimal estimates per database. Neither the daily write allowance nor account-wide storage is measured here.
+
+A scheduled run takes the size from an ordinary D1 answer at most once every six hours. Uptime keeps at most 29 time and size pairs and the current warning state in this installation. It divides the change between the oldest and newest sizes in the last seven days by the elapsed time. It needs a day of observations for a rate. It can show a limit already reached sooner. Flat or shrinking sizes give no future date. Missing sizes add no sample. After 12 hours without a new reading the last warning is marked stale. A gap of more than a week means building a new history.
+
+A burst, maintenance or missing runs can change the estimate. **No warning does not establish that there is enough space.** When owner mail is configured, Uptime makes one attempt to the owner’s sign-in address after another sample confirms the risk, or immediately within a day of the limit. An interruption after claiming the message can lose that attempt. Uptime does not repeat it after an uncertain send. The notice in Monitors follows the latest reading. A new email needs a new risk after at least a day of observed relief with 35 days of headroom or no growth.
+
+Verify a backup and test a restore in isolation while there is room. Arrange independent monitoring and alerts. Review unnecessary checks with the owner. Longer intervals can slow growth but delay detection. Ask an owner-authorized agent for `uptime.storage.read` to investigate. Its table sizes are upper bounds on row counts. A single row can hold hundreds of checks. Its `limitBytes` is the largest supported limit, not a plan lookup.
+
+### If the database refuses writes
+
+A scheduled check needs to save its claim before probing. A probe can also run and fail to save the result. Either way there may be no new evidence, incident, alert or recovery. Even the record of a scheduled run can be missing. Never rely on a final alert.
+
+In a local test, we blocked writes at the database on an invented installation. The signed-in owner could still read the last saved data. The overview showed **Unknown** after the schedule went stale. The health endpoint and agent listing needed writes and returned HTTP 503. With only the result write blocked, a probe ran and left no result. Once writes worked again, Uptime recorded that check as interrupted. New checks detected the continuing outage and then its recovery. A local receiver got an opening and a recovery. The missing intervals stayed missing. This exercise did not exhaust a hosted database.
+
+A read that also records access can fail. An alert already handed off may arrive even if Uptime could not save its receipt. After restoring capacity, verify fresh scheduled results and check open incidents, pending deliveries and receipts against the receiver. Keep gaps unknown. Do not replay checks or resend alerts to fill a gap.
 
 ## Resumable chunk transfers
 
