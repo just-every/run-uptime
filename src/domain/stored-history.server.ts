@@ -2,6 +2,7 @@ import {hydrateAvailabilityDays} from './availability-backfill.server.ts'
 import {HOSTED_RUNNER_ID,HOSTED_TYPES} from './hosted-runner.ts'
 import {IndependentSteps} from './independent-steps.ts'
 import {QUIET_CONTENT_BYTES} from './quiet-checks.ts'
+import {CRON_MINUTE} from './schedule.ts'
 
 // Keeps the store of an installation that has run for months small without taking anything from its history. An agent's
 // monitor leaves a slot, an assignment, an observation, a handoff and an audit row for each check. Here the finished part of
@@ -22,16 +23,19 @@ const position=(part:string)=>`stored-history:${part}`
 const moved=(db:D1Database,part:string,to:number,now:number)=>db.prepare(`INSERT INTO monitoring_watch(id,at,outcome) VALUES(?,?,?)
  ON CONFLICT(id) DO UPDATE SET at=excluded.at,outcome=excluded.outcome`).bind(position(part),now,String(to))
 
+type Position={id:string;at:number;outcome:string;newest:number|null}
 export async function shrinkStoredHistory(db:D1Database,now:number){
  const steps=new IndependentSteps()
  // The rows above a position are always the newest ones. Without them (their monitor was erased) new rows get lower numbers
  // again, so the position begins again too: what it passes a second time is already stored, or keeps its rows.
- const found=await db.prepare(`SELECT id,CAST(outcome AS INTEGER) AS seq,CASE id WHEN ?1 THEN (SELECT MAX(rowid) FROM uptime_agent_handoffs)
-   ELSE (SELECT MAX(rowid) FROM slots) END AS newest FROM monitoring_watch WHERE id IN (?1,?2)`)
-  .bind(...['handoffs','checks'].map(position)).all<{id:string;seq:number;newest:number|null}>()
- const at=(part:string)=>{const row=found.results.find(row=>row.id===position(part));return row&&row.seq<=(row.newest??0)?row.seq:0}
+ const found=await db.prepare(`SELECT id,at,outcome,CASE id WHEN ?2 THEN (SELECT MAX(rowid) FROM slots)
+   WHEN ?1 THEN (SELECT MAX(rowid) FROM uptime_agent_handoffs) END AS newest FROM monitoring_watch WHERE id IN (?1,?2,?3)`)
+  .bind(...['handoffs','checks','pages'].map(position)).all<Position>()
+ const prior=(part:string)=>found.results.find(row=>row.id===position(part))
+ const at=(part:string)=>{const row=prior(part);return row&&Number(row.outcome)<=(row.newest??0)?Number(row.outcome):0}
  await steps.run('stored_history.handoffs',()=>handoffs(db,now,at('handoffs')))
  await steps.run('stored_history.checks',()=>checks(db,now,at('checks')))
+ await steps.run('stored_history.pages',()=>repack(db,now,prior('pages'),at('handoffs'),prior('handoffs')?.newest??0))
  steps.report()
 }
 
@@ -57,20 +61,64 @@ async function empty(db:D1Database,now:number,from:number){
  ])
 }
 
+// Emptying a handoff leaves most of its SQLite page unused. Updating the rowid in place lets SQLite
+// rebalance that page with its neighbours, keeping the very same row number, fields and unique keys.
+// Only visit already emptied rows, behind the ordinary cleanup cursor. A separate position includes rows
+// emptied by earlier versions without delaying either cleanup. Skip holes left by expiry or erasure.
+const PAGE_INTERVAL=5*CRON_MINUTE
+const PAGE_STRIDE=5,MAX_TOUCHES=30
+async function repack(db:D1Database,now:number,prior:Position|undefined,through:number,newest:number){
+ const turn=Math.floor(now/PAGE_INTERVAL)*PAGE_INTERVAL
+ if(!through||prior&&prior.at>=turn)return
+ // Save both the position reached and the tail seen then. A busy month followed by a quiet one
+ // should not spend a busy month's writes again. Allow three positions per new handoff, one
+ // touch even at rest, and at most 30 touches. On upgrade count only positions beyond cleanup.
+ const [last=0,tail=through]=prior?prior.outcome.split(':').map(Number):[]
+ const from=last<=newest?last:0
+ if(from>=through)return
+ const touches=Math.min(MAX_TOUCHES,Math.max(1,Math.ceil(3*(newest-tail)/PAGE_STRIDE)))
+ const start=await db.prepare('SELECT rowid AS seq FROM uptime_agent_handoffs WHERE rowid>? AND rowid<=? ORDER BY rowid LIMIT 1')
+  .bind(from,through).first<number>('seq')
+ const end=start===null?through:Math.min(through,start+touches*PAGE_STRIDE-1)
+ const keys:number[]=[]
+ if(start!==null)for(let seq=start;seq<=end;seq+=PAGE_STRIDE)keys.push(seq)
+ // Test the same prior turn in both statements of the transaction. Another invocation may have
+ // spent this turn or advanced past us since the read. Neither repeat its writes nor move back.
+ const id=position('pages'),expected=prior?.at??-1
+ await db.batch([
+  db.prepare(`UPDATE uptime_agent_handoffs SET rowid=rowid WHERE rowid IN (SELECT value FROM json_each(?)
+    WHERE COALESCE((SELECT at FROM monitoring_watch WHERE id=?),-1)=?)
+   AND delivered_at>? AND principal='{}' AND args='{}'`).bind(JSON.stringify(keys),id,expected,now-HANDOFF_DAYS*DAY),
+  db.prepare(`INSERT INTO monitoring_watch(id,at,outcome) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE
+   SET at=excluded.at,outcome=excluded.outcome WHERE monitoring_watch.at=?`).bind(id,turn,`${end}:${newest}`,expected),
+ ])
+}
+
 // A check that passed with nothing to report, stored as a quiet check (quiet-checks.ts) is: its record and its content in its
 // availability bucket, one row for many checks, read back as the slot row it was. Only checks the Worker itself made, with one
 // passing attempt at each location, that nothing else names: an alert, a failure page, unfinished clean-up. Every other check
 // keeps its rows. A monitor's checkpoint must already cover the check, and its newest day stays rows for the readers of the
 // newest check. ?1 is where the window begins, ?2 its rows, ?3 the newest due time it may take.
-const packed=`CASE WHEN s.hosted IS NULL THEN json_object('runnerId','${HOSTED_RUNNER_ID}',
+const attempts='(SELECT json_group_array(json(o.evidence)) FROM observations o WHERE o.slot_id=s.id)'
+const hosted="json_remove(s.hosted,'$.availability')"
+const received=`CAST(json_extract(a.received_times,'$."0"') AS INTEGER)`
+// Apply the same size limit to the complete claim before sharing any fields with its immutable revision.
+const fullClaim=`CASE WHEN s.hosted IS NULL THEN json_object('runnerId','${HOSTED_RUNNER_ID}',
   'deliveredAt',(SELECT MAX(a.delivered_at) FROM runner_assignments a WHERE a.slot_id=s.id),
   'assignments',(SELECT json_group_object(a.probe,json_set(json_extract(s.definition,'$.assignments.'||json_quote(a.probe)),'$.canaryUrl',a.external_check_url))
    FROM runner_assignments a WHERE a.slot_id=s.id),
-  'cronNextDueAt',NULL,
-  'attempts',(SELECT json_group_array(json(o.evidence)) FROM observations o WHERE o.slot_id=s.id),
-  'receivedTimes',(SELECT json_group_object(a.probe,json_object('0',CAST(json_extract(a.received_times,'$."0"') AS INTEGER)))
-   FROM runner_assignments a WHERE a.slot_id=s.id))
- ELSE json_remove(s.hosted,'$.availability') END`
+  'cronNextDueAt',NULL,'attempts',${attempts},
+  'receivedTimes',(SELECT json_group_object(a.probe,json_object('0',${received})) FROM runner_assignments a WHERE a.slot_id=s.id))
+ ELSE ${hosted} END`
+// A native slot here has one Worker delivery and exactly attempt zero at every probe. Only the actual
+// external check URL can differ from the assignment in the revision. Keep that URL even when null,
+// and the time this probe's result arrived. Existing readers use the same probe keys, canaryUrl,
+// deliveredAt and complete attempts. Already hosted claims keep their own shape and grid information.
+const packed=`CASE WHEN s.hosted IS NULL THEN
+ (SELECT json_object('deliveredAt',MAX(a.delivered_at),
+   'assignments',json_group_object(a.probe,json_object('canaryUrl',a.external_check_url,'receivedAt',${received})),
+   'attempts',${attempts}) FROM runner_assignments a WHERE a.slot_id=s.id)
+ ELSE ${hosted} END`
 const types=HOSTED_TYPES.filter(type=>type!=='heartbeat').map(type=>`'${type}'`).join(',')
 const passed=(value:string)=>`json_extract(${value},'$.outcome')='pass' AND json_type(${value},'$.failureSnapshot') IS NULL
  AND COALESCE(json_extract(${value},'$.canary.outcome'),'pass')='pass'`
@@ -93,13 +141,14 @@ const settled=`WITH page AS MATERIALIZED (SELECT rowid AS seq,id,monitor_id FROM
   AND s.id NOT IN (SELECT slot_id FROM named)
   AND CASE WHEN s.hosted IS NULL THEN
     (SELECT COUNT(*)=json_array_length(s.definition,'$.probes') AND MIN(a.runner_id='${HOSTED_RUNNER_ID}')=1 AND MIN(a.delivered_at)=MAX(a.delivered_at)
+      AND MIN(a.runner_id IS json_extract(s.definition,'$.assignments.'||json_quote(a.probe)||'.runnerId'))=1
       AND COUNT(json_extract(a.received_times,'$."0"'))=COUNT(*) FROM runner_assignments a WHERE a.slot_id=s.id)
     AND (SELECT COUNT(*)=json_array_length(s.definition,'$.probes') AND MIN(o.attempt=0 AND ${passed('o.evidence')})=1 FROM observations o WHERE o.slot_id=s.id)
    ELSE json_extract(s.hosted,'$.runnerId')='${HOSTED_RUNNER_ID}' AND json_array_length(s.hosted,'$.attempts')=json_array_length(s.definition,'$.probes')
     AND (SELECT MIN(json_extract(o.value,'$.attempt')=0 AND ${passed('o.value')})=1 FROM json_each(s.hosted,'$.attempts') o)
     AND NOT EXISTS(SELECT 1 FROM observations o WHERE o.slot_id=s.id) AND m.hosted_slot IS NOT s.id
     AND json_type(m.hosted_availability_tail,'$.'||json_quote(s.id)) IS NULL END
-  AND length(CAST(${packed} AS BLOB))<=${QUIET_CONTENT_BYTES} AS quiet
+  AND length(CAST(${fullClaim} AS BLOB))<=${QUIET_CONTENT_BYTES} AS quiet
  FROM page CROSS JOIN slots s ON s.id=page.id LEFT JOIN mine ON mine.id=s.monitor_id LEFT JOIN monitors m ON m.id=s.monitor_id ORDER BY page.seq`
 type Settled={seq:number;id:string;monitor_id:string;due_at:number;quiet:number|null}
 async function checks(db:D1Database,now:number,from:number){

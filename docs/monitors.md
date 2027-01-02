@@ -375,6 +375,10 @@ For a workspace-wide owner agent, `uptime.monitors.list` can include `storageWar
 
 ### When an agent asks for approval
 
+Open the request on **Agents** or follow its link from **Today**. For example, **Start watching a page or service** shows the address, how often to check it and how long to wait for an answer when the agent supplied those settings. **Checks every 5 minutes** means `intervalMs: 300000`. Other settings can appear under their original names. Check the target and every value before approving. The owner’s answer can start work immediately.
+
+Resolve waiting requests before switching versions. If the wording changed, an old request can end on Today and Uptime can refuse its approval because the saved summary differs. Check the result and the monitor first. Only ask again with a new key if you know the action did not run and still want it.
+
 On MCP `2026-07-28`, the first request still returns `input_required` and offers a link to clients that support URL elicitation. While it waits, repeat the same call with its own `requestState` and you get `approval_required` with the link and the same handle in `_meta["com.runeditrun/approval"]`. Give the owner the link. A client’s acceptance cannot approve the request. Wait for the person and retain the same key. Business on `2025-11-25` still gets `approval_required` from the first call.
 
 ### What the answer to a new monitor says

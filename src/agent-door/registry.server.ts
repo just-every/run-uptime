@@ -45,6 +45,7 @@ import {applyMaintenance,assertPlannedBy,cancelMaintenance,MaintenanceInputError
 import {applyAlertRoute,previewAlertRoute,prepareAlertRouteAssignment} from '../domain/alert-routes.server.ts'
 import {routeResult} from './alert-results.server.ts'
 import {routeSummary} from './route-summary.server.ts'
+import {ownerField,ownerTitle} from './owner-words.ts'
 import {saveEvidenceAccess} from '../domain/failure-evidence-access.server.ts'
 import {authority,dispatchMonitor,isLocalCredentialClient,unavailable} from './authority.server.ts'
 import {historyWindow} from './history-window.server.ts'
@@ -105,7 +106,7 @@ function safeCall(run:(a:any,c:ToolContext)=>Promise<any>){return async(a:Record
 function withWarnings(view:any,more:any){const warnings=[...view.warnings??[],...more.warnings??[]],{warnings:_none,...rest}={...view,...more};return {...rest,...(warnings.length?{warnings}:{})}}
 function summaryItems(value:any,prefix=''):string[]{
  if(Array.isArray(value))return value.flatMap((item,index)=>summaryItems(item,`${prefix} ${index+1}`))
- if(value&&typeof value==='object')return Object.keys(value).sort().filter(key=>!['id','version','proof_reference'].includes(key)).flatMap(key=>summaryItems(value[key],[prefix,key.replaceAll('_',' ')].filter(Boolean).join(' / ')))
+ if(value&&typeof value==='object')return Object.keys(value).sort().filter(key=>!['id','version','proof_reference'].includes(key)).flatMap(key=>{const plain=prefix==='definition'?ownerField(key,value[key]):undefined;return plain===undefined?summaryItems(value[key],[prefix,key.replaceAll('_',' ')].filter(Boolean).join(' / ')):[plain]})
  return [`${prefix}: ${value===null?'none':String(value)}`]
 }
 async function actionSummary(env:Bindings,verb:string,title:string,a:any){
@@ -238,7 +239,8 @@ export function tools(env:Bindings,trace?:CronTrace,claim?:RunnerClaim,mcp?:Requ
    const execution=await monitorProof(env,c,name,args,proof_reference,old?.definition,next)
    return run(args,execution)
   }
-  const tool:ToolDefinition={name:'uptime.'+name,title,description:title+'. Native validation and immutable revisions remain authoritative.',scope:'uptime:operate',readOnly:false,inputSchema:input,outputSchema:{type:'object'},classes,clauses,target:(a,c)=>{checkCredential(a,c);return recordTarget(env,name,a,c)},classify:async(a,c,completed)=>{try{checkCredential(a,c);return await classify(a,c,completed)}catch(error){return nativeRefusal(error)}},run:safeCall(guarded),summary:async(a)=>actionSummary(env,name,title,a),...(revision?{revision}:{})};definitions.push(tool);return tool
+  const shown=ownerTitle(name,title)
+  const tool:ToolDefinition={name:'uptime.'+name,title:shown,description:title+'. Native validation and immutable revisions remain authoritative.',scope:'uptime:operate',readOnly:false,inputSchema:input,outputSchema:{type:'object'},classes,clauses,target:(a,c)=>{checkCredential(a,c);return recordTarget(env,name,a,c)},classify:async(a,c,completed)=>{try{checkCredential(a,c);return await classify(a,c,completed)}catch(error){return nativeRefusal(error)}},run:safeCall(guarded),summary:async(a)=>actionSummary(env,name,shown,a),...(revision?{revision}:{})};definitions.push(tool);return tool
  }
 
 

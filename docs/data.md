@@ -277,6 +277,10 @@ An owner can erase a monitor, notification destination, or operator while at lea
 
 The monitor action asks you to type its current name. Deleting a notification destination is an erasure. Audit entries remain; their subject references do not contain the erased monitor name, address or URL. When an operator is erased, earlier audit entries retain the action and time while that operator's actor reference is anonymised. The audit travels in later archives.
 
+**Before erasing an operator, use 0.5.121 or later.** In 0.5.120 a runner request could carry an agent’s key in several parts. Searching across the separators could mistake part of another address for the operator’s address and redact the other request’s decision and replay record. Uptime now checks each part separately, including on existing requests. An exact mention still counts. The fix cannot reconstruct previously redacted records.
+
+Give each new action an opaque idempotency key, such as a random UUID. Keep the same key when checking its outcome. Avoid names and addresses in keys. An agent’s key can also travel with saved monitoring instructions. Erasing an operator does not search and rewrite arbitrary text in those instructions.
+
 Erasing an operator does not change `OWNER_EMAIL` in saved settings or the hosted Worker binding. If it named the erased operator, a surviving owner can still sign in with their own email and export from the console. Before using local `rer` commands again, stop dev and change only `OWNER_EMAIL` in `data/local-secrets.json` to an existing surviving active owner. Preserve every generated key and all other settings, then run `rer setup --owner-email EMAIL --non-interactive` with that same email. Supplying the new email to setup without first updating the saved setting is refused. This selects an existing owner; it does not create or transfer an identity. On hosted installations, the deployment owner must update the `OWNER_EMAIL` binding separately; D1 erasure does not change provider configuration.
 
 The last active owner cannot be erased. For a local installation, use `rer reset --yes` to remove the installation and set it up again. For a hosted installation, redeploy a replacement installation and establish its owner.
@@ -319,6 +323,16 @@ A monitor an agent made can take more room because Uptime checks and records the
 - Automatic cleanup keeps both the agent's decision history and Uptime's permanent audit. New agent reads and autonomous scheduled checks keep the policy rules that could decide them. Earlier audit entries retain the policy evidence originally recorded. The installation holds the agent's records locally. The product backup includes Uptime's audit and erasure receipts.
 
 These ages are eligibility thresholds. Packing and handover cleanup run in small batches every five minutes after the checks and alerts. They wait an extra day for work to collect, and a backlog can take longer. The database can reuse space without shrinking the file.
+
+### What maintenance costs
+
+For a passing check stored from individual rows, Uptime can read fixed settings from the monitor revision that ran. It still saves each probe’s actual comparison address, response evidence and receipt time. This leaves existing packed history alone. After scheduled cleanup has emptied a delivered handover, a separate step can help the database reuse its space. It keeps every field and key, skips handovers already due for expiry and runs on the same five-minute schedule.
+
+**Allow for extra writes.** The step follows new arrivals and does less work when they slow down. It can touch up to 30 rows in a five-minute period. In local D1 tests that cost up to 120 row and index writes plus one progress write, or two when first saving progress. That gives a maximum of **34,849 extra writes over 288 successful periods** for this step on the tested schema. Checks, polling, expiry, other databases and failed work need their own allowance.
+
+On a fictional installation with a month of handovers and 16,560 more arriving daily, the step caught up in just under 19 days. It still cost about **0.81 extra writes per new handover** over the next three full days. In a separate busy day with 16,560 actual agent checks, 0.5.120 already used 882,870 writes, above the 100,000 daily reference. The same work used 896,337 in 0.5.121. Check the actual plan and account usage before relying on a budget.
+
+**Keep watching growth.** One local comparison measured 16.7% less added space including catch-up. After older handovers expired, growth was about 4% lower with closely spaced checks and 1.4% higher with sparse checks. Page layout, workload and expiry affect the result. History and audit records keep growing. These examples cannot predict hosted savings or extra days before a limit.
 
 ### When database space runs low
 

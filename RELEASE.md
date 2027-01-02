@@ -1,4 +1,22 @@
-# Release Uptime 0.5.120
+# Release Uptime 0.5.121
+
+**Uptime can use less space for passing checks while keeping the full history.** It reads fixed settings from the revision that ran and keeps the actual results, times and comparison addresses. Scheduled cleanup also helps reuse space in delivered handovers. No migration, new schedule, change in expiry or change to the 30-day storage warning.
+
+**Budget for extra writes.** Catch-up can add up to 34,849 writes across 288 successful five-minute periods on the tested schema. After catch-up, one local run measured about 0.81 extra writes per new handover. A busy day of 16,560 agent checks already exceeded the 100,000-write reference in 0.5.120, with 882,870 writes compared with 896,337 now.
+
+In local tests, allocated space grew 16.7% less including catch-up. After turnover, growth was about 4% lower with dense checks and 1.4% higher with sparse checks. History and audit records keep growing. Check your actual plan, usage and free space. These results promise no hosted savings. If writes fail, checks, results and alerts can be lost. There is no guaranteed last warning. See docs/data.md.
+
+**Approval requests use plainer words.** Eleven actions have clearer titles in Uptime and on Today. The request shows intervals such as “Checks every 5 minutes”. The same permissions apply. Resolve waiting requests before changing versions. A changed summary can close a request without running it. Check the outcome before asking again.
+
+**Erasing an operator now distinguishes similar addresses in agent dispatch keys.** Uptime checks each part of an existing key separately. Earlier versions could redact a neighbour’s decision and replay record. The fix cannot recover previously redacted records. Use opaque keys.
+
+Before upgrading or returning, stop new console and agent work, schedules, runner polls, claims and dispatch. Agent Pause alone leaves paths open. Allow outstanding work to finish or expire. Reconcile pending and uncertain deliveries with the receiver. A committed send can still arrive. Preserve a matched backup.
+
+To return, first run signed v0.5.120 alone on a stopped, isolated copy of the newest database, journals and matching settings with delivery independently blocked and no pending effects. That version reads the new history, writes larger checks, ignores page progress and shows the older wording. **Defer operator erasure until back on 0.5.121 or later.** Check history, grants, approvals, usage and receipts. Stop again and carry all later work forward. Reconcile before resuming once. Never rewind, replay jobs or resend alerts.
+
+For older versions, follow the update and return guidance in RELEASE.md. Before going back further than v0.5.102, settle every partly applied, failed or half undone review in Past imports. Never put v0.5.100 or an earlier version back on this database.
+
+## Storage warnings and waiting requests in v0.5.120
 
 **The owner and the owner’s agent can see when Uptime may run out of database space.** Open Monitors or call `uptime.monitors.list` with workspace-wide owner authority. When a limit is less than 30 days away at the observed pace, the warning shows an estimated date, the size, the rate and what to check. Monitoring keys and other roles do not receive the estimate.
 

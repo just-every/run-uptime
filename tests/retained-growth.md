@@ -350,3 +350,42 @@ inventory, and rebuild. There is no data rollback or backfill. Keep the
 saved links, audits and receipts. The earlier code can misjudge gaps again
 and omits the warning. Local fixtures dispose their Workers, browsers and
 temporary databases. No hosted operation is needed for these checks.
+
+## What remains after the handoffs expire
+
+A separate comparison with 0.5.120 used the same fictional workload and
+commands above on both built Workers. The two fresh 240-check intervals
+added the same 1,284,428 and 1,257,446 logical bytes on each build. The
+difference comes later, during scheduled maintenance.
+
+| Agent fixture | 0.5.120 | With page reuse and smaller claims |
+| --- | ---: | ---: |
+| First 248 packed checks, bytes in `checks` | 236,120 | 193,712 |
+| Same checks, bytes in `slots` in those buckets | 64,008 | 64,008 |
+| D1 size after packing and restart | 4,743,168 | 4,587,520 |
+| D1 size at the end of day 36 maintenance | 5,083,136 | 4,972,544 |
+
+Emptying the delivered arguments can leave the rest of a SQLite page
+unused. Behind the cleanup cursor a separate step lets SQLite rebalance
+those pages, preserving row numbers, unique keys and every column.
+It skips undelivered, untrimmed and expiry-eligible rows. For each new
+handoff position it can cover three older positions, rounded up to groups
+of five. The first pass counts positions beyond the cleanup cursor. With
+no new arrivals it takes one group. It targets one row per group, up to
+30 groups in five minutes. Progress and row updates commit together.
+Overlapping runs that read the same position can spend it only once.
+
+A full local pass cost 120 row and index writes, plus one for progress
+(two on creation). At 288 full passes that is up to 34,849 extra writes
+in a day. Count checks, expiry, other work and other databases separately.
+A quiet installation with a large backlog can take longer to see savings.
+Page layout and reuse vary. A smaller allocation can leave the file just
+as large.
+
+Only the space saved on check history accumulates after the handoff
+window fills. For an eligible pass stored from individual rows, the
+immutable revision supplies the runner and assignment settings. Each
+probe keeps its actual external check URL and receipt time. The check
+keeps its delivery time and complete attempts. The original size test
+still applies. Old buckets stay in their existing format. The audit and
+history continue to grow, even with every check healthy.

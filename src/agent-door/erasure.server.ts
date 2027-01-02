@@ -18,10 +18,19 @@ const boundary=(position:string,outward:number)=>{
  const char=`substr(text,${position},1)`,next=`substr(text,(${position})+(${outward}),1)`
  return `(${char} NOT GLOB token OR (${char}='.' AND ${next} NOT GLOB token))`
 }
+// Dispatch keys join fields with NUL. SQLite instr can see a match beyond it, but substr
+// cannot check its neighbours there. Search each field separately, leaving the stored key intact.
+const textValues=(column:string)=>{
+ const original=`CASE WHEN json_valid(${column}) THEN ${column} ELSE json_quote(${column}) END`
+ if(column!=='agent_door_calls.key')return original
+ // Protect literal backslashes before splitting the NUL escapes emitted by json_quote.
+ const fields=String.raw`'['||replace(replace(json_quote(${column}),'\\','\u005c'),'\u0000','","')||']'`
+ return `CASE WHEN instr(${column},char(0))>0 THEN ${fields} ELSE ${original} END`
+}
 const textMention=(column:string)=>`EXISTS(
  WITH RECURSIVE hits(text,source,pos,token) AS (
   SELECT content.value,${textValue},instr(content.value,${textValue}),(${tokenCharacter})
-  FROM json_tree(CASE WHEN json_valid(${column}) THEN ${column} ELSE json_quote(${column}) END) content
+  FROM json_tree(${textValues(column)}) content
   WHERE content.type='text' AND instr(content.value,${textValue})>0
   UNION ALL
   SELECT text,source,pos+instr(substr(text,pos+1),source),token FROM hits
